@@ -82,6 +82,11 @@ Bug fixes
   direct calls with an int ``random_state`` may shuffle differently than in 2.1, and
   :class:`braindecode.augmentation.ChannelsShuffle` outputs are unchanged (:gh:`1824` by `Axel Coiffard-Donaty`_).
 
+- :class:`~braindecode.models.BrainModule` applies ``channel_dropout_prob`` to the
+  sensors before the merger and the STFT, as brainmagick does. It zeroed STFT feature
+  rows before, so training with ``n_fft`` set changes; evaluation is unchanged
+  (:gh:`NNNN` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 Code health
 ============
 
