@@ -115,6 +115,11 @@ Bug fixes
   ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
   pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
 
+- :class:`~braindecode.models.SleepStagerChambon2018`, :class:`~braindecode.models.CTNet`,
+  :class:`~braindecode.models.TCFormer`, :class:`~braindecode.models.SignalJEPA` and
+  :class:`~braindecode.models.CodeBrain` now raise ``ValueError`` at construction when ``n_times`` is below
+  their minimum, instead of building and failing in every forward (:gh:`XXXX` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 Code health
 ============
 
