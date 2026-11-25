@@ -112,6 +112,11 @@ Bug fixes
   ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
   pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
 
+- :class:`braindecode.models.SincShallowNet` with default filter settings and
+  ``sfreq`` up to 74 Hz returned NaN. It now raises a ``ValueError`` at construction when
+  a filter starts at or above ``sfreq / 2`` (:gh:`1851` by
+  `@ptlnextdoor <https://github.com/ptlnextdoor>`_).
+
 Code health
 ============
 
