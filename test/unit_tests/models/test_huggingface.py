@@ -226,18 +226,6 @@ def test_local_push_and_pull_roundtrip(tmp_path, sample_model):
     assert callable(getattr(model, 'from_pretrained'))
     model.eval()
 
-    if any(isinstance(p, nn.UninitializedParameter) for p in model.parameters()):
-        pytest.skip(f"Skipping Hugging Face Hub test for model with uninitialized parameters: {name}")
-
-    repo_dir = tmp_path / f'hf_local_repo_{name}'
-    repo_dir.mkdir()
-    model._save_pretrained(repo_dir)
-
-    # Load the model from the saved config using the class method
-    model_class = all_models_dict[name]
-    restored = model_class.from_pretrained(repo_dir)
-    restored.eval()
-
     n_times = sp.get('n_times', 1000)
     n_chans = sp.get('n_chans')
     if n_chans is None and sp.get('chs_info') is not None:
@@ -248,10 +236,46 @@ def test_local_push_and_pull_roundtrip(tmp_path, sample_model):
 
     sample_input = torch.randn(2, n_chans, n_times)
 
+    if any(isinstance(p, nn.UninitializedParameter) for p in model.parameters()):
+        # Lazy parameters (GCNsNet's) are built by the first forward, as in
+        # training. Use a new model so that the shared fixture stays lazy.
+        model = all_models_dict[name](**sp).eval()
+        model(sample_input)
+
+    repo_dir = tmp_path / f'hf_local_repo_{name}'
+    repo_dir.mkdir()
+    model._save_pretrained(repo_dir)
+
+    # Load the model from the saved config using the class method
+    model_class = all_models_dict[name]
+    restored = model_class.from_pretrained(repo_dir)
+    restored.eval()
+
     out_original = model(sample_input)
 
     out_restored = restored(sample_input)
     torch.testing.assert_close(out_restored, out_original)
+
+
+def test_from_pretrained_builds_a_new_head_at_the_first_forward(tmp_path):
+    # A headless checkpoint saved without its input geometry, as
+    # braindecode/cbramod-pretrained: the new head is a LazyLinear (#1227).
+    from safetensors.torch import load_file
+
+    from braindecode.models import CBraMod
+
+    small = dict(
+        patch_size=16, emb_dim=16, nhead=2, n_layer=1, dim_feedforward=16,
+        channels_kernel_stride_padding_norm=(
+            (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
+        ),
+    )
+    CBraMod(n_outputs=None, **small).save_pretrained(tmp_path)
+    model = CBraMod.from_pretrained(tmp_path, n_outputs=3)
+    state = model.state_dict()
+    for key, value in load_file(tmp_path / "model.safetensors").items():
+        assert torch.equal(state[key], value), key
+    assert model(torch.randn(2, 4, 64)).shape == (2, 3)
 
 
 def test_serialize_chs_info_with_string_kind():
