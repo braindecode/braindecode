@@ -257,6 +257,27 @@ def test_local_push_and_pull_roundtrip(tmp_path, sample_model):
     torch.testing.assert_close(out_restored, out_original)
 
 
+def test_lazy_checkpoint_with_shared_weights_loads_strictly(tmp_path):
+    from safetensors.torch import save_model
+
+    from braindecode.models import CBraMod
+
+    class SharedModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.first = nn.Linear(2, 2)
+            self.shared = self.first
+            self.lazy = nn.LazyLinear(2)
+
+    original = SharedModel()
+    original.lazy(torch.ones(1, 2))
+    path = str(tmp_path / "model.safetensors")
+    save_model(original, path)
+    restored = CBraMod._load_as_safetensor(SharedModel(), path, "cpu", True)
+    torch.testing.assert_close(restored.lazy.weight, original.lazy.weight)
+    torch.testing.assert_close(restored.shared.weight, original.shared.weight)
+
+
 def test_from_pretrained_builds_a_new_head_at_the_first_forward(tmp_path):
     # A headless checkpoint saved without its input geometry, as
     # braindecode/cbramod-pretrained: the new head is a LazyLinear (#1227).

@@ -2365,9 +2365,17 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
             # its first forward; load_state_dict gives it the checkpoint's shape.
             from safetensors.torch import load_file
 
-            model.load_state_dict(
-                load_file(model_file, device=map_location), strict=strict
-            )
+            state_dict = load_file(model_file, device=map_location)
+            model.load_state_dict(state_dict, strict=False)
+            if strict:
+                if any(
+                    isinstance(p, UninitializedParameter) for p in model.parameters()
+                ):
+                    model.load_state_dict(state_dict, strict=True)
+                else:
+                    return super()._load_as_safetensor(
+                        model, model_file, map_location, strict
+                    )
             return model
 
         @classmethod
