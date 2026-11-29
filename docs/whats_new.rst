@@ -43,6 +43,10 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.filterbank` marks the bands of a bad channel as bad. Only recordings with bad channels
+  are affected: after it, ``pick(exclude="bads")`` drops these bands and an average reference leaves them out
+  (:gh:`1825` by `Axel Coiffard-Donaty`_).
+
 - :class:`braindecode.datasets.MOABBDataset` no longer shifts the trials of recordings whose ``first_samp`` is not 0 (for
   example cropped ones) by ``first_samp`` samples: their windows change, and trials that fell past the end come back
   (:gh:`1827` by `Axel Coiffard-Donaty`_).
