@@ -45,6 +45,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.NMT` matches ``Labels.csv`` by record name also without ``recording_ids``: labels, age and
+  gender change if the rows are not in the order of the files, and a partial download loads
+  (:gh:`1828` by `Axel Coiffard-Donaty`_).
+
 - :func:`braindecode.preprocessing.filterbank` marks the bands of a bad channel as bad. Only recordings with bad channels
   are affected: after it, ``pick(exclude="bads")`` drops these bands and an average reference leaves them out
   (:gh:`1825` by `Axel Coiffard-Donaty`_).
