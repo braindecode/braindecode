@@ -180,8 +180,7 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         BENDR/LaBraM convention). largeV2's 256 slots start with the same
         142 names and also read ``E1`` ... ``E129`` as HBN's HydroCel-129
         sensors (pass ``chan_pos_idx`` for another EGI net). A channel whose
-        name is not in the vocabulary (for example the numbered ``E1`` ...
-        ``E256`` sensors of an EGI HydroCel net) is assigned the slot of the
+        name is not in the vocabulary is assigned the slot of the
         nearest 10-05 site, using its head-frame 3D position from
         ``chs_info``; named channels always keep their own slot. Only when
         positions are unavailable does it fall back to the identity mapping
