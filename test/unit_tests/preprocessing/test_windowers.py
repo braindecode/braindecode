@@ -2093,6 +2093,8 @@ def test_drop_last_window_was_removed(trailing_window_policy_case, legacy):
     function, kwargs = trailing_window_policy_case
     with pytest.raises(TypeError, match="on_last_window"):
         function(**kwargs, drop_last_window=legacy)
+    with pytest.raises(TypeError, match="on_last_window"):
+        function(kwargs["concat_ds"], 0, None, 40, 20, legacy)
 
 
 @pytest.mark.parametrize("invalid", ["keep", "invalid", True])

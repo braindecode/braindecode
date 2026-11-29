@@ -230,6 +230,7 @@ def create_windows_from_events(
     trial_stop_offset_samples: int | dict[str, int] = 0,
     window_size_samples: int | None = None,
     window_stride_samples: int | dict[str, int] | None = None,
+    drop_last_window: None = None,
     mapping: dict[str, int] | None = None,
     preload: bool = False,
     drop_bad_windows: bool | None = None,
@@ -244,7 +245,6 @@ def create_windows_from_events(
     verbose: bool | str | int | None = "error",
     *,
     on_last_window: _LastWindowStrategy | None = None,
-    drop_last_window: None = None,
 ) -> BaseConcatDataset[WindowsDataset | EEGWindowsDataset]:
     """Create windows based on events in mne.Raw.
 
@@ -467,6 +467,7 @@ def create_fixed_length_windows(
     stop_offset_samples: int | None = None,
     window_size_samples: int | None = None,
     window_stride_samples: int | None = None,
+    drop_last_window: None = None,
     mapping: dict[str, int] | None = None,
     preload: bool = False,
     drop_bad_windows: bool | None = None,
@@ -482,7 +483,6 @@ def create_fixed_length_windows(
     verbose: bool | str | int | None = "error",
     *,
     on_last_window: _LastWindowStrategy | None = None,
-    drop_last_window: None = None,
 ) -> BaseConcatDataset[WindowsDataset | EEGWindowsDataset]:
     """Windower that creates sliding windows.
 
