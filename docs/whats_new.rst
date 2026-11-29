@@ -45,6 +45,10 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.create_fixed_length_windows` raises a ``ValueError`` if ``stop_offset_samples`` exceeds the length of any
+  recording (so one stop must fit all recordings), or if ``start_offset_samples`` is negative and :class:`mne.Epochs` is not used (it still
+  drops such windows). These calls could return empty, truncated or fewer windows (:gh:`1834` by `Axel Coiffard-Donaty`_).
+
 - :class:`braindecode.EEGRegressor` squeezes a ``(batch, 1)`` target, the shape that ``fit`` gives to a 1-D ``y``, when the
   module returns ``(batch,)``, so that each prediction meets its own target. Only such modules train differently than in
   2.1, and a criterion used with them now gets ``(batch,)`` targets (:gh:`1833` by `Axel Coiffard-Donaty`_).
