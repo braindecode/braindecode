@@ -47,6 +47,14 @@ Bug fixes
   are affected: after it, ``pick(exclude="bads")`` drops these bands and an average reference leaves them out
   (:gh:`1825` by `Axel Coiffard-Donaty`_).
 
+- :class:`braindecode.datasets.MOABBDataset` no longer shifts the trials of recordings whose ``first_samp`` is not 0 (for
+  example cropped ones) by ``first_samp`` samples: their windows change, and trials that fell past the end come back
+  (:gh:`1827` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.augmentation.functional.channels_shuffle` draws the channel mask and the permutation from one generator:
+  direct calls with an int ``random_state`` may shuffle differently than in 2.1, and
+  :class:`braindecode.augmentation.ChannelsShuffle` outputs are unchanged (:gh:`1824` by `Axel Coiffard-Donaty`_).
+
 Code health
 ============
 
