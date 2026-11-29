@@ -45,6 +45,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.FilterBankLayer` with ``method="iir"`` designs the filters with ``output="ba"`` when
+  ``iir_params`` has no ``output``, instead of raising ``KeyError: 'a'``, and no longer changes the caller's ``iir_params``
+  when ``output`` is ``"sos"`` (:gh:`1832` by `Axel Coiffard-Donaty`_).
+
 - :class:`braindecode.datasets.NMT` matches ``Labels.csv`` by record name also without ``recording_ids``: labels, age and
   gender change if the rows are not in the order of the files, and a partial download loads
   (:gh:`1828` by `Axel Coiffard-Donaty`_).
