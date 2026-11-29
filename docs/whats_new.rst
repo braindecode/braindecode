@@ -35,7 +35,9 @@ Enhancements
 API and behavior changes
 ========================
 
-- None yet
+- Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
+  and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
+  that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Requirements
 ============
@@ -45,12 +47,43 @@ Requirements
 Bug fixes
 ==========
 
-- None yet
+- :class:`braindecode.models.STEEGFormer` largeV2 (``n_chans_pos=256``) resolves ``chs_info`` names, and HBN's ``E1`` ... ``E129``,
+  to their slots instead of the identity mapping (:gh:`1836` by `Hamza Abdelhedi`_).
+
+- :func:`braindecode.preprocessing.create_fixed_length_windows` raises a ``ValueError`` if ``stop_offset_samples`` exceeds the length of any
+  recording (so one stop must fit all recordings), or if ``start_offset_samples`` is negative and :class:`mne.Epochs` is not used (it still
+  drops such windows). These calls could return empty, truncated or fewer windows (:gh:`1834` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.EEGRegressor` squeezes a ``(batch, 1)`` target, the shape that ``fit`` gives to a 1-D ``y``, when the
+  module returns ``(batch,)``, so that each prediction meets its own target. Only such modules train differently than in
+  2.1, and a criterion used with them now gets ``(batch,)`` targets (:gh:`1833` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.modules.FilterBankLayer` with ``method="iir"`` designs the filters with ``output="ba"`` when
+  ``iir_params`` has no ``output``, instead of raising ``KeyError: 'a'``, and no longer changes the caller's ``iir_params``
+  when ``output`` is ``"sos"`` (:gh:`1832` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.datasets.NMT` matches ``Labels.csv`` by record name also without ``recording_ids``: labels, age and
+  gender change if the rows are not in the order of the files, and a partial download loads
+  (:gh:`1828` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.preprocessing.filterbank` marks the bands of a bad channel as bad. Only recordings with bad channels
+  are affected: after it, ``pick(exclude="bads")`` drops these bands and an average reference leaves them out
+  (:gh:`1825` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.datasets.MOABBDataset` no longer shifts the trials of recordings whose ``first_samp`` is not 0 (for
+  example cropped ones) by ``first_samp`` samples: their windows change, and trials that fell past the end come back
+  (:gh:`1827` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.augmentation.functional.channels_shuffle` draws the channel mask and the permutation from one generator:
+  direct calls with an int ``random_state`` may shuffle differently than in 2.1, and
+  :class:`braindecode.augmentation.ChannelsShuffle` outputs are unchanged (:gh:`1824` by `Axel Coiffard-Donaty`_).
 
 Code health
 ============
 
-- None yet
+- Twelve model docstrings (BIOT, CBraMod, CodeBrain, EEGPT, SPARCNet and others) now document every
+  constructor argument, and a test fails when a model adds one without documenting it
+  (:gh:`1829` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 
 Current 2.1.0 (2026-11-23)
@@ -886,6 +919,10 @@ Bugs
 - :meth:`~braindecode.models.EEGModuleMixin.from_pretrained` downloads the model card (``README.md``) before the weights,
   so ``model.card_data`` is set for Hub checkpoints again; with ``local_files_only`` or ``HF_HUB_OFFLINE`` it reads only
   the cache, with no network request (:gh:`1804`, :gh:`1807` by `Bruno Aristimunha`_).
+
+- :meth:`braindecode.models.SignalJEPA_Contextual.from_pretrained`, :class:`~braindecode.models.SignalJEPA_PostLocal` and
+  :class:`~braindecode.models.SignalJEPA_PreLocal` take ``n_chans`` from ``chs_info``, so a transfer to fewer channels runs.
+  A ``'scratch'`` channel embedding raises a ``ValueError`` for a different count (:gh:`1830` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 
 Current 2.0.0 (2026-11-02)
