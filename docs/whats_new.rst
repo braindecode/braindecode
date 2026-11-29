@@ -47,6 +47,10 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.visualization.compute_metrics` sums absolute attribution values in the denominator of
+  ``RelevanceMassAccuracy_topperc``, keeping scores in ``[0, 1]`` for signed or all-negative maps
+  (by `Chen-Yang Su`_).
+
 - ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
   uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
   with ``n_chans`` or ``n_times`` unknown, as ``CBraMod.from_pretrained("braindecode/cbramod-pretrained", n_outputs=4)`` (:gh:`1838` by `Raghav Rathi`_).
@@ -3767,3 +3771,4 @@ Authors
 .. _sixty-66: https://github.com/sixty-66
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
+.. _Chen-Yang Su: https://github.com/chenyangsu
