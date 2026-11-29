@@ -33,7 +33,9 @@ Enhancements
 API and behavior changes
 ========================
 
-- None yet
+- Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
+  and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
+  that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Requirements
 ============
@@ -46,6 +48,26 @@ Bug fixes
 - :class:`braindecode.EEGRegressor` squeezes a ``(batch, 1)`` target, the shape that ``fit`` gives to a 1-D ``y``, when the
   module returns ``(batch,)``, so that each prediction meets its own target. Only such modules train differently than in
   2.1, and a criterion used with them now gets ``(batch,)`` targets (:gh:`1833` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.modules.FilterBankLayer` with ``method="iir"`` designs the filters with ``output="ba"`` when
+  ``iir_params`` has no ``output``, instead of raising ``KeyError: 'a'``, and no longer changes the caller's ``iir_params``
+  when ``output`` is ``"sos"`` (:gh:`1832` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.datasets.NMT` matches ``Labels.csv`` by record name also without ``recording_ids``: labels, age and
+  gender change if the rows are not in the order of the files, and a partial download loads
+  (:gh:`1828` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.preprocessing.filterbank` marks the bands of a bad channel as bad. Only recordings with bad channels
+  are affected: after it, ``pick(exclude="bads")`` drops these bands and an average reference leaves them out
+  (:gh:`1825` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.datasets.MOABBDataset` no longer shifts the trials of recordings whose ``first_samp`` is not 0 (for
+  example cropped ones) by ``first_samp`` samples: their windows change, and trials that fell past the end come back
+  (:gh:`1827` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.augmentation.functional.channels_shuffle` draws the channel mask and the permutation from one generator:
+  direct calls with an int ``random_state`` may shuffle differently than in 2.1, and
+  :class:`braindecode.augmentation.ChannelsShuffle` outputs are unchanged (:gh:`1824` by `Axel Coiffard-Donaty`_).
 
 Code health
 ============
