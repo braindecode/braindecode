@@ -45,6 +45,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.EEGRegressor` squeezes a ``(batch, 1)`` target, the shape that ``fit`` gives to a 1-D ``y``, when the
+  module returns ``(batch,)``, so that each prediction meets its own target. Only such modules train differently than in
+  2.1, and a criterion used with them now gets ``(batch,)`` targets (:gh:`1833` by `Axel Coiffard-Donaty`_).
+
 - :class:`braindecode.modules.FilterBankLayer` with ``method="iir"`` designs the filters with ``output="ba"`` when
   ``iir_params`` has no ``output``, instead of raising ``KeyError: 'a'``, and no longer changes the caller's ``iir_params``
   when ``output`` is ``"sos"`` (:gh:`1832` by `Axel Coiffard-Donaty`_).
