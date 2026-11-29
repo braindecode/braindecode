@@ -45,6 +45,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.STEEGFormer` largeV2 (``n_chans_pos=256``) resolves ``chs_info`` names, and HBN's ``E1`` ... ``E129``,
+  to their slots instead of the identity mapping (:gh:`1836` by `Hamza Abdelhedi`_).
+
 - :func:`braindecode.preprocessing.create_fixed_length_windows` raises a ``ValueError`` if ``stop_offset_samples`` exceeds the length of any
   recording (so one stop must fit all recordings), or if ``start_offset_samples`` is negative and :class:`mne.Epochs` is not used (it still
   drops such windows). These calls could return empty, truncated or fewer windows (:gh:`1834` by `Axel Coiffard-Donaty`_).
