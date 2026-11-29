@@ -47,6 +47,10 @@ Requirements
 Bug fixes
 ==========
 
+- ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
+  uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
+  with ``n_chans`` or ``n_times`` unknown, as ``CBraMod.from_pretrained("braindecode/cbramod-pretrained", n_outputs=4)`` (:gh:`1838` by `Raghav Rathi`_).
+
 - :class:`braindecode.models.STEEGFormer` largeV2 (``n_chans_pos=256``) resolves ``chs_info`` names, and HBN's ``E1`` ... ``E129``,
   to their slots instead of the identity mapping (:gh:`1836` by `Hamza Abdelhedi`_).
 
