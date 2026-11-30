@@ -49,7 +49,7 @@ Bug fixes
 
 - :class:`braindecode.modules.ChannelLayer` no longer copies a positioned scalp derivation such as ``C3-P3`` into target ``C3``
   as an observed channel, nor interpolates from it as a potential. Montages from ``mne.set_bipolar_reference`` now map
-  differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`1848` by `Axel Coiffard-Donaty`_).
 
 - ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
   uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
