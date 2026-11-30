@@ -236,7 +236,7 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         If True, keep complex spectrogram. If False, use power spectrogram.
         Only used when n_fft is not None.
     channel_dropout_prob : float, default=0.0
-        Probability of dropping each channel during training (0.0 to 1.0).
+        Probability of dropping each channel during training (at least 0.0, below 1.0).
         If 0.0, no channel dropout is applied.
     channel_dropout_type : str, optional
         If specified with chs_info, only drop channels of this type
@@ -827,6 +827,12 @@ class _ChannelDropout(nn.Module):
 
         if not 0.0 <= dropout_prob <= 1.0:
             raise ValueError(f"dropout_prob must be in [0.0, 1.0], got {dropout_prob}")
+        if dropout_prob == 1.0 and rescale:
+            # Dropping every channel would divide by zero when rescaling.
+            raise ValueError(
+                "dropout_prob=1.0 with rescale=True drops every channel; "
+                "use dropout_prob < 1.0 or rescale=False"
+            )
         if channel_type is not None and ch_info is None:
             raise ValueError("channel_type requires ch_info to be provided")
 
@@ -885,6 +891,10 @@ class _ChannelDropout(nn.Module):
             # Drop from any channel
             n_to_drop = max(1, int(channels * self.dropout_prob))
             drop_indices = torch.randperm(channels, device=x.device)[:n_to_drop]
+
+        # Rescaling divides by the surviving channels: never drop them all.
+        if self.rescale and len(drop_indices) >= channels:
+            drop_indices = drop_indices[: channels - 1]
 
         # Clone and apply dropout
         if len(drop_indices) > 0:
@@ -961,8 +971,8 @@ def _validate_brainmodule_params(
         (growth <= 0, "growth must be > 0"),
         (dilation_growth < 1, "dilation_growth must be >= 1"),
         (
-            not 0.0 <= channel_dropout_prob <= 1.0,
-            "channel_dropout_prob must be in [0.0, 1.0]",
+            not 0.0 <= channel_dropout_prob < 1.0,
+            "channel_dropout_prob must be in [0.0, 1.0)",
         ),
         (
             channel_dropout_type is not None and channel_dropout_prob == 0.0,

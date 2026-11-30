@@ -8,6 +8,7 @@ import copy
 import os
 import platform
 import warnings
+from functools import partial
 from glob import glob
 
 import mne
@@ -182,6 +183,35 @@ def test_preprocess_mne_windows_str(mne_windows_concat_ds):
 def test_preprocess_raw_callable_on_array(base_concat_ds):
     # Case tested in test_zscore_continuous
     pass
+
+
+class _Scale:
+    def __call__(self, x):
+        return x * 2
+
+
+@pytest.mark.parametrize("fn", [partial(multiply, 2), _Scale()])
+def test_preprocess_callable_without_name(base_concat_ds, fn):
+    raw = base_concat_ds.datasets[0].raw
+    before = raw.get_data(picks="eeg").copy()
+    with pytest.warns(UserWarning, match="cannot be saved"):
+        preprocess(base_concat_ds, [Preprocessor(fn)])
+    np.testing.assert_allclose(raw.get_data(picks="eeg"), before * 2)
+    assert Preprocessor(fn) == Preprocessor(fn)
+
+
+def test_callable_without_name_serialization_refuses_deserialize():
+    with pytest.warns(UserWarning, match="cannot be saved"):
+        serialized = Preprocessor(partial(multiply, 2)).serialize()
+    assert serialized["fn"] is None
+    assert serialized["fn_class"] == "functools.partial"
+    with pytest.raises(ValueError, match="Cannot deserialize"):
+        Preprocessor.deserialize(serialized)
+    # Distinct partials with equal func/args/kwargs compare equal.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert Preprocessor(partial(multiply, 2)) == Preprocessor(partial(multiply, 2))
+        assert Preprocessor(partial(multiply, 2)) != Preprocessor(partial(multiply, 3))
 
 
 def test_preprocess_windows_callable_on_array(windows_concat_ds):
@@ -1039,3 +1069,45 @@ def test_preprocess_overwrite_keeps_recordings_still_read_lazily(
     reloaded = load_concat_dataset(str(tmp_path), preload=True)
     for ds, x in zip(reloaded.datasets, signals):
         np.testing.assert_array_equal(ds.raw.get_data(), x)
+
+
+def test_drop_epochs_keeps_windows_targets_in_sync():
+    data = np.zeros((2, 1000))
+    for k in range(4):
+        data[:, 100 + 200 * k : 200 + 200 * k] = (k + 1) * 1e-6
+    raw = mne.io.RawArray(data, mne.create_info(["C3", "C4"], 100.0, "eeg"))
+    raw.set_annotations(
+        mne.Annotations([1, 3, 5, 7], [1] * 4, ["left", "right", "left", "right"])
+    )
+    ds = BaseConcatDataset([RawDataset(raw, {"subject": 1})])
+    windows = create_windows_from_events(
+        ds, use_mne_epochs=True, preload=True, mapping={"left": 0, "right": 1}
+    )
+    preprocess(windows, [Preprocessor("drop", indices=[0])])
+
+    md = windows.get_metadata()
+    wds = windows.datasets[0]
+    assert [windows[i][1] for i in range(len(windows))] == [1, 0, 1]
+    assert [windows[i][1] for i in range(len(windows))] == md["target"].tolist()
+    np.testing.assert_array_equal(
+        wds.crop_inds,
+        md[["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]].to_numpy(),
+    )
+
+
+def test_reassigning_dropped_windows_keeps_targets_in_sync():
+    data = np.zeros((2, 1000))
+    raw = mne.io.RawArray(data, mne.create_info(["C3", "C4"], 100.0, "eeg"))
+    raw.set_annotations(
+        mne.Annotations([1, 3, 5, 7], [1] * 4, ["left", "right", "left", "right"])
+    )
+    ds = BaseConcatDataset([RawDataset(raw, {"subject": 1})])
+    windows = create_windows_from_events(
+        ds, use_mne_epochs=True, preload=True, mapping={"left": 0, "right": 1}
+    )
+    wds = windows.datasets[0]
+    dropped = wds.windows.copy()
+    dropped.drop([0])
+    wds.windows = dropped
+    assert wds.y == [1, 0, 1]
+    assert len(wds) == 3
