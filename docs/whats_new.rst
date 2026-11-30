@@ -40,7 +40,7 @@ API and behavior changes
   that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.models.BrainModule` with ``subject_layers=True`` and ``n_fft`` now applies the subject layers
   before the STFT, as in brainmagick. Models trained with 2.0 in this configuration no longer load
-  (:gh:`0` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  (:gh:`1843` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Requirements
 ============
