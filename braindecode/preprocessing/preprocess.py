@@ -78,6 +78,11 @@ class Preprocessor(object):
     def __init__(self, fn: Callable | str, *, apply_on_array: bool = True, **kwargs):
         if hasattr(fn, "__name__") and fn.__name__ == "<lambda>":
             warn("Preprocessing choices with lambda functions cannot be saved.")
+        if callable(fn) and not hasattr(fn, "__name__"):
+            warn(
+                "Preprocessing choices with partials or callable objects "
+                "cannot be saved."
+            )
         if apply_on_array and not callable(fn):
             warn(
                 "apply_on_array can only be True if fn is a callable function. "
@@ -150,13 +155,16 @@ class Preprocessor(object):
         """
         out = {k: getattr(self, k) for k in self._init_attrs}
         if "fn" in out and callable(self.fn):
-            # partial objects and callable instances have no __name__
-            fn_cls = type(self.fn)
-            out["fn"] = (
-                getattr(self.fn, "__module__", fn_cls.__module__)
-                + "."
-                + getattr(self.fn, "__name__", fn_cls.__qualname__)
-            )
+            if hasattr(self.fn, "__name__"):
+                out["fn"] = self.fn.__module__ + "." + self.fn.__name__
+            else:
+                # Partials and callable instances hold arguments and state
+                # that a class path cannot recover. Keep the class only as
+                # a label; deserialize() refuses it explicitly instead of
+                # silently building the class itself.
+                fn_cls = type(self.fn)
+                out["fn"] = None
+                out["fn_class"] = fn_cls.__module__ + "." + fn_cls.__qualname__
         out["__class_path__"] = (
             self.__class__.__module__ + "." + self.__class__.__name__
         )
@@ -187,6 +195,14 @@ class Preprocessor(object):
 
         kwargs = data.pop("kwargs") if "kwargs" in data else {}
 
+        if "fn_class" in data:
+            raise ValueError(
+                f"Cannot deserialize a Preprocessor created from "
+                f"{data.pop('fn_class')}: partials and callable instances "
+                "hold arguments that cannot be serialized; re-create the "
+                "Preprocessor in code."
+            )
+
         fn = data.get("fn", None)
         if fn is not None and "." in fn:  # callable function
             fn_name = fn.split(".")[-1]
@@ -213,7 +229,15 @@ class Preprocessor(object):
         b = getattr(other, attr)
         if attr == "fn" and callable(a):
             if not (hasattr(a, "__name__") and hasattr(b, "__name__")):
-                return a == b  # partial objects and callable instances
+                # Partials compare structurally; other nameless callables
+                # (instances with state) only by identity.
+                if isinstance(a, partial) and isinstance(b, partial):
+                    return (
+                        a.func == b.func
+                        and a.args == b.args
+                        and a.keywords == b.keywords
+                    )
+                return a == b
             return a.__module__ == b.__module__ and a.__name__ == b.__name__
         if isinstance(a, np.ndarray):
             return np.array_equal(a, b)
