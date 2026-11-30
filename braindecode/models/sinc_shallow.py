@@ -108,7 +108,6 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         bandwidth: float = 4.0,
         pool_size: int = 55,
         pool_stride: int = 12,
-        batch_norm_momentum: float = 0.01,
         # braindecode parameters
         n_chans=None,
         n_outputs=None,
@@ -116,6 +115,8 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         input_window_seconds=None,
         sfreq=None,
         chs_info=None,
+        *,
+        batch_norm_momentum: float = 0.01,
     ):
         super().__init__(
             n_outputs=n_outputs,
