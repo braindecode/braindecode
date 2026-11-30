@@ -190,3 +190,42 @@ def test_topo_mode_perfect_attribution(chs_info):
     scores, _ = compute_metrics(reference.copy(), reference, chs_info=chs_info)
     assert np.all(scores[:, 1] > 0.99), f"Topo Cosine_absnorm: {scores[:, 1]}"
     assert np.all(scores[:, 9] > 0.99), f"Topo Pearson_absnorm: {scores[:, 9]}"
+
+
+def test_mass_accuracy_topperc_signed_explanations():
+    """RelevanceMassAccuracy_topperc uses |attr| in both numerator and denominator."""
+    idx = METRIC_NAMES.index("RelevanceMassAccuracy_topperc")
+
+    # 1) All-negative top-percentile values: A_topperc = [0, 0, -2, -1], GT on last two.
+    # 2) Mixed-sign top-percentile values: A_topperc = [0, -1, 0.5, 1] at prctile=25,
+    #    GT on last two -> 1.5 / (1.0 + 0.5 + 1.0) = 0.6 (not 1.5 / 0.5 = 3.0).
+    # 3) Zero-sum top-percentile values: A_topperc = [0, -1, 0, 1] at prctile=25,
+    #    GT on positions 1 and 3 -> 2.0 / 2.0 = 1.0 (not 0.0).
+    explanations = np.array(
+        [
+            [[-5.0, -4.0, -2.0, -1.0]],
+            [[-2.0, -1.0, 0.5, 1.0]],
+            [[-2.0, -1.0, 0.0, 1.0]],
+        ],
+        dtype=np.float64,
+    )
+    reference = np.array(
+        [
+            [[0.0, 0.0, 1.0, 1.0]],
+            [[0.0, 0.0, 1.0, 1.0]],
+            [[0.0, 1.0, 0.0, 1.0]],
+        ],
+        dtype=np.float64,
+    )
+
+    scores_neg, skipped_neg = compute_metrics(
+        explanations[:1], reference[:1], abs_explanation=True, prctile_val=50
+    )
+    scores_mixed, skipped_mixed = compute_metrics(
+        explanations[1:], reference[1:], prctile_val=25
+    )
+
+    assert skipped_neg == 0
+    assert skipped_mixed == 0
+    np.testing.assert_allclose(scores_neg[:, idx], [1.0])
+    np.testing.assert_allclose(scores_mixed[:, idx], [0.6, 1.0])

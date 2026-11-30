@@ -265,8 +265,9 @@ def _pearson(A, B):
 
 def _mass_acc(attr, gt_bool):
     """Fraction of attribution mass landing within GT-positive locations."""
-    correct = np.where(gt_bool, np.abs(attr), 0.0).sum(axis=1)
-    return _safe_div(correct, attr.sum(axis=1))
+    abs_attr = np.abs(attr)
+    correct = np.where(gt_bool, abs_attr, 0.0).sum(axis=1)
+    return _safe_div(correct, abs_attr.sum(axis=1))
 
 
 def _rank_acc(attr_topk, gt_bool):

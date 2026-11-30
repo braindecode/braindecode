@@ -47,6 +47,10 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.visualization.compute_metrics` sums absolute attribution values in the denominator of
+  ``RelevanceMassAccuracy_topperc``, keeping scores in ``[0, 1]`` for signed or all-negative maps
+  (by `Chen-Yang Su`_).
+
 - :class:`braindecode.modules.ChannelLayer` no longer copies a positioned scalp derivation such as ``C3-P3`` into target ``C3``
   as an observed channel, nor interpolates from it as a potential. Montages from ``mne.set_bipolar_reference`` now map
   differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`1848` by `Axel Coiffard-Donaty`_).
@@ -3775,3 +3779,4 @@ Authors
 .. _sixty-66: https://github.com/sixty-66
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
+.. _Chen-Yang Su: https://github.com/chenyangsu
