@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import copy
 import functools
@@ -33,7 +34,7 @@ import torch
 import torch.nn.functional as F
 from docstring_inheritance import NumpyDocstringInheritanceInitMeta
 from mne.utils import _soft_import
-from torch.nn.parameter import UninitializedParameter
+from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
 from torchinfo import ModelStatistics, summary
 
 from braindecode.functional.patches import pad_or_crop_to_patches, patch_count
@@ -1546,9 +1547,24 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
     def _probe_target(self):
         """The model to run on a probe input: a copy while a layer is lazy, so that
         the probe does not size that layer or fit the graph of GCNsNet."""
-        if any(isinstance(p, UninitializedParameter) for p in self.parameters()):
+        lazy = any(
+            isinstance(p, UninitializedParameter) for p in self.parameters()
+        ) or any(isinstance(b, UninitializedBuffer) for b in self.buffers())
+        if lazy:
             return copy.deepcopy(self)
         return self
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _preserved_rng(active: bool):
+        """Fork the global RNG while ``active``: lazy init on a probe copy
+        must not change what the user's next manual_seed produces."""
+        if not active:
+            yield
+            return
+        devices = [torch.cuda.current_device()] if torch.cuda.is_available() else []
+        with torch.random.fork_rng(devices=devices):
+            yield
 
     def get_output_shape(self) -> tuple[int, ...]:
         """Returns shape of neural network output for batch size equal 1.
@@ -1564,7 +1580,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         # afterwards (some may have been put in eval mode on purpose).
         modes = {module: module.training for module in model.modules()}
         model.eval()
-        with torch.inference_mode():
+        with self._preserved_rng(model is not self), torch.inference_mode():
             try:
                 ref = next(model.parameters(), torch.empty(0))
                 probe = torch.zeros(
@@ -2003,13 +2019,15 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         n_chans = self._signal_param("n_chans") or 1
         n_times = self._signal_param("n_times") or 200
 
-        statistics = summary(
-            self._probe_target(),
-            input_size=(1, n_chans, n_times),
-            col_names=col_names,
-            row_settings=row_settings,
-            verbose=0,
-        )
+        target = self._probe_target()
+        with self._preserved_rng(target is not self):
+            statistics = summary(
+                target,
+                input_size=(1, n_chans, n_times),
+                col_names=col_names,
+                row_settings=row_settings,
+                verbose=0,
+            )
         # torchinfo 1.8 also stores the summary layers in a module-level dict,
         # keyed by class name, whatever ``cache_forward_pass`` is: it kept the
         # last printed instance of each class alive. braindecode never reads it.

@@ -849,12 +849,16 @@ class _ResidualBlock(nn.Module):
             p = self.attention.dropout
             if self.training and p > 0.0:
                 n_rows = seq_first.shape[1] * self.attention.num_heads
-                keep = (
-                    value.new_empty(n_rows, seq_len, seq_len)
-                    .bernoulli_(1 - p)
-                    .diagonal(dim1=1, dim2=2)
-                    .div(1 - p)
-                )
+                if p >= 1.0:
+                    # Drop everything: no rescale (1 - p would divide by zero).
+                    keep = value.new_zeros(n_rows, seq_len)
+                else:
+                    keep = (
+                        value.new_empty(n_rows, seq_len, seq_len)
+                        .bernoulli_(1 - p)
+                        .diagonal(dim1=1, dim2=2)
+                        .div(1 - p)
+                    )
                 value = value.reshape(seq_len, n_rows, -1) * keep.t().unsqueeze(-1)
             h_attn = (
                 self.attention.out_proj(value.reshape(-1, embed_dim))
