@@ -47,6 +47,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.ChannelLayer` no longer copies a positioned scalp derivation such as ``C3-P3`` into target ``C3``
+  as an observed channel, nor interpolates from it as a potential. Montages from ``mne.set_bipolar_reference`` now map
+  differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`1848` by `Axel Coiffard-Donaty`_).
+
 - :func:`braindecode.modules.aggregate_probas` no longer reads outside its buffer for Fortran-ordered
   logits (for example a permuted tensor, then ``.numpy()``), which gave arbitrary values or a crash;
   outputs for other memory orders are unchanged (:gh:`1839` by `Axel Coiffard-Donaty`_).

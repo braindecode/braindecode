@@ -185,7 +185,9 @@ Positions and copies
 The layer is one matrix per montage, built the first time it sees that montage. A target
 channel found in the input is copied. An input channel matches by name, ignoring case,
 or by a legacy name (``T3`` is ``T7``, ``T5`` is ``P7``). An input channel whose name
-MNE does not know matches a target within 15 mm. Positions come from ``loc``, else from
+MNE does not know matches a target within 15 mm. A scalp derivation such as ``C3-P3``,
+which ``mne.set_bipolar_reference`` places at ``C3``, is not a potential: it is neither
+matched by position nor used to interpolate. Positions come from ``loc``, else from
 ``standard_1005`` by name. A target without a position, such as the ``SCALE`` channel of
 BENDR, is zero unless the input has it. A map whose row gain exceeds 2 warns, because it
 amplifies noise.
