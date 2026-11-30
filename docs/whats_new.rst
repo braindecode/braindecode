@@ -51,6 +51,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
+  ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
   channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
   ``interval[0]`` earlier, where ``dataset.get_data()`` puts them (:gh:`1849` by `Axel Coiffard-Donaty`_).
