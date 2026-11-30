@@ -1023,6 +1023,7 @@ Functions available in braindecode util module.
 
      set_random_seeds
      resolve_montage_name
+     channel_type_of
 
 ***************
  Visualization

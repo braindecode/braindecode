@@ -147,6 +147,11 @@ Bug fixes
 Code health
 ============
 
+- Channel-type parsing of ``chs_info`` dicts now lives in one place,
+  :func:`braindecode.util.channel_type_of`, used by
+  :class:`braindecode.modules.ChannelLayer` and
+  :class:`braindecode.models.BrainModule` (by `Bruno Aristimunha`_).
+
 - Twelve model docstrings (BIOT, CBraMod, CodeBrain, EEGPT, SPARCNet and others) now document every
   constructor argument, and a test fails when a model adds one without documenting it
   (:gh:`1829` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

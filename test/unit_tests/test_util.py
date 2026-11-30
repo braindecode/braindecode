@@ -19,6 +19,7 @@ from sklearn.utils import check_random_state
 from braindecode.util import (
     _cov_and_var_to_corr,
     _cov_to_corr,
+    channel_type_of,
     corr,
     cov,
     create_mne_dummy_raw,
@@ -585,6 +586,21 @@ def test_eegpt_channel_building_raises_no_future_warning():
 
         channels = _get_eegpt_channels()
     assert len(channels) > 0
+
+
+def test_channel_type_of_reads_every_chs_info_dialect():
+    # Hand-written: string ch_type, any case
+    assert channel_type_of({"ch_name": "C3", "ch_type": "EEG"}) == "eeg"
+    # Synthetic: string kind
+    assert channel_type_of({"ch_name": "A1", "kind": "ref"}) == "ref"
+    # Incomplete int kind: plain FIFF name, no MNE call needed
+    assert channel_type_of({"ch_name": "C3", "kind": 2}) == "eeg"
+    # Missing / unknown kinds resolve to None, never raise
+    assert channel_type_of({"ch_name": "C3"}) is None
+    assert channel_type_of({"ch_name": "C3", "kind": 999}) is None
+    # Real MNE dicts: EOG only exists in the FIFF vocabulary
+    info = mne.create_info(["C3", "EOG"], 100.0, ["eeg", "eog"])
+    assert [channel_type_of(ch) for ch in info["chs"]] == ["eeg", "eog"]
 
 
 @pytest.mark.parametrize("name", ["EEGClassifier", "EEGRegressor"])
