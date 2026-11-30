@@ -76,7 +76,7 @@ Bug fixes
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
-- :func:`braindecode.visualization.cascading_layer_reset` and ``reset_parameters`` now redraw the weights of :class:`~braindecode.modules.Conv2dWithConstraint`, :class:`~braindecode.modules.Conv1dWithConstraint`, :class:`~braindecode.modules.LinearWithConstraint` and :class:`~braindecode.modules.MaxNormLinear` (for example in EEGNet), and reset ``nn.MultiheadAttention``; before, trained weights stayed (:gh:`NNNN` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.visualization.cascading_layer_reset` and ``reset_parameters`` now redraw the weights of :class:`~braindecode.modules.Conv2dWithConstraint`, :class:`~braindecode.modules.Conv1dWithConstraint`, :class:`~braindecode.modules.LinearWithConstraint` and :class:`~braindecode.modules.MaxNormLinear` (for example in EEGNet), and reset ``nn.MultiheadAttention``; before, trained weights stayed (:gh:`1864` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
   channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
