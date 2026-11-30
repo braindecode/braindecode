@@ -470,6 +470,8 @@ def _preprocess(
         processed = _preprocess_raw_or_epochs(ds.windows, preprocessors)
         if processed is not ds.windows:
             ds.windows = processed
+        # Dropping epochs leaves the cached metadata, crop_inds and y stale.
+        ds._sync_with_windows()
     else:
         raise ValueError(
             "Can only preprocess concatenation of RecordDataset, "

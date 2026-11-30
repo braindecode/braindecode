@@ -51,6 +51,9 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.preprocess` keeps ``y``, ``crop_inds`` and ``metadata`` of a windows dataset in step with the epochs
+  after ``drop`` or ``drop_bad``; before, windows after a dropped one got the label of another window (:gh:`1859` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - Fix :func:`braindecode.preprocessing.preprocess` raising ``AttributeError`` after it changed the first recording
   when a :class:`~braindecode.preprocessing.Preprocessor` gets a ``functools.partial`` or a callable instance.
   Such preprocessors apply normally but cannot be saved; their serialization records the callable's class
