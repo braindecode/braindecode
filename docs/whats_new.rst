@@ -49,7 +49,7 @@ Bug fixes
 
 - :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
   channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
-  ``interval[0]`` earlier, where ``dataset.get_data()`` puts them (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  ``interval[0]`` earlier, where ``dataset.get_data()`` puts them (:gh:`1849` by `Axel Coiffard-Donaty`_).
 
 - ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
   uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
