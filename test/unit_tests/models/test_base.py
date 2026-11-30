@@ -28,6 +28,7 @@ from braindecode.models import (
     CBraMod,
     Deep4Net,
     EEGNet,
+    GCNsNet,
     ShallowFBCSPNet,
 )
 from braindecode.models.base import EEGModuleMixin
@@ -835,6 +836,31 @@ def test_get_output_shape_leaves_batchnorm_stats_and_modes_unchanged():
     for module in EEGNet(n_chans=4, n_outputs=2, n_times=256).modules():
         if isinstance(module, nn.BatchNorm2d):
             assert int(module.num_batches_tracked) == 0
+
+
+def test_probing_a_lazy_model_leaves_it_unbuilt():
+    model = GCNsNet(
+        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+    )
+    model.dropout.eval()
+    modes = [m.training for m in model.modules()]
+    buffers = {name: buffer.clone() for name, buffer in model.named_buffers()}
+
+    str(model)
+    assert model.get_output_shape() == (1, 2)
+
+    assert not model.graph_initialized
+    assert [m.training for m in model.modules()] == modes
+    after = dict(model.named_buffers())  # a fitted graph adds buffers
+    assert after.keys() == buffers.keys()
+    assert all(torch.equal(after[name], buffers[name]) for name in buffers)
+    model(torch.randn(3, 4, 50)).sum().backward()
+
+
+def test_printing_a_model_without_n_chans_leaves_n_chans_open():
+    model = CBraMod(n_outputs=2, n_times=400, n_layer=1)
+    str(model)
+    assert model(torch.randn(1, 3, 400)).shape == (1, 2)
 
 
 @pytest.mark.parametrize("route", ["from_config", "from_pretrained", "pydantic", "coder"])

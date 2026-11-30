@@ -2043,6 +2043,27 @@ def test_to_epochs_dataset_is_consistent(lazy_loadable_dataset):
         assert crop_epo == crop_eeg
 
 
+def test_to_epochs_dataset_keeps_windows_in_bad_annotations():
+    raw = mne.io.RawArray(
+        np.arange(2000.0).reshape(2, 1000), mne.create_info(["C3", "C4"], 100.0, "eeg")
+    )
+    raw.set_annotations(mne.Annotations([2.0], [1.0], ["BAD_muscle"]))
+    ds = BaseConcatDataset([RawDataset(raw, {"target": 0}, target_name="target")])
+    windows = create_fixed_length_windows(
+        ds,
+        window_size_samples=100,
+        window_stride_samples=100,
+        on_last_window="overlap",
+        use_mne_epochs=False,
+    )
+
+    epochs_ds = windows.to_epochs_dataset()
+
+    assert len(epochs_ds) == len(windows)
+    for i in range(len(windows)):
+        np.testing.assert_array_equal(epochs_ds[i][0], windows[i][0])
+
+
 @pytest.fixture(
     params=[
         pytest.param(

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import contextvars
+import copy
 import functools
 import inspect
 import json
@@ -1542,6 +1543,13 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
                 out["embedding"] = self._pool_embedding(out["features"])
         return out
 
+    def _probe_target(self):
+        """The model to run on a probe input: a copy while a layer is lazy, so that
+        the probe does not size that layer or fit the graph of GCNsNet."""
+        if any(isinstance(p, UninitializedParameter) for p in self.parameters()):
+            return copy.deepcopy(self)
+        return self
+
     def get_output_shape(self) -> tuple[int, ...]:
         """Returns shape of neural network output for batch size equal 1.
 
@@ -1550,22 +1558,23 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         output_shape : tuple[int, ...]
             shape of the network output for `batch_size==1` (1, ...)
         """
+        model = self._probe_target()
         # Run in eval mode, so that the probe input does not update BatchNorm
         # running stats or draw dropout masks; restore each module's own mode
         # afterwards (some may have been put in eval mode on purpose).
-        modes = {module: module.training for module in self.modules()}
-        self.eval()
+        modes = {module: module.training for module in model.modules()}
+        model.eval()
         with torch.inference_mode():
             try:
-                ref = next(self.parameters(), torch.empty(0))
+                ref = next(model.parameters(), torch.empty(0))
                 probe = torch.zeros(
                     self.input_shape, dtype=ref.dtype, device=ref.device
                 )
-                (probe,), _ = self._prepare_inputs((probe,), {})
+                (probe,), _ = model._prepare_inputs((probe,), {})
                 return tuple(
                     type(self)
                     .forward(  # the backbone, on its own channels
-                        self,
+                        model,
                         probe,
                     )
                     .shape
@@ -1995,7 +2004,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         n_times = self._signal_param("n_times") or 200
 
         statistics = summary(
-            self,
+            self._probe_target(),
             input_size=(1, n_chans, n_times),
             col_names=col_names,
             row_settings=row_settings,
@@ -2070,7 +2079,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         table = str(self.get_torchinfo_statistics())
         if not self.__dict__.get("_pretrained_provenance"):
             return table
-        data = self._pretrained_summary()  # torchinfo may initialise a lazy head
+        data = self._pretrained_summary()
         source = data["source"]
         repo = source["repo_id"]
         revision = source.get("commit") or source.get("revision")
