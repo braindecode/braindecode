@@ -1399,6 +1399,13 @@ def _overwrite_conflicts(datasets, path, offset):
 
 
 @register_dataset
+def _json_default(obj):
+    """Store numpy scalars and arrays in a kwargs JSON file as Python values."""
+    if isinstance(obj, (np.generic, np.ndarray)):
+        return obj.tolist()
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
 class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     """A base class for concatenated datasets.
 
@@ -2042,7 +2049,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                 kwargs = getattr(self, kwarg_name)
                 if kwargs is not None:
                     with open(kwargs_path, "w") as f:
-                        json.dump(kwargs, f)
+                        json.dump(kwargs, f, default=_json_default)
 
     @property
     def description(self) -> pd.DataFrame:
@@ -2256,7 +2263,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                 kwargs = [(cls.__name__, settings)]
             if kwargs is not None:
                 with open(os.path.join(sub_dir, f"{kwargs_name}.json"), "w") as f:
-                    json.dump(kwargs, f, indent=2)
+                    json.dump(kwargs, f, indent=2, default=_json_default)
 
     @staticmethod
     def _save_target_name(sub_dir, ds):
