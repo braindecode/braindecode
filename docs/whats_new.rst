@@ -992,6 +992,9 @@ Code health
 Bugs
 ====
 
+- :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
+  not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :meth:`~braindecode.models.EEGModuleMixin.from_pretrained` downloads the model card (``README.md``) before the weights,
   so ``model.card_data`` is set for Hub checkpoints again; with ``local_files_only`` or ``HF_HUB_OFFLINE`` it reads only
   the cache, with no network request (:gh:`1804`, :gh:`1807` by `Bruno Aristimunha`_).
