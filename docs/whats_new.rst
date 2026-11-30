@@ -54,6 +54,11 @@ Bug fixes
 - :func:`braindecode.preprocessing.preprocess` keeps ``y``, ``crop_inds`` and ``metadata`` of a windows dataset in step with the epochs
   after ``drop`` or ``drop_bad``; before, windows after a dropped one got the label of another window (:gh:`1859` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+- Fix :func:`braindecode.preprocessing.preprocess` raising ``AttributeError`` after it changed the first recording
+  when a :class:`~braindecode.preprocessing.Preprocessor` gets a ``functools.partial`` or a callable instance.
+  Such preprocessors apply normally but cannot be saved; their serialization records the callable's class
+  and ``deserialize`` refuses it explicitly (:gh:`1861` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, runs a copy and leaves the model unbuilt:
   :class:`~braindecode.models.GCNsNet` without ``adjacency`` then fits its graph on the training data, not on the probe input,
   and CBraMod and CSBrain without ``n_chans`` or ``n_times`` no longer keep the shape of that input (:gh:`1860` by `Axel Coiffard-Donaty`_).
@@ -994,6 +999,9 @@ Code health
 
 Bugs
 ====
+
+- :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
+  not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :meth:`~braindecode.models.EEGModuleMixin.from_pretrained` downloads the model card (``README.md``) before the weights,
   so ``model.card_data`` is set for Hub checkpoints again; with ``local_files_only`` or ``HF_HUB_OFFLINE`` it reads only
