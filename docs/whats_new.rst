@@ -139,6 +139,9 @@ Bug fixes
   ``7 * n_filters_time``; before, any ``n_filters_time`` other than 2 built and then failed in ``forward``
   (:gh:`1850` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+- :class:`braindecode.models.BrainModule` with ``channel_dropout_type`` set now selects channels from MNE ``chs_info``;
+  before, it dropped no channel for such input (:gh:`1854` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 Code health
 ============
 
