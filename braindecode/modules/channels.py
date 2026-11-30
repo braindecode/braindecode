@@ -6,8 +6,9 @@
 Every strategy is a matrix ``W`` (K x C) from the C input channels to the K
 target channels. Names are copied first (case-insensitive, then legacy names
 such as T3 = T7); an input whose name MNE does not know is copied to a target
-within 15 mm. A channel named ``A-B`` is ``V(A) - V(B)`` (BIOT), so a target
-that is a combination of measured channels is computed exactly
+within 15 mm, unless it is a scalp derivation such as ``C3-P3``. A channel
+named ``A-B`` is ``V(A) - V(B)`` (BIOT), so a target that is a combination of
+measured channels is computed exactly
 (:func:`braindecode.functional.exact_derivation`): ``F3-C3`` from ``C3-F3``,
 ``F3-P3`` from ``F3-C3`` and ``C3-P3``, ``F3-C3`` from ``F3`` and ``C3``. The
 strategy fills the other targets that have a position from the positioned
@@ -61,6 +62,18 @@ def _standard_positions() -> dict[str, np.ndarray]:
     std = mne.channels.make_standard_montage(resolve_montage_name("standard_1005"))
     std.apply_trans(mne.channels.compute_native_head_t(std))
     return {n.lower(): p for n, p in std.get_positions()["ch_pos"].items()}
+
+
+def _is_scalp_derivation(name: str) -> bool:
+    """Whether ``name`` (an ``EEG`` prefix aside) is ``A-B`` between two 10-05
+    electrodes, B not a mastoid or ear reference (M1, M2, A1, A2)."""
+    ends = channel_electrodes(re.sub(r"^eeg\s+", "", name.strip(), flags=re.I))
+    table = _standard_positions()
+    return (
+        len(ends) == 2
+        and all(e.lower() in table for e in ends)
+        and ends[1].lower() not in ("m1", "m2", "a1", "a2")
+    )
 
 
 def _resolve(chs_info: list[dict]):
@@ -446,6 +459,10 @@ class ChannelLayer(nn.Module):
         alias = np.nan_to_num(cdist(tstd, std), nan=np.inf) < 1e-6
         dist = np.nan_to_num(cdist(tpos, pos), nan=np.inf)
         near = np.where(np.isnan(std).any(1), dist, np.inf)
+        # A scalp derivation (C3-P3, placed at C3 by mne.set_bipolar_reference) is no
+        # potential: neither copied by position nor interpolated from (`use` below).
+        scalp_pair = np.array([_is_scalp_derivation(n) for n in names], bool)
+        near[:, scalp_pair] = np.inf
         # Names before positions: B-A shares the midpoint of A-B but needs -1.
         kept = np.flatnonzero(keep)
         derived, exact = exact_derivation(mono, [names[j] for j in kept])
@@ -487,7 +504,7 @@ class ChannelLayer(nn.Module):
                 UserWarning,
                 stacklevel=4,
             )
-        use = keep & np.isfinite(pos).all(1)
+        use = keep & np.isfinite(pos).all(1) & ~scalp_pair
         if todo.any() and use.sum() < _MIN_POSITIONS[self.strategy]:
             raise ValueError(
                 f"Strategy {self.strategy!r} needs at least {_MIN_POSITIONS[self.strategy]} channels with a position; got {int(use.sum())} of {names}. Supply 'loc' or standard 10-05 names."
