@@ -148,8 +148,16 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         self.n_filters = len(low_freqs)
 
         # A filter whose low cutoff reaches Nyquist has zero bandwidth: 0/0 -> NaN.
+        # Mirror build_sinc_filters: the effective cutoff is min_freq + abs(low).
         # (Python floats: this must also run when built on the meta device.)
-        highest_cutoff = min_freq + first_freq + (self.n_filters - 1) * freq_stride
+        if bandwidth == 0:
+            raise ValueError(
+                "bandwidth must be non-zero: a zero bandwidth gives 0/0 -> NaN filters."
+            )
+        highest_cutoff = min_freq + max(
+            (abs(first_freq + i * freq_stride) for i in range(self.n_filters)),
+            default=0.0,
+        )
         if self.sfreq is not None and highest_cutoff >= self.sfreq / 2:
             raise ValueError(
                 f"The highest initial low cutoff ({highest_cutoff:g} Hz, "

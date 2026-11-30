@@ -3466,6 +3466,19 @@ def test_brain_module_channel_dropout(brain_module_params, dropout_prob):
         assert model.channel_dropout is not None
 
 
+def test_brain_module_subject_layers_run_before_stft(brain_module_params):
+    """Subject layers map the n_chans electrodes, not the STFT channels."""
+    params = {**brain_module_params, "subject_layers": True, "subject_dim": 8}
+    params["n_subjects"] = 3
+    params["n_fft"] = 64
+    model = BrainModule(**params)
+    n_chans = params["n_chans"]
+    weights = model.subject_layers_module.weights
+    assert weights.shape == (3, n_chans, n_chans)
+    x = torch.randn(2, n_chans, params["n_times"])
+    assert model(x, torch.tensor([0, 2])).shape == (2, params["n_outputs"])
+
+
 def test_brain_module_channel_dropout_eval_mode(brain_module_params):
     """Test channel dropout is disabled in eval mode (deterministic)."""
     set_random_seeds(0, False)
@@ -6272,6 +6285,11 @@ def _cz():
         ),
         ("DGCNN", dict(chs_info=_cz(), n_times=1000), "at least 2 channels"),
         (
+            "EEGITNet",
+            dict(n_chans=3, n_times=500, sfreq=125.0, n_filters_time=4),
+            "tcn_in_channel",
+        ),
+        (
             "REVE",
             dict(chs_info=[{"ch_name": "Cz"}], n_times=100, on_non_divisible="crop"),
             "full patch",
@@ -6295,6 +6313,21 @@ def _cz():
             "SincShallowNet",
             dict(n_chans=2, n_times=512, sfreq=64.0),
             "Nyquist",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=74.0),
+            "Nyquist",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=64.0, first_freq=-40.0),
+            "Nyquist",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=200.0, bandwidth=0),
+            "bandwidth must be non-zero",
         ),
         ("TMSANet", dict(n_chans=2, n_times=20), "at least pool_size"),
     ],

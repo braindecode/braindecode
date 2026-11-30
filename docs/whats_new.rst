@@ -38,6 +38,9 @@ API and behavior changes
 - Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
   and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
   that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.models.BrainModule` with ``subject_layers=True`` and ``n_fft`` now applies the subject layers
+  before the STFT, as in brainmagick. Models trained with 2.0 in this configuration no longer load
+  (:gh:`1843` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Requirements
 ============
@@ -112,10 +115,14 @@ Bug fixes
   ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
   pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
 
-- :class:`braindecode.models.SincShallowNet` with default filter settings and
-  ``sfreq`` up to 74 Hz returned NaN. It now raises a ``ValueError`` at construction when
-  a filter starts at or above ``sfreq / 2`` (:gh:`1851` by
+- :class:`braindecode.models.SincShallowNet` now raises a ``ValueError`` at construction when
+  a filter starts at or above ``sfreq / 2``, or with ``bandwidth=0``; before, a cutoff landing
+  exactly on Nyquist (for example the defaults at ``sfreq=64``) returned NaN (:gh:`1851` by
   `@ptlnextdoor <https://github.com/ptlnextdoor>`_).
+
+- :class:`~braindecode.models.EEGITNet` raises a ``ValueError`` at construction when ``tcn_in_channel`` is not
+  ``7 * n_filters_time``; before, any ``n_filters_time`` other than 2 built and then failed in ``forward``
+  (:gh:`1850` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Code health
 ============
