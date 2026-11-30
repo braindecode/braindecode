@@ -788,10 +788,11 @@ def _channel_type_of(ch: dict) -> str | None:
     kind = ch.get("kind")
     if isinstance(kind, str) or kind is None:
         return kind
-    try:
-        return mne.channel_type({"chs": [ch]}, 0)
-    except (KeyError, ValueError):
+    # mne.channel_type reads kind and coil_type; incomplete dicts stay
+    # unselected instead of raising, as they did before.
+    if "coil_type" not in ch:
         return None
+    return mne.channel_type({"chs": [ch]}, 0)
 
 
 class _ChannelDropout(nn.Module):
