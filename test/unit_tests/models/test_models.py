@@ -3592,6 +3592,24 @@ def test_brain_module_channel_dropout_type_reads_mne_chs_info():
     assert model.channel_dropout.droppable_indices == [0, 1, 2]
 
 
+def test_brain_module_channel_dropout_type_reads_string_kind():
+    """String-``kind`` dicts (braindecode's synthetic dialect) still select."""
+    model = BrainModule(
+        n_chans=2,
+        n_outputs=2,
+        n_times=1000,
+        hidden_dim=32,
+        depth=1,
+        channel_dropout_prob=0.5,
+        channel_dropout_type="eeg",
+        chs_info=[
+            {"ch_name": "Fp1", "kind": "eeg"},
+            {"ch_name": "A1", "kind": "ref"},
+        ],
+    )
+    assert model.channel_dropout.droppable_indices == [0]
+
+
 # ============================================================================
 # GLU (Gated Linear Units) Tests
 # ============================================================================

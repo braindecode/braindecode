@@ -775,6 +775,25 @@ class _ScaledEmbedding(nn.Module):
         return self.embedding(x) * self.scale
 
 
+def _channel_type_of(ch: dict) -> str | None:
+    """Channel type of one ``chs_info`` dict, in either dialect.
+
+    Hand-written dicts carry a string ``ch_type`` (or string ``kind``);
+    MNE ``info["chs"]`` dicts carry no ``ch_type`` and a FIFF-int
+    ``kind``, which :func:`mne.channel_type` translates. Malformed
+    dicts give ``None`` (never selected), as before.
+    """
+    if "ch_type" in ch:
+        return ch["ch_type"]
+    kind = ch.get("kind")
+    if isinstance(kind, str) or kind is None:
+        return kind
+    try:
+        return mne.channel_type({"chs": [ch]}, 0)
+    except (KeyError, ValueError):
+        return None
+
+
 class _ChannelDropout(nn.Module):
     """Channel dropout with rescaling and optional ch_info support.
 
@@ -788,8 +807,9 @@ class _ChannelDropout(nn.Module):
         Probability of dropping each channel (0.0 to 1.0).
         If 0.0, no dropout is applied.
     ch_info : list of dict, optional
-        Channel information from MNE (e.g., from raw.info['chs']).
-        Each dict should have 'ch_name' and 'ch_type' keys.
+        Channel information (e.g., from raw.info['chs']).
+        Each dict should have 'ch_name' and a channel type: a string
+        'ch_type' (or string 'kind'), or MNE's FIFF-int 'kind'.
         If provided, enables selective channel dropout by type.
     channel_type : str, optional
         If specified with ch_info, only drop channels of this type
@@ -842,12 +862,7 @@ class _ChannelDropout(nn.Module):
                 self.droppable_indices = [
                     i
                     for i, ch in enumerate(ch_info)
-                    # MNE ``info["chs"]`` entries have no "ch_type" key
-                    if ch.get("ch_type") == channel_type
-                    or (
-                        "ch_type" not in ch
-                        and mne.channel_type({"chs": [ch]}, 0) == channel_type
-                    )
+                    if _channel_type_of(ch) == channel_type
                 ]
             else:
                 # Drop any channel
