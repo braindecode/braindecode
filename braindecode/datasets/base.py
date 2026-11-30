@@ -1129,6 +1129,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
             tmax=input_window_seconds,
             metadata=self.metadata.copy(),
             baseline=None,
+            reject_by_annotation=False,
         )
         # we skip dropping bads to be consistent with EEGWindowsDataset:
         epochs._bad_dropped = True
