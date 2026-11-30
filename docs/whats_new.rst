@@ -126,6 +126,15 @@ Bug fixes
   ``input_window_seconds``) is below their minimum, instead of building and failing
   in every forward (:gh:`1852` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+- :class:`braindecode.models.SincShallowNet` now raises a ``ValueError`` at construction when
+  a filter starts at or above ``sfreq / 2``, or with ``bandwidth=0``; before, a cutoff landing
+  exactly on Nyquist (for example the defaults at ``sfreq=64``) returned NaN (:gh:`1851` by
+  `@ptlnextdoor <https://github.com/ptlnextdoor>`_).
+
+- :class:`~braindecode.models.EEGITNet` raises a ``ValueError`` at construction when ``tcn_in_channel`` is not
+  ``7 * n_filters_time``; before, any ``n_filters_time`` other than 2 built and then failed in ``forward``
+  (:gh:`1850` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 Code health
 ============
 

@@ -6312,6 +6312,11 @@ def _cz():
         ("TFMTokenizer", dict(n_chans=2, n_times=99, sfreq=200.0), "at least"),
         ("TIDNet", dict(n_chans=2, n_times=14), "at least"),
         (
+            "EEGITNet",
+            dict(n_chans=3, n_times=500, sfreq=125.0, n_filters_time=4),
+            "tcn_in_channel",
+        ),
+        (
             "REVE",
             dict(chs_info=[{"ch_name": "Cz"}], n_times=100, on_non_divisible="crop"),
             "full patch",
@@ -6330,6 +6335,26 @@ def _cz():
             "SincShallowNet",
             dict(n_chans=2, n_times=20, sfreq=128.0, padding="valid"),
             "fewer than pool_size",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=64.0),
+            "Nyquist",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=74.0),
+            "Nyquist",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=64.0, first_freq=-40.0),
+            "Nyquist",
+        ),
+        (
+            "SincShallowNet",
+            dict(n_chans=2, n_times=512, sfreq=200.0, bandwidth=0),
+            "bandwidth must be non-zero",
         ),
         ("SignalJEPA_PostLocal", dict(n_chans=2, n_times=151, sfreq=128.0), "at least"),
         (
