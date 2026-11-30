@@ -38,6 +38,9 @@ API and behavior changes
 - Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
   and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
   that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.models.BrainModule` with ``subject_layers=True`` and ``n_fft`` now applies the subject layers
+  before the STFT, as in brainmagick. Models trained with 2.0 in this configuration no longer load
+  (:gh:`1843` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Requirements
 ============
