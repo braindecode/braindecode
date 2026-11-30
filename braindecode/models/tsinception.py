@@ -95,6 +95,9 @@ class TSception(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
+        if pool_size < 4:
+            # The spatial blocks pool time by ``pool_size // 4``.
+            raise ValueError(f"pool_size must be >= 4, got {pool_size}.")
         self.activation = activation
         self.pool_size = pool_size
         self.inception_windows = inception_windows
