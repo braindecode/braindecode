@@ -1709,7 +1709,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             split_ids = by
         else:
             # assume list(int)
-            if not isinstance(by[0], list):
+            if np.ndim(by[0]) == 0:
                 by = [by]
             # assume list(list(int))
             split_ids = {split_i: split for split_i, split in enumerate(by)}
