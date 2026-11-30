@@ -33,6 +33,13 @@ Enhancements
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+Bugs
+====
+
+- Fix :func:`braindecode.preprocessing.preprocess` raising ``AttributeError`` after it changed the first recording
+  when a :class:`~braindecode.preprocessing.Preprocessor` gets a ``functools.partial`` or a callable instance
+  (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 API and behavior changes
 ========================
 

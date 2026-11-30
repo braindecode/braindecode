@@ -150,7 +150,13 @@ class Preprocessor(object):
         """
         out = {k: getattr(self, k) for k in self._init_attrs}
         if "fn" in out and callable(self.fn):
-            out["fn"] = self.fn.__module__ + "." + self.fn.__name__
+            # partial objects and callable instances have no __name__
+            fn_cls = type(self.fn)
+            out["fn"] = (
+                getattr(self.fn, "__module__", fn_cls.__module__)
+                + "."
+                + getattr(self.fn, "__name__", fn_cls.__qualname__)
+            )
         out["__class_path__"] = (
             self.__class__.__module__ + "." + self.__class__.__name__
         )
@@ -206,6 +212,8 @@ class Preprocessor(object):
         a = getattr(self, attr)
         b = getattr(other, attr)
         if attr == "fn" and callable(a):
+            if not (hasattr(a, "__name__") and hasattr(b, "__name__")):
+                return a == b  # partial objects and callable instances
             return a.__module__ == b.__module__ and a.__name__ == b.__name__
         if isinstance(a, np.ndarray):
             return np.array_equal(a, b)

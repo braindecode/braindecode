@@ -8,6 +8,7 @@ import copy
 import os
 import platform
 import warnings
+from functools import partial
 from glob import glob
 
 import mne
@@ -182,6 +183,20 @@ def test_preprocess_mne_windows_str(mne_windows_concat_ds):
 def test_preprocess_raw_callable_on_array(base_concat_ds):
     # Case tested in test_zscore_continuous
     pass
+
+
+class _Scale:
+    def __call__(self, x):
+        return x * 2
+
+
+@pytest.mark.parametrize("fn", [partial(multiply, 2), _Scale()])
+def test_preprocess_callable_without_name(base_concat_ds, fn):
+    raw = base_concat_ds.datasets[0].raw
+    before = raw.get_data(picks="eeg").copy()
+    preprocess(base_concat_ds, [Preprocessor(fn)])
+    np.testing.assert_allclose(raw.get_data(picks="eeg"), before * 2)
+    assert Preprocessor(fn) == Preprocessor(fn)
 
 
 def test_preprocess_windows_callable_on_array(windows_concat_ds):
