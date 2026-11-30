@@ -825,6 +825,12 @@ class _ChannelDropout(nn.Module):
 
         if not 0.0 <= dropout_prob <= 1.0:
             raise ValueError(f"dropout_prob must be in [0.0, 1.0], got {dropout_prob}")
+        if dropout_prob == 1.0 and rescale:
+            # Dropping every channel would divide by zero when rescaling.
+            raise ValueError(
+                "dropout_prob=1.0 with rescale=True drops every channel; "
+                "use dropout_prob < 1.0 or rescale=False"
+            )
         if channel_type is not None and ch_info is None:
             raise ValueError("channel_type requires ch_info to be provided")
 
