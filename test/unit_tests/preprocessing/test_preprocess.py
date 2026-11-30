@@ -18,7 +18,6 @@ from numpy import multiply
 
 from braindecode.datasets import BaseConcatDataset, MOABBDataset, RawDataset
 from braindecode.datautil.serialization import load_concat_dataset
-from braindecode.preprocessing import create_windows_from_events
 from braindecode.preprocessing.preprocess import (
     Preprocessor,
     _replace_inplace,
