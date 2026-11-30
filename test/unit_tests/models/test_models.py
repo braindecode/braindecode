@@ -1391,6 +1391,20 @@ def test_blanco_2020(n_channels, sfreq, n_groups, n_classes, input_size_s):
     )
 
 
+@pytest.mark.parametrize("n_chans,n_params", [(1, 13485), (2, 13625)])
+def test_blanco_2020_full_convs_match_paper_parameter_count(n_chans, n_params):
+    model = SleepStagerBlanco2020(
+        n_chans=n_chans, sfreq=100.0, n_times=3000, n_outputs=5, depthwise=False
+    )
+    assert sum(p.numel() for p in model.parameters()) == n_params
+
+
+def test_blanco_2020_default_stays_depthwise():
+    # Lock the default: flipping depthwise to False must fail a test.
+    model = SleepStagerBlanco2020(n_chans=2, sfreq=100.0, n_times=3000, n_outputs=5)
+    assert sum(p.numel() for p in model.parameters()) == 2845
+
+
 def test_blanco_2020_feats():
     n_channels = 2
     sfreq = 50
