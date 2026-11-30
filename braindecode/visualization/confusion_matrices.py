@@ -115,7 +115,7 @@ def plot_confusion_matrix(
                 this_font_weight = "bold"
             else:
                 this_font_weight = fontweight
-            annotate_str = "{:d}".format(confusion_mat[x][y])
+            annotate_str = "{:g}".format(confusion_mat[x][y])
             annotate_str += "\n"
             ax.annotate(
                 annotate_str.format(confusion_mat[x][y]),

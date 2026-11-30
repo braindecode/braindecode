@@ -33,6 +33,12 @@ Enhancements
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+Bugs
+====
+
+- :func:`braindecode.visualization.plot_confusion_matrix` accepts a float matrix (a fold mean or a normalized matrix) instead of raising ``ValueError: Unknown format code 'd'``;
+  integer counts print as before (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 API and behavior changes
 ========================
 
