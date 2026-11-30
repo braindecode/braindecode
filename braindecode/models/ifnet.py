@@ -193,6 +193,7 @@ class IFNet(EEGModuleMixin, nn.Module, license="mit"):
         self.on_non_divisible = "pad"
         self._snaps_in_prepare_inputs = False
         self._min_n_times = self.stride_factor
+        self._check_declared_n_times()
 
         # Initialize parameters
         self._init_parameters()

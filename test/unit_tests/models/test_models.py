@@ -1391,6 +1391,20 @@ def test_blanco_2020(n_channels, sfreq, n_groups, n_classes, input_size_s):
     )
 
 
+@pytest.mark.parametrize("n_chans,n_params", [(1, 13485), (2, 13625)])
+def test_blanco_2020_full_convs_match_paper_parameter_count(n_chans, n_params):
+    model = SleepStagerBlanco2020(
+        n_chans=n_chans, sfreq=100.0, n_times=3000, n_outputs=5, depthwise=False
+    )
+    assert sum(p.numel() for p in model.parameters()) == n_params
+
+
+def test_blanco_2020_default_stays_depthwise():
+    # Lock the default: flipping depthwise to False must fail a test.
+    model = SleepStagerBlanco2020(n_chans=2, sfreq=100.0, n_times=3000, n_outputs=5)
+    assert sum(p.numel() for p in model.parameters()) == 2845
+
+
 def test_blanco_2020_feats():
     n_channels = 2
     sfreq = 50
@@ -3720,9 +3734,11 @@ def _run_forward(model, n_chans, n_outputs, n_times=512, batch=2, with_subject=F
             19,
             4,
             False,
-            lambda m: m.merger is not None
-            and m.use_merger
-            and tuple(m.channel_positions.shape) == (19, 2),
+            lambda m: (
+                m.merger is not None
+                and m.use_merger
+                and tuple(m.channel_positions.shape) == (19, 2)
+            ),
             id="merger",
         ),
         pytest.param(
@@ -6303,7 +6319,32 @@ def _cz():
             dict(n_chans=2, n_times=250, on_non_divisible="error"),
             "divisible by patch_size",
         ),
+        ("CodeBrain", dict(n_chans=2, n_times=199, sfreq=200.0), "at least"),
+        ("CTNet", dict(n_chans=2, n_times=63), "at least"),
+        (
+            "CTNet",
+            dict(n_chans=2, input_window_seconds=0.63, sfreq=100.0),
+            "at least",
+        ),
         ("DGCNN", dict(chs_info=_cz(), n_times=1000), "at least 2 channels"),
+        ("EEGTCNet", dict(n_chans=2, n_times=54), "at least"),
+        ("FBCNet", dict(n_chans=2, n_times=7, sfreq=200.0), "at least"),
+        ("FBMSNet", dict(n_chans=2, n_times=7, sfreq=200.0), "at least"),
+        ("IFNet", dict(n_chans=2, n_times=7, sfreq=200.0), "at least"),
+        ("MIRepNet", dict(n_chans=2, n_times=98), "at least"),
+        ("MSCFormer", dict(n_chans=2, n_times=43), "at least"),
+        (
+            "SAMBA",
+            dict(chs_info=_cz(), n_times=7, sfreq=128.0),
+            "at least",
+        ),
+        (
+            "SignalJEPA",
+            dict(chs_info=_cz(), n_times=128, sfreq=128.0),
+            "at least",
+        ),
+        ("TFMTokenizer", dict(n_chans=2, n_times=99, sfreq=200.0), "at least"),
+        ("TIDNet", dict(n_chans=2, n_times=14), "at least"),
         (
             "EEGITNet",
             dict(n_chans=3, n_times=500, sfreq=125.0, n_filters_time=4),
@@ -6349,6 +6390,13 @@ def _cz():
             dict(n_chans=2, n_times=512, sfreq=200.0, bandwidth=0),
             "bandwidth must be non-zero",
         ),
+        ("SignalJEPA_PostLocal", dict(n_chans=2, n_times=151, sfreq=128.0), "at least"),
+        (
+            "SleepStagerChambon2018",
+            dict(n_chans=2, n_times=154, sfreq=100.0),
+            "at least",
+        ),
+        ("TCFormer", dict(n_chans=2, n_times=55), "at least"),
         ("TMSANet", dict(n_chans=2, n_times=20), "at least pool_size"),
     ],
 )

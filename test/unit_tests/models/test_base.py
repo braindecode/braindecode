@@ -572,7 +572,7 @@ def test_declared_subclass_checks_min_n_times_and_fixed_n_times():
 def test_window_shorter_than_the_layers_raises_value_error(name):
     from braindecode.models.util import models_dict
 
-    model = models_dict[name](n_chans=2, n_outputs=2, n_times=50, sfreq=100.0)
+    model = models_dict[name](n_chans=2, n_outputs=2, n_times=3000, sfreq=100.0)
     with pytest.raises(
         ValueError, match=r"needs at least \d+ time samples and got 50 \(input shape \(2, 2, 50\)\)"
     ):
@@ -605,6 +605,14 @@ def test_window_shorter_than_the_layers_raises_value_error_at_init(
         models_dict[name](
             n_outputs=2, n_times=n_times, sfreq=100.0, **{"n_chans": 2, **kwargs}
         )
+
+
+@pytest.mark.parametrize("pool_size", [-1, 0, 2, 3])
+def test_tsception_pool_size_below_four_raises_value_error_at_init(pool_size):
+    from braindecode.models import TSception
+
+    with pytest.raises(ValueError, match=rf"pool_size must be >= 4, got {pool_size}"):
+        TSception(n_chans=2, n_outputs=2, n_times=500, sfreq=100.0, pool_size=pool_size)
 
 
 @pytest.mark.parametrize(

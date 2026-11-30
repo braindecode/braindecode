@@ -368,7 +368,7 @@ class TestSignalJEPAChannelEmbedding:
 
     def test_scratch_default_is_scratch_mode(self):
         user = self._user_chs(["A", "B", "C"])
-        m = SignalJEPA(chs_info=user, n_times=128, sfreq=128)
+        m = SignalJEPA(chs_info=user, n_times=256, sfreq=128)
         # Embedding table has N=3 rows in scratch mode.
         assert m.pos_encoder.pos_encoder_spat.weight.shape[0] == 3
         assert m._channel_embedding == "scratch"
@@ -376,7 +376,7 @@ class TestSignalJEPAChannelEmbedding:
     def test_pretrain_aligned_no_chs_info(self):
         m = SignalJEPA(
             chs_info=None,
-            n_times=128,
+            n_times=256,
             sfreq=128,
             channel_embedding="pretrain_aligned",
         )
@@ -390,7 +390,7 @@ class TestSignalJEPAChannelEmbedding:
         user = self._user_chs(chosen)
         m = SignalJEPA(
             chs_info=user,
-            n_times=128,
+            n_times=256,
             sfreq=128,
             channel_embedding="pretrain_aligned",
         )
@@ -514,7 +514,7 @@ class TestContextualFromPretrainedTransfer:
             {"ch_name": n, "loc": [0.01 * (i + 1), 0.02 * (i + 1), 0.03 * (i + 1)]}
             for i, n in enumerate(("A", "B", "C"))
         ]
-        src = SignalJEPA(chs_info=src_user, n_times=128, sfreq=128)
+        src = SignalJEPA(chs_info=src_user, n_times=256, sfreq=128)
 
         # Transfer into a downstream classifier with chs_info set.
         # Historically this raised AttributeError via the dead
@@ -545,7 +545,7 @@ class TestContextualFromPretrainedTransfer:
         ]
         src = SignalJEPA(
             chs_info=src_user,
-            n_times=128,
+            n_times=256,
             sfreq=128,
             channel_embedding="pretrain_aligned",
         )
@@ -654,7 +654,7 @@ class TestHFRoundTrip:
         ]
         model = SignalJEPA(
             chs_info=user,
-            n_times=128,
+            n_times=256,
             sfreq=128,
             channel_embedding="pretrain_aligned",
         )
@@ -671,7 +671,7 @@ class TestHFRoundTrip:
         # Save with the full 62 channels, load with a 3-channel override.
         model = SignalJEPA(
             chs_info=None,  # triggers _PRETRAIN_CHS_INFO
-            n_times=128,
+            n_times=256,
             sfreq=128,
             channel_embedding="pretrain_aligned",
         )

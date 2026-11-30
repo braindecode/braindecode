@@ -31,6 +31,7 @@ Enhancements
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
+- Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 API and behavior changes
 ========================
@@ -49,6 +50,9 @@ Requirements
 
 Bug fixes
 ==========
+
+- :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
+  ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
   channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
@@ -114,6 +118,17 @@ Bug fixes
 - The :ref:`pretraining-overlap` example matches a planned evaluation dataset on its class name or its MOABB
   ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
   pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
+
+- :class:`~braindecode.models.SleepStagerChambon2018`, :class:`~braindecode.models.CTNet`,
+  :class:`~braindecode.models.TCFormer`, :class:`~braindecode.models.SignalJEPA`,
+  :class:`~braindecode.models.CodeBrain`, :class:`~braindecode.models.EEGTCNet`,
+  :class:`~braindecode.models.FBCNet`, :class:`~braindecode.models.FBMSNet`,
+  :class:`~braindecode.models.IFNet`, :class:`~braindecode.models.MIRepNet`,
+  :class:`~braindecode.models.MSCFormer`, :class:`~braindecode.models.SAMBA`,
+  :class:`~braindecode.models.TFMTokenizer` and :class:`~braindecode.models.TIDNet`
+  now raise ``ValueError`` at construction when the declared ``n_times`` (or
+  ``input_window_seconds``) is below their minimum, instead of building and failing
+  in every forward (:gh:`1852` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.models.SincShallowNet` now raises a ``ValueError`` at construction when
   a filter starts at or above ``sfreq / 2``, or with ``bandwidth=0``; before, a cutoff landing
