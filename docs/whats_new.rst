@@ -37,7 +37,7 @@ Bugs
 ====
 
 - :func:`braindecode.visualization.plot_confusion_matrix` accepts a float matrix (a fold mean or a normalized matrix) instead of raising ``ValueError: Unknown format code 'd'``;
-  integer counts print as before (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  integer counts print as before (:gh:`1865` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 API and behavior changes
 ========================
