@@ -41,11 +41,15 @@ def _fetch_and_unpack_moabb_data(dataset, subject_ids=None, dataset_load_kwargs=
     else:
         data = dataset.get_data(subjects=subject_ids, **dataset_load_kwargs)
 
+    # MOABB's default pipeline (SetRawAnnotations) already puts each trial at
+    # event + interval[0]
+    pipeline = (dataset_load_kwargs or {}).get("process_pipeline")
+    shifted = pipeline is None or _sets_raw_annotations(pipeline)
     raws, subject_ids, session_ids, run_ids = [], [], [], []
     for subj_id, subj_data in data.items():
         for sess_id, sess_data in subj_data.items():
             for run_id, raw in sess_data.items():
-                annots = _annotations_from_moabb_stim_channel(raw, dataset)
+                annots = _annotations_from_moabb_stim_channel(raw, dataset, shifted)
                 raw.set_annotations(annots)
                 raws.append(raw)
                 subject_ids.append(subj_id)
@@ -57,7 +61,19 @@ def _fetch_and_unpack_moabb_data(dataset, subject_ids=None, dataset_load_kwargs=
     return raws, description
 
 
-def _annotations_from_moabb_stim_channel(raw, dataset):
+def _sets_raw_annotations(pipeline):
+    """Whether a MOABB ``process_pipeline``, or a step nested in it, is
+    ``SetRawAnnotations``."""
+    from moabb.datasets.preprocessing import SetRawAnnotations
+
+    if isinstance(pipeline, SetRawAnnotations):
+        return True
+    return any(
+        _sets_raw_annotations(step) for _, step in getattr(pipeline, "steps", [])
+    )
+
+
+def _annotations_from_moabb_stim_channel(raw, dataset, shifted=False):
     # find events from the stim channel
     stim_channels = mne.utils._get_stim_channel(None, raw.info, raise_error=False)
     if len(stim_channels) > 0:
@@ -74,9 +90,11 @@ def _annotations_from_moabb_stim_channel(raw, dataset):
         events, raw.info["sfreq"], event_desc, first_samp=raw.first_samp
     )
 
-    # set trial on and offset given by moabb
+    # set trial on and offset given by moabb; annotations that MOABB set (raws
+    # without a stim channel, those of its raw cache included) already have the onset
     onset, offset = dataset.interval
-    annots.onset += onset
+    if len(stim_channels) > 0 or not shifted:
+        annots.onset += onset
     annots.duration += offset - onset
     return annots
 
