@@ -98,6 +98,10 @@ Bug fixes
   direct calls with an int ``random_state`` may shuffle differently than in 2.1, and
   :class:`braindecode.augmentation.ChannelsShuffle` outputs are unchanged (:gh:`1824` by `Axel Coiffard-Donaty`_).
 
+- The :ref:`pretraining-overlap` example matches a planned evaluation dataset on its class name or its MOABB
+  ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
+  pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
+
 Code health
 ============
 
