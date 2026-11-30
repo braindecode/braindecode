@@ -59,7 +59,7 @@ Bug fixes
   source dataset does; indexing such a window raised ``AttributeError`` (:gh:`1858` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` store numpy scalar or array preprocessor and windower
-  kwargs as plain JSON values, where they raised ``TypeError`` and left a partial save directory (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  kwargs as plain JSON values, where they raised ``TypeError`` and left a partial save directory (:gh:`1863` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
