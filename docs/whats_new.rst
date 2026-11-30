@@ -125,7 +125,7 @@ Bug fixes
   (:gh:`1850` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.models.BrainModule` with ``channel_dropout_type`` set now selects channels from MNE ``chs_info``;
-  before, it dropped no channel for such input (:gh:`0` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  before, it dropped no channel for such input (:gh:`1854` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Code health
 ============
