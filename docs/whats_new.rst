@@ -38,7 +38,7 @@ Bugs
 
 - Fix :func:`braindecode.preprocessing.preprocess` raising ``AttributeError`` after it changed the first recording
   when a :class:`~braindecode.preprocessing.Preprocessor` gets a ``functools.partial`` or a callable instance
-  (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  (:gh:`1861` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 API and behavior changes
 ========================
