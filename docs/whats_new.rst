@@ -47,6 +47,22 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
+  channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
+  ``interval[0]`` earlier, where ``dataset.get_data()`` puts them (:gh:`1849` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.visualization.compute_metrics` sums absolute attribution values in the denominator of
+  ``RelevanceMassAccuracy_topperc``, keeping scores in ``[0, 1]`` for signed or all-negative maps
+  (by `Chen-Yang Su`_).
+
+- :class:`braindecode.modules.ChannelLayer` no longer copies a positioned scalp derivation such as ``C3-P3`` into target ``C3``
+  as an observed channel, nor interpolates from it as a potential. Montages from ``mne.set_bipolar_reference`` now map
+  differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`1848` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.modules.aggregate_probas` no longer reads outside its buffer for Fortran-ordered
+  logits (for example a permuted tensor, then ``.numpy()``), which gave arbitrary values or a crash;
+  outputs for other memory orders are unchanged (:gh:`1839` by `Axel Coiffard-Donaty`_).
+
 - ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
   uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
   with ``n_chans`` or ``n_times`` unknown, as ``CBraMod.from_pretrained("braindecode/cbramod-pretrained", n_outputs=4)`` (:gh:`1838` by `Raghav Rathi`_).
@@ -86,6 +102,10 @@ Bug fixes
   sensors before the merger and the STFT, as brainmagick does. It zeroed STFT feature
   rows before, so training with ``n_fft`` set changes; evaluation is unchanged
   (:gh:`1844` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- The :ref:`pretraining-overlap` example matches a planned evaluation dataset on its class name or its MOABB
+  ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
+  pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
 
 Code health
 ============
@@ -3772,3 +3792,4 @@ Authors
 .. _sixty-66: https://github.com/sixty-66
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
+.. _Chen-Yang Su: https://github.com/chenyangsu

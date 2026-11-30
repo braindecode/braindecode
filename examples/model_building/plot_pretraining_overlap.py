@@ -33,7 +33,9 @@ model of your own.
 
 import tempfile
 
-from braindecode.models import EEGNet
+from moabb.datasets import BNCI2014_001, Cho2017, PhysionetMI, Schirrmeister2017
+
+from braindecode.models import EEGNet, Labram
 
 ######################################################################
 # Recording the training data when you save or share a model
@@ -43,13 +45,15 @@ from braindecode.models import EEGNet
 # ``model_card_kwargs``. They are written to the YAML header of the model card,
 # which the Hub indexes and which travels with the weights. Use the Hub dataset id
 # where one exists (for example an OpenNeuro set mirrored by EEGDash), otherwise the
-# MOABB or braindecode dataset class name.
+# MOABB or braindecode dataset class name. MOABB datasets carry that id as
+# ``nemar_id`` (MOABB 1.7.2 and later), and most cards of the checkpoints hosted
+# under ``braindecode/`` list MOABB datasets by it: ``on004362`` is PhysionetMI.
 
 model = EEGNet(n_chans=22, n_times=1000, n_outputs=4)
 tmp_dir = tempfile.mkdtemp()
 model.save_pretrained(
     tmp_dir,
-    model_card_kwargs={"datasets": ["BNCI2014_001", "Schirrmeister2017"]},
+    model_card_kwargs={"datasets": [BNCI2014_001.nemar_id, Schirrmeister2017.nemar_id]},
 )
 
 ######################################################################
@@ -81,14 +85,40 @@ restored
 # Checking a planned evaluation against it
 # ----------------------------------------
 #
-# The overlap check is then a set intersection between the card and the dataset
-# you plan to evaluate on. Here ``BNCI2014_001`` was in the training data and
-# ``Cho2017`` was not.
+# The overlap check is then a set intersection between the card and the names
+# the evaluation dataset can be listed under: its class name and, for a MOABB
+# dataset, its NEMAR id. Matching both covers cards written either way. Here
+# ``BNCI2014_001`` was in the training data and ``Cho2017`` was not.
+
+
+def card_names(dataset):
+    """Names a model card can list a MOABB dataset under."""
+    return {dataset.__name__, getattr(dataset, "nemar_id", None)} - {None}
+
 
 seen = set(restored.card_data.datasets or [])
-for evaluation_dataset in ["BNCI2014_001", "Cho2017"]:
-    status = "in training data" if evaluation_dataset in seen else "held out"
-    print(f"{evaluation_dataset}: {status}")
+for evaluation_dataset in [BNCI2014_001, Cho2017]:
+    status = "in training data" if card_names(evaluation_dataset) & seen else "held out"
+    print(f"{evaluation_dataset.__name__}: {status}")
+
+######################################################################
+# The same check on a released checkpoint
+# ---------------------------------------
+#
+# The card of the LaBraM checkpoint [1]_ lists PhysionetMI by its id,
+# ``on004362``. A check on the class name alone reports PhysionetMI as held out,
+# although LaBraM was pretrained on it. The ``revision`` pins the card read here.
+
+labram = Labram.from_pretrained(
+    "braindecode/labram-pretrained", revision="c644177b77f70f46705897482d5e47f91bdcdc3a"
+)
+labram_seen = set(labram.card_data.datasets or [])
+for label, names in [
+    ("class name only", {"PhysionetMI"}),
+    ("class name or NEMAR id", card_names(PhysionetMI)),
+]:
+    status = "in training data" if names & labram_seen else "held out"
+    print(f"PhysionetMI, {label}: {status}")
 
 ######################################################################
 # The same check across several checkpoints and evaluation datasets gives
@@ -107,14 +137,19 @@ checkpoints = {
     "Checkpoint saved above": restored.card_data.datasets,
     "Checkpoint with a TUEG card": EEGNet.from_pretrained(tueg_dir).card_data.datasets,
 }
-evaluation_datasets = ["BNCI2014_001", "Cho2017", "TUAB"]
+# evaluation dataset -> names a card can list it under
+evaluation_datasets = {
+    "BNCI2014_001": card_names(BNCI2014_001),
+    "Cho2017": card_names(Cho2017),
+    "TUAB": {"TUAB"},  # not a MOABB dataset: cards use this name
+}
 collections = {"TUAB": "TUEG"}  # evaluation dataset -> collection it belongs to
 statuses = ["Held out", "Same collection", "In training data"]
 
 overlap = [
     [
-        2 if dataset in card else 1 if collections.get(dataset) in card else 0
-        for dataset in evaluation_datasets
+        2 if names & card else 1 if collections.get(dataset) in card else 0
+        for dataset, names in evaluation_datasets.items()
     ]
     for card in map(set, checkpoints.values())
 ]
@@ -142,7 +177,7 @@ for row, values in enumerate(overlap):
     for col, value in enumerate(values):
         text_color = "#14181F" if value == 1 else "white"  # dark text on amber
         ax.text(col, row, statuses[value], ha="center", va="center", color=text_color)
-ax.set_xticks(range(len(evaluation_datasets)), evaluation_datasets)
+ax.set_xticks(range(len(evaluation_datasets)), list(evaluation_datasets))
 ax.set_yticks(range(len(checkpoints)), list(checkpoints))
 ax.xaxis.set_ticks_position("top")
 ax.tick_params(length=0)
