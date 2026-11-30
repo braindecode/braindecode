@@ -1556,14 +1556,14 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
 
     @staticmethod
     @contextlib.contextmanager
-    def _preserved_rng(active: bool):
+    def _preserved_rng(active: bool, devices=()):
         """Fork the global RNG while ``active``: lazy init on a probe copy
         must not change what the user's next manual_seed produces."""
         if not active:
             yield
             return
-        devices = [torch.cuda.current_device()] if torch.cuda.is_available() else []
-        with torch.random.fork_rng(devices=devices):
+        extra = [d for d in devices if d.type != "cpu"]
+        with torch.random.fork_rng(devices=extra):
             yield
 
     def get_output_shape(self) -> tuple[int, ...]:
@@ -1580,7 +1580,8 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         # afterwards (some may have been put in eval mode on purpose).
         modes = {module: module.training for module in model.modules()}
         model.eval()
-        with self._preserved_rng(model is not self), torch.inference_mode():
+        devices = [p.device for p in model.parameters()]
+        with self._preserved_rng(model is not self, devices), torch.inference_mode():
             try:
                 ref = next(model.parameters(), torch.empty(0))
                 probe = torch.zeros(
@@ -2020,7 +2021,8 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         n_times = self._signal_param("n_times") or 200
 
         target = self._probe_target()
-        with self._preserved_rng(target is not self):
+        devices = [p.device for p in target.parameters()]
+        with self._preserved_rng(target is not self, devices):
             statistics = summary(
                 target,
                 input_size=(1, n_chans, n_times),
