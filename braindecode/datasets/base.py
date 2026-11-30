@@ -1211,6 +1211,12 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         self.last_target_only = last_target_only
         self.targets_from = _check_window_targets(targets_from, windows.info)
 
+        self._sync_with_windows()
+        self.raw_preproc_kwargs: list[dict[str, Any]] = []
+        self.window_preproc_kwargs: list[dict[str, Any]] = []
+
+    def _sync_with_windows(self):
+        """Re-derive ``metadata``, ``crop_inds`` and ``y`` from ``self.windows``."""
         metadata = self.windows.metadata
         assert metadata is not None, "WindowsDataset requires windows with metadata."
         self.metadata = metadata
@@ -1219,8 +1225,6 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         ].to_numpy()
         if self.targets_from == "metadata":
             self.y = metadata.loc[:, "target"].to_list()
-        self.raw_preproc_kwargs: list[dict[str, Any]] = []
-        self.window_preproc_kwargs: list[dict[str, Any]] = []
 
     @classmethod
     def _from_zarr(

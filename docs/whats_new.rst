@@ -51,6 +51,8 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.preprocess` keeps ``y``, ``crop_inds`` and ``metadata`` of a windows dataset in step with the epochs
+  after ``drop`` or ``drop_bad``; before, windows after a dropped one got the label of another window (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 

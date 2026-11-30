@@ -18,6 +18,7 @@ from numpy import multiply
 
 from braindecode.datasets import BaseConcatDataset, MOABBDataset, RawDataset
 from braindecode.datautil.serialization import load_concat_dataset
+from braindecode.preprocessing import create_windows_from_events
 from braindecode.preprocessing.preprocess import (
     Preprocessor,
     _replace_inplace,
@@ -1039,3 +1040,27 @@ def test_preprocess_overwrite_keeps_recordings_still_read_lazily(
     reloaded = load_concat_dataset(str(tmp_path), preload=True)
     for ds, x in zip(reloaded.datasets, signals):
         np.testing.assert_array_equal(ds.raw.get_data(), x)
+
+
+def test_drop_epochs_keeps_windows_targets_in_sync():
+    data = np.zeros((2, 1000))
+    for k in range(4):
+        data[:, 100 + 200 * k : 200 + 200 * k] = (k + 1) * 1e-6
+    raw = mne.io.RawArray(data, mne.create_info(["C3", "C4"], 100.0, "eeg"))
+    raw.set_annotations(
+        mne.Annotations([1, 3, 5, 7], [1] * 4, ["left", "right", "left", "right"])
+    )
+    ds = BaseConcatDataset([RawDataset(raw, {"subject": 1})])
+    windows = create_windows_from_events(
+        ds, use_mne_epochs=True, preload=True, mapping={"left": 0, "right": 1}
+    )
+    preprocess(windows, [Preprocessor("drop", indices=[0])])
+
+    md = windows.get_metadata()
+    wds = windows.datasets[0]
+    assert [windows[i][1] for i in range(len(windows))] == [1, 0, 1]
+    assert [windows[i][1] for i in range(len(windows))] == md["target"].tolist()
+    np.testing.assert_array_equal(
+        wds.crop_inds,
+        md[["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]].to_numpy(),
+    )
