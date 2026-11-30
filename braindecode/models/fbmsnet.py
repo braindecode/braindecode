@@ -231,6 +231,7 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         self._min_n_times = (
             2 if temporal_layer in ("VarLayer", "StdLayer", "LogVarLayer") else 1
         ) * self.stride_factor
+        self._check_declared_n_times()
 
     def forward(self, x, return_features: bool = False):
         """

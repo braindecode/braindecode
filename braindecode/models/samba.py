@@ -361,6 +361,7 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Head on the mean and the standard deviation of the encoder output
         self.final_layer = nn.Linear(2 * bottleneck_channels, self.n_outputs)
         self._min_n_times = self.min_n_times
+        self._check_declared_n_times()
 
     def forward(
         self, x: torch.Tensor, return_features: bool = False

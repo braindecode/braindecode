@@ -274,6 +274,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
         self._min_n_times = filter_time_length + pool_time_length - 1
+        self._check_declared_n_times()
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(

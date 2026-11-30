@@ -199,6 +199,7 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
             activation=activation_cnn,
         )
         self._min_n_times = max(1, pooling_size)
+        self._check_declared_n_times()
 
         # Number of patches produced by the average pooling, plus one
         # class token.

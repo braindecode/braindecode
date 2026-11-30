@@ -249,6 +249,9 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         self.lm_head_t = nn.Linear(out_channels, codebook_size_t, bias=False)
         self.lm_head_f = nn.Linear(out_channels, codebook_size_f, bias=False)
 
+        self._min_n_times = self.patch_size
+        self._check_declared_n_times()
+
         # Classification head (3-layer MLP, Section 3.3)
         flat_dim = self.n_chans * (self.n_times // self.patch_size) * self.out_channels
         self.final_layer = nn.Sequential(
@@ -262,8 +265,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
             nn.Linear(out_channels, self.n_outputs),
         )
         self._n_times_step = self.patch_size
-        self._min_n_times = self.patch_size
-        self._check_declared_n_times()
         self._snaps_in_prepare_inputs = "pad_only"
 
     def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:

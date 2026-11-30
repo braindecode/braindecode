@@ -169,6 +169,7 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
         n_pool1_min = max(1, self.filter_1 - delta2)
         delta1 = 2 * (self.kern_length // 2) - self.kern_length + 1
         self._min_n_times = max(1, n_pool1_min * 8 - delta1)
+        self._check_declared_n_times()
 
     @classmethod
     def _fill_legacy_defaults(cls, kwargs):

@@ -117,6 +117,7 @@ class TIDNet(EEGModuleMixin, nn.Module):
             activation=activation,
         )
         self._min_n_times = max(1, pooling)
+        self._check_declared_n_times()
 
         self._num_features = self.dscnn.num_features
 
