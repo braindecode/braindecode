@@ -8,7 +8,7 @@ from torch.nn.utils.parametrize import register_parametrization
 
 from braindecode.util import np_to_th
 
-from .parametrization import MaxNormParametrize
+from .parametrization import MaxNormParametrize, reset_parametrized_weight
 
 
 class AvgPool2dWithConv(nn.Module):
@@ -105,6 +105,9 @@ class Conv2dWithConstraint(nn.Conv2d):
         nn.init.xavier_uniform_(self.weight, gain=1)
         register_parametrization(self, "weight", MaxNormParametrize(self.max_norm))
 
+    def reset_parameters(self):
+        reset_parametrized_weight(self, nn.Conv2d.reset_parameters)
+
 
 class Conv1dWithConstraint(nn.Conv1d):
     """1D convolution with max-norm constraint on the weights.
@@ -124,6 +127,9 @@ class Conv1dWithConstraint(nn.Conv1d):
         super().__init__(*args, **kwargs)
         self.max_norm = max_norm
         register_parametrization(self, "weight", MaxNormParametrize(self.max_norm))
+
+    def reset_parameters(self):
+        reset_parametrized_weight(self, nn.Conv1d.reset_parameters)
 
 
 class CombinedConv(nn.Module):

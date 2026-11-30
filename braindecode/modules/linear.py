@@ -1,7 +1,11 @@
 from torch import nn
 from torch.nn.utils.parametrize import register_parametrization
 
-from braindecode.modules.parametrization import MaxNorm, MaxNormParametrize
+from braindecode.modules.parametrization import (
+    MaxNorm,
+    MaxNormParametrize,
+    reset_parametrized_weight,
+)
 
 
 class MaxNormLinear(nn.Linear):
@@ -47,6 +51,9 @@ class MaxNormLinear(nn.Linear):
         self._eps = eps
         register_parametrization(self, "weight", MaxNorm(self._max_norm_val, self._eps))
 
+    def reset_parameters(self):
+        reset_parametrized_weight(self, nn.Linear.reset_parameters)
+
 
 class LinearWithConstraint(nn.Linear):
     """Linear layer with max-norm constraint on the weights.
@@ -66,3 +73,6 @@ class LinearWithConstraint(nn.Linear):
         super(LinearWithConstraint, self).__init__(*args, **kwargs)
         self.max_norm = max_norm
         register_parametrization(self, "weight", MaxNormParametrize(self.max_norm))
+
+    def reset_parameters(self):
+        reset_parametrized_weight(self, nn.Linear.reset_parameters)

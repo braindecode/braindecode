@@ -106,14 +106,19 @@ def cascading_layer_reset(model, deepcopy_first=True):
     """
     target = copy.deepcopy(model) if deepcopy_first else model
 
-    # Modules whose `reset_parameters` is callable, skipping the root
-    # (which we never reset, even if the model class defines it).
-    resettable = [
-        (name, module)
-        for name, module in target.named_modules()
-        if module is not target and callable(getattr(module, "reset_parameters", None))
-    ]
+    # Modules with a callable `reset_parameters` (or `_reset_parameters`, as in
+    # nn.MultiheadAttention), skipping the root (which we never reset, even if
+    # the model class defines it).
+    resettable = []
+    for name, module in target.named_modules():
+        if module is target:
+            continue
+        reset = getattr(module, "reset_parameters", None) or getattr(
+            module, "_reset_parameters", None
+        )
+        if callable(reset):
+            resettable.append((name, reset))
 
-    for name, module in reversed(resettable):
-        module.reset_parameters()
+    for name, reset in reversed(resettable):
+        reset()
         yield name, target

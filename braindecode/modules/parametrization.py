@@ -97,3 +97,19 @@ class MaxNormParametrize(nn.Module):
             torch.ones_like(norm),
         )
         return (rows * scale.to(X.dtype)).reshape_as(X)
+
+
+def reset_parametrized_weight(module: nn.Module, reset) -> None:
+    """Run ``reset`` (a ``torch.nn`` ``reset_parameters``) and keep the new weight.
+
+    Once ``weight`` is parametrized, ``reset`` re-initializes a computed copy of it.
+    Inside ``parametrize.cached`` that copy is shared, so it is copied into the
+    stored parameter, as the max-norm parametrizations have no ``right_inverse``.
+    """
+    if not parametrize.is_parametrized(module, "weight"):
+        reset(module)  # called by nn.Linear/nn.ConvNd.__init__, before registration
+        return
+    with parametrize.cached():
+        reset(module)
+        with torch.no_grad():
+            module.parametrizations.weight.original.copy_(module.weight)
