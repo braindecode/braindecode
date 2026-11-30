@@ -116,6 +116,17 @@ Bug fixes
   ``nemar_id``, the id most braindecode cards list. On the class name alone it reported datasets a checkpoint was
   pretrained on as held out, such as PhysionetMI for LaBraM (:gh:`1841` by `Raghav Rathi`_).
 
+- :class:`~braindecode.models.SleepStagerChambon2018`, :class:`~braindecode.models.CTNet`,
+  :class:`~braindecode.models.TCFormer`, :class:`~braindecode.models.SignalJEPA`,
+  :class:`~braindecode.models.CodeBrain`, :class:`~braindecode.models.EEGTCNet`,
+  :class:`~braindecode.models.FBCNet`, :class:`~braindecode.models.FBMSNet`,
+  :class:`~braindecode.models.IFNet`, :class:`~braindecode.models.MIRepNet`,
+  :class:`~braindecode.models.MSCFormer`, :class:`~braindecode.models.SAMBA`,
+  :class:`~braindecode.models.TFMTokenizer` and :class:`~braindecode.models.TIDNet`
+  now raise ``ValueError`` at construction when the declared ``n_times`` (or
+  ``input_window_seconds``) is below their minimum, instead of building and failing
+  in every forward (:gh:`1852` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :class:`braindecode.models.SincShallowNet` now raises a ``ValueError`` at construction when
   a filter starts at or above ``sfreq / 2``, or with ``bandwidth=0``; before, a cutoff landing
   exactly on Nyquist (for example the defaults at ``sfreq=64``) returned NaN (:gh:`1851` by

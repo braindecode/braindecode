@@ -294,6 +294,7 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
             "stft_window", torch.hann_window(self.window_size), persistent=False
         )
         self._min_n_times = self.window_size
+        self._check_declared_n_times()
 
     def compute_spectrogram(self, x: torch.Tensor) -> torch.Tensor:
         """STFT magnitude of ``x`` ``(batch, channels, samples)``.
