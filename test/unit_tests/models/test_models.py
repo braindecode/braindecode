@@ -6378,6 +6378,11 @@ def _cz():
         ),
         ("TCFormer", dict(n_chans=2, n_times=55), "at least"),
         ("TMSANet", dict(n_chans=2, n_times=20), "at least pool_size"),
+        (
+            "BrainModule",
+            dict(n_chans=4, n_times=200, sfreq=100.0, channel_dropout_prob=1.0),
+            r"\[0.0, 1.0\)",
+        ),
     ],
 )
 def test_unsupported_geometry_raises_at_construction(name, kwargs, match):
