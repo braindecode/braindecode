@@ -199,6 +199,29 @@ def test_bipolar_target_is_a_derivation():
     assert torch.equal(layer(x)[0][0, 0], x[0, 1] - x[0, 3])
 
 
+@pytest.mark.parametrize("name", ["C3-P3", "EEG C3-P3"])
+def test_positioned_scalp_derivation_is_not_a_potential(name):
+    # mne.set_bipolar_reference gives C3-P3 the position of its anode C3
+    c3, cz, p3, pz = standard_info(["C3", "Cz", "P3", "Pz"])["chs"]
+    bipolar = {**c3, "ch_name": name}
+    with pytest.raises(ValueError, match=r"target channels \['C3'\]"):
+        ChannelLayer([c3], "exact", [bipolar, cz, pz])
+    layer = ChannelLayer([c3, p3], "idw", [bipolar, cz, pz])
+    assert layer.weight[:, 0].tolist() == [0.0, 0.0]  # not copied, not interpolated
+
+
+def test_positioned_scalp_derivation_still_derives_its_anode():
+    c3, p3 = standard_info(["C3", "P3"])["chs"]
+    layer = ChannelLayer([c3], "exact", [{**c3, "ch_name": "C3-P3"}, p3])
+    assert layer.weight.tolist() == [[1.0, 1.0]]  # C3 = (C3-P3) + P3
+
+
+def test_positioned_channel_against_a_mastoid_is_still_copied():
+    c3, cz, pz = standard_info(["C3", "Cz", "Pz"])["chs"]
+    layer = ChannelLayer([c3], "exact", [{**c3, "ch_name": "C3-M2"}, cz, pz])
+    assert layer.weight.tolist() == [[1.0, 0.0, 0.0]]
+
+
 @pytest.mark.parametrize(
     "strategy,kw", [("field", {}), ("source", {}), ("source", {"trainable": True})]
 )
