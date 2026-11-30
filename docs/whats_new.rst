@@ -23,33 +23,35 @@
 
 
 Current 2.2.0 (GitHub)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
 
 API and behavior changes
-========================
-
+=================
 - Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
   and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
   that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 Requirements
-============
-
+=====
 - None yet
 
 Bug fixes
-==========
-
+===
 - :func:`braindecode.visualization.compute_metrics` sums absolute attribution values in the denominator of
   ``RelevanceMassAccuracy_topperc``, keeping scores in ``[0, 1]`` for signed or all-negative maps
   (by `Chen-Yang Su`_).
+- :class:`braindecode.modules.ChannelLayer` no longer copies a positioned scalp derivation such as ``C3-P3`` into target ``C3``
+  as an observed channel, nor interpolates from it as a potential. Montages from ``mne.set_bipolar_reference`` now map
+  differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`1848` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.modules.aggregate_probas` no longer reads outside its buffer for Fortran-ordered
+  logits (for example a permuted tensor, then ``.numpy()``), which gave arbitrary values or a crash;
+  outputs for other memory orders are unchanged (:gh:`1839` by `Axel Coiffard-Donaty`_).
 
 - ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
   uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
@@ -87,19 +89,16 @@ Bug fixes
   :class:`braindecode.augmentation.ChannelsShuffle` outputs are unchanged (:gh:`1824` by `Axel Coiffard-Donaty`_).
 
 Code health
-============
-
+=====
 - Twelve model docstrings (BIOT, CBraMod, CodeBrain, EEGPT, SPARCNet and others) now document every
   constructor argument, and a test fails when a model adds one without documenting it
   (:gh:`1829` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 
 Current 2.1.0 (2026-11-23)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Every non-tokenizer model accepts ``model(x, return_features=True)`` and returns
   a dictionary with ``"features"``, a mean-pooled 2-D ``"embedding"`` of shape
   ``(batch, dim)``, and ``"cls_token"``; :class:`~braindecode.models.CBraMod`,
@@ -296,8 +295,7 @@ Enhancements
   ``plot_create_fixed_window_length``, with redirects from the old pages (:gh:`1789` by `Bruno Aristimunha`_).
 
 API and behavior changes
-========================
-
+=================
 - Every model's ``forward`` takes its signal as ``x`` and :class:`braindecode.models.LUNA` its
   positions as ``pos``. Calling a model with the old keywords (``X``, ``input``, ``inputs``, ``eeg``,
   ``input_tensor``, ``channel_locations``) warns and keeps working until 2.3, when calling the
@@ -401,8 +399,7 @@ API and behavior changes
   probabilities need ``module__n_outputs`` or ``classes`` (:gh:`1630`, :gh:`1692` by `Bruno Aristimunha`_).
 
 Requirements
-============
-
+=====
 - The ``eegprep`` extra (and ``all``) requires ``torch>=2.7`` on Python 3.11:
   every eegprep release for Python 3.11 needs ``sympy>=1.14``, while torch 2.6
   pins ``sympy==1.13.1``. Installing ``braindecode[eegprep]`` with torch 2.6 on
@@ -410,8 +407,7 @@ Requirements
   resolver conflict (:gh:`1535` by `Bruno Aristimunha`_).
 
 Bug fixes
-==========
-
+===
 - ``from_pretrained`` loads a checkpoint whose ``README.md`` has a YAML header that cannot be parsed,
   with ``card_data`` set to ``None`` (:gh:`1808` by `Bruno Aristimunha`_).
 - ``from_pretrained`` warns and loads the weights when downloading the model card fails
@@ -809,8 +805,7 @@ Bug fixes
   "chs_info not specified" while probing the model's attributes (:gh:`1805` by `Bruno Aristimunha`_).
 
 Code health
-============
-
+=====
 - Replace ``mypy`` and ``isort`` with Astral ``ty`` and consolidated ``ruff`` hooks,
   enable ``sys.monitoring`` coverage, drop dead ``setup.cfg`` sections, and preserve
   class types through ``@register_dataset`` and :class:`~braindecode.models.EEGModuleMixin` (:gh:`1751` by `Bruno Aristimunha`_).
@@ -934,11 +929,9 @@ Bugs
 
 
 Current 2.0.0 (2026-11-02)
-===============================
-
+========================
 Breaking changes in 2.0
-=======================
-
+================
 Changes that alter results without an error:
 
 - :class:`braindecode.models.ATCNet` and :class:`braindecode.models.EEGTCNet`
@@ -988,8 +981,7 @@ Changes that raise an error:
   2.0.
 
 Enhancements
-============
-
+=====
 - The MOABB benchmark example no longer advises ``n_jobs=1`` on a GPU: with NVIDIA's Multi-Process Service running, ``n_jobs=18`` trained BNCI2014_001's 18 cross-session folds 2x faster than ``n_jobs=1`` for EEGNet, ShallowFBCSPNet and ATCNet, with the same score on every fold, and it notes that ``setup_seed`` does not reach the worker processes (:gh:`1500` by `Bhargav Kowshik`_).
 - Add a CPU/Gloo distributed-window evaluation recipe,
   ``benchmarks/bench_distributed_windows.py``, with identity checks, chronological trial
@@ -1493,8 +1485,7 @@ Enhancements
 - ``braindecode.modules.EMACodebook`` reuses its distance-matrix storage during nearest-code lookup, avoiding two full-sized arithmetic temporaries without changing distance evaluation order (:gh:`1404` by `Bruno Aristimunha`_).
 
 API and behavior changes
-========================
-
+=================
 - The development version is ``2.0.0dev0``; master reported ``1.8.1`` since the release, so downstream code could not tell it from 1.8.1 (NeuralBench gates its LaBraM LoRA workaround on ``braindecode > 1.8.1``) (:gh:`1518` by `Bruno Aristimunha`_).
 - :class:`braindecode.models.REVE` built without ``on_non_divisible`` crops a window its overlapping patches do not tile, as in braindecode 1.8 and the reference, and warns (``FutureWarning``); :gh:`1399` had made it pad, which added a zero patch, changed the encoder output and the head size of code written for 1.8 (NeuralTrain's REVE wrapper tests failed). Pass ``on_non_divisible="pad"`` for the padded window (:gh:`1517` by `Bruno Aristimunha`_).
 - ``on_non_divisible`` of :class:`braindecode.models.Labram`,
@@ -1549,8 +1540,7 @@ API and behavior changes
   `Bruno Aristimunha`_).
 
 Requirements
-============
-
+=====
 - ``linear_attention_transformer`` is no longer a dependency: since :gh:`1273` braindecode ships the part BIOT and TFMTokenizer use. ``einops``, which arrived only through it, is now declared directly (:gh:`1443` by `Bruno Aristimunha`_).
 
 - Add ``sphinx-markdown-builder==0.6.11`` and ``pytest<9.1`` to the docs extra
@@ -1572,8 +1562,7 @@ Requirements
   (:gh:`1531` by `Bruno Aristimunha`_).
 
 Bug fixes
-==========
-
+===
 - :class:`braindecode.modules.PatchTokenizer` no longer registers a parameter-free ``nn.Identity`` as ``proj`` / ``patcher`` when it does not use that projection; the attribute is ``None``. LoRA with ``target_modules=["proj"]`` (as in NeuralBench's LaBraM and LUNA configurations) matched the placeholder inside :class:`braindecode.models.Labram`, :class:`~braindecode.models.LUNA` and the other models built on the tokenizer since :gh:`1226`, and peft raised ``Target module Identity() is not supported``. State dicts and outputs are unchanged (:gh:`1516` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.MaxNormLinear`, used for the classification layer of :class:`braindecode.models.ATCNet` and :class:`braindecode.models.EEGTCNet`, bounds the norm of the incoming weights of each output unit (each row of the weight), as the Keras ``Dense(kernel_constraint=max_norm())`` it reproduces, instead of the norm of each input feature's weights (each column). With ATCNet's defaults (``max_norm_const=0.25``, 32 input features), a row could reach a norm of sqrt(32) x 0.25 = 1.41. The stored weights are unchanged, so ATCNet and EEGTCNet checkpoints saved with an earlier version still load, but their effective classification weights can differ (:gh:`1476` by `Adam Mounir`_).
 - Fix :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` crashing with ``TypeError`` when a dataset has no description, e.g. after :func:`braindecode.datasets.create_from_mne_epochs` without ``descriptions`` or windowing a ``RawDataset(raw)`` (:gh:`1483` by `Adam Mounir`_).
@@ -2059,11 +2048,9 @@ Bug fixes
 
 
 Current 1.8.1 (2026-08-31)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Add :class:`braindecode.models.VEMG2Pose`,
   :class:`braindecode.models.NeuroPose`, and
   :class:`braindecode.models.SensingDynamics` for dense hand-pose
@@ -2071,11 +2058,9 @@ Enhancements
 
 
 Current 1.8.0 (2026-08-31)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Add a reusable temporal-distributed separable convolution encoder to
   :mod:`braindecode.modules`, and centralize output-head replacement for models using
   :class:`braindecode.models.base.EEGModuleMixin` (:gh:`1145` by `Bruno
@@ -2113,8 +2098,7 @@ Enhancements
   (:gh:`580` by `Mohammad Javad D`_ and `Bruno Aristimunha`_).
 
 API and behavior changes
-========================
-
+=================
 - Deprecate ``drop_last_window`` in
   :func:`braindecode.preprocessing.create_windows_from_events` and
   :func:`braindecode.preprocessing.create_fixed_length_windows`; it will be
@@ -2129,16 +2113,14 @@ API and behavior changes
   (:gh:`1058` by `Michele Romani`_)
 
 Requirements
-============
-
+=====
 - Remove the ``rotary_embedding_torch`` dependency. The rotary frequency
   generation used by :class:`braindecode.models.LUNA` and
   :class:`braindecode.models.ZUNA` is now implemented directly with PyTorch.
   (:gh:`1136` by `Bruno Aristimunha`_)
 
 Bug fixes
-==========
-
+===
 - Sample stochastic-depth masks with out-of-place
   :func:`torch.bernoulli` instead of in-place ``Tensor.bernoulli_``. This keeps
   the same per-sample Bernoulli mask and scaling while avoiding lazy
@@ -2241,17 +2223,14 @@ Bug fixes
   (:gh:`1125` by `Sarthak Tayal`_).
 
 Code health
-============
-
+=====
 - None yet
 
 
 Current 1.7.0 (2026-08-01)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Add :class:`braindecode.models.ZUNA`, a position-aware EEG foundation model
   from Warner et al. (2026), ported from the public ``Zyphra/ZUNA1.1`` encoder
   with a Braindecode classification head, shared patch tokenization, and
@@ -2263,8 +2242,7 @@ Enhancements
   from :data:`braindecode.models.util.models_dict` (:gh:`1093` by `Bruno Aristimunha`_)
 
 API and behavior changes
-========================
-
+=================
 - The ``stride_factor`` parameter of :class:`braindecode.models.FBLightConvNet`
   is deprecated and will be removed in a future release. The model never read
   it, its temporal segmentation is set by ``win_len``, and the reference
@@ -2278,13 +2256,11 @@ API and behavior changes
   wrappers and pydantic configs (:gh:`1093` by `Bruno Aristimunha`_)
 
 Requirements
-============
-
+=====
 - None yet
 
 Bug fixes
-==========
-
+===
 - Fix :meth:`braindecode.EEGClassifier.predict_trials`,
   :meth:`braindecode.EEGRegressor.predict_trials` and
   :class:`braindecode.training.scoring.CroppedTrialEpochScoring` on the training
@@ -2327,17 +2303,14 @@ Bug fixes
   `Bruno Aristimunha`_)
 
 Code health
-============
-
+=====
 - None yet
 
 
 Current 1.6.1 (2026-07-01)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Pin the ``%pip install braindecode`` cell in generated notebooks to the
   version used to build them (``braindecode==X.Y.Z`` for stable releases,
   ``git+https://github.com/braindecode/braindecode.git`` for dev builds),
@@ -2432,8 +2405,7 @@ Enhancements
   speed. (:gh:`1070` by `Bruno Aristimunha`_)
 
 API and behavior changes
-========================
-
+=================
 - Removed the deprecated aliases that were scheduled for removal after their
   deprecation in v1.2/v1.3: ``EEGNetv4`` (use
   :class:`braindecode.models.EEGNet`), ``SleepStagerEldele2021`` (use
@@ -2452,8 +2424,7 @@ API and behavior changes
   of the intra-class compactness prototypes. By `Bruno Aristimunha`_.
 
 Requirements
-============
-
+=====
 - Cap the test dependency to ``pytest<9.1`` in the ``tests`` extra. ``pytest``
   9.1.0 changed the ``IdMaker`` constructor signature, which breaks
   ``pytest_cases`` 3.10.1 and makes the whole test suite crash at collection
@@ -2461,8 +2432,7 @@ Requirements
   By `Adam Mounir`_.
 
 Bug fixes
-==========
-
+===
 - Fix :class:`braindecode.models.SSTDPN` renormalizing ``proto_sep`` along the
   wrong axis: the inter-class separation prototypes are now constrained per
   class-row (``dim=0``) as in the paper/source (``||s_i|| <= S``), instead of
@@ -2550,8 +2520,7 @@ Bug fixes
   (:gh:`1088` by `Bruno Aristimunha`_)
 
 Code health
-============
-
+=====
 - Silence the new "training set smaller than ``batch_size``" warning
   (:gh:`1053`) in the ``test_eegneuralnet`` signal-argument tests, which
   intentionally fit tiny mock data to check argument propagation rather than
@@ -2573,11 +2542,9 @@ Code health
 
 
 Current 1.5.1 (stable)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Add :class:`braindecode.augmentation.BandRotation` and
   :func:`braindecode.augmentation.functional.band_rotation`: per-band
   circular roll along the channel axis plus inter-band temporal jitter,
@@ -2608,8 +2575,7 @@ Enhancements
   `Bruno Aristimunha`_)
 
 API and behavior changes
-========================
-
+=================
 - Restore the per-batch ``ch_names`` keyword argument on
   :meth:`braindecode.models.Labram.forward` that was removed in 1.5.0
   (:gh:`993`). ``ch_names`` is now keyword-only and, when provided,
@@ -2625,8 +2591,7 @@ API and behavior changes
   channel set and resolve the subset per batch via ``ch_names``.
 
 Bug fixes
-==========
-
+===
 - Fix :class:`braindecode.augmentation.AmplitudeScale` crashing on the
   default ``random_state=None`` and on the ``numpy.random.RandomState``
   instance that :class:`braindecode.augmentation.Transform` passes in via
@@ -2639,11 +2604,9 @@ Bug fixes
 
 
 Current 1.5.0 (stable)
-===============================
-
+========================
 Enhancements
-============
-
+=====
 - Add :meth:`braindecode.datasets.BaseConcatDataset.set_target` to swap
   any per-window metadata column or per-record description field
   (e.g. a BIDS entity, a participants.tsv extra) into the dataset's
@@ -2742,8 +2705,7 @@ Enhancements
   By `Bruno Aristimunha`_.
 
 API and behavior changes
-========================
-
+=================
 - :class:`braindecode.modules.MultiHeadAttention` now follows PyTorch's SDPA mask
   convention: boolean masks use ``True`` to **ignore** a position (previously
   ``True`` meant keep). The scaling factor is now ``1/sqrt(head_dim)`` instead of
@@ -2767,8 +2729,7 @@ API and behavior changes
   by `Pierre Guetschel`_)
 
 Bug fixes
-==========
-
+===
 - Fix :class:`braindecode.models.SyncNet` swapped parameter initialization where
   ``phi_ini`` (phase shift) was using ``beta_init_values`` and ``beta`` (decay) was
   using ``phase_init_values``, replaced incorrect ``.view()`` reshape with ``.permute()``
@@ -2814,11 +2775,9 @@ Bug fixes
 
 
 Current 1.4.0 (stable)
-===============================
-
+========================
 Enhancements
-============
-- Unlock the :bdg-dark:`SPD` model category in the documentation and link to the
+=====- Unlock the :bdg-dark:`SPD` model category in the documentation and link to the
   `spd_learn <https://github.com/spdlearn/spd_learn/>`__ library with intersphinx
   cross-references to its seven models (SPDNet, EEGSPDNet, TSMNet, TensorCSPNet,
   PhaseSPDNet, Green, MAtt) (:gh:`1769` by `Bruno Aristimunha`_)
@@ -2887,8 +2846,7 @@ Enhancements
   (:gh:`978` by `Bruno Aristimunha`_).
 
 API changes
-============
-- Add :meth:`braindecode.models.base.EEGModuleMixin.get_config` and
+=====- Add :meth:`braindecode.models.base.EEGModuleMixin.get_config` and
   :meth:`braindecode.models.base.EEGModuleMixin.from_config` to all models,
   enabling full JSON round-trip serialization and reconstruction of any model
   including all ``__init__`` parameters (:gh:`1769` by `Bruno Aristimunha`_)
@@ -2904,8 +2862,7 @@ API changes
   (:gh:`1769` by `Bruno Aristimunha`_)
 
 Requirements
-============
-- Relaxed PyTorch requirement to >=2.0 to support Intel-based Macs (by `GalAshkenazi1`_)
+=====- Relaxed PyTorch requirement to >=2.0 to support Intel-based Macs (by `GalAshkenazi1`_)
 
 Bugs
 =====
@@ -2981,8 +2938,7 @@ Bugs
   (:gh:`325` by `Sarthak Tayal`_)
 
 Code health
-============
-- Reorder model categories in documentation to follow the progression: Convolution,
+=====- Reorder model categories in documentation to follow the progression: Convolution,
   Filterbank, Interpretability, Recurrent, Attention/Transformer, SPD, Graph Neural
   Network, Channel, and Foundation Model (:gh:`962` by `Bruno Aristimunha`_)
 - Fix documentation build warnings and errors: correct numpydoc section underlines
@@ -2997,11 +2953,9 @@ Code health
 
 
 Current 1.3.2 (stable)
-======================
-
+===============
 Enhancements
-============
-
+=====
 - Add an optional ``lazy`` init path to :class:`braindecode.datasets.base.BaseConcatDataset`
   to defer cumulative size computation (and any downstream dataset length access) until
   first access, supporting truly lazy raw loading workflows.
@@ -3142,11 +3096,9 @@ Bugs
   Aristimunha`_)
 
 Current 1.2
-====================
-
+=============
 Enhancements
-============
-
+=====
 - Improving the docstring for :class:`braindecode.models.EEGNetv4` (:gh:`768` by `Bruno
   Aristimunha`_)
 - Improving the docstring for :class:`braindecode.models.EEGConformer` (:gh:`769` by
@@ -3164,8 +3116,7 @@ Enhancements
   the models categorization, table and many details.
 
 API changes
-===========
-
+====
 - Using the name from the original name and deprecation models that we create for no
   reason, models :gh:`775` by `Bruno Aristimunha`_
 - Deprecated the version name in :class:`braindecode.models.EEGNetv4` in favour of
@@ -3176,11 +3127,9 @@ API changes
   :class:`braindecode.models.TSception`.
 
 Version 1.1.1
-====================
-
+=============
 Enhancements
-============
-
+=====
 - Massive refactor of the model webpage
 
 Bugs
@@ -3197,11 +3146,9 @@ Bugs
   Aristimunha`_)
 
 Version 1.0
-====================
-
+=============
 Enhancements
-============
-
+=====
 - Make sure all the models start at train model (:gh:`745` by `Bruno Aristimunha`_)
 - Enable more models to be pytorch compatible (:gh:`732` by `Bruno Aristimunha`_ and
   `Lucas Heck`_)
@@ -3317,8 +3264,7 @@ Bugs
 - Fixing the MOABBDataset to work with the cache (:gh:`694` by `Bruno Aristimunha`_)
 
 API changes
-===========
-
+====
 - Removing deprecated variable ``use_log_softmax`` from :class:`braindecode.models.base`
   (:gh:`729` by `Bruno Aristimunha`_)
 - Removing function ``squeze_final_output`` with Expression because of not compatibility
@@ -3344,11 +3290,9 @@ API changes
 .. _changes_0_8_0:
 
 Version 0.8 (11-2022)
-=====================
-
+==============
 Enhancements
-============
-
+=====
 - Adding :class:`braindecode.models.EEGInceptionMI` network for motor imagery (:gh:`428`
   by `Cedric Rommel`_)
 - Adding :class:`braindecode.models.ATCNet` network for motor imagery (:gh:`429` by
@@ -3455,8 +3399,7 @@ Bugs
   Schirrmeister`_)
 
 API changes
-===========
-
+====
 - Renaming the :class:`braindecode.models.EEGInception` network as
   :class:`braindecode.models.EEGInceptionERP` (:gh:`428` by `Cedric Rommel`_)
 - Removing support for Python 3.7 (:gh:`397` by `Bruno Aristimunha`_)
@@ -3466,11 +3409,9 @@ API changes
 .. _changes_0_7_0:
 
 Version 0.7 (10-2022)
-=====================
-
+==============
 Enhancements
-============
-
+=====
 - Adding EEG-Inception Network :class:`braindecode.models.EEGInception` (:gh:`390` by
   `Bruno Aristimunha`_ and `Cedric Rommel`_)
 - Adding EEG-ITNet Network :class:`braindecode.models.EEGITNet` (:gh:`400` by `Ghaith
@@ -3503,8 +3444,7 @@ Bugs
   sample independently per-channel (:gh:`409` by `Martin Wimpff`_ and `Cedric Rommel`_)
 
 API changes
-===========
-
+====
 - Renaming the method `get_params` to `get_augmentation_params` in augmentation classes.
   This makes the Transform module compatible with scikit-learn cloning mechanism
   (:gh:`388` by `Bruno Aristimunha`_ and `Alex Gramfort`_)
@@ -3521,11 +3461,9 @@ API changes
 .. _changes_0_6_0:
 
 Version 0.6 (2021-12-06)
-========================
-
+=================
 Enhancements
-============
-
+=====
 - Adding :class:`braindecode.samplers.SequenceSampler` along with support for returning
   sequences of windows in :class:`braindecode.datasets.BaseConcatDataset` and an updated
   sleep staging example to show how to train on sequences of windows (:gh:`263` by
@@ -3595,8 +3533,7 @@ Bugs
   Śliwowski`_)
 
 API changes
-===========
-
+====
 - Removing the default sampling frequency sfreq value in
   :func:`braindecode.datasets.create_windows_from_events` (:gh:`256` by `Daniel
   Wilson`_, `Henrik Bonsmann`_, `Vytautas Jankauskas`_)
@@ -3614,11 +3551,9 @@ API changes
 .. _changes_0_5_1:
 
 Version 0.5.1 (2021-07-14)
-==========================
-
+===================
 Enhancements
-============
-
+=====
 - Adding `n_jobs` parameter to windowers
   :func:`braindecode.datautil.create_windows_from_events` and
   :func:`braindecode.datautil.create_fixed_length_windows` to allow for parallelization
@@ -3679,8 +3614,7 @@ Bugs
   Schirrmeister`_ and `Maciej Śliwowski`_)
 
 API changes
-===========
-
+====
 - Preprocessor classes :class:`braindecode.datautil.MNEPreproc` and
   :class:`braindecode.datautil.NumpyPreproc` are deprecated in favor of
   :class:`braindecode.datautil.Preprocessor` (:gh:`197` by `Hubert Banville`_)
@@ -3690,8 +3624,7 @@ API changes
 
 
 Authors
-========
-
+=
 .. _Daria Agafonova: https://github.com/viranovskaya
 .. _Arnaud Delorme: https://github.com/arnodelorme
 .. _Arslan Shafique: https://github.com/arslan-shafique
