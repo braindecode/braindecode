@@ -51,6 +51,10 @@ Bug fixes
   as an observed channel, nor interpolates from it as a potential. Montages from ``mne.set_bipolar_reference`` now map
   differently, and ``"exact"`` raises when such a target cannot be derived (:gh:`1848` by `Axel Coiffard-Donaty`_).
 
+- :func:`braindecode.modules.aggregate_probas` no longer reads outside its buffer for Fortran-ordered
+  logits (for example a permuted tensor, then ``.numpy()``), which gave arbitrary values or a crash;
+  outputs for other memory orders are unchanged (:gh:`1839` by `Axel Coiffard-Donaty`_).
+
 - ``from_pretrained`` loads checkpoints into lazy parameters instead of raising ``ValueError: Attempted to use an
   uninitialized parameter``. This hit :class:`braindecode.models.GCNsNet` without ``adjacency``, and CBraMod or CSBrain
   with ``n_chans`` or ``n_times`` unknown, as ``CBraMod.from_pretrained("braindecode/cbramod-pretrained", n_outputs=4)`` (:gh:`1838` by `Raghav Rathi`_).
