@@ -51,6 +51,12 @@ Requirements
 Bug fixes
 ==========
 
+- :meth:`braindecode.datasets.EEGWindowsDataset.to_epochs_dataset` keeps windows that overlap a ``BAD_`` annotation, as the
+  source dataset does; indexing such a window raised ``AttributeError`` (:gh:`1858` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
+  ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
   channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
   ``interval[0]`` earlier, where ``dataset.get_data()`` puts them (:gh:`1849` by `Axel Coiffard-Donaty`_).
@@ -136,8 +142,16 @@ Bug fixes
   ``7 * n_filters_time``; before, any ``n_filters_time`` other than 2 built and then failed in ``forward``
   (:gh:`1850` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+- :class:`braindecode.models.BrainModule` with ``channel_dropout_type`` set now selects channels from MNE ``chs_info``;
+  before, it dropped no channel for such input (:gh:`1854` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 Code health
 ============
+
+- Channel-type parsing of ``chs_info`` dicts now lives in one place,
+  :func:`braindecode.util.channel_type_of`, used by
+  :class:`braindecode.modules.ChannelLayer` and
+  :class:`braindecode.models.BrainModule` (by `Bruno Aristimunha`_).
 
 - Twelve model docstrings (BIOT, CBraMod, CodeBrain, EEGPT, SPARCNet and others) now document every
   constructor argument, and a test fails when a model adds one without documenting it

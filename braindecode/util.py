@@ -13,6 +13,7 @@ import h5py
 import mne
 import numpy as np
 import torch
+from mne.io.constants import FIFF
 from torch import Tensor
 
 
@@ -375,6 +376,56 @@ _RENAMED_STANDARD_MONTAGES = {
     "standard_prefixed": "colin27_prefixed",
     "standard_primed": "colin27_primed",
 }
+
+
+_FIFF_KIND_NAMES = {
+    FIFF.FIFFV_MEG_CH: "meg",
+    FIFF.FIFFV_EEG_CH: "eeg",
+    FIFF.FIFFV_STIM_CH: "stim",
+    FIFF.FIFFV_BIO_CH: "bio",
+    FIFF.FIFFV_EOG_CH: "eog",
+    FIFF.FIFFV_REF_MEG_CH: "ref_meg",
+    FIFF.FIFFV_EMG_CH: "emg",
+    FIFF.FIFFV_ECG_CH: "ecg",
+    FIFF.FIFFV_MISC_CH: "misc",
+    FIFF.FIFFV_RESP_CH: "resp",
+    FIFF.FIFFV_SEEG_CH: "seeg",
+    FIFF.FIFFV_DBS_CH: "dbs",
+    FIFF.FIFFV_ECOG_CH: "ecog",
+    FIFF.FIFFV_FNIRS_CH: "fnirs",
+}
+
+
+def channel_type_of(ch):
+    """Channel type of one ``chs_info`` dict, whichever dialect wrote it.
+
+    braindecode meets three dialects: hand-written dicts with a string
+    ``ch_type``, synthetic dicts with a string ``kind``, and real MNE
+    ``info["chs"]`` dicts with no ``ch_type`` and a FIFF-int ``kind``.
+    Complete MNE dicts (``coil_type`` and ``unit`` present) go through
+    :func:`mne.channel_type`, so MEG coils split into ``mag``/``grad``
+    and ``eeg``/``csd`` by unit; incomplete int dicts fall back to the
+    plain FIFF kind name. Missing or unresolvable kinds give ``None``.
+
+    Parameters
+    ----------
+    ch : dict
+        One channel dict, as in ``raw.info["chs"]``.
+
+    Returns
+    -------
+    str or None
+        Lowercase MNE channel-type name (``"eeg"``, ``"eog"``, ...).
+    """
+    if "ch_type" in ch:
+        ch_type = ch["ch_type"]
+        return ch_type.lower() if isinstance(ch_type, str) else None
+    kind = ch.get("kind")
+    if kind is None or isinstance(kind, str):
+        return kind.lower() if isinstance(kind, str) else None
+    if "coil_type" in ch and "unit" in ch:
+        return mne.channel_type({"chs": [ch]}, 0)
+    return _FIFF_KIND_NAMES.get(int(kind))
 
 
 def resolve_montage_name(name):

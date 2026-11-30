@@ -21,6 +21,7 @@ from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import has_valid_locations, positions_from_chs_info
 from braindecode.modules import ChannelMerger
 from braindecode.modules.layers import SubjectLayers
+from braindecode.util import channel_type_of
 
 __all__ = ["BrainModule"]
 
@@ -787,8 +788,9 @@ class _ChannelDropout(nn.Module):
         Probability of dropping each channel (0.0 to 1.0).
         If 0.0, no dropout is applied.
     ch_info : list of dict, optional
-        Channel information from MNE (e.g., from raw.info['chs']).
-        Each dict should have 'ch_name' and 'ch_type' keys.
+        Channel information (e.g., from raw.info['chs']).
+        Each dict should have 'ch_name' and a channel type: a string
+        'ch_type' (or string 'kind'), or MNE's FIFF-int 'kind'.
         If provided, enables selective channel dropout by type.
     channel_type : str, optional
         If specified with ch_info, only drop channels of this type
@@ -847,7 +849,7 @@ class _ChannelDropout(nn.Module):
                 self.droppable_indices = [
                     i
                     for i, ch in enumerate(ch_info)
-                    if ch.get("ch_type", ch.get("kind")) == channel_type
+                    if channel_type_of(ch) == channel_type
                 ]
             else:
                 # Drop any channel
