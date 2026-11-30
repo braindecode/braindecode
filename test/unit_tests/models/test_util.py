@@ -102,6 +102,32 @@ def test_aggregate_probas(n_sequences, n_classes, n_windows, stride):
     assert (y_pred_probas.argmax(axis=1) == y_true).all()
 
 
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_aggregate_probas_memory_order(monkeypatch, order):
+    # What lies before the padded array is unknown memory, often zeros that hide a
+    # read outside it: place the padded array inside a larger block filled with -1.
+    np_pad = np.pad
+
+    def pad_inside_block(array, pad_width):
+        padded = np_pad(array, pad_width)
+        block = np.full(3 * padded.size, -1.0)
+        inner = block[padded.size : 2 * padded.size].reshape(
+            padded.shape, order="F" if padded.flags.fnc else "C"
+        )
+        inner[...] = padded
+        return inner
+
+    monkeypatch.setattr(np, "pad", pad_inside_block)
+
+    # 2 sequences, 2 classes, 2 windows
+    probas = [[[0.5, 0.25], [0.5, 0.75]], [[0.2, 0.1], [0.8, 0.9]]]
+    logits = np.log(np.array(probas, order=order))
+
+    # The middle window is in both sequences: 0.25 * 0.2 and 0.75 * 0.8
+    expected = [[0.5, 0.5], [0.05, 0.6], [0.1, 0.9]]
+    np.testing.assert_allclose(np.exp(aggregate_probas(logits)), expected)
+
+
 def test_models_dict():
     all_models = [
         (name, m)
