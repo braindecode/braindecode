@@ -51,6 +51,11 @@ Requirements
 Bug fixes
 ==========
 
+- Fix :func:`braindecode.preprocessing.preprocess` raising ``AttributeError`` after it changed the first recording
+  when a :class:`~braindecode.preprocessing.Preprocessor` gets a ``functools.partial`` or a callable instance.
+  Such preprocessors apply normally but cannot be saved; their serialization records the callable's class
+  and ``deserialize`` refuses it explicitly (:gh:`1861` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, runs a copy and leaves the model unbuilt:
   :class:`~braindecode.models.GCNsNet` without ``adjacency`` then fits its graph on the training data, not on the probe input,
   and CBraMod and CSBrain without ``n_chans`` or ``n_times`` no longer keep the shape of that input (:gh:`1860` by `Axel Coiffard-Donaty`_).

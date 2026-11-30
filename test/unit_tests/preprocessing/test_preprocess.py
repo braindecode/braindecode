@@ -8,6 +8,7 @@ import copy
 import os
 import platform
 import warnings
+from functools import partial
 from glob import glob
 
 import mne
@@ -182,6 +183,35 @@ def test_preprocess_mne_windows_str(mne_windows_concat_ds):
 def test_preprocess_raw_callable_on_array(base_concat_ds):
     # Case tested in test_zscore_continuous
     pass
+
+
+class _Scale:
+    def __call__(self, x):
+        return x * 2
+
+
+@pytest.mark.parametrize("fn", [partial(multiply, 2), _Scale()])
+def test_preprocess_callable_without_name(base_concat_ds, fn):
+    raw = base_concat_ds.datasets[0].raw
+    before = raw.get_data(picks="eeg").copy()
+    with pytest.warns(UserWarning, match="cannot be saved"):
+        preprocess(base_concat_ds, [Preprocessor(fn)])
+    np.testing.assert_allclose(raw.get_data(picks="eeg"), before * 2)
+    assert Preprocessor(fn) == Preprocessor(fn)
+
+
+def test_callable_without_name_serialization_refuses_deserialize():
+    with pytest.warns(UserWarning, match="cannot be saved"):
+        serialized = Preprocessor(partial(multiply, 2)).serialize()
+    assert serialized["fn"] is None
+    assert serialized["fn_class"] == "functools.partial"
+    with pytest.raises(ValueError, match="Cannot deserialize"):
+        Preprocessor.deserialize(serialized)
+    # Distinct partials with equal func/args/kwargs compare equal.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert Preprocessor(partial(multiply, 2)) == Preprocessor(partial(multiply, 2))
+        assert Preprocessor(partial(multiply, 2)) != Preprocessor(partial(multiply, 3))
 
 
 def test_preprocess_windows_callable_on_array(windows_concat_ds):
