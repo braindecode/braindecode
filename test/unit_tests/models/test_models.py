@@ -3572,6 +3572,23 @@ def test_brain_module_channel_dropout_drops_sensors_before_stft():
     assert per_sensor.all(dim=-1).sum().item() == int(n_chans * 0.5)
 
 
+def test_brain_module_channel_dropout_single_channel_survives():
+    """One channel cannot be dropped while rescaling (division by zero)."""
+    model = BrainModule(
+        n_chans=1,
+        n_outputs=2,
+        n_times=100,
+        sfreq=100,
+        hidden_dim=16,
+        depth=1,
+        channel_dropout_prob=0.5,
+    )
+    model.train()
+    out = model(torch.randn(2, 1, 100))
+    assert out.shape == (2, 2)
+    assert torch.isfinite(out).all()
+
+
 def test_brain_module_channel_dropout_type_reads_mne_chs_info():
     """``channel_dropout_type`` selects channels from real MNE ``chs_info``."""
     import mne

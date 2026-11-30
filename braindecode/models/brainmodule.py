@@ -892,6 +892,10 @@ class _ChannelDropout(nn.Module):
             n_to_drop = max(1, int(channels * self.dropout_prob))
             drop_indices = torch.randperm(channels, device=x.device)[:n_to_drop]
 
+        # Rescaling divides by the surviving channels: never drop them all.
+        if self.rescale and len(drop_indices) >= channels:
+            drop_indices = drop_indices[: channels - 1]
+
         # Clone and apply dropout
         if len(drop_indices) > 0:
             x_out = x.clone()
