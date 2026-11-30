@@ -27,7 +27,6 @@ from typing import cast
 import mne
 import numpy as np
 import torch
-from mne.io.constants import FIFF
 from scipy.cluster.vq import kmeans2
 from scipy.linalg import solve
 from scipy.spatial.distance import cdist
@@ -35,7 +34,7 @@ from torch import Tensor, nn
 
 from braindecode.functional import check_ch_mask, exact_derivation
 from braindecode.functional.channels import channel_electrodes, derivation_rows
-from braindecode.util import resolve_montage_name
+from braindecode.util import channel_type_of, resolve_montage_name
 
 STRATEGIES = (
     *("exact", "zero", "nearest", "idw", "spline", "field", "source"),
@@ -43,8 +42,7 @@ STRATEGIES = (
 )
 _MIN_POSITIONS = dict(zip(STRATEGIES, (0, 0, 1, 1, 4, 4, 4, 1, 2, 1)))  # positioned
 _ELECTRODES = ("eeg", "seeg", "ecog", "dbs")
-_FIFF_KINDS = {FIFF.FIFFV_EEG_CH: "eeg", FIFF.FIFFV_SEEG_CH: "seeg"}
-_FIFF_KINDS.update({FIFF.FIFFV_ECOG_CH: "ecog", FIFF.FIFFV_DBS_CH: "dbs"})
+
 # Template head: mne.bem._fit_sphere of the dense standard_1005 in the head frame
 # (MNE's default (0, 0, 0.04), R 0.09 sits 15 mm behind the electrodes' centre).
 _SPHERE_R0, _SPHERE_RADIUS = (-0.0010, 0.0148, 0.0392), 0.0988
@@ -82,9 +80,8 @@ def _resolve(chs_info: list[dict]):
     if not chs_info:
         raise ValueError("A montage must contain at least one channel.")
     names = [str(ch["ch_name"]) for ch in chs_info]
-    types = [  # missing kind = EEG; FIFF kind ints as in raw.info
-        k.lower() if isinstance(k, str) else _FIFF_KINDS.get(int(k), str(k))
-        for k in (ch.get("kind") or ch.get("ch_type") or "eeg" for ch in chs_info)
+    types = [  # missing kind = EEG
+        channel_type_of(ch) or "eeg" for ch in chs_info
     ]
     table, nan = _standard_positions(), np.full(3, np.nan)
     std = np.array(

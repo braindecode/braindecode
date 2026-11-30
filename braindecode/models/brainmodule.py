@@ -12,7 +12,6 @@ import math
 import typing as tp
 import warnings
 
-import mne
 import torch
 import torchaudio as ta
 from torch import nn
@@ -22,6 +21,7 @@ from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import has_valid_locations, positions_from_chs_info
 from braindecode.modules import ChannelMerger
 from braindecode.modules.layers import SubjectLayers
+from braindecode.util import channel_type_of
 
 __all__ = ["BrainModule"]
 
@@ -775,26 +775,6 @@ class _ScaledEmbedding(nn.Module):
         return self.embedding(x) * self.scale
 
 
-def _channel_type_of(ch: dict) -> str | None:
-    """Channel type of one ``chs_info`` dict, in either dialect.
-
-    Hand-written dicts carry a string ``ch_type`` (or string ``kind``);
-    MNE ``info["chs"]`` dicts carry no ``ch_type`` and a FIFF-int
-    ``kind``, which :func:`mne.channel_type` translates. Malformed
-    dicts give ``None`` (never selected), as before.
-    """
-    if "ch_type" in ch:
-        return ch["ch_type"]
-    kind = ch.get("kind")
-    if isinstance(kind, str) or kind is None:
-        return kind
-    # mne.channel_type reads kind and coil_type; incomplete dicts stay
-    # unselected instead of raising, as they did before.
-    if "coil_type" not in ch:
-        return None
-    return mne.channel_type({"chs": [ch]}, 0)
-
-
 class _ChannelDropout(nn.Module):
     """Channel dropout with rescaling and optional ch_info support.
 
@@ -863,7 +843,7 @@ class _ChannelDropout(nn.Module):
                 self.droppable_indices = [
                     i
                     for i, ch in enumerate(ch_info)
-                    if _channel_type_of(ch) == channel_type
+                    if channel_type_of(ch) == channel_type
                 ]
             else:
                 # Drop any channel
