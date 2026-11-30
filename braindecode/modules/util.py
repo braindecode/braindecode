@@ -31,6 +31,8 @@ def _pad_shift_array(x, stride=1):
         raise NotImplementedError(
             f"x must be of shape (n_rows, n_classes, n_windows), got {x.shape}"
         )
+    # np.pad keeps a Fortran order, where the strides below would leave the buffer.
+    x = np.ascontiguousarray(x)
     x_padded = np.pad(x, ((0, 0), (0, 0), (0, (x.shape[0] - 1) * stride)))
     orig_strides = x_padded.strides
     new_strides = (
