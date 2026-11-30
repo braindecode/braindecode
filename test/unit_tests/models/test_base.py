@@ -863,6 +863,27 @@ def test_printing_a_model_without_n_chans_leaves_n_chans_open():
     assert model(torch.randn(1, 3, 400)).shape == (1, 2)
 
 
+def test_probing_a_lazy_model_preserves_rng():
+    # Same seed, one run probed by printing first, one not.
+    torch.manual_seed(42)
+    probed_model = GCNsNet(
+        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+    )
+    str(probed_model)
+    probed_model.get_output_shape()
+    probed_model(torch.zeros(1, 4, 50))
+    probed = [p.detach().clone() for p in probed_model.parameters()]
+
+    torch.manual_seed(42)
+    plain_model = GCNsNet(
+        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+    )
+    plain_model(torch.zeros(1, 4, 50))
+    plain = [p.detach().clone() for p in plain_model.parameters()]
+
+    assert all(torch.equal(a, b) for a, b in zip(probed, plain))
+
+
 @pytest.mark.parametrize("route", ["from_config", "from_pretrained", "pydantic", "coder"])
 @pytest.mark.parametrize("value", ["builtins.dict", "hub_test_untrusted.Layer", "torch.nn.functional.relu"])
 def test_serialized_types_rejected_before_import(tmp_path, monkeypatch, route, value):
