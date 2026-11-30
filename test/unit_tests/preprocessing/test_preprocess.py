@@ -1063,3 +1063,21 @@ def test_drop_epochs_keeps_windows_targets_in_sync():
         wds.crop_inds,
         md[["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]].to_numpy(),
     )
+
+
+def test_reassigning_dropped_windows_keeps_targets_in_sync():
+    data = np.zeros((2, 1000))
+    raw = mne.io.RawArray(data, mne.create_info(["C3", "C4"], 100.0, "eeg"))
+    raw.set_annotations(
+        mne.Annotations([1, 3, 5, 7], [1] * 4, ["left", "right", "left", "right"])
+    )
+    ds = BaseConcatDataset([RawDataset(raw, {"subject": 1})])
+    windows = create_windows_from_events(
+        ds, use_mne_epochs=True, preload=True, mapping={"left": 0, "right": 1}
+    )
+    wds = windows.datasets[0]
+    dropped = wds.windows.copy()
+    dropped.drop([0])
+    wds.windows = dropped
+    assert wds.y == [1, 0, 1]
+    assert len(wds) == 3

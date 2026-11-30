@@ -1219,6 +1219,9 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         """Re-derive ``metadata``, ``crop_inds`` and ``y`` from ``self.windows``."""
         metadata = self.windows.metadata
         assert metadata is not None, "WindowsDataset requires windows with metadata."
+        # A later drop can flip _bad_dropped, which gates the fast path.
+        self._fast_disk = self._can_use_fast_get_epoch_from_raw(self.windows)
+        self._synced_once = True
         self.metadata = metadata
         self.crop_inds = metadata.loc[
             :, ["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]
@@ -1275,6 +1278,10 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         self._windows = value
         self._zarr_data = None
         self._ch_pos = None  # invalidate cached positions
+        # Reassigning windows (e.g. a dropped copy) must not leave the
+        # cached metadata, crop_inds and y pointing at the old epochs.
+        if getattr(self, "_synced_once", False):
+            self._sync_with_windows()
 
     @property
     def ch_pos(self):
