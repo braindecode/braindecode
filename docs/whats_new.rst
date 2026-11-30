@@ -53,7 +53,7 @@ Bug fixes
 
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, runs a copy and leaves the model unbuilt:
   :class:`~braindecode.models.GCNsNet` without ``adjacency`` then fits its graph on the training data, not on the probe input,
-  and CBraMod and CSBrain without ``n_chans`` or ``n_times`` no longer keep the shape of that input (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  and CBraMod and CSBrain without ``n_chans`` or ``n_times`` no longer keep the shape of that input (:gh:`1860` by `Axel Coiffard-Donaty`_).
 
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
