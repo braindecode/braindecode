@@ -47,6 +47,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.MOABBDataset` adds ``interval[0]`` once, not twice, to the trials of recordings without a stim
+  channel, raws read from MOABB's raw cache included: with ``interval[0] != 0``, these trials and their windows start
+  ``interval[0]`` earlier, where ``dataset.get_data()`` puts them (:gh:`1849` by `Axel Coiffard-Donaty`_).
+
 - :func:`braindecode.visualization.compute_metrics` sums absolute attribution values in the denominator of
   ``RelevanceMassAccuracy_topperc``, keeping scores in ``[0, 1]`` for signed or all-negative maps
   (by `Chen-Yang Su`_).
