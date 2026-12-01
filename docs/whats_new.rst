@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.Pratibha2` with ``normalize_input=True`` maps a constant channel to 0 at any finite
+  value; at 0.37 or 123.456 its float32 rounding noise became z-scores of 3e4 or 1.5e7. Outputs change only for
+  windows with a constant channel (:gh:`1869` by `Axel Coiffard-Donaty`_).
+
 - :class:`braindecode.models.MEDFormer` sizes its patch position table by its largest number of patches, so windows
   of 10000 samples or more (patch length 2) run instead of raising ``RuntimeError`` in ``forward``; shorter windows
   keep the 5000-row table and the same outputs (:gh:`1868` by `Axel Coiffard-Donaty`_).
