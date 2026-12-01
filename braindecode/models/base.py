@@ -44,6 +44,7 @@ from braindecode.models.util import (
     _in_model_resample,
     _is_jsonable,
     _modalities,
+    _numpy_scalars_to_python,
     build_model_config,
     resolve_config_type,
     resolve_type_kwargs,
@@ -1752,7 +1753,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
                 continue
             for name, value in init_kwargs.items():
                 if name in config:
-                    config[name] = value
+                    config[name] = _numpy_scalars_to_python(value)
 
     def reset_parameters(self) -> None:
         """Draw new initial weights, the way the constructor does.
@@ -2251,6 +2252,14 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         super()._save_pretrained(save_directory)
 
     if HAS_HF_HUB:
+        # The Hub config keeps only JSON values: NumPy scalars become Python ones.
+        @classmethod
+        def _is_jsonable(cls, value):
+            return super()._is_jsonable(_numpy_scalars_to_python(value))
+
+        @classmethod
+        def _encode_arg(cls, arg):
+            return super()._encode_arg(_numpy_scalars_to_python(arg))
 
         @classmethod
         def _decode_arg(cls, expected_type, value):
