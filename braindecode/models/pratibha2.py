@@ -147,7 +147,8 @@ class Pratibha2(EEGModuleMixin, nn.Module, license="apache-2.0"):
     head_hidden_dim : int
         Hidden size of the classification head.
     normalize_input : bool
-        If True, z-score each channel within each window before patching.
+        If True, z-score each channel within each window before patching. A
+        constant channel gives 0 at any finite value.
     std_floor : float
         Floor of a channel's standard deviation in that z-score, ``1e-12`` by
         default. The release's example adds 1e-6 to it instead, so volts and
@@ -350,7 +351,12 @@ class Pratibha2(EEGModuleMixin, nn.Module, license="apache-2.0"):
             x32 = x.to(torch.promote_types(x.dtype, torch.float32))
             mean = x32.mean(dim=-1, keepdim=True)
             std = x32.std(dim=-1, keepdim=True)
-            x = ((x32 - mean) / std.clamp_min(self.std_floor)).to(x.dtype)
+            z = (x32 - mean) / std.clamp_min(self.std_floor)
+            # a constant channel gives 0 at any finite value, also where its
+            # rounded mean differs from it; x - x[..., :1] keeps NaN for inf:
+            # constant: (batch, n_kept_chans, 1)
+            constant = (x32 == x32[..., :1]).all(dim=-1, keepdim=True)
+            x = torch.where(constant, x32 - x32[..., :1], z).to(x.dtype)
         # overlapping patches of patch_size samples:
         # (batch, n_kept_chans, n_patches, patch_size)
         patches = x.unfold(-1, self.patch_size, self.patch_stride)

@@ -282,6 +282,32 @@ def test_load_save_raw_preproc_kwargs(setup_concat_raw_dataset, tmpdir):
         ]
 
 
+@pytest.mark.parametrize(
+    "value, expected",
+    [(np.int64(1), 1), (np.array([0, 1]), [0, 1])],
+)
+def test_save_numpy_preproc_kwargs(setup_concat_raw_dataset, tmp_path, value, expected):
+    preprocess(
+        setup_concat_raw_dataset,
+        [Preprocessor("pick", picks=value)],
+        save_dir=tmp_path,
+    )
+    loaded = load_concat_dataset(tmp_path, preload=False)
+    assert loaded.datasets[0].raw_preproc_kwargs[0]["kwargs"] == {"picks": expected}
+
+
+def test_save_numpy_window_kwargs(setup_concat_raw_dataset, tmp_path):
+    windows = create_fixed_length_windows(
+        setup_concat_raw_dataset,
+        window_size_samples=np.int64(500),
+        window_stride_samples=np.int64(500),
+        on_last_window="overlap",
+    )
+    windows.save(tmp_path)
+    loaded = load_concat_dataset(tmp_path, preload=False)
+    assert loaded.datasets[0].window_kwargs[0][1]["window_size_samples"] == 500
+
+
 def test_load_save_window_preproc_kwargs(setup_concat_windows_dataset, tmpdir):
     concat_windows_dataset = setup_concat_windows_dataset
     concat_windows_dataset.save(tmpdir, overwrite=False)
