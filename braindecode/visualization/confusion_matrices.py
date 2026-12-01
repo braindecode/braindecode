@@ -115,10 +115,12 @@ def plot_confusion_matrix(
                 this_font_weight = "bold"
             else:
                 this_font_weight = fontweight
-            annotate_str = "{:d}".format(confusion_mat[x][y])
+            val = confusion_mat[x][y]
+            # Exact integers as before; {:g} would render 1234567 as 1.23457e+06.
+            annotate_str = f"{val:.0f}" if float(val).is_integer() else f"{val:g}"
             annotate_str += "\n"
             ax.annotate(
-                annotate_str.format(confusion_mat[x][y]),
+                annotate_str,
                 xy=(y, x),
                 horizontalalignment="center",
                 verticalalignment="center",

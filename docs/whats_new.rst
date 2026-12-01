@@ -51,6 +51,9 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.visualization.plot_confusion_matrix` accepts a float matrix (a fold mean or a normalized matrix) instead of raising ``ValueError: Unknown format code 'd'``;
+  integer counts print as before (:gh:`1865` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :class:`braindecode.models.AttentionBaseNet` with ``attention_mode="fca"``, or ``"ge"`` and ``extra_params=True``, no longer fails
   in ``forward`` when the attention block's kernel is even: an even ``temp_filter_length``, or the one shrunk for ``n_times``
   below 180 with the default pooling, such as 128 (:gh:`1867` by `Axel Coiffard-Donaty`_).
