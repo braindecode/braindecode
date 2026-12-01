@@ -8,6 +8,12 @@ import pytest
 import torch
 from torch import nn
 
+from braindecode.modules import (
+    Conv1dWithConstraint,
+    Conv2dWithConstraint,
+    LinearWithConstraint,
+    MaxNormLinear,
+)
 from braindecode.util import set_random_seeds
 from braindecode.visualization import cascading_layer_reset
 from braindecode.visualization.frequency import (
@@ -136,3 +142,21 @@ def test_amplitude_gradients_at_successive_layer_resets(deepcopy_first):
     if deepcopy_first:
         torch.testing.assert_close(model[1].weight, trained_input)
         torch.testing.assert_close(model[2].weight, trained_output)
+
+
+def test_cascading_layer_reset_redraws_maxnorm_and_attention_weights():
+    torch.manual_seed(0)
+    model = nn.Sequential(
+        Conv2dWithConstraint(1, 8, kernel_size=(1, 3)),
+        Conv1dWithConstraint(8, 8, kernel_size=3),
+        LinearWithConstraint(8, 8),
+        MaxNormLinear(8, 8),
+        nn.MultiheadAttention(8, 2),
+    )
+    before = {n: p.detach().clone() for n, p in model.named_parameters()}
+
+    assert len(list(cascading_layer_reset(model, deepcopy_first=False))) > 0
+
+    for name, parameter in model.named_parameters():
+        if "bias" not in name:
+            assert not torch.equal(parameter, before[name]), name
