@@ -55,6 +55,10 @@ Bug fixes
   of 10000 samples or more (patch length 2) run instead of raising ``RuntimeError`` in ``forward``; shorter windows
   keep the 5000-row table and the same outputs (:gh:`1868` by `Axel Coiffard-Donaty`_).
 
+- :class:`braindecode.models.CodeBrain` no longer recomputes its kernel norm in a ``DataParallel`` replica or in a copy
+  made before the first forward and then given the model's values; since 2.1.0 an EMA copy made that way returned
+  other outputs than the model with the same weights (:gh:`1866` by `Axel Coiffard-Donaty`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
 
@@ -76,6 +80,9 @@ Bug fixes
 
 - :meth:`braindecode.datasets.EEGWindowsDataset.to_epochs_dataset` keeps windows that overlap a ``bad``-prefixed annotation (such as ``BAD_``), as the
   source dataset does; indexing such a window raised ``AttributeError`` (:gh:`1858` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` store numpy scalar or array preprocessor and windower
+  kwargs as plain JSON values, where they raised ``TypeError`` and left a partial save directory (:gh:`1863` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
