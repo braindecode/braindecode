@@ -1,4 +1,6 @@
 """CodeBrain's lazily computed kernel norm (compiles without graph breaks, survives a checkpoint round trip) and its reset_head."""
+import copy
+
 import torch
 
 from braindecode.models import CodeBrain
@@ -37,6 +39,22 @@ def test_codebrain_load_round_trip():
         loaded = _model()
         loaded.load_state_dict(source.state_dict())
         torch.testing.assert_close(loaded(x), source(x))
+
+
+def test_codebrain_copy_fed_through_its_buffers_keeps_the_kernel_norm():
+    """A copy made before the first forward, then given the source's values in
+    place (as an EMA copy is), returns the source's output."""
+    torch.manual_seed(0)
+    x = torch.randn(2, 4, 400)
+    source = _model()
+    copy_ = copy.deepcopy(source)  # made before the kernel norm is computed
+    source(x)  # the first forward computes the kernel norm and keeps it
+    with torch.no_grad():  # training moves the kernels away from that norm
+        for p in source.parameters():
+            p.mul_(1.1)
+        for a, b in zip(copy_.state_dict().values(), source.state_dict().values()):
+            a.copy_(b)
+    torch.testing.assert_close(copy_(x), source(x), rtol=0, atol=0)
 
 
 def test_first_forward_under_inference_mode_then_train():

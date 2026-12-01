@@ -51,6 +51,18 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.Pratibha2` with ``normalize_input=True`` maps a constant channel to 0 at any finite
+  value; at 0.37 or 123.456 its float32 rounding noise became z-scores of 3e4 or 1.5e7. Outputs change only for
+  windows with a constant channel (:gh:`1869` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.models.MEDFormer` sizes its patch position table by its largest number of patches, so windows
+  of 10000 samples or more (patch length 2) run instead of raising ``RuntimeError`` in ``forward``; shorter windows
+  keep the 5000-row table and the same outputs (:gh:`1868` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.models.CodeBrain` no longer recomputes its kernel norm in a ``DataParallel`` replica or in a copy
+  made before the first forward and then given the model's values; since 2.1.0 an EMA copy made that way returned
+  other outputs than the model with the same weights (:gh:`1866` by `Axel Coiffard-Donaty`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
 
