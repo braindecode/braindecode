@@ -53,7 +53,7 @@ Bug fixes
 
 - :class:`braindecode.models.MEDFormer` sizes its patch position table by its largest number of patches, so windows
   of 10000 samples or more (patch length 2) run instead of raising ``RuntimeError`` in ``forward``; shorter windows
-  keep the 5000-row table and the same outputs (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  keep the 5000-row table and the same outputs (:gh:`1868` by `Axel Coiffard-Donaty`_).
 
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
