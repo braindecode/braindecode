@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.MEDFormer` sizes its patch position table by its largest number of patches, so windows
+  of 10000 samples or more (patch length 2) run instead of raising ``RuntimeError`` in ``forward``; shorter windows
+  keep the 5000-row table and the same outputs (:gh:`1868` by `Axel Coiffard-Donaty`_).
+
 - :class:`braindecode.models.CodeBrain` no longer recomputes its kernel norm in a ``DataParallel`` replica or in a copy
   made before the first forward and then given the model's values; since 2.1.0 an EMA copy made that way returned
   other outputs than the model with the same weights (:gh:`1866` by `Axel Coiffard-Donaty`_).

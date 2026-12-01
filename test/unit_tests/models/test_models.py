@@ -4006,6 +4006,28 @@ def test_medformer_window_longer_than_5000_samples():
         assert model(torch.randn(2, 2, 6000)).shape == (2, 4)
 
 
+def test_medformer_more_than_5000_patches():
+    # Patch length 2 on 10000 samples gives 5001 patches, one more than the
+    # 5000-row patch position table held before.
+    model = MEDFormer(
+        n_chans=1, n_outputs=2, n_times=10000, patch_len_list=[2], embed_dim=8,
+        num_heads=1, num_layers=1, dim_feedforward=8,
+    ).eval()
+    with torch.no_grad():
+        assert model(torch.randn(1, 1, 10000)).shape == (1, 2)
+
+
+def test_medformer_short_window_keeps_v2_patch_position_table():
+    # braindecode 2.0 state dicts hold 5000 patch positions; a window with
+    # fewer patches keeps that shape, so they still load with strict=True.
+    model = MEDFormer(
+        n_chans=1, n_outputs=2, n_times=16, patch_len_list=[2], embed_dim=8,
+        num_heads=1, num_layers=1, dim_feedforward=8,
+    )
+    pe = model.state_dict()["enc_embedding.position_embedding.pe"]
+    assert pe.shape == (1, 5000, 8)
+
+
 @pytest.mark.parametrize("patch_len_list", [[2, 8, 16], [4, 8], [2, 4, 8, 16]])
 def test_medformer_patch_len_configurations(patch_len_list):
     """
