@@ -53,7 +53,7 @@ Bug fixes
 
 - :class:`braindecode.models.Pratibha2` with ``normalize_input=True`` maps a constant channel to 0 at any finite
   value; at 0.37 or 123.456 its float32 rounding noise became z-scores of 3e4 or 1.5e7. Outputs change only for
-  windows with a constant channel (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  windows with a constant channel (:gh:`1869` by `Axel Coiffard-Donaty`_).
 
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
