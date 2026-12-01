@@ -2341,6 +2341,28 @@ def test_attentionbasenet(default_attentionbasenet_params, attention_mode):
     check_forward_pass(model, input_sizes)
 
 
+@pytest.mark.parametrize("attention_mode, extra_params", [("fca", False), ("ge", True)])
+@pytest.mark.parametrize(
+    "n_times, temp_filter_length",
+    # 15 * 128 / 180 rounds down to 10: n_times < 180 shrinks the kernel to an even one
+    [(1000, 16), (128, 15)],
+)
+def test_attentionbasenet_even_attention_kernel(
+    attention_mode, extra_params, n_times, temp_filter_length
+):
+    # FCA and GatherExcite(extra_params=True) are sized by the length of the
+    # attention block's convolution output, one step longer for an even kernel.
+    model = AttentionBaseNet(
+        n_chans=4,
+        n_outputs=2,
+        n_times=n_times,
+        attention_mode=attention_mode,
+        extra_params=extra_params,
+        temp_filter_length=temp_filter_length,
+    )
+    assert model(torch.randn(3, 4, n_times)).shape == (3, 2)
+
+
 def test_parameters_contrawr():
     model = ContraWR(n_outputs=2, n_chans=22, sfreq=250, n_times=1000)
 
@@ -4004,6 +4026,28 @@ def test_medformer_window_longer_than_5000_samples():
     model = MEDFormer(n_chans=2, n_outputs=4, n_times=6000, num_heads=1).eval()
     with torch.no_grad():
         assert model(torch.randn(2, 2, 6000)).shape == (2, 4)
+
+
+def test_medformer_more_than_5000_patches():
+    # Patch length 2 on 10000 samples gives 5001 patches, one more than the
+    # 5000-row patch position table held before.
+    model = MEDFormer(
+        n_chans=1, n_outputs=2, n_times=10000, patch_len_list=[2], embed_dim=8,
+        num_heads=1, num_layers=1, dim_feedforward=8,
+    ).eval()
+    with torch.no_grad():
+        assert model(torch.randn(1, 1, 10000)).shape == (1, 2)
+
+
+def test_medformer_short_window_keeps_v2_patch_position_table():
+    # braindecode 2.0 state dicts hold 5000 patch positions; a window with
+    # fewer patches keeps that shape, so they still load with strict=True.
+    model = MEDFormer(
+        n_chans=1, n_outputs=2, n_times=16, patch_len_list=[2], embed_dim=8,
+        num_heads=1, num_layers=1, dim_feedforward=8,
+    )
+    pe = model.state_dict()["enc_embedding.position_embedding.pe"]
+    assert pe.shape == (1, 5000, 8)
 
 
 @pytest.mark.parametrize("patch_len_list", [[2, 8, 16], [4, 8], [2, 4, 8, 16]])
