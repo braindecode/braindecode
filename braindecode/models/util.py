@@ -178,10 +178,16 @@ def _numpy_scalars_to_python(val):
     """
     if isinstance(val, np.generic):
         return val.item()
-    if type(val) in (list, tuple):
-        return type(val)(_numpy_scalars_to_python(v) for v in val)
-    if type(val) is dict:
-        return {k: _numpy_scalars_to_python(v) for k, v in val.items()}
+    if isinstance(val, np.ndarray) and val.ndim == 0:
+        return val.item()
+    if isinstance(val, (list, tuple)):
+        items = [_numpy_scalars_to_python(v) for v in val]
+        return type(val)(items) if type(val) in (list, tuple) else items
+    if isinstance(val, dict):
+        return {
+            _numpy_scalars_to_python(k): _numpy_scalars_to_python(v)
+            for k, v in val.items()
+        }
     return val
 
 
