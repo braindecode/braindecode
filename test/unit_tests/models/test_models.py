@@ -2341,6 +2341,28 @@ def test_attentionbasenet(default_attentionbasenet_params, attention_mode):
     check_forward_pass(model, input_sizes)
 
 
+@pytest.mark.parametrize("attention_mode, extra_params", [("fca", False), ("ge", True)])
+@pytest.mark.parametrize(
+    "n_times, temp_filter_length",
+    # 15 * 128 / 180 rounds down to 10: n_times < 180 shrinks the kernel to an even one
+    [(1000, 16), (128, 15)],
+)
+def test_attentionbasenet_even_attention_kernel(
+    attention_mode, extra_params, n_times, temp_filter_length
+):
+    # FCA and GatherExcite(extra_params=True) are sized by the length of the
+    # attention block's convolution output, one step longer for an even kernel.
+    model = AttentionBaseNet(
+        n_chans=4,
+        n_outputs=2,
+        n_times=n_times,
+        attention_mode=attention_mode,
+        extra_params=extra_params,
+        temp_filter_length=temp_filter_length,
+    )
+    assert model(torch.randn(3, 4, n_times)).shape == (3, 2)
+
+
 def test_parameters_contrawr():
     model = ContraWR(n_outputs=2, n_chans=22, sfreq=250, n_times=1000)
 
