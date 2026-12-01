@@ -2360,7 +2360,7 @@ def test_pratibha2_is_montage_agnostic():
 
 
 def test_pratibha2_constant_channel_value_does_not_matter():
-    """A constant channel z-scores to 0 at any value, also at values such as 0.37
+    """A constant channel z-scores to 0 at any finite value, also at 0.37
     and 123.456, whose float32 mean is not exactly the value; an inf channel
     still gives NaN."""
     model = _pratibha2_model(["Fp1", "Cz"])
