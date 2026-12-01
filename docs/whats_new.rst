@@ -54,6 +54,25 @@ Bug fixes
 - :func:`braindecode.visualization.plot_confusion_matrix` accepts a float matrix (a fold mean or a normalized matrix) instead of raising ``ValueError: Unknown format code 'd'``;
   integer counts print as before (:gh:`1865` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+- :class:`braindecode.models.AttentionBaseNet` with ``attention_mode="fca"``, or ``"ge"`` and ``extra_params=True``, no longer fails
+  in ``forward`` when the attention block's kernel is even: an even ``temp_filter_length``, or the one shrunk for ``n_times``
+  below 180 with the default pooling, such as 128 (:gh:`1867` by `Axel Coiffard-Donaty`_).
+
+- :func:`braindecode.datasets.create_from_X_y` accepts a list of trials when ``ch_names`` is ``None``; it raised an
+  ``AttributeError`` before (:gh:`1870` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- :class:`braindecode.models.Pratibha2` with ``normalize_input=True`` maps a constant channel to 0 at any finite
+  value; at 0.37 or 123.456 its float32 rounding noise became z-scores of 3e4 or 1.5e7. Outputs change only for
+  windows with a constant channel (:gh:`1869` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.models.MEDFormer` sizes its patch position table by its largest number of patches, so windows
+  of 10000 samples or more (patch length 2) run instead of raising ``RuntimeError`` in ``forward``; shorter windows
+  keep the 5000-row table and the same outputs (:gh:`1868` by `Axel Coiffard-Donaty`_).
+
+- :class:`braindecode.models.CodeBrain` no longer recomputes its kernel norm in a ``DataParallel`` replica or in a copy
+  made before the first forward and then given the model's values; since 2.1.0 an EMA copy made that way returned
+  other outputs than the model with the same weights (:gh:`1866` by `Axel Coiffard-Donaty`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
 
@@ -75,6 +94,9 @@ Bug fixes
 
 - :meth:`braindecode.datasets.EEGWindowsDataset.to_epochs_dataset` keeps windows that overlap a ``bad``-prefixed annotation (such as ``BAD_``), as the
   source dataset does; indexing such a window raised ``AttributeError`` (:gh:`1858` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` store numpy scalar or array preprocessor and windower
+  kwargs as plain JSON values, where they raised ``TypeError`` and left a partial save directory (:gh:`1863` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

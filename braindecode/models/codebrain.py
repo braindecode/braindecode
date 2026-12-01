@@ -566,9 +566,12 @@ class _GConv(nn.Module):
         # Lazy-init kernel normalisation on first forward pass
         # In place, so a first forward under torch.inference_mode() does not
         # leave inference tensors in the buffers for a later training step.
+        # The buffer decides, not the flag: a copy fed through its buffers (EMA)
+        # or a DataParallel replica keeps the norm already set.
         if not self._kernel_norm_ready:
+            norm = torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
             self.kernel_norm.copy_(
-                torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
+                torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
             )
             self.kernel_norm_initialized.fill_(True)
             self._kernel_norm_ready = True

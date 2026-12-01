@@ -2359,6 +2359,22 @@ def test_pratibha2_is_montage_agnostic():
         torch.testing.assert_close(model(x * 1e-6), model(x), atol=1e-4, rtol=1e-4)
 
 
+def test_pratibha2_constant_channel_value_does_not_matter():
+    """A constant channel z-scores to 0 at any finite value, also at 0.37
+    and 123.456, whose float32 mean is not exactly the value; an inf channel
+    still gives NaN."""
+    model = _pratibha2_model(["Fp1", "Cz"])
+    noisy = 20.0 * torch.randn(1, 1, 400)
+    with torch.no_grad():
+        tokens = [
+            model.encode(torch.cat([torch.full((1, 1, 400), value), noisy], dim=1))
+            for value in (0.0, 0.37, 123.456, float("inf"))
+        ]
+    torch.testing.assert_close(tokens[1], tokens[0], rtol=0, atol=0)
+    torch.testing.assert_close(tokens[2], tokens[0], rtol=0, atol=0)
+    assert tokens[3][:, 0].isnan().all()
+
+
 def test_pratibha2_drops_unplaced_channels():
     with pytest.raises(ValueError, match="BAD"):
         _pratibha2_model(["Fp1", "BAD", "Cz"])

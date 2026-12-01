@@ -259,6 +259,9 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
             for patch_len, stride in zip(patch_len_list, stride_list)
         ]
         self.patch_num_list = patch_num_list
+        # rows of the patch position table: the 5000 of the original code, which
+        # v2.0.0 state dicts hold, or more when a granularity has more patches
+        n_patch_positions = max([5000, *patch_num_list])
 
         # Initialize the embedding layer.
         self.enc_embedding = _ListPatchEmbedding(
@@ -268,6 +271,7 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
             patch_len_list=self.patch_len_list,
             stride_list=self.stride_list,
             dropout=self.drop_prob,
+            n_patch_positions=n_patch_positions,
             single_channel=self.single_channel,
             n_chans=self.n_chans,
             n_times=self.n_times,
@@ -392,6 +396,7 @@ class _ListPatchEmbedding(nn.Module):
         patch_len_list: List[int],
         stride_list: List[int],
         dropout: float,
+        n_patch_positions: int,
         single_channel: bool = False,
         n_chans: Optional[int] = None,
         n_times: Optional[int] = None,
@@ -421,7 +426,7 @@ class _ListPatchEmbedding(nn.Module):
         self.value_embeddings = nn.ModuleList(linear_layers)
         # persistent: released checkpoints carry the tables
         self.position_embedding = SinusoidalPositionalEncoding(
-            5000, d_model, persistent=True
+            n_patch_positions, d_model, persistent=True
         )
         # One sinusoidal code along time per channel, which tags each channel
         # (the rows past enc_in that the original max_len=5000 adds are unused)
