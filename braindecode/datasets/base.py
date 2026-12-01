@@ -1398,7 +1398,6 @@ def _overwrite_conflicts(datasets, path, offset):
                 yield (i_ds, *targets[key])
 
 
-@register_dataset
 def _json_default(obj):
     """Store numpy scalars and arrays in a kwargs JSON file as Python values."""
     if isinstance(obj, (np.generic, np.ndarray)):
@@ -1406,6 +1405,7 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
+@register_dataset
 class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     """A base class for concatenated datasets.
 
