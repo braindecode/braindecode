@@ -17,3 +17,9 @@ def test_plot_confusion_matrix_float_and_int_counts():
     fig = plot_confusion_matrix(np.array([[2, 1], [0, 3]]), class_names=["a", "b"])
     assert "2\n" in [t.get_text() for t in fig.axes[0].texts]
     plt.close(fig)
+    # Seven-digit counts stay exact (no scientific notation)
+    fig = plot_confusion_matrix(
+        np.array([[1234567, 1], [0, 3]]), class_names=["a", "b"]
+    )
+    assert "1234567\n" in [t.get_text() for t in fig.axes[0].texts]
+    plt.close(fig)
