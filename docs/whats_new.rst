@@ -53,7 +53,7 @@ Bug fixes
 
 - :class:`braindecode.models.AttentionBaseNet` with ``attention_mode="fca"``, or ``"ge"`` and ``extra_params=True``, no longer fails
   in ``forward`` when the attention block's kernel is even: an even ``temp_filter_length``, or the one shrunk for ``n_times``
-  below 180 with the default pooling, such as 128 (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  below 180 with the default pooling, such as 128 (:gh:`1867` by `Axel Coiffard-Donaty`_).
 
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
