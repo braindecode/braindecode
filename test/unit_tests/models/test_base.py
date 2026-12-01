@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 import torch
 from torch import nn
@@ -526,6 +527,38 @@ def test_get_config_roundtrip_without_hub_config(
         assert restored_value is expected
     else:
         assert restored_value == expected
+
+
+@pytest.mark.parametrize("hub_config", [True, False], ids=["hub", "init-kwargs"])
+def test_get_config_keeps_numpy_scalars(hub_config):
+    class WithOptions(DummyModuleConfigRoundTrip):
+        def __init__(self, sizes=(1,), options=None, **kwargs):
+            super().__init__(**kwargs)
+
+    model = WithOptions(
+        n_outputs=np.int64(2),
+        n_chans=3,
+        n_times=32,
+        sfreq=np.float32(100.0),
+        sizes=[np.int64(3)],
+        options={"k": np.int64(4)},
+    )
+    if not hub_config:
+        model._hub_mixin_config = None  # the config path without huggingface_hub
+
+    config = json.loads(json.dumps(model.get_config()))
+
+    assert config["n_outputs"] == 2
+    assert config["sfreq"] == 100.0
+    assert config["sizes"] == [3]
+    assert config["options"] == {"k": 4}
+
+
+def test_get_config_after_reset_head_with_numpy_scalar():
+    model = EEGNet(n_chans=2, n_outputs=2, n_times=128)
+    model.reset_head(np.int64(3))
+
+    assert json.loads(json.dumps(model.get_config()))["n_outputs"] == 3
 
 
 def test_raised_runtimeerror_output_size_get_output_shape(dummy_module: DummyModule):

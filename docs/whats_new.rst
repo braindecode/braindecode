@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
+  and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
+  with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
 
