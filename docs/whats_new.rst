@@ -51,11 +51,26 @@ Requirements
 Bug fixes
 ==========
 
+- Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
+  RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
+
+- :class:`braindecode.models.MSVTNet` raises ``ValueError`` at construction for ``pool1_size`` or ``pool2_size``
+  below 1, where 0 raised ``ZeroDivisionError``, and :class:`braindecode.models.CodeBrain` with attention
+  dropout 1.0 returns finite outputs in training instead of NaN (by `Bruno Aristimunha`_).
+
+- :func:`braindecode.preprocessing.preprocess` keeps ``y``, ``crop_inds`` and ``metadata`` of a windows dataset in step with the epochs
+  after ``drop`` or ``drop_bad``; before, windows after a dropped one got the label of another window (:gh:`1859` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- Fix :func:`braindecode.preprocessing.preprocess` raising ``AttributeError`` after it changed the first recording
+  when a :class:`~braindecode.preprocessing.Preprocessor` gets a ``functools.partial`` or a callable instance.
+  Such preprocessors apply normally but cannot be saved; their serialization records the callable's class
+  and ``deserialize`` refuses it explicitly (:gh:`1861` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, runs a copy and leaves the model unbuilt:
   :class:`~braindecode.models.GCNsNet` without ``adjacency`` then fits its graph on the training data, not on the probe input,
   and CBraMod and CSBrain without ``n_chans`` or ``n_times`` no longer keep the shape of that input (:gh:`1860` by `Axel Coiffard-Donaty`_).
 
-- :meth:`braindecode.datasets.EEGWindowsDataset.to_epochs_dataset` keeps windows that overlap a ``BAD_`` annotation, as the
+- :meth:`braindecode.datasets.EEGWindowsDataset.to_epochs_dataset` keeps windows that overlap a ``bad``-prefixed annotation (such as ``BAD_``), as the
   source dataset does; indexing such a window raised ``AttributeError`` (:gh:`1858` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` store numpy scalar or array preprocessor and windower

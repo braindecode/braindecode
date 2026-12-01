@@ -112,6 +112,11 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         assert len(n_filters_list) == len(conv1_kernels_size), (
             "The length of n_filters_list and conv1_kernel_sizes should be equal."
         )
+        if pool1_size < 1 or pool2_size < 1:
+            raise ValueError(
+                f"pool1_size and pool2_size must be >= 1, got "
+                f"{pool1_size} and {pool2_size}."
+            )
 
         self.ensure_dim = Rearrange("batch chans time -> batch 1 chans time")
         self.mstsconv = nn.ModuleList(

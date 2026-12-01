@@ -6355,6 +6355,7 @@ def _cz():
             "divisible by patch_size",
         ),
         ("CodeBrain", dict(n_chans=2, n_times=199, sfreq=200.0), "at least"),
+        ("MSVTNet", dict(n_chans=2, n_times=100, pool1_size=0), "pool1_size"),
         ("CTNet", dict(n_chans=2, n_times=63), "at least"),
         (
             "CTNet",
