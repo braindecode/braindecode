@@ -51,6 +51,9 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.datasets.create_from_X_y` accepts a list of trials when ``ch_names`` is ``None``; it raised an
+  ``AttributeError`` before (:gh:`1870` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :class:`braindecode.models.Pratibha2` with ``normalize_input=True`` maps a constant channel to 0 at any finite
   value; at 0.37 or 123.456 its float32 rounding noise became z-scores of 3e4 or 1.5e7. Outputs change only for
   windows with a constant channel (:gh:`1869` by `Axel Coiffard-Donaty`_).
@@ -1032,9 +1035,6 @@ Bugs
 - :meth:`braindecode.models.SignalJEPA_Contextual.from_pretrained`, :class:`~braindecode.models.SignalJEPA_PostLocal` and
   :class:`~braindecode.models.SignalJEPA_PreLocal` take ``n_chans`` from ``chs_info``, so a transfer to fewer channels runs.
   A ``'scratch'`` channel embedding raises a ``ValueError`` for a different count (:gh:`1830` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
-
-- :func:`braindecode.datasets.create_from_X_y` accepts a list of trials when ``ch_names`` is ``None``; it raised an
-  ``AttributeError`` before (:gh:`1870` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 
 Current 2.0.0 (2026-11-02)
