@@ -64,8 +64,9 @@ def create_from_X_y(
     n_samples_per_x = []
     base_datasets = []
     if ch_names is None:
-        ch_names = [str(i) for i in range(X.shape[1])]
-        log.info(f"No channel names given, set to 0-{X.shape[1]}).")
+        n_chans = len(X[0])
+        ch_names = [str(i) for i in range(n_chans)]
+        log.info(f"No channel names given, set to 0-{n_chans}).")
 
     for x, target in zip(X, y):
         n_samples_per_x.append(x.shape[1])

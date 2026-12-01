@@ -51,6 +51,9 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.datasets.create_from_X_y` accepts a list of trials when ``ch_names`` is ``None``; it raised an
+  ``AttributeError`` before (:gh:`1870` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :class:`braindecode.models.Pratibha2` with ``normalize_input=True`` maps a constant channel to 0 at any finite
   value; at 0.37 or 123.456 its float32 rounding noise became z-scores of 3e4 or 1.5e7. Outputs change only for
   windows with a constant channel (:gh:`1869` by `Axel Coiffard-Donaty`_).
