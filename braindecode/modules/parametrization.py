@@ -104,7 +104,8 @@ def reset_parametrized_weight(module: nn.Module, reset) -> None:
 
     Once ``weight`` is parametrized, ``reset`` re-initializes a computed copy of it.
     Inside ``parametrize.cached`` that copy is shared, so it is copied into the
-    stored parameter, as the max-norm parametrizations have no ``right_inverse``.
+    stored parameter; copying the draw (rather than a ``right_inverse``)
+    keeps max-norm's forward applied once, on the fresh values.
     """
     if not parametrize.is_parametrized(module, "weight"):
         reset(module)  # called by nn.Linear/nn.ConvNd.__init__, before registration

@@ -4,6 +4,7 @@ import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
+from torch.nn.utils import parametrize
 from torch.nn.utils.parametrize import register_parametrization
 
 from braindecode.util import np_to_th
@@ -107,6 +108,9 @@ class Conv2dWithConstraint(nn.Conv2d):
 
     def reset_parameters(self):
         reset_parametrized_weight(self, nn.Conv2d.reset_parameters)
+        if parametrize.is_parametrized(self, "weight"):
+            # The constructor draws with xavier, not nn.Conv2d's kaiming.
+            nn.init.xavier_uniform_(self.parametrizations.weight.original, gain=1)
 
 
 class Conv1dWithConstraint(nn.Conv1d):
