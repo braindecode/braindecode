@@ -53,7 +53,7 @@ Bug fixes
 
 - :class:`braindecode.models.CodeBrain` no longer recomputes its kernel norm in a ``DataParallel`` replica or in a copy
   made before the first forward and then given the model's values; since 2.1.0 an EMA copy made that way returned
-  other outputs than the model with the same weights (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  other outputs than the model with the same weights (:gh:`1866` by `Axel Coiffard-Donaty`_).
 
 - Printing a model with unbuilt lazy layers, or calling its ``get_output_shape()``, no longer consumes the global
   RNG while the probe copy initializes, and a layer lazy only through a buffer is copied too (by `Bruno Aristimunha`_).
