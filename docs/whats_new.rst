@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.AttentionBaseNet` with ``attention_mode="fca"``, or ``"ge"`` and ``extra_params=True``, no longer fails
+  in ``forward`` when the attention block's kernel is even: an even ``temp_filter_length``, or the one shrunk for ``n_times``
+  below 180 with the default pooling, such as 128 (:gh:`1867` by `Axel Coiffard-Donaty`_).
+
 - :func:`braindecode.datasets.create_from_X_y` accepts a list of trials when ``ch_names`` is ``None``; it raised an
   ``AttributeError`` before (:gh:`1870` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
