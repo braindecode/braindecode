@@ -55,3 +55,12 @@ def test_create_from_X_y_does_not_warn_about_drop_last_window(drop_last_window):
             drop_last_window=drop_last_window,
         )
     assert len(dataset) == (2 if drop_last_window else 3)
+
+
+def test_list_of_trials_without_ch_names():
+    X = [np.zeros((3, 20)), np.zeros((3, 20))]
+
+    dataset = create_from_X_y(X, [0, 1], sfreq=100, drop_last_window=False)
+
+    assert dataset.datasets[0].raw.ch_names == ["0", "1", "2"]
+    assert len(dataset) == 2

@@ -357,7 +357,9 @@ class AttentionBaseNet(EEGModuleMixin, nn.Module):
             drop_prob=drop_prob_attn,
             reduction_rate=reduction_rate,
             use_mlp=use_mlp,
-            seq_len=seq_lengths[0],
+            # length after the block's convolution (padding k // 2), n + 1 - k % 2:
+            # one step longer than its input when the kernel is even
+            seq_len=seq_lengths[0] + 1 - temp_filter_length % 2,
             freq_idx=freq_idx,
             n_codewords=n_codewords,
             kernel_size=kernel_size,
