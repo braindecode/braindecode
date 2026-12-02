@@ -475,8 +475,6 @@ class _FullyConnected(nn.Module):
         ----------
         final_fc_length : int
             Length of the final fully connected layer.
-        n_classes : int
-            Number of classes for classification.
         drop_prob_1 : float
             Dropout probability for the first dropout layer.
         drop_prob_2 : float
@@ -485,8 +483,8 @@ class _FullyConnected(nn.Module):
             Number of output channels for the first linear layer.
         hidden_channels : int
             Number of output channels for the second linear layer.
-        return_features : bool
-            Whether to return input features.
+        activation : type[nn.Module]
+            Activation function class to apply. Default is ``nn.ELU``.
         """
 
         super().__init__()
