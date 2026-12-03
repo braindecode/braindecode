@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- LaBraM's private ``_SegmentPatch`` no longer documents ``in_chans``, which it does not
+  take; the argument is ``n_chans``, and its ``forward`` documented ``X`` where it takes
+  ``x`` (:gh:`1877` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
   with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`1871` by `Axel Coiffard-Donaty`_).
