@@ -900,7 +900,6 @@ class _ClassificationHeadWithQueries(nn.Module):
             [B, num_tokens, in_chans, input_dim]
         Args:
             x: [B, num_tokens+1, embed_dim]
-            channel_embeddings: [B, in_chans, embed_dim]
         """
         B, num_patches, embed_dim = x.shape
         decoder_queries = self.learned_agg.repeat(x.shape[0], 1, 1)
