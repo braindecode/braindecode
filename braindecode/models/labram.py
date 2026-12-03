@@ -908,7 +908,7 @@ class _SegmentPatch(nn.Module):
     ----------
     n_times: int (default=2000)
         Number of temporal components of the input tensor.
-    in_chans: int (default=1)
+    n_chans: int (default=1)
         number of electrodes of the EEG signal
     emb_dim: int (default=200)
         Number of n_output to be used in the convolution, here,
@@ -968,7 +968,7 @@ class _SegmentPatch(nn.Module):
 
         Parameters
         ----------
-        X: Tensor
+        x: Tensor
             [batch, n_chans, n_times]
 
         Returns
