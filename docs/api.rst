@@ -72,6 +72,8 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`BIOT` - Foundation model with pre-trained weights
     - :class:`BrainBERT` - Intracranial (sEEG/iEEG) foundation model with pre-trained
       weights
+    - :class:`BrainOF` - EEG, MEG and fMRI foundation model for any channel count and
+      window length, with pre-trained weights
     - :class:`BrainOmni` and :class:`BrainTokenizer` - Unified EEG/MEG foundation model
       and sensor-conditioned tokenizer with pre-trained weights
     - :class:`Brant` - Intracranial (sEEG/ECoG) foundation model with pre-trained
@@ -192,6 +194,7 @@ interface for all EEG models and can derive variable names when needed.
      BIOT
      BrainBERT
      BrainModule
+     BrainOF
      BrainOmni
      BrainTokenizer
      Brant

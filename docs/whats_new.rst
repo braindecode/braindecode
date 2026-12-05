@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026), the Brain-OF foundation model for EEG, MEG and fMRI
+  windows of any channel count and length; its Base encoder is on the Hugging Face Hub at
+  ``braindecode/brainof-base-pretrained`` (:gh:`1879` by `Bruno Aristimunha`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).

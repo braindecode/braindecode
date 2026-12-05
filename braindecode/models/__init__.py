@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from .biot import BIOT
     from .brainbert import BrainBERT
     from .brainmodule import BrainModule
+    from .brainof import BrainOF
     from .brainomni import BrainOmni, BrainTokenizer
     from .brant import Brant
     from .caresleepnet import CareSleepNet
