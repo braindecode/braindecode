@@ -34,7 +34,7 @@ the end cites the pull requests where the mistake happened.
 | 8 | Every behavioral sentence you publish is backed by a probe you ran. | The PR body maps each claim in the body, changelog, docstring, code comment, model card or tutorial to its command or test. |
 | 9 | Merge only the head that was reviewed, on a green run. | `gh pr view <n> --json headRefOid` equals the reviewed SHA; `git merge-tree --write-tree origin/master <head>` exits 0; `gh pr checks <n>` is green; a red run is read before anyone re-runs it. |
 | 10 | Released weights move together with the code that reads them. | A maintainer uploads to a Hub branch; verify each file by hash, pin that commit in the test, merge, then a maintainer moves `main`. The pinned test sees every tensor group (section 8). |
-| 11 | A PR does one thing, with the smallest diff that does it. | Every hunk of `git diff origin/master...HEAD` serves the PR's one purpose: no drive-by renames, reformatting or refactors. Before adding code, go down the list of section 13, and account for the new code in the PR body. Problems in code the PR does not need to touch go to their own PR. Smallest never drops a KEEP line (rule 2), a mutation-checked test (rule 1), a construction check (rule 4) or a parameter that rule 3 requires. |
+| 11 | A PR does one thing, with the smallest diff that does it. | Every hunk of `git diff origin/master...HEAD` serves the PR's one purpose: no drive-by renames, reformatting or refactors. Before adding code, go down the ladder of section 13, and account for the new code in the PR body. Problems in code the PR does not need to touch go to their own PR. Smallest never drops a KEEP line (rule 2), a mutation-checked test (rule 1), a construction check (rule 4) or a parameter that rule 3 requires. |
 
 ## 1. The model contract
 
@@ -412,9 +412,63 @@ precision. There is no line-count target.
 ## 13. Keep changes small and reuse what exists
 
 A big diff is a cost, not an accomplishment: every public name is a contract that the
-maintainers support for years, and every new line has to be reviewed for correctness. A
-small change that extends existing code is preferred over a large one that adds a
-parallel implementation, even if the large one works and is tested.
+maintainers support for years, and every new line has to be reviewed for correctness. The
+best code is the code that is not written. A small change that extends existing code is
+preferred over a large one that adds a parallel implementation, even if the large one
+works and is tested.
+
+**The ladder.** Before you write anything, go down these rungs and stop at the first one
+that holds:
+
+1. **It does not need to exist** (YAGNI). Nothing in the request, no caller and no
+   released configuration needs it: leave it out, and say so in one line.
+2. **torch, MNE, numpy or scipy does it.** Use it.
+3. **braindecode does it.** Look in the public API first (`docs/api.rst`), then at
+   private helpers:
+   - blocks in `braindecode.modules`: `PreNormBlock`, `FeedForwardBlock`,
+     `GatedLinearUnit`, `MultiHeadAttention`, `TimmAttention`, `PatchTokenizer`, `MLP`,
+     `DropPath`, the positional encodings;
+   - helpers in `braindecode.functional`: the rotary functions,
+     `scaled_dot_product_attention`, `init_weights_`, `patch_count`,
+     `pad_or_crop_to_patches`, `check_ch_mask`.
+4. **A shared block almost does it.** The difference is the work: an option to add or a
+   bug to fix in that block, in a PR of its own, where every model benefits. Report it
+   to the human instead of writing a private variant around it.
+5. **A composition does it.** A few lines that call existing functions, or an
+   `nn.Sequential` of existing modules, and not a new class.
+6. **Only then, the minimum new code.** For a model, that is a private block whose
+   docstring says in one line what the shared one cannot do. `test_private_blocks.py`
+   fails on an unlisted private attention, transformer block, MLP, positional or rotary
+   encoding, norm, patch embedding or residual wrapper.
+
+**What YAGNI and DRY mean here.**
+
+- **One implementation of each piece of logic.** Do not write a second version of
+  something the package has. If the existing one falls short, that is rung 4.
+- **No option without a use.** No parameter, flag, fallback, branch or extension point
+  that the request does not need. When you port a model, port its released
+  configurations, not every option of the reference: an option with the same value in
+  every released configuration (a dropout that is always 0, a branch never taken) is
+  left out, and the docstring says so. A number that the model does use is still a
+  parameter (section 3).
+- **No abstraction with one user.** No base class with one subclass, no wrapper around
+  one call, no registry with one entry, and no helper with one caller unless it names a
+  formula.
+- **Delete before you add.** When removing code, or a shorter form of the same logic,
+  makes the change, that is the change. Add the fewest files.
+- **A deliberate simplification says so.** Its comment names the limit and when to lift
+  it (`# all pairs, O(n_chans ** 2): a neighbor list if montages grow`), so that simple
+  reads as intent.
+- **The same for tests.** One compact test per behavior (section 6). Extend a shared
+  table (`COMPAT` in `test_pretrained_compat.py`, `_CASES` in `test_ch_mask.py`) or a
+  parametrized test before you write a new function, and a new function before a new
+  file.
+
+**Where minimal stops.** Minimal is about what you build, never about what you check:
+rule 11 lists what a smaller diff never drops. Between two options of the same size, take
+the one that is correct on edge cases.
+
+**How to work.**
 
 - **Sketch before you generate.** For anything beyond a local fix, summarize the design
   in a few sentences for the human you are working with, and confirm that it is the
@@ -424,44 +478,14 @@ parallel implementation, even if the large one works and is tested.
   than about 50 lines. Past that, or when you reach for a new module, test file or
   dependency, the design is probably too elaborate: stop, tell the human, and offer the
   smaller version.
-- **YAGNI.** Do not add options, fallbacks or extension points that the request does not
-  need. When you port a model, port its released configurations, not every option of the
-  reference: an option with the same value in every released configuration (a dropout
-  that is always 0, a branch never taken) is left out, and the docstring says so.
-  Section 3 applies to the numbers that remain.
-- **DRY: one implementation of each piece of logic.** Do not write a second version of
-  something the package already has: attention, transformer blocks, feed-forward and
-  gated layers, positional and rotary encodings, patch tokenization, weight
-  initialization, channel masks. If the existing one falls short, fix or generalize it in
-  place, in a PR of its own, so that there is one place to get it right.
-- **Know the existing entry points.** Look in the public API first (`docs/api.rst`), then
-  at private helpers:
-  - blocks in `braindecode.modules`: `PreNormBlock`, `FeedForwardBlock`,
-    `GatedLinearUnit`, `MultiHeadAttention`, `TimmAttention`, `PatchTokenizer`, `MLP`,
-    `DropPath`, the positional encodings;
-  - helpers in `braindecode.functional`: the rotary functions,
-    `scaled_dot_product_attention`, `init_weights_`, `patch_count`,
-    `pad_or_crop_to_patches`, `check_ch_mask`;
-  - torch and MNE before both.
-- **Compose first.** Try to write the block as a short composition of these. If that
-  gets close, the differences are the work: each one is an option to add or a bug to fix
-  in the shared block, where every model benefits. Report them to the human instead of
-  writing a private variant around them.
-- **A private block is the last resort.** `test_private_blocks.py` fails on a new
-  private attention, transformer block, MLP, positional encoding, norm or patch
-  embedding. A block listed there says in its docstring, in one line, what the shared
-  one cannot do.
-- **Add to an existing test before you write a new one.** Extend a shared table
-  (`COMPAT` in `test_pretrained_compat.py`, `_CASES` in `test_ch_mask.py`) or a
-  parametrized test that already builds what you need, then the test module of that
-  code, and only then write a new test function or file.
 - **Act on review.** When a reviewer asks for an existing function in place of a new
   helper, use it and delete the helper, or tell the human what the existing function
   cannot do. Do not keep the helper under another name or shape.
-- **Account for new code.** When you hand work back, say which existing functions you
-  considered, what each could not do, and how many lines the change adds outside tests
-  and docstrings, so that it goes in the PR description. If you cannot say why new code
-  was needed, it probably was not.
+- **Account for what you added and what you left out.** When you hand work back, say for
+  each new piece which rung it stopped at: the existing functions you considered, what
+  each could not do, and the lines added outside tests and docstrings. Say also what you
+  left out and when it would be needed (`skipped: X, add when Y`). It goes in the PR
+  description. If you cannot say why new code was needed, it probably was not.
 
 ## 14. Boundaries
 
