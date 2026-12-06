@@ -247,6 +247,19 @@ def test_create_from_mne_epochs_descriptions_length_mismatch(epochs_for_params):
         )
 
 
+@pytest.mark.parametrize("drop_last_window", [True, False])
+def test_create_from_mne_epochs_rejects_window_longer_than_epoch(
+    epochs_for_params, drop_last_window
+):
+    with pytest.raises(ValueError, match=r"window_size_samples \(101\).*100"):
+        create_from_mne_epochs(
+            [epochs_for_params],
+            window_size_samples=101,
+            window_stride_samples=50,
+            drop_last_window=drop_last_window,
+        )
+
+
 def test_create_from_mne_epochs_with_rejected_epochs():
     """Targets and data stay aligned when some epochs are rejected lazily."""
     sfreq = 100

@@ -174,6 +174,11 @@ def create_from_mne_epochs(
         event_descriptions = epochs.events[:, 2]
         original_trial_starts = epochs.events[:, 0]
         stop = len(epochs.times) - window_size_samples
+        if stop < 0:
+            raise ValueError(
+                f"window_size_samples ({window_size_samples}) exceeds "
+                f"epoch length ({len(epochs.times)})"
+            )
 
         # already includes last incomplete window start
         starts = np.arange(0, stop + 1, window_stride_samples)
