@@ -34,6 +34,14 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    .. figure:: https://raw.githubusercontent.com/HanningGuo/BrainOF/4b6f4e11f928ea9659c66d0b77871d8c2f0e624c/docs/assets/architecture.png
+        :align: center
+        :alt: Brain-OF architecture
+        :width: 1000px
+
+        Brain-OF pretraining, from Guo et al. (2026) [brainof]_. This class is
+        the encoder: ARNESS and the DINT blocks with sparse experts.
+
     .. versionadded:: 2.2
 
     Brain-OF is an encoder pretrained jointly on fMRI, EEG and MEG (37 public
