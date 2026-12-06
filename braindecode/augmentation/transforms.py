@@ -15,6 +15,7 @@ import torch
 from mne import pick_types
 from mne.channels import make_standard_montage
 
+from braindecode.functional.channels import channel_electrodes
 from braindecode.util import resolve_montage_name
 
 from .base import Transform, _SignalTransform
@@ -380,21 +381,24 @@ class ChannelsSymmetry(_SignalTransform):
             isinstance(ch, str) for ch in ordered_ch_names
         ), "ordered_ch_names should be a list of str."
 
+        def mirror(electrode):
+            # Find digits in electrode name (assuming 10-20 system)
+            d = "".join(filter(str.isdigit, electrode))
+            if not d:
+                return electrode
+            d = int(d)
+            sym = d - 1 if d % 2 == 0 else d + 1
+            return electrode.replace(str(d), str(sym))
+
         permutation = list()
         for idx, ch_name in enumerate(ordered_ch_names):
-            new_position = idx
-            # Find digits in channel name (assuming 10-20 system)
-            d = "".join(list(filter(str.isdigit, ch_name)))
-            if len(d) > 0:
-                d = int(d)
-                if d % 2 == 0:  # pair/right electrodes
-                    sym = d - 1
-                else:  # odd/left electrodes
-                    sym = d + 1
-                new_channel = ch_name.replace(str(d), str(sym))
-                if new_channel in ordered_ch_names:
-                    new_position = ordered_ch_names.index(new_channel)
-            permutation.append(new_position)
+            # A bipolar channel "C3-A2" is mirrored electrode by electrode
+            new_channel = "-".join(mirror(e) for e in channel_electrodes(ch_name))
+            permutation.append(
+                ordered_ch_names.index(new_channel)
+                if new_channel in ordered_ch_names
+                else idx
+            )
         self.permutation = permutation
 
     def get_augmentation_params(self, *batch):

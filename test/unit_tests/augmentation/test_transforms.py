@@ -323,6 +323,12 @@ def test_channels_symmetry_transform(probability):
     common_transform_assertions(ordered_batch, transform(*ordered_batch), expected_tensor)
 
 
+def test_channels_symmetry_bipolar_channels():
+    # Each electrode of a bipolar channel is mirrored, so C3-A2 pairs with C4-A1.
+    transform = ChannelsSymmetry(1.0, ["C3-A2", "C4-A1", "Fp1-F3", "Fp2-F4", "Cz-Pz"])
+    assert transform.permutation == [1, 0, 3, 2, 4]
+
+
 @pytest.mark.parametrize(
     "mask_len_samples,fail,diff",
     [
