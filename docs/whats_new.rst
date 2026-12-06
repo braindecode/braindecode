@@ -51,6 +51,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
+  ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
+  `Dylan Pulver <https://github.com/dylanpulver>`_).
 - ``braindecode.datasets.sleep_physio_challe_18.fetch_pc18_data`` no longer documents ``update_path``
   or a ``%(verbose)s`` placeholder: it takes neither, and no ``fill_doc`` in the project expands the
   placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
