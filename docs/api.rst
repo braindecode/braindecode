@@ -72,6 +72,8 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`BIOT` - Foundation model with pre-trained weights
     - :class:`BrainBERT` - Intracranial (sEEG/iEEG) foundation model with pre-trained
       weights
+    - :class:`BrainOF` - EEG, MEG and fMRI foundation model for any channel count and
+      window length, with pre-trained weights
     - :class:`BrainOmni` and :class:`BrainTokenizer` - Unified EEG/MEG foundation model
       and sensor-conditioned tokenizer with pre-trained weights
     - :class:`Brant` - Intracranial (sEEG/ECoG) foundation model with pre-trained
@@ -192,6 +194,7 @@ interface for all EEG models and can derive variable names when needed.
      BIOT
      BrainBERT
      BrainModule
+     BrainOF
      BrainOmni
      BrainTokenizer
      Brant
@@ -523,6 +526,7 @@ the log power and log variance of input data. Mostly used on FilterBank models.
     :toctree: generated/stats
     :template: class_in_subdir
 
+    ChannelScaler
     StatLayer
 
 .. autosummary::
@@ -601,6 +605,7 @@ The functional module contains various functions that can be used like functiona
      rotate_half
      rotate_pairs
      safe_log
+     scale_channels
      scaled_dot_product_attention
      sinusoidal_positional_encoding
      spectral_input
