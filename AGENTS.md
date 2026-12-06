@@ -34,7 +34,7 @@ the end cites the pull requests where the mistake happened.
 | 8 | Every behavioral sentence you publish is backed by a probe you ran. | The PR body maps each claim in the body, changelog, docstring, code comment, model card or tutorial to its command or test. |
 | 9 | Merge only the head that was reviewed, on a green run. | `gh pr view <n> --json headRefOid` equals the reviewed SHA; `git merge-tree --write-tree origin/master <head>` exits 0; `gh pr checks <n>` is green; a red run is read before anyone re-runs it. |
 | 10 | Released weights move together with the code that reads them. | A maintainer uploads to a Hub branch; verify each file by hash, pin that commit in the test, merge, then a maintainer moves `main`. The pinned test sees every tensor group (section 8). |
-| 11 | A PR does one thing, with the smallest diff that does it. | Every hunk of `git diff origin/master...HEAD` serves the PR's one purpose: no drive-by renames, reformatting or refactors. Before adding code, check whether it needs to exist, then whether torch, MNE, numpy or `braindecode.modules` already does it. Problems in code the PR does not need to touch go to their own PR. Smallest never drops a KEEP line (rule 2), a mutation-checked test (rule 1), a construction check (rule 4) or a parameter that rule 3 requires. |
+| 11 | A PR does one thing, with the smallest diff that does it. | Every hunk of `git diff origin/master...HEAD` serves the PR's one purpose: no drive-by renames, reformatting or refactors. Before adding code, go down the list of section 13, and account for the new code in the PR body. Problems in code the PR does not need to touch go to their own PR. Smallest never drops a KEEP line (rule 2), a mutation-checked test (rule 1), a construction check (rule 4) or a parameter that rule 3 requires. |
 
 ## 1. The model contract
 
@@ -64,6 +64,10 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
   for your diff. Run the listed files that the four lines do not cover, with the same
   `--select-models`. If the plan says `"full_suite": true`, CI runs the whole suite for
   your PR, and its `reason` says why.
+- Two rule files take no model parameter, so no line above selects them, and the plan
+  lists them only once you have committed. Before the first commit of a new model, run
+  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/test_model_rules.py`
+  and `python -m braindecode.models._summary --check`.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
   and the path. `--select-models` matches the class name exactly, because
   `test/conftest.py` looks it up in a set. With `--select-models=LaBraM` for the class
@@ -117,10 +121,9 @@ was before #1101.
   `self.n_chans`, `self.n_times` and `self.n_outputs`. No test checks this.
 - **Put the public model class first.** Private blocks, helpers and tables go below it,
   each table with a comment saying what it is and where it comes from.
-- **Reuse** torch, MNE and `braindecode.modules` (`FeedForwardBlock`, `MultiHeadAttention`,
-  `PatchTokenizer`, `MLP`, `DropPath` and so on) instead of re-implementing them. In code
-  you add, do not import a private name from another model's file: move the helper to
-  `braindecode.modules`.
+- **Reuse** torch, MNE, `braindecode.modules` and `braindecode.functional` instead of
+  re-implementing them (section 13). In code you add, do not import a private name from
+  another model's file: move the helper to `braindecode.modules`.
 - **No speculative code**: no option without a caller, no guess from data values, no shim
   for state that was never released, no hardware workaround in `forward`.
 - **No `forward` argument that only raises**, such as a `ch_mask` accepted just to refuse
@@ -405,6 +408,87 @@ precision. There is no line-count target.
   branch.
 - **Update this file.** When CI, a reviewer or the maintainer finds something an agent
   missed, the PR that fixes it adds a red flag below or a check above.
+
+## 13. Keep changes small and reuse what exists
+
+A big diff is a cost, not an accomplishment: every public name is a contract that the
+maintainers support for years, and every new line has to be reviewed for correctness. A
+small change that extends existing code is preferred over a large one that adds a
+parallel implementation, even if the large one works and is tested.
+
+- **Sketch before you generate.** For anything beyond a local fix, summarize the design
+  in a few sentences for the human you are working with, and confirm that it is the
+  smallest one that works before you write code.
+- **Stop and re-plan at roughly 150 new lines of implementation**, docstrings and tests
+  apart. A new model is the exception, and there the sign is a private block of more
+  than about 50 lines. Past that, or when you reach for a new module, test file or
+  dependency, the design is probably too elaborate: stop, tell the human, and offer the
+  smaller version.
+- **YAGNI.** Do not add options, fallbacks or extension points that the request does not
+  need. When you port a model, port its released configurations, not every option of the
+  reference: an option with the same value in every released configuration (a dropout
+  that is always 0, a branch never taken) is left out, and the docstring says so.
+  Section 3 applies to the numbers that remain.
+- **DRY: one implementation of each piece of logic.** Do not write a second version of
+  something the package already has: attention, transformer blocks, feed-forward and
+  gated layers, positional and rotary encodings, patch tokenization, weight
+  initialization, channel masks. If the existing one falls short, fix or generalize it in
+  place, in a PR of its own, so that there is one place to get it right.
+- **Know the existing entry points.** Look in the public API first (`docs/api.rst`), then
+  at private helpers:
+  - blocks in `braindecode.modules`: `PreNormBlock`, `FeedForwardBlock`,
+    `GatedLinearUnit`, `MultiHeadAttention`, `TimmAttention`, `PatchTokenizer`, `MLP`,
+    `DropPath`, the positional encodings;
+  - helpers in `braindecode.functional`: the rotary functions,
+    `scaled_dot_product_attention`, `init_weights_`, `patch_count`,
+    `pad_or_crop_to_patches`, `check_ch_mask`;
+  - torch and MNE before both.
+- **Compose first.** Try to write the block as a short composition of these. If that
+  gets close, the differences are the work: each one is an option to add or a bug to fix
+  in the shared block, where every model benefits. Report them to the human instead of
+  writing a private variant around them.
+- **A private block is the last resort.** `test_private_blocks.py` fails on a new
+  private attention, transformer block, MLP, positional encoding, norm or patch
+  embedding. A block listed there says in its docstring, in one line, what the shared
+  one cannot do.
+- **Add to an existing test before you write a new one.** Extend a shared table
+  (`COMPAT` in `test_pretrained_compat.py`, `_CASES` in `test_ch_mask.py`) or a
+  parametrized test that already builds what you need, then the test module of that
+  code, and only then write a new test function or file.
+- **Act on review.** When a reviewer asks for an existing function in place of a new
+  helper, use it and delete the helper, or tell the human what the existing function
+  cannot do. Do not keep the helper under another name or shape.
+- **Account for new code.** When you hand work back, say which existing functions you
+  considered, what each could not do, and how many lines the change adds outside tests
+  and docstrings, so that it goes in the PR description. If you cannot say why new code
+  was needed, it probably was not.
+
+## 14. Boundaries
+
+Ask the human first before:
+
+- adding or bumping a dependency, or changing a minimum supported version;
+- editing CI or tooling configuration (`.github/workflows/`, `.pre-commit-config.yaml`,
+  `test/conftest.py`, `scripts/ci_plan.py`);
+- adding, renaming or removing public API outside the model you are working on,
+  including new parameters of shared modules, or deprecating anything (section 7);
+- uploading or moving released weights (section 8);
+- adapting code that is under a license other than a permissive one, or under none.
+
+Never:
+
+- add AI co-authorship trailers (`Co-Authored-By:` for Claude, Copilot, Cursor or any
+  other tool) or attribution lines to commits and PR bodies, or make a bot the commit
+  author: the human who opens the PR is the author;
+- skip, `xfail`, loosen or delete an existing test to make a change pass (rule 1,
+  section 6);
+- bypass hooks (`git commit --no-verify`), or silence a warning or a lint rule instead
+  of fixing its cause;
+- force-push a branch under review (section 10);
+- commit data files or large binaries; a model figure goes in `docs/_static/model/`,
+  with its source and license in `NOTICE.txt`;
+- adapt code without recording where it comes from: the file header, the `license=` of
+  the class and `NOTICE.txt` name the source and its license.
 
 ## Red flags
 
