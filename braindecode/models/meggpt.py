@@ -513,8 +513,8 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         # (batch, n_chans, embed_dim), as in forward
         features = self._pool_steps(h, prepared.shape[-1], n_times)
         # A recording cut by lengths averages only its kept steps before its
-        # length, as forward does for its ids cut there; full ones keep the
-        # mean above. Same count as _pool_steps, per recording: (batch,)
+        # length; full ones keep the mean above. The count of _pool_steps with
+        # lengths for n_times, per recording: (batch,)
         first = self.segment_len - self.n_last_steps
         starts = torch.arange(
             0, prepared.shape[-1], self.segment_len, device=token_ids.device
