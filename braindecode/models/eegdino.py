@@ -427,6 +427,12 @@ class _PatchEmbedding(nn.Module):
     def forward(self, x):
         # x: (batch, n_chans, n_patches, patch_size)
         n_chans = x.shape[1]
+        # Channel i uses slot i: a channel past the last slot would have no identity.
+        if n_chans > self.n_channel_embeddings:
+            raise ValueError(
+                f"The input has {n_chans} channels, more than "
+                f"n_channel_embeddings ({self.n_channel_embeddings})."
+            )
 
         # Time-frequency embedding (CBraMod TFE): conv branch + FFT-magnitude branch.
         time_tokens = self.proj_in(x.flatten(1, 2).unsqueeze(1))

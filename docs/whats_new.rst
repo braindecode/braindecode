@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
   with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`1871` by `Axel Coiffard-Donaty`_).
