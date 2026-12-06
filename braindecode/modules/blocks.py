@@ -225,9 +225,8 @@ class MLP(nn.Sequential):
         rule 2n (hidden layers)+2 (in and out layers)
     out_features: int (default=None)
         Number of output features, if None, set to in_features.
-    activation: nn.GELU (default)
-        The activation function constructor. If ``None``, use
-        :class:`torch.nn.GELU` instead.
+    activation: type[nn.Module] (default=nn.GELU)
+        The activation function constructor.
     drop: float (default=0.0)
         Dropout rate.
     normalize: bool (default=False)
