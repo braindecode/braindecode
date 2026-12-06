@@ -36,6 +36,7 @@ from .initialization import (
     init_weights_,
     rescale_parameter,
 )
+from .normalization import scale_channels
 from .patches import pad_or_crop_to_patches, patch_count
 
 __all__ = [
@@ -65,6 +66,7 @@ __all__ = [
     "rotate_half",
     "rotate_pairs",
     "safe_log",
+    "scale_channels",
     "scaled_dot_product_attention",
     "sinusoidal_positional_encoding",
     "spectral_input",

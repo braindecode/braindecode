@@ -112,6 +112,8 @@ def test_brainof_flat_channel_is_standardized_to_zero():
         for level in (2.7, 123.456):
             x[:, 1] = level
             assert torch.equal(model(x, return_features=True)["features"], expected)
+        model.standardize_eps = 10.0
+        assert torch.equal(model(x, return_features=True)["features"], shrunk)
     assert (shrunk - expected).abs().max() > 1e-3
 
 

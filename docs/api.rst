@@ -526,6 +526,7 @@ the log power and log variance of input data. Mostly used on FilterBank models.
     :toctree: generated/stats
     :template: class_in_subdir
 
+    ChannelScaler
     StatLayer
 
 .. autosummary::
@@ -604,6 +605,7 @@ The functional module contains various functions that can be used like functiona
      rotate_half
      rotate_pairs
      safe_log
+     scale_channels
      scaled_dot_product_attention
      sinusoidal_positional_encoding
      spectral_input

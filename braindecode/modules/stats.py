@@ -6,6 +6,46 @@ from typing import Callable, Optional
 import torch
 from torch import nn
 
+from braindecode.functional import scale_channels
+from braindecode.functional.normalization import _check_scale_params
+
+
+class ChannelScaler(nn.Module):
+    """Scale each channel over time with :func:`~braindecode.functional.scale_channels`.
+
+    Parameters
+    ----------
+    method : {"robust", "zscore", "minmax"}, default="robust"
+        Median and interquartile range, population z-score, or min–max scaling.
+    eps : float, default=1e-8
+        Offset added to the standard deviation for ``"zscore"``.
+    feature_range : tuple of float, default=(0., 1.)
+        Output interval for ``"minmax"``.
+
+    Examples
+    --------
+    >>> from braindecode.modules import ChannelScaler
+    >>> x = torch.tensor([[0., 1., 2., 3., 100.]])
+    >>> ChannelScaler()(x)
+    tensor([[-1.0000, -0.5000,  0.0000,  0.5000, 49.0000]])
+    """
+
+    def __init__(
+        self,
+        method: str = "robust",
+        *,
+        eps: float = 1e-8,
+        feature_range: tuple[float, float] = (0.0, 1.0),
+    ) -> None:
+        super().__init__()
+        _check_scale_params(method, eps, feature_range)
+        self.method = method
+        self.eps = float(eps)
+        self.feature_range = (float(feature_range[0]), float(feature_range[1]))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return scale_channels(x, self.method, self.eps, self.feature_range)
+
 
 class StatLayer(nn.Module):
     """

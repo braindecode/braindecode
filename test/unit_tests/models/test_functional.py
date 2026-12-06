@@ -3,6 +3,7 @@ import pytest
 import torch
 from scipy.fft import next_fast_len
 from scipy.signal import hilbert
+from sklearn.preprocessing import StandardScaler, minmax_scale, robust_scale
 
 from braindecode.functional import (
     _real_dft,
@@ -21,9 +22,11 @@ from braindecode.functional import (
     rotary_frequencies,
     rotate_half,
     rotate_pairs,
+    scale_channels,
     sinusoidal_positional_encoding,
     unpack_channels,
 )
+from braindecode.modules import ChannelScaler
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +34,158 @@ def set_seed():
     """Set random seeds for reproducibility."""
     torch.manual_seed(0)
     np.random.seed(0)
+
+
+@pytest.mark.parametrize("n_times", [4, 5])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"method": "zscore"},
+        {"method": "zscore", "eps": 0.5},
+        {"method": "minmax", "feature_range": (-2, 3)},
+    ],
+    ids=["default_robust", "brainof", "large_eps", "minmax"],
+)
+def test_scale_channels_matches_sklearn(kwargs, n_times):
+    x = torch.tensor(
+        [
+            [[-1e-8, 1e-8, -1e-8, 1e-8, 0], [0, 0, 0, 0, 100]],
+            [[8, 5, -2, -3, 2], [3, 3, 3, 3, 3]],
+        ],
+        dtype=torch.float64,
+    )[..., :n_times]
+    # Each (window, channel) is a separate sklearn feature observed over time.
+    samples = x.flatten(0, 1).T.numpy()
+    if kwargs.get("method") == "zscore":
+        moments = StandardScaler().fit(samples)
+        expected = (samples - moments.mean_) / (
+            np.sqrt(moments.var_) + kwargs.get("eps", 1e-8)
+        )
+    elif kwargs.get("method") == "minmax":
+        expected = minmax_scale(samples, feature_range=kwargs["feature_range"])
+    else:
+        expected = robust_scale(samples)
+    torch.testing.assert_close(
+        ChannelScaler(**kwargs)(x),
+        torch.from_numpy(expected.T).reshape_as(x),
+        rtol=1e-12,
+        atol=1e-14,
+    )
+
+
+@pytest.mark.parametrize(
+    "dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64]
+)
+@pytest.mark.parametrize("n_times", [1, 21])
+@pytest.mark.parametrize("method", ["robust", "zscore", "minmax"])
+def test_scale_channels_flat(dtype, n_times, method):
+    x = torch.full((2, 3, n_times), 2.7, dtype=dtype)
+    torch.testing.assert_close(
+        scale_channels(x, method), torch.zeros_like(x), rtol=0, atol=0
+    )
+
+
+def test_scale_channels_zscore_eps_below_float32_range():
+    x = torch.full((1, 21), 2.7)
+    torch.testing.assert_close(
+        scale_channels(x, "zscore", eps=1e-46), torch.zeros_like(x), rtol=0, atol=0
+    )
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+@pytest.mark.parametrize("method", ["robust", "zscore", "minmax"])
+def test_scale_channels_opposite_extremes(dtype, method):
+    limit = torch.finfo(dtype).max
+    x = torch.tensor([[-limit, limit]], dtype=dtype)
+    expected = [[0, 1]] if method == "minmax" else [[-1, 1]]
+    torch.testing.assert_close(scale_channels(x, method), torch.tensor(expected, dtype=dtype))
+
+
+def test_scale_channels_robust_preserves_small_variations_on_dc_offset():
+    base = torch.tensor(2.7)
+    step = torch.nextafter(base, torch.tensor(float("inf"))) - base
+    x = base + step * torch.arange(3)
+    torch.testing.assert_close(scale_channels(x), torch.tensor([-1.0, 0.0, 1.0]))
+
+
+def test_scale_channels_minmax_large_interval_gradient():
+    limit = 0.9 * torch.finfo(torch.float32).max
+    x = torch.tensor([-limit, 0.0, limit], requires_grad=True)
+    y = scale_channels(x, "minmax", feature_range=(-limit, limit))
+    torch.testing.assert_close(torch.autograd.grad(y[1], x)[0], torch.tensor([-0.5, 1.0, -0.5]))
+
+
+@pytest.mark.parametrize("method", ["robust", "zscore", "minmax"])
+def test_scale_channels_nan_is_local(method):
+    nan = float("nan")
+    x = torch.tensor([[0, 1, 3, nan, 6, 2], [10.0] * 6, [nan] * 6], requires_grad=True)
+    first = {
+        "robust": [-1, -0.5, 0.5, nan, 2, 0],
+        "zscore": [nan] * 6,
+        "minmax": [0, 1 / 6, 0.5, nan, 1, 1 / 3],
+    }[method]
+    expected = torch.tensor([first, [0.0] * 6, [nan] * 6])
+    scaled = scale_channels(x, method)
+    torch.testing.assert_close(scaled, expected, equal_nan=True)
+    if method != "zscore":
+        grad = torch.autograd.grad(scaled[0, 2], x)[0]
+        first_grad = {
+            "robust": [0, 0.25, 0.25, 0, 0, -0.5],
+            "minmax": [-1 / 12, 0, 1 / 6, 0, -1 / 12, 0],
+        }[method]
+        torch.testing.assert_close(grad, torch.tensor([first_grad, [0.0] * 6, [0.0] * 6]))
+
+
+@pytest.mark.parametrize("method", ["robust", "zscore", "minmax"])
+def test_scale_channels_gradient(method):
+    values = [[0.0, 1.0, 3.0, -1.0, 9.0]]
+    if method == "zscore":
+        values.append([2.0] * 5)
+    x = torch.tensor(values, dtype=torch.float64, requires_grad=True)
+    assert torch.autograd.gradcheck(ChannelScaler(method, eps=0.5), (x,))
+
+
+@pytest.mark.parametrize("method", ["robust", "zscore", "minmax"])
+def test_channel_scaler_script_and_dynamic_export(method):
+    layer = ChannelScaler(method, eps=1, feature_range=(-1, 2))
+    example = torch.randn(2, 3, 7)
+    scripted = torch.jit.script(layer)
+    exported = torch.export.export(
+        layer,
+        (example,),
+        strict=True,
+        dynamic_shapes=({2: torch.export.Dim("time", min=1, max=32)},),
+    ).module()
+    for n_times in (1, 4, 11):
+        x = torch.randn(2, 3, n_times)
+        torch.testing.assert_close(scripted(x), layer(x))
+        torch.testing.assert_close(exported(x), layer(x))
+
+
+@pytest.mark.parametrize(
+    "kwargs, error",
+    [
+        ({"method": "other"}, "method"),
+        ({"eps": 0}, "eps"),
+        ({"eps": float("inf")}, "eps"),
+        ({"feature_range": (1, 1)}, "feature_range"),
+        ({"feature_range": (0, float("inf"))}, "feature_range"),
+    ],
+)
+def test_scale_channels_rejects_invalid_config(kwargs, error):
+    with pytest.raises(ValueError, match=error):
+        ChannelScaler(**kwargs)
+    with pytest.raises(ValueError, match=error):
+        scale_channels(torch.ones(1), **kwargs)
+
+
+def test_scale_channels_rejects_invalid_input():
+    with pytest.raises(TypeError, match="real floating-point"):
+        scale_channels(torch.tensor([1, 2]))
+    for x in (torch.tensor(1.0), torch.empty(2, 0)):
+        with pytest.raises(ValueError, match="at least one time sample"):
+            scale_channels(x)
 
 
 def test_hilbert_freq_shape_forward_fourier_true():

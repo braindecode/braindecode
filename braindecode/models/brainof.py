@@ -27,7 +27,13 @@ from braindecode.functional import (
     scaled_dot_product_attention,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.modules import DropPath, FeedForwardBlock, PatchTokenizer, PreNormBlock
+from braindecode.modules import (
+    ChannelScaler,
+    DropPath,
+    FeedForwardBlock,
+    PatchTokenizer,
+    PreNormBlock,
+)
 
 
 class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
@@ -149,10 +155,10 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. rubric:: Additional Mechanisms
 
-    - **Standardization.** To take a raw window, the model z-scores each
-      channel over the window itself, :math:`(x - \mu) / (\sigma + \epsilon)`
+    - **Standardization.** :class:`~braindecode.modules.ChannelScaler`
+      z-scores each channel over the window, :math:`(x - \mu) / (\sigma + \epsilon)`
       with :math:`\epsilon` = ``standardize_eps``, as the ``DataTransform`` of
-      the reference. The floor :math:`\epsilon` is absolute: it is negligible
+      the reference. The additive offset :math:`\epsilon` is negligible
       for EEG in µV and MEG in fT, the authors' units, but it flattens MEG in
       teslas (:math:`\sigma \approx 10^{-13}`). Scale such recordings first,
       or lower ``standardize_eps``. The reference standardizes the stored
@@ -348,11 +354,15 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         positive = (
             "patch_size depth sampler_depth n_latents num_heads n_experts mlp_ratio "
             "ffn_multiple_of latent_position_offset sampler_rotary_base "
-            "encoder_rotary_base norm_eps standardize_eps init_std lambda_init_std"
+            "encoder_rotary_base norm_eps init_std lambda_init_std"
         )
         for name in positive.split():
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive, got {getattr(self, name)}.")
+        if not standardize_eps > 0:
+            raise ValueError(
+                f"standardize_eps must be positive, got {standardize_eps}."
+            )
         # A token is the patch of each filter; a head is two maps of even width
         if embed_dim % patch_size or embed_dim % (4 * num_heads):
             raise ValueError(
@@ -389,7 +399,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Layers
         # Following the nomenclature of the reference implementation
 
-        self.standardize = _ChannelStandardize()
+        self.standardize = ChannelScaler("zscore", eps=standardize_eps)
         # BrainOF centres the padding before the tokenizer sees the window.
         self.patch_tokenizer = PatchTokenizer(
             patch_size, n_times=n_patches * patch_size, on_non_divisible="error"
@@ -468,6 +478,15 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self._init_parameters()
         self._min_n_times = 1
 
+    @property
+    def standardize_eps(self) -> float:
+        """Offset used by the channel standardization layer."""
+        return self.standardize.eps
+
+    @standardize_eps.setter
+    def standardize_eps(self, eps: float) -> None:
+        self.standardize.eps = float(eps)
+
     def _init_parameters(self) -> None:
         """Truncated-normal Linear and Conv2d weights with zero biases, unit
         RMSNorm weights, normal latents and lambdas, constant layer scales, a
@@ -532,7 +551,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             # Padded channels, whatever they hold, become zeros: (batch, C, n_times)
             x = x.masked_fill(~ch_mask.unsqueeze(-1), 0.0)
 
-        x = self.standardize(x, self.standardize_eps)
+        x = self.standardize(x)
         # Zeros on both sides up to P whole patches, the odd one on the left:
         # (batch, C, P * Q)
         n_patches = (n_times + self.patch_size - 1) // self.patch_size
@@ -571,20 +590,6 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # Mean over the latents, then the linear head: (batch, n_outputs)
         return self.final_layer(latents.mean(dim=1))
-
-
-class _ChannelStandardize(nn.Module):
-    """Z-score each channel over time, preserving the (batch, channels, time) shape."""
-
-    def forward(self, x: torch.Tensor, eps: float) -> torch.Tensor:
-        dtype = x.dtype
-        # Half precision cannot represent the default epsilon.
-        x = x.to(torch.promote_types(dtype, torch.float32))
-        # Subtracting the first sample makes flat channels exactly zero.
-        x = x - x[..., :1]
-        mean = x.mean(dim=-1, keepdim=True)
-        std = x.std(dim=-1, keepdim=True, correction=0)
-        return ((x - mean) / (std + eps)).to(dtype)
 
 
 class _DintAttention(nn.Module):
