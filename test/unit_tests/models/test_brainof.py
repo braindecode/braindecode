@@ -220,7 +220,7 @@ def test_brainof_pretrained_matches_the_release():
     pytest.importorskip("huggingface_hub")
     model = BrainOF.from_pretrained(
         "braindecode/brainof-base-pretrained",
-        revision="REHOST_PENDING",
+        revision="90fba43d229fe5ed97767a28235e7930c43f9094",
         n_chans=19,
         n_times=2000,
         n_outputs=2,
