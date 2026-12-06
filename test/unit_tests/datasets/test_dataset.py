@@ -243,6 +243,17 @@ def test_split_dataset(concat_ds_targets):
             ds.raw.get_data(), concat_ds.datasets[original_ids[i]].raw.get_data()
         )
 
+    # splits given as arrays or ranges, and a flat array as one split
+    splits = concat_ds.split([np.array([0]), np.array([1, 2])])
+    assert [len(splits[k].datasets) for k in ("0", "1")] == [1, 2]
+    splits = concat_ds.split([range(1), range(1, 3)])
+    assert [len(splits[k].datasets) for k in ("0", "1")] == [1, 2]
+    assert len(concat_ds.split(np.array([1, 2]))["0"].datasets) == 2
+    # a (train, test) pair of arrays and a boolean mask are not lists of positions
+    for by in ([(np.array([1, 2]), np.array([0]))], [np.array([True, False, True])]):
+        with pytest.raises(TypeError):
+            concat_ds.split(by)
+
     # Test split_ids as dict
     split_ids = dict(train=[1], test=[2])
     splits = concat_ds.split(split_ids)

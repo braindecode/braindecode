@@ -54,6 +54,13 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
+  ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
+  `Dylan Pulver <https://github.com/dylanpulver>`_).
+- ``braindecode.datasets.sleep_physio_challe_18.fetch_pc18_data`` no longer documents ``update_path``
+  or a ``%(verbose)s`` placeholder: it takes neither, and no ``fill_doc`` in the project expands the
+  placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
   with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`1871` by `Axel Coiffard-Donaty`_).
@@ -104,6 +111,9 @@ Bug fixes
 
 - :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` store numpy scalar or array preprocessor and windower
   kwargs as plain JSON values, where they raised ``TypeError`` and left a partial save directory (:gh:`1863` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
+- :meth:`braindecode.datasets.BaseConcatDataset.split` accepts a list of NumPy arrays or ``range`` objects (for example KFold indices),
+  where it raised ``TypeError`` (:gh:`1879` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`braindecode.models.TSception` raises ``ValueError("pool_size must be >= 4, ...")`` at construction for
   ``pool_size`` below 4, where ``pool_size`` 2 or 3 raised ``ZeroDivisionError`` (:gh:`1855` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

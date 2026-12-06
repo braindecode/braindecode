@@ -897,10 +897,9 @@ class _ClassificationHeadWithQueries(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Output shape:
-            [B, num_tokens, in_chans, input_dim]
+            [B, num_classes]
         Args:
-            x: [B, num_tokens+1, embed_dim]
-            channel_embeddings: [B, in_chans, embed_dim]
+            x: [B, num_patches, embed_dim * num_queries]
         """
         B, num_patches, embed_dim = x.shape
         decoder_queries = self.learned_agg.repeat(x.shape[0], 1, 1)
