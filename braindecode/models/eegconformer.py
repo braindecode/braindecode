@@ -181,11 +181,11 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
         If True, the forward method returns the features before the
         last classification layer. Defaults to False.
-    activation : nn.Module
+    activation : type[nn.Module]
         Activation function as parameter. Default is nn.ELU
-    activation_transfor : nn.Module
+    activation_transfor : type[nn.Module]
         Activation function as parameter, applied at the FeedForwardBlock module
-        inside the transformer. Default is nn.GeLU
+        inside the transformer. Default is nn.GELU
     activation_checkpointing : bool, default=False
         Recompute the transformer blocks during backward (non-reentrant, RNG
         preserved) to save training memory at the cost of extra compute.
@@ -474,7 +474,7 @@ class _FullyConnected(nn.Module):
         Parameters
         ----------
         final_fc_length : int
-            Length of the final fully connected layer.
+            Number of input features of the first linear layer.
         drop_prob_1 : float
             Dropout probability for the first dropout layer.
         drop_prob_2 : float
