@@ -1657,9 +1657,9 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         by : str | list | dict
             If ``by`` is a string, splitting is performed based on the
             description DataFrame column with this name.
-            If ``by`` is a (list of) list of integers, the position in the first
-            list corresponds to the split id and the integers to the
-            datapoints of that split.
+            If ``by`` is a (list of) sequence of integers (lists, NumPy arrays or
+            ranges), the position in the first list corresponds to the split id
+            and the integers to the datapoints of that split.
             If a dict then each key will be used in the returned
             splits dict and each value should be a list of int.
         property : str
@@ -1709,7 +1709,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             split_ids = by
         else:
             # assume list(int)
-            if not isinstance(by[0], list):
+            if isinstance(by[0], (int, np.integer)):
                 by = [by]
             # assume list(list(int))
             split_ids = {split_i: split for split_i, split in enumerate(by)}
