@@ -14,6 +14,7 @@ from typing import Dict, Optional, Union
 
 import torch
 import torch.nn.functional as F
+from einops.layers.torch import Rearrange
 from torch import nn
 
 from braindecode.functional import (
@@ -26,7 +27,7 @@ from braindecode.functional import (
     scaled_dot_product_attention,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.modules import DropPath, FeedForwardBlock, PreNormBlock
+from braindecode.modules import DropPath, FeedForwardBlock, PatchTokenizer, PreNormBlock
 
 
 class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
@@ -184,9 +185,10 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     The encoder of Brain-OF Base (``han-ning/Brain-OF-Base``, CC BY-NC 4.0),
     converted to these parameter names, is on the Hugging Face Hub at
-    ``braindecode/brainof-base-pretrained``; the head is not pretrained. With
-    these weights the features are those of the authors' model up to float32
-    rounding (relative difference below 1e-5).
+    ``braindecode/brainof-base-pretrained``. For classification, train a new
+    head on labeled examples. On the synthetic windows used to verify the
+    conversion, the relative L2 difference between the two encoders' float32
+    latents was below 1e-5.
 
     .. code-block:: python
 
@@ -195,6 +197,11 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         model = BrainOF.from_pretrained(
             "braindecode/brainof-base-pretrained", n_chans=19, n_times=2000, n_outputs=2
         )
+
+    On TUAB abnormal EEG detection, Guo et al. report 81.88 ± 0.17% balanced
+    accuracy after full fine-tuning, 79.14 ± 0.24% with a frozen encoder and a
+    linear probe, and 77.59 ± 0.27% when training Base from scratch (mean ±
+    standard deviation over five seeds, Table 17 of [brainof]_).
 
     The authors' preparation scripts band-pass EEG (TUAB, SEED-V) and MEG
     (Cam-CAN) at 1-80 Hz and resample them to 200 Hz (resting-state Cam-CAN:
@@ -368,7 +375,8 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             raise ValueError(f"drop_path_prob must be in [0, 1), got {drop_path_prob}.")
         # The tokens take the positions below latent_position_offset and the
         # latents those from it on; the reference refuses a longer window
-        n_tokens = self.n_chans * -(-self.n_times // patch_size)
+        n_patches = -(-self.n_times // patch_size)
+        n_tokens = self.n_chans * n_patches
         if n_tokens > latent_position_offset:
             warnings.warn(
                 f"BrainOF: {n_tokens} tokens (n_chans x patches), more than "
@@ -381,6 +389,11 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Layers
         # Following the nomenclature of the reference implementation
 
+        self.standardize = _ChannelStandardize()
+        # BrainOF centres the padding before the tokenizer sees the window.
+        self.patch_tokenizer = PatchTokenizer(
+            patch_size, n_times=n_patches * patch_size, on_non_divisible="error"
+        )
         # Patch embedding: temporal convolutions along each patch, the same for
         # every token; padding k // 2 keeps the Q samples of the patch
         n_filters = embed_dim // patch_size
@@ -401,6 +414,9 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
                     nn.Dropout(drop_prob),
                 )
             )
+        )
+        self.to_tokens = Rearrange(
+            "batch filters tokens samples -> batch tokens (samples filters)"
         )
 
         # Hidden width of a gated layer sized as a dense one: two thirds of the
@@ -511,21 +527,12 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Shapes use the symbols of the class docstring: C channels, P patches
         # of Q samples, N = C * P tokens, L latents of width D.
         ch_mask = check_ch_mask(ch_mask, x)
-        batch_size, n_chans, n_times = x.shape
+        batch_size, _, n_times = x.shape
         if ch_mask is not None:
             # Padded channels, whatever they hold, become zeros: (batch, C, n_times)
             x = x.masked_fill(~ch_mask.unsqueeze(-1), 0.0)
 
-        # Each channel standardized over the window, in float32 at least: half
-        # precision cannot hold the floor of the standard deviation. Its first
-        # sample is subtracted first, so that a flat channel is exactly zero
-        # and not the rounding error of its mean: (batch, C, n_times)
-        dtype = x.dtype
-        x = x.to(torch.promote_types(dtype, torch.float32))
-        x = x - x[..., :1]
-        mean = x.mean(dim=-1, keepdim=True)
-        std = x.std(dim=-1, keepdim=True, correction=0)
-        x = ((x - mean) / (std + self.standardize_eps)).to(dtype)
+        x = self.standardize(x, self.standardize_eps)
         # Zeros on both sides up to P whole patches, the odd one on the left:
         # (batch, C, P * Q)
         n_patches = (n_times + self.patch_size - 1) // self.patch_size
@@ -534,22 +541,15 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # that the padded length is P * Q)
         n_left = (n_pad + 1) // 2
         x = F.pad(x, (n_left, n_pad - n_left))
-        # Patches, channel after channel in one sequence. The channels are
-        # concatenated: a reshape that merges C and P fixes the window length
-        # of an exported graph, where this fixes its channel count: (batch, N, Q)
-        x = torch.cat(
-            [
-                channel.reshape(batch_size, n_patches, self.patch_size)
-                for channel in x.unbind(1)
-            ],
-            dim=1,
-        )
+        patches = self.patch_tokenizer(x)  # (batch, C, P, Q)
+        # Concatenating channels keeps the patch count dynamic in torch.export.
+        x = torch.cat(patches.unbind(1), dim=1)  # (batch, N, Q)
 
         # Temporal filters of each patch: (batch, 1, N, Q) -> (batch, D / Q, N, Q)
         x = self.patch_embed(x.unsqueeze(1))
         # One token per patch, the filters interleaved sample by sample:
         # (batch, N, D)
-        x = x.permute(0, 2, 3, 1).flatten(2)
+        x = self.to_tokens(x)
 
         # Tokens of real channels, every patch of a channel alike: (batch, N)
         token_mask: Optional[torch.Tensor] = None
@@ -571,6 +571,20 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # Mean over the latents, then the linear head: (batch, n_outputs)
         return self.final_layer(latents.mean(dim=1))
+
+
+class _ChannelStandardize(nn.Module):
+    """Z-score each channel over time, preserving the (batch, channels, time) shape."""
+
+    def forward(self, x: torch.Tensor, eps: float) -> torch.Tensor:
+        dtype = x.dtype
+        # Half precision cannot represent the default epsilon.
+        x = x.to(torch.promote_types(dtype, torch.float32))
+        # Subtracting the first sample makes flat channels exactly zero.
+        x = x - x[..., :1]
+        mean = x.mean(dim=-1, keepdim=True)
+        std = x.std(dim=-1, keepdim=True, correction=0)
+        return ((x - mean) / (std + eps)).to(dtype)
 
 
 class _DintAttention(nn.Module):
