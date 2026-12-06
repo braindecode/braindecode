@@ -258,7 +258,7 @@ class _ResBlock(nn.Module):
 
         Parameters
         ----------
-        X: Tensor
+        x: Tensor
             Input tensor of shape (batch_size, n_channels, n_freqs, n_times).
 
         Returns
@@ -303,8 +303,9 @@ class _STFTModule(nn.Module):
         ----------
         n_fft : int
             Number of FFT points (window size).
-        steps : int
-            Number of hops per window (i.e. hop_length = n_fft // steps).
+        hop_length : int
+            Number of samples between successive windows. ContraWR derives it
+            as ``n_fft // steps``.
         """
         super().__init__()
         self.n_fft = n_fft
