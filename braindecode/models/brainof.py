@@ -39,7 +39,9 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
     [brainof]_. This class is the encoder of the authors' code
     (``HanningGuo/BrainOF`` at commit ``4b6f4e1``: ``DintTransformer`` and the
     ``DataTransform`` that feeds it) with a linear head. The pretraining decoder,
-    the paired fMRI-EEG/MEG model and the LoRA layers are not part of it.
+    the paired fMRI-EEG/MEG model and the LoRA layers are not part of it. Where
+    the figure of the paper and the code differ, the class follows the code:
+    pre-norm blocks with layer scale, and an RMS norm of each attention head.
 
     .. rubric:: Architecture Overview
 
@@ -102,7 +104,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
                     - e^{\lambda_{q2}\cdot\lambda_{k2}} + \lambda_{init},
 
       where the bar is the mean over the queries and :math:`\lambda_{init} =
-      0.8 - 0.6\,e^{-0.3\,l}` in layer :math:`l`. In the mixture, a linear
+      0.8 - 0.6\,e^{-0.3\,l}` in layer :math:`l`, counted from 0 in each stack. In the mixture, a linear
       gate scores the ``n_experts`` experts for each latent; the
       ``n_active_experts`` best ones (sigmoid score plus a balancing bias) are
       summed with the softmax of their log-sigmoid scores, and a shared expert
@@ -140,7 +142,10 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
       is negligible for EEG in µV and MEG in fT, the authors' units, shrinks
       EEG in volts a little (:math:`\sigma \approx 10^{-5}`) and flattens
       MEG in teslas (:math:`\sigma \approx 10^{-13}`). Scale such
-      recordings first, or lower ``standardize_eps``.
+      recordings first, or lower ``standardize_eps``. The reference
+      standardizes the stored window and then cuts it to its configured
+      length (2001 to 2000 samples for TUAB); this class standardizes the
+      window it is given.
     - **Window length.** ``n_times`` need not be a multiple of ``patch_size``:
       the standardized window is zero-padded on both sides, the odd sample on
       the left, as in the reference.
@@ -155,10 +160,12 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
     - **Mixture of experts.** The reference runs each expert on the latents
       routed to it; this class runs every expert on every latent and gives the
       unselected ones a zero weight, which gives the same output up to float32
-      rounding and a graph that does not depend on the data. The balancing
+      rounding and a graph that does not depend on the data. An expert that
+      no latent of a batch selects therefore gets a zero gradient, where the
+      reference gives it none: weight decay still reaches it. The balancing
       bias (``probs_correction_bias``) keeps its released value: the update
-      that the reference's training loop applies to it is not part of the
-      class.
+      that the reference's training loops apply to it at every step, in
+      pretraining and in fine-tuning, is not part of the class.
 
     .. rubric:: Pretrained Weights
 
@@ -181,7 +188,10 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
     190 Hz). Their TUAB windows, 10 s of 19 channels in µV, are also
     notch-filtered at 60 Hz and re-referenced to the average; MEG is in fT
     (magnetometers) and fT/cm (gradiometers); fMRI (HCP) is the mean signal
-    of the 246 regions of the Brainnetome atlas.
+    of the 246 regions of the Brainnetome atlas. The order of their channels
+    is in these scripts (``dataset_maker/``). Their fine-tuning configurations
+    (``configs/BrainOF_Base_*.yaml``) set ``head_init_scale=0.1`` and
+    ``drop_path_prob=0.1`` for most datasets.
 
     Parameters
     ----------
@@ -255,7 +265,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     References
     ----------
-    .. [brainof] Guo, H., Bi, H., Abdellatif, F., Galbenus, A., Shah, N. J.,
+    .. [brainof] Guo, H., Bi, H., Abdellatif, F., Galbenus, A., Shah, J. N.,
        Morrison, A., Dammers, J. (2026). Brain-OF: An Omnifunctional Foundation
        Model for fMRI, EEG and MEG. NeurIPS 2026. https://arxiv.org/abs/2602.23410
     .. [dint] Cang, Y., Liu, Y., Zhang, X., Zhao, E., Shi, L. (2025). DINT
@@ -540,10 +550,16 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             # Padded channels, whatever they hold, become zeros: (batch, C, n_times)
             x = x.masked_fill(~ch_mask.unsqueeze(-1), 0.0)
 
-        # Each channel standardized over the window: (batch, C, n_times)
+        # Each channel standardized over the window, in float32 at least: half
+        # precision cannot hold the floor of the standard deviation. Its first
+        # sample is subtracted first, so that a flat channel is exactly zero
+        # and not the rounding error of its mean: (batch, C, n_times)
+        dtype = x.dtype
+        x = x.to(torch.promote_types(dtype, torch.float32))
+        x = x - x[..., :1]
         mean = x.mean(dim=-1, keepdim=True)
         std = x.std(dim=-1, keepdim=True, correction=0)
-        x = (x - mean) / (std + self.standardize_eps)
+        x = ((x - mean) / (std + self.standardize_eps)).to(dtype)
         # Zeros on both sides up to P whole patches, the odd one on the left:
         # (batch, C, P * Q)
         n_patches = (n_times + self.patch_size - 1) // self.patch_size
@@ -552,7 +568,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         x = F.pad(x, (n_left, n_pad - n_left))
         # Patches, channel after channel in one sequence. The channels are
         # concatenated: a reshape that merges C and P fixes the window length
-        # of an exported graph: (batch, N, Q)
+        # of an exported graph, where this fixes its channel count: (batch, N, Q)
         x = torch.cat(
             [
                 channel.reshape(batch_size, n_patches, self.patch_size)
@@ -791,16 +807,6 @@ class _ARNESSAttention(_DintAttention):
         return self._attend(q, k, v, latent_pos, k_pos, key_mask)
 
 
-@torch.jit.unused
-def _linear_no_autocast(x: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
-    """``F.linear(x, weight)`` in the dtype of its arguments, whatever the
-    autocast state."""
-    if not torch.amp.is_autocast_available(x.device.type):
-        return F.linear(x, weight)
-    with torch.autocast(device_type=x.device.type, enabled=False):
-        return F.linear(x, weight)
-
-
 def _swiglu(
     dim: int, hidden_dim: int, multiple_of: int, drop_prob: float
 ) -> nn.Sequential:
@@ -859,13 +865,11 @@ class _SparseMoE(nn.Module):
         self.shared_expert = _swiglu(dim, shared_dim, ffn_multiple_of, drop_prob)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Scores in float32 at least and outside autocast, as the reference:
-        # half precision would select other experts: (batch, n, E)
+        # Scores in float32 at least, as the reference: half precision would
+        # select other experts. A sum of products and not a matrix product,
+        # which autocast would run in half precision: (batch, n, E)
         dtype = torch.promote_types(x.dtype, torch.float32)
-        if torch.jit.is_scripting():  # TorchScript has no autocast context
-            logits = F.linear(x.to(dtype), self.gate.weight.to(dtype))
-        else:
-            logits = _linear_no_autocast(x.to(dtype), self.gate.weight.to(dtype))
+        logits = (x.to(dtype).unsqueeze(-2) * self.gate.weight.to(dtype)).sum(dim=-1)
         # The bias only moves the selection, not the weights: (batch, n, k)
         probs = logits.sigmoid() + self.probs_correction_bias
         indices = probs.topk(self.n_active_experts, dim=-1).indices

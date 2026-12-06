@@ -1,6 +1,8 @@
 """BrainOF: the numbers of the authors' model, the tokenization, the token
 budget, the argument checks and the re-hosted weights."""
 
+import hashlib
+
 import pytest
 import torch
 from torch import nn
@@ -113,18 +115,40 @@ def test_brainof_padded_channels_leave_a_recording_unchanged(padded):
     assert (unmasked - alone).abs().max() > 0.01
 
 
-def test_brainof_routing_scores_stay_float32_under_autocast():
+def test_brainof_flat_channel_is_standardized_to_zero():
+    """A channel without variance becomes zeros whatever its level, as in the
+    authors' transform, also in half precision where the floor of the
+    standard deviation underflows."""
+    model = BrainOF(**_SMALL).eval()
+    x = _window()
+    x[:, 1] = 0.0
+    with torch.no_grad():
+        expected = model(x, return_features=True)["features"]
+        for level in (2.7, 123.456):  # their float32 mean over 20 samples is inexact
+            x[:, 1] = level
+            assert torch.equal(model(x, return_features=True)["features"], expected)
+        half = model.half()(x.half(), return_features=True)["features"]
+    assert torch.isfinite(half).all()
+
+
+@pytest.mark.parametrize("scripted", [False, True], ids=["eager", "scripted"])
+def test_brainof_routing_scores_stay_float32_under_autocast(scripted):
     """Under bfloat16 autocast the experts are chosen from float32 scores.
     The scores 1, 1.001 and 1.002 are equal in bfloat16; in float32 the two
     best experts are the last two, and only the last one has an output."""
     model = BrainOF(**_SMALL).eval()
     moe = model.encoder[0].mlp
+    if scripted:
+        moe = torch.jit.script(moe)
     x = torch.zeros(1, 4, 16)
     x[..., 0] = 1.0
     with torch.no_grad():
         moe.gate.weight.zero_()
         moe.gate.weight[:, 0] = torch.tensor([1.0, 1.001, 1.002])
-        for parameter in [*moe.experts[:2].parameters(), *moe.shared_expert.parameters()]:
+        for parameter in [
+            *moe.experts[:2].parameters(),
+            *moe.shared_expert.parameters(),
+        ]:
             parameter.zero_()
         expected = moe(x)
         with torch.autocast("cpu", dtype=torch.bfloat16):
@@ -271,11 +295,12 @@ def test_brainof_pretrained_matches_the_release():
     assert features.shape == (1, 128, 256)  # latents, embed_dim
     expected = torch.tensor([0.05431, 0.014933, -0.080983, -0.009981, -0.135605])
     torch.testing.assert_close(features.mean(dim=1)[0, :5], expected, rtol=0, atol=1e-5)
-    # The routing gates and biases move these features by less than the
-    # tolerance: the sum of the 483 released tensors sees each of them
-    checksum = sum(
-        value.double().sum().item()
-        for key, value in model.state_dict().items()
-        if not key.startswith("final_layer")
+    # The features do not see every tensor (an expert that no latent of this
+    # window selects): the digest covers the names and bytes of the 483
+    digest = hashlib.sha256()
+    for key, value in sorted(model.state_dict().items()):
+        if not key.startswith("final_layer"):
+            digest.update(key.encode() + value.numpy().tobytes())
+    assert digest.hexdigest() == (
+        "484902b7823ed18c8b8626614a6715b365d981c2b667460fc13d4a5fe3921b07"
     )
-    assert checksum == pytest.approx(25973.072136076968, abs=1e-4)
