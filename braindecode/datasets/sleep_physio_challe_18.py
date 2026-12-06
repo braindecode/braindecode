@@ -102,8 +102,9 @@ def fetch_pc18_data(subjects, path=None, force_update=False, base_url=PC18_URL):
 
     Returns
     -------
-    paths : list
-        List of local data paths of the given type.
+    paths : list of list
+        One ``[psg, header, arousal]`` list of local paths per recording;
+        ``arousal`` is None for the test recordings.
 
     References
     ----------
