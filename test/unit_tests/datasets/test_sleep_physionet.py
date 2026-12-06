@@ -2,6 +2,7 @@
 #
 # License: BSD (3-clause)
 import pickle
+from types import SimpleNamespace
 
 import mne
 import numpy as np
@@ -10,6 +11,9 @@ import pytest
 from braindecode.datasets.base import BaseConcatDataset
 from braindecode.datasets.sleep_physio_challe_18 import (
     SleepPhysionetChallenge2018 as PC18,
+)
+from braindecode.datasets.sleep_physio_challe_18 import (
+    _convert_wfdb_anns_to_mne_annotations,
 )
 from braindecode.datasets.sleep_physionet import SleepPhysionet
 
@@ -156,3 +160,16 @@ def test_crop_wake_keeps_full_last_annotation(
     assert crop_kwargs["tmin"] == pytest.approx(expected_tmin)
     assert crop_kwargs["tmax"] == pytest.approx(expected_tmax)
     assert crop_kwargs.get("include_tmax") is False
+
+
+@pytest.mark.parametrize("samples", [[60, 30], [30, 30]])
+def test_pc18_rejects_nonpositive_stage_duration(samples):
+    annots = SimpleNamespace(
+        chan=np.array([0, 0]),
+        sample=np.array(samples),
+        fs=1.0,
+        aux_note=["N2", "N3"],
+    )
+
+    with pytest.raises(ValueError, match="Negative duration"):
+        _convert_wfdb_anns_to_mne_annotations(annots)

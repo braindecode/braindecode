@@ -175,8 +175,8 @@ def _convert_wfdb_anns_to_mne_annotations(annots):
             pass
         else:  # Sleep stage-like annotations
             ch_durations = np.concatenate([np.diff(ch_onsets), [30]])
-            if all(ch_durations > 0):
-                ValueError("Negative duration")
+            if np.any(ch_durations <= 0):
+                raise ValueError("Negative duration")
             new_onset.extend(ch_onsets)
             new_duration.extend(ch_durations)
             new_description.extend(ch_descs)
