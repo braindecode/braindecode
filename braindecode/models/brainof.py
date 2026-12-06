@@ -26,7 +26,7 @@ from braindecode.functional import (
     scaled_dot_product_attention,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.modules import DropPath, GatedLinearUnit, PreNormBlock
+from braindecode.modules import DropPath, FeedForwardBlock, PreNormBlock
 
 
 class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
@@ -36,25 +36,26 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. versionadded:: 2.2
 
-    Brain-OF is an encoder pretrained jointly on fMRI, EEG and MEG, 37 public
-    datasets in all, by reconstructing masked signals in time and in frequency
+    Brain-OF is an encoder pretrained jointly on fMRI, EEG and MEG (37 public
+    datasets) to reconstruct masked signals in time and in frequency
     [brainof]_. This class is the encoder of the authors' code
     (``HanningGuo/BrainOF`` at commit ``4b6f4e1``: ``DintTransformer`` and the
-    ``DataTransform`` that feeds it) with a linear head. The pretraining decoder,
-    the paired fMRI-EEG/MEG model and the LoRA layers are not part of it. Where
-    the figure of the paper and the code differ, the class follows the code:
-    pre-norm blocks with layer scale, and an RMS norm of each attention head.
+    ``DataTransform`` that feeds it) with a linear head. The pretraining
+    decoder, the paired fMRI-EEG/MEG model and the LoRA layers are not part of
+    it. Where the figure of the paper and the code differ, the class follows
+    the code: pre-norm blocks with layer scale, and an RMS norm of each
+    attention head.
 
     .. rubric:: Architecture Overview
 
-    A window of any number of channels (or fMRI regions) and samples is cut
-    into patches, one token per channel and patch. A fixed set of learned
-    latents reads the tokens by cross-attention (ARNESS), so that every window
-    becomes the same number of latents, and a Transformer of DINT attention
-    and sparse mixture-of-experts blocks encodes them. With :math:`B` the
-    batch size, :math:`C` channels, :math:`Q` = ``patch_size``, :math:`P` =
-    ``ceil(n_times / Q)`` patches, :math:`N = C P` tokens, :math:`L` =
-    ``n_latents`` and :math:`D` = ``embed_dim``::
+    To read a window with any number of channels (or fMRI regions) and
+    samples, the model makes one token per channel and patch, and a fixed set
+    of learned latents reads these tokens by cross-attention (ARNESS). Every
+    window thus becomes the same number of latents, which a Transformer of
+    DINT attention and sparse mixture-of-experts blocks encodes. With
+    :math:`B` the batch size, :math:`C` channels, :math:`Q` = ``patch_size``,
+    :math:`P` = ``ceil(n_times / Q)`` patches, :math:`N = C P` tokens,
+    :math:`L` = ``n_latents`` and :math:`D` = ``embed_dim``::
 
         x (B, C, n_times)
         1. z-score of each channel over the window  -> (B, C, n_times)
@@ -69,27 +70,29 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     - ``BrainOF.patch_embed`` **Temporal patch embedding**
 
-      *Operations.* ``patch_embed_depth`` convolutions along the :math:`Q`
-      samples of a patch, each followed by an :class:`~torch.nn.RMSNorm` over
-      these samples, the activation and dropout, with :math:`D / Q` filters.
-      The token of a patch holds the :math:`D / Q` filter outputs of each of
-      its samples (``TemporalConv`` in the reference).
+      *Operations.* One convolution per entry of ``patch_embed_kernel_sizes``
+      along the :math:`Q` samples of a patch, each followed by an
+      :class:`~torch.nn.RMSNorm` over these samples, the activation and
+      dropout, with :math:`D / Q` filters. The token of a patch holds the
+      :math:`D / Q` filter outputs of each of its samples (``TemporalConv``
+      in the reference).
 
-      *Role.* The same filters for every channel and patch: nothing in a token
-      depends on the montage.
+      *Role.* The same filters serve every channel and patch, so that no
+      token depends on the montage.
 
     - ``BrainOF.latents`` and ``BrainOF.arness`` **Any-Resolution Neural Signal
       Sampler**
 
       *Operations.* ``sampler_depth`` pre-norm blocks. In each, the :math:`L`
-      latents are the queries of a DINT cross-attention whose keys and values
-      are the tokens followed by the latents, then go through a sparse mixture
-      of experts. Token :math:`i` has rotary position :math:`i` and latent
+      latents are the queries of a DINT attention whose keys and values are
+      the tokens followed by the latents, then go through a sparse mixture of
+      experts. Token :math:`i` has rotary position :math:`i` and latent
       :math:`j` position ``latent_position_offset`` :math:`+ j`. The tokens
       are not updated.
 
-      *Role.* A window of any size becomes :math:`L` latents, so the cost of
-      the encoder does not depend on the montage or on the window length.
+      *Role.* A window of any size becomes :math:`L` latents, so that the
+      cost of the encoder depends neither on the montage nor on the window
+      length.
 
     - ``BrainOF.encoder`` **DINT Transformer**
 
@@ -106,13 +109,13 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
                     - e^{\lambda_{q2}\cdot\lambda_{k2}} + \lambda_{init},
 
       where the bar is the mean over the queries and :math:`\lambda_{init} =
-      0.8 - 0.6\,e^{-0.3\,l}` in layer :math:`l`, counted from 0 in each stack. In the mixture, a linear
-      gate scores the ``n_experts`` experts for each latent; the
-      ``n_active_experts`` best ones (sigmoid score plus a balancing bias) are
-      summed with the softmax of their log-sigmoid scores, and a shared expert
-      that every latent goes through is added. The experts are bias-free
-      SwiGLU layers, :math:`W_2(\mathrm{SiLU}(g) \odot h)` with
-      :math:`[h, g] = W_1 x`.
+      0.8 - 0.6\,e^{-0.3\,l}` in layer :math:`l`, counted from 0 in each
+      stack. In the mixture, a linear gate scores the ``n_experts`` experts
+      for each latent; the ``n_active_experts`` best ones (sigmoid score plus
+      a balancing bias) are summed with the softmax of their log-sigmoid
+      scores, and a shared expert that every latent goes through is added.
+      The experts are bias-free gated layers, :math:`W_2(\mathrm{SiLU}(W_g x)
+      \odot W_1 x)`.
 
       *Role.* The difference of the two maps suppresses irrelevant context
       and the mean brings in the context of all the latents. The shared
@@ -127,48 +130,47 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
     - **Temporal.** Patches of :math:`Q` samples, filtered along time by
-      ``patch_embed``; the order of the patches of a channel is in the rotary
-      position of their tokens.
+      ``patch_embed``; the rotary position of a token gives the order of the
+      patches of a channel.
     - **Spatial.** No channel name or position is read. A channel is known
-      only by where its tokens sit in the sequence, channel after channel, so
-      the channels must keep the order used when the head was trained.
+      only by where its tokens sit in the sequence, so the channels must keep
+      the order used when the head was trained.
     - **Spectral.** No frequency decomposition in the encoder; the pretraining
       targets include the spectrum, which this class does not compute.
 
     .. rubric:: Additional Mechanisms
 
     - **Standardization.** The model z-scores each channel over the window
-      itself, :math:`(x - \mu) / (\sigma + \epsilon)` with
-      :math:`\epsilon` = ``standardize_eps``, as the ``DataTransform`` of
-      the reference. The floor :math:`\epsilon` is absolute: it
-      is negligible for EEG in µV and MEG in fT, the authors' units, shrinks
-      EEG in volts a little (:math:`\sigma \approx 10^{-5}`) and flattens
-      MEG in teslas (:math:`\sigma \approx 10^{-13}`). Scale such
-      recordings first, or lower ``standardize_eps``. The reference
-      standardizes the stored window and then cuts it to its configured
-      length (2001 to 2000 samples for TUAB); this class standardizes the
-      window it is given.
+      itself, :math:`(x - \mu) / (\sigma + \epsilon)` with :math:`\epsilon` =
+      ``standardize_eps``, as the ``DataTransform`` of the reference. The
+      floor :math:`\epsilon` is absolute: it is negligible for EEG in µV and
+      MEG in fT, the authors' units, but it flattens MEG in teslas
+      (:math:`\sigma \approx 10^{-13}`). Scale such recordings first, or
+      lower ``standardize_eps``. The reference standardizes the stored window
+      and then cuts it to its configured length (2001 to 2000 samples for
+      TUAB); this class standardizes the window it is given.
     - **Window length.** ``n_times`` need not be a multiple of ``patch_size``:
       the standardized window is zero-padded on both sides, the odd sample on
       the left, as in the reference.
     - **Number of tokens.** The latents take the positions from
       ``latent_position_offset`` on, and the released weights never saw more
-      tokens than that: keep :math:`C P` at 2048 or below with them. A
-      model built for more warns; the reference refuses such a window.
+      tokens than that: keep :math:`C P` at 2048 or below with them. A model
+      built for more warns; the reference refuses such a window.
     - **Padded batches.** ``ch_mask`` hides the tokens of padded channels as
-      attention keys, so a recording padded in a batch
+      attention keys and numbers the others as if they were alone, so a
+      recording padded in a batch
       (:func:`~braindecode.datasets.pad_channels_collate`) gives the output
       it gives alone. The reference pads the token sequence up to a fixed
       length and masks the padding, which gives the same features.
     - **Mixture of experts.** The reference runs each expert on the latents
-      routed to it; this class runs every expert on every latent and gives the
-      unselected ones a zero weight, which gives the same output up to float32
-      rounding and a graph that does not depend on the data. An expert that
-      no latent of a batch selects therefore gets a zero gradient, where the
-      reference gives it none: weight decay still reaches it. The balancing
-      bias (``probs_correction_bias``) keeps its released value: the update
-      that the reference's training loops apply to it at every step, in
-      pretraining and in fine-tuning, is not part of the class.
+      routed to it. To keep a graph that does not depend on the data, this
+      class runs every expert on every latent and gives the unselected ones a
+      zero weight, which gives the same output up to float32 rounding. An
+      expert that no latent of a batch selects thus gets a zero gradient,
+      where the reference gives it none: weight decay still reaches it. The
+      balancing bias (``probs_correction_bias``) keeps its released value:
+      the update that the reference's training loops apply to it at every
+      step, in pretraining and in fine-tuning, is not part of the class.
 
     .. rubric:: Pretrained Weights
 
@@ -220,14 +222,14 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         (``num_activated_experts`` in the reference).
     mlp_ratio : float, default=4.0
         Width of a dense feed-forward layer over ``embed_dim``. The shared
-        expert and the active experts together are each sized from it.
+        expert, and the active experts together, are sized from it. The
+        reference has one shared expert (``num_shared_experts=1``) in every
+        configuration.
     ffn_multiple_of : int, default=32
         The hidden width of an expert, two thirds of its nominal width, is
         rounded up to a multiple of it (``multiple_of`` in the reference).
-    patch_embed_depth : int, default=3
-        Convolutions of ``patch_embed``.
-    patch_embed_kernel_size : int, default=3
-        Their kernel size along time, odd.
+    patch_embed_kernel_sizes : tuple of int, default=(3, 3, 3)
+        Kernel size along time of each convolution of ``patch_embed``, odd.
     latent_position_offset : int, default=2048
         Rotary position of the first latent, and the largest number of tokens
         seen in pretraining (``latent_pos_offset`` in the reference).
@@ -288,7 +290,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        # model-specific parameters
+        # model-specific parameters, kept as attributes by the base class
         patch_size: int = 64,
         embed_dim: int = 256,
         depth: int = 12,
@@ -299,8 +301,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         n_active_experts: int = 2,
         mlp_ratio: float = 4.0,
         ffn_multiple_of: int = 32,
-        patch_embed_depth: int = 3,
-        patch_embed_kernel_size: int = 3,
+        patch_embed_kernel_sizes: tuple[int, ...] = (3, 3, 3),
         latent_position_offset: int = 2048,
         sampler_rotary_base: float = 10000.0,
         encoder_rotary_base: float = 1000.0,
@@ -329,47 +330,19 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Checkers
-        for name, value in (
-            ("patch_size", patch_size),
-            ("depth", depth),
-            ("sampler_depth", sampler_depth),
-            ("n_latents", n_latents),
-            ("num_heads", num_heads),
-            ("n_experts", n_experts),
-            ("ffn_multiple_of", ffn_multiple_of),
-            ("patch_embed_depth", patch_embed_depth),
-        ):
-            if value < 1:
-                raise ValueError(f"{name} must be at least 1, got {value}.")
-        for name, value in (
-            ("mlp_ratio", mlp_ratio),
-            ("sampler_rotary_base", sampler_rotary_base),
-            ("encoder_rotary_base", encoder_rotary_base),
-            ("init_std", init_std),
-            ("norm_eps", norm_eps),
-            ("standardize_eps", standardize_eps),
-        ):
-            if value <= 0:
-                raise ValueError(f"{name} must be positive, got {value}.")
-        for name, value in (
-            ("lambda_init_std", lambda_init_std),
-            ("latent_position_offset", latent_position_offset),
-        ):
-            if value < 0:
-                raise ValueError(f"{name} must not be negative, got {value}.")
-        if not 0 <= drop_path_prob < 1:
-            raise ValueError(f"drop_path_prob must be in [0, 1), got {drop_path_prob}.")
-        # A token is the patch_size samples of each of embed_dim // patch_size filters
-        if embed_dim < patch_size or embed_dim % patch_size != 0:
+        positive = (
+            "patch_size depth sampler_depth n_latents num_heads n_experts mlp_ratio "
+            "ffn_multiple_of latent_position_offset sampler_rotary_base "
+            "encoder_rotary_base norm_eps standardize_eps init_std lambda_init_std"
+        )
+        for name in positive.split():
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be positive, got {getattr(self, name)}.")
+        # A token is the patch of each filter; a head is two maps of even width
+        if embed_dim % patch_size or embed_dim % (4 * num_heads):
             raise ValueError(
-                f"embed_dim ({embed_dim}) must be a positive multiple of patch_size "
-                f"({patch_size}): a token holds the patch of each temporal filter."
-            )
-        # A head holds two attention maps, each rotated by pairs of features
-        if embed_dim % (4 * num_heads) != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be a multiple of 4 * num_heads "
-                f"({4 * num_heads}): a head holds two attention maps of even width."
+                f"embed_dim ({embed_dim}) must be a multiple of patch_size "
+                f"({patch_size}) and of 4 * num_heads ({4 * num_heads})."
             )
         # The weights of the active experts are normalized among them
         if not 2 <= n_active_experts <= n_experts:
@@ -378,72 +351,24 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
                 f"got {n_active_experts}."
             )
         # An even kernel with padding k // 2 lengthens the patch by one sample
-        if patch_embed_kernel_size < 1 or patch_embed_kernel_size % 2 == 0:
+        if not all(k > 0 and k % 2 for k in patch_embed_kernel_sizes):
             raise ValueError(
-                "patch_embed_kernel_size must be a positive odd number, got "
-                f"{patch_embed_kernel_size}: the convolutions keep the patch length."
+                "patch_embed_kernel_sizes must be positive odd numbers, got "
+                f"{patch_embed_kernel_sizes}."
             )
-
+        if not 0 <= drop_path_prob < 1:
+            raise ValueError(f"drop_path_prob must be in [0, 1), got {drop_path_prob}.")
         # The tokens take the positions below latent_position_offset and the
-        # latents those from it on, as in pretraining; the reference refuses
-        # a window with more tokens than its budget
+        # latents those from it on; the reference refuses a longer window
         n_tokens = self.n_chans * -(-self.n_times // patch_size)
         if n_tokens > latent_position_offset:
             warnings.warn(
-                f"BrainOF: {self.n_chans} channels x {-(-self.n_times // patch_size)} "
-                f"patches = {n_tokens} tokens, more than latent_position_offset "
-                f"({latent_position_offset}): the positions of the last tokens "
-                "overlap those of the latents, which pretraining never saw.",
+                f"BrainOF: {n_tokens} tokens (n_chans x patches), more than "
+                f"latent_position_offset ({latent_position_offset}): the last tokens "
+                "take the positions of the latents, which pretraining never saw.",
                 UserWarning,
                 stacklevel=2,
             )
-
-        # Parameters
-        # Q in the docstring: samples of one patch
-        self.patch_size = patch_size
-        # Floor added to the standard deviation of a channel
-        self.standardize_eps = standardize_eps
-        # Initialization, read by _init_parameters
-        self.init_std = init_std
-        self.lambda_init_std = lambda_init_std
-        self.layer_scale_init_value = layer_scale_init_value
-        self.head_init_scale = head_init_scale
-
-        # Width of the dense feed-forward layer the experts are sized from
-        ffn_dim = int(mlp_ratio * embed_dim)
-        # An expert keeps two thirds of its share, rounded down before the
-        # rounding up to ffn_multiple_of: below 2 it would have no hidden unit
-        if ffn_dim // n_active_experts < 2:
-            raise ValueError(
-                f"mlp_ratio ({mlp_ratio}) * embed_dim ({embed_dim}) must be at least "
-                f"2 * n_active_experts ({2 * n_active_experts})."
-            )
-        # Arguments shared by the attention of the sampler and of the encoder
-        attn_kwargs = dict(
-            dim=embed_dim,
-            num_heads=num_heads,
-            norm_eps=norm_eps,
-            drop_prob=drop_prob,
-        )
-        # and by their mixtures of experts
-        moe_kwargs = dict(
-            dim=embed_dim,
-            n_experts=n_experts,
-            n_active_experts=n_active_experts,
-            # The active experts together are as wide as one dense layer
-            expert_dim=ffn_dim // n_active_experts,
-            shared_dim=ffn_dim,
-            ffn_multiple_of=ffn_multiple_of,
-            drop_prob=drop_prob,
-        )
-
-        # Drop path of each block: linear from 0 to drop_path_prob in each stack
-        sampler_drop_paths = [
-            drop_path_prob * i / max(sampler_depth - 1, 1) for i in range(sampler_depth)
-        ]
-        encoder_drop_paths = [
-            drop_path_prob * i / max(depth - 1, 1) for i in range(depth)
-        ]
 
         # Layers
         # Following the nomenclature of the reference implementation
@@ -451,60 +376,67 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Patch embedding: temporal convolutions along each patch, the same for
         # every token; padding k // 2 keeps the Q samples of the patch
         n_filters = embed_dim // patch_size
-        layers: list[nn.Module] = []
-        for i in range(patch_embed_depth):
-            layers += [
-                nn.Conv2d(
-                    in_channels=1 if i == 0 else n_filters,
-                    out_channels=n_filters,
-                    kernel_size=(1, patch_embed_kernel_size),
-                    padding=(0, patch_embed_kernel_size // 2),
-                ),
-                # Over the Q samples of the patch, torch's default epsilon
-                nn.RMSNorm(patch_size),
-                activation(),
-                nn.Dropout(drop_prob),
-            ]
-        self.patch_embed = nn.Sequential(*layers)
+        self.patch_embed = nn.Sequential(
+            *(
+                layer
+                for i, kernel_size in enumerate(patch_embed_kernel_sizes)
+                for layer in (
+                    nn.Conv2d(
+                        1 if i == 0 else n_filters,
+                        n_filters,
+                        kernel_size=(1, kernel_size),
+                        padding=(0, kernel_size // 2),
+                    ),
+                    # Over the Q samples of the patch, torch's default epsilon
+                    nn.RMSNorm(patch_size),
+                    activation(),
+                    nn.Dropout(drop_prob),
+                )
+            )
+        )
+
+        # Hidden width of a gated layer sized as a dense one: two thirds of the
+        # dense width, rounded up to ffn_multiple_of. The active experts
+        # together, and the shared expert, are each as wide as one dense layer
+        ffn_dim = int(mlp_ratio * embed_dim)
+        hidden_dims = [
+            ffn_multiple_of * -(-int(2 * width / 3) // ffn_multiple_of)
+            for width in (ffn_dim // n_active_experts, ffn_dim)
+        ]
+        attention = partial(_DintAttention, embed_dim, num_heads, norm_eps, drop_prob)
+        experts = partial(
+            _SparseMoE, embed_dim, n_experts, n_active_experts, hidden_dims, drop_prob
+        )
 
         # ARNESS, the Any-Resolution Neural Signal Sampler: L learned latents
-        # read the tokens of a window of any size by cross-attention
+        # read the tokens of a window of any size by cross-attention. Drop path
+        # grows linearly from 0 to drop_path_prob along each stack
         self.latents = nn.Parameter(torch.empty(n_latents, embed_dim))
         self.arness = nn.ModuleList(
             _ARNESSBlock(
-                dim=embed_dim,
-                attn=_ARNESSAttention(
-                    **attn_kwargs,
-                    lambda_init=_lambda_init(i),
-                    rotary_base=sampler_rotary_base,
-                    latent_position_offset=latent_position_offset,
-                ),
-                mlp=_SparseMoE(**moe_kwargs),
-                norm_eps=norm_eps,
-                drop_path_prob=sampler_drop_paths[i],
+                embed_dim,
+                attention(layer=i, rotary_base=sampler_rotary_base),
+                experts(),
+                norm_eps,
+                drop_path_prob * i / max(sampler_depth - 1, 1),
+                latent_position_offset,
             )
             for i in range(sampler_depth)
         )
-
         # Encoder: pre-norm blocks of DINT self-attention and a sparse mixture
         # of experts over the latents, each scaled per feature (layer scale)
         self.encoder = nn.ModuleList(
             PreNormBlock(
-                dim=embed_dim,
-                attn=_SelfDintAttention(
-                    **attn_kwargs,
-                    lambda_init=_lambda_init(i),
-                    rotary_base=encoder_rotary_base,
-                ),
-                mlp=_SparseMoE(**moe_kwargs),
+                embed_dim,
+                attention(layer=i, rotary_base=encoder_rotary_base),
+                experts(),
                 norm_layer=partial(nn.RMSNorm, eps=norm_eps),
-                drop_path=encoder_drop_paths[i],
+                drop_path=drop_path_prob * i / max(depth - 1, 1),
                 layer_scale=layer_scale_init_value,
             )
             for i in range(depth)
         )
         self.norm = nn.RMSNorm(embed_dim, eps=norm_eps)
-
         # Head: a linear layer on the mean of the latents, not pretrained
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
 
@@ -515,10 +447,9 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
     def _init_parameters(self) -> None:
         """Truncated-normal Linear and Conv2d weights with zero biases, unit
         RMSNorm weights, normal latents and lambdas, constant layer scales, a
-        zero balancing bias; the
-        residual outputs of encoder block ``i`` are divided by
-        ``sqrt(2 * (i + 1))`` and the head is scaled by ``head_init_scale``, as
-        the reference does."""
+        zero balancing bias; the residual outputs of encoder block ``i`` are
+        divided by ``sqrt(2 * (i + 1))`` and the head is scaled by
+        ``head_init_scale``, as the reference does."""
         trunc_normal = partial(nn.init.trunc_normal_, std=self.init_std)
         self.apply(
             partial(
@@ -537,9 +468,8 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             for i, block in enumerate(self.encoder):
                 rescale_parameter(block.attn.proj.weight, i + 1)
                 for expert in [*block.mlp.experts, block.mlp.shared_expert]:
-                    rescale_parameter(expert[-2].weight, i + 1)  # output projection
-        if isinstance(self.final_layer, nn.Linear):
-            with torch.no_grad():
+                    rescale_parameter(expert.fc2.weight, i + 1)
+            if isinstance(self.final_layer, nn.Linear):  # not a headless model
                 self.final_layer.weight.mul_(self.head_init_scale)
                 self.final_layer.bias.mul_(self.head_init_scale)
 
@@ -592,6 +522,8 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # (batch, C, P * Q)
         n_patches = (n_times + self.patch_size - 1) // self.patch_size
         n_pad = n_patches * self.patch_size - n_times
+        # (the right side as a difference: an exported graph can then prove
+        # that the padded length is P * Q)
         n_left = (n_pad + 1) // 2
         x = F.pad(x, (n_left, n_pad - n_left))
         # Patches, channel after channel in one sequence. The channels are
@@ -633,55 +565,45 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         return self.final_layer(latents.mean(dim=1))
 
 
-def _lambda_init(layer: int) -> float:
-    """Constant part of the differential weight of layer ``layer`` (0-based),
-    ``0.8 - 0.6 * exp(-0.3 * layer)`` (``get_lambda_init`` in the reference).
-    The count restarts in each stack."""
-    return 0.8 - 0.6 * math.exp(-0.3 * layer)
-
-
 class _DintAttention(nn.Module):
-    r"""Differential attention with an integral term (DINT), from projected
-    queries, keys and values. Private: braindecode.modules has no attention
-    with two maps per head.
+    r"""Differential attention with an integral term (DINT). Private:
+    ``braindecode.modules`` has no attention with two maps per head.
 
-    Each of the ``num_heads`` heads holds two attention maps,
-    :math:`A_1` and :math:`A_2`, over half of its features each. Their
-    outputs are combined as
+    Each of the ``num_heads`` heads holds two attention maps, :math:`A_1` and
+    :math:`A_2`, over half of its features each, and combines their outputs
+    as :math:`\lambda\,\overline{A_1 V} + A_1 V - \lambda\,A_2 V`, the bar
+    being the mean over the queries (see :class:`BrainOF`). With
+    ``H = num_heads``, ``d = dim / (2 H)``, queries ``x (batch, n_q, dim)``
+    and keys and values from ``context (batch, n_k, dim)``, ``x`` itself in
+    self-attention::
 
-    .. math::
-
-        \lambda\,\overline{A_1 V} + A_1 V - \lambda\,A_2 V, \qquad
-        \lambda = e^{\lambda_{q1}\cdot\lambda_{k1}}
-                  - e^{\lambda_{q2}\cdot\lambda_{k2}} + \lambda_{init},
-
-    where the bar is the mean over the queries: the difference removes the
-    attention the two maps share, and the mean adds back what every query
-    attends. Steps of :meth:`_attend`, with ``H = num_heads`` and
-    ``d = dim / (2 H)``::
-
-        q (batch, H, n_q, 2d), k and v (batch, H, n_k, 2d)
-        1. split q and k in two maps, rotary positions  -> (batch, 2H, n, d)
-        2. attention of each map over the values        -> (batch, 2H, n_q, 2d)
-        3. combination of the two maps of a head        -> (batch, H, n_q, 2d)
-        4. head_norm, heads concatenated, proj          -> (batch, n_q, dim)
+        1. to_q, to_kv, split in two maps per head  -> q, k (batch, 2H, n, d)
+                                                       v (batch, 2H, n_k, 2d)
+        2. rotary positions on q and k              -> same shapes
+        3. attention of each map over the values    -> (batch, 2H, n_q, 2d)
+        4. combination of the two maps of a head    -> (batch, H, n_q, 2d)
+        5. head_norm, heads concatenated, proj      -> (batch, n_q, dim)
     """
 
     def __init__(
         self,
         dim: int,
         num_heads: int,
-        lambda_init: float,
-        rotary_base: float,
         norm_eps: float,
         drop_prob: float,
+        layer: int,
+        rotary_base: float,
     ) -> None:
         super().__init__()
         self.num_heads = num_heads
         # d: width of one attention map
         self.head_dim = dim // (2 * num_heads)
-        self.lambda_init = lambda_init
         self.rotary_base = rotary_base
+        # Constant part of lambda in layer `layer`, counted from 0
+        # (get_lambda_init in the reference)
+        self.lambda_init = 0.8 - 0.6 * math.exp(-0.3 * layer)
+        self.to_q = nn.Linear(dim, dim, bias=False)
+        self.to_kv = nn.Linear(dim, 2 * dim, bias=False)
         # lambda_q1, lambda_q2, lambda_k1, lambda_k2, each of width d
         self.lambda_qk = nn.Parameter(torch.empty(4 * self.head_dim))
         # Over the 2d features of each head
@@ -689,52 +611,62 @@ class _DintAttention(nn.Module):
         self.proj = nn.Linear(dim, dim)
         self.proj_drop = nn.Dropout(drop_prob)
 
-    def _attend(
+    def forward(
         self,
-        q: torch.Tensor,
-        k: torch.Tensor,
-        v: torch.Tensor,
-        q_pos: torch.Tensor,
-        k_pos: torch.Tensor,
-        key_mask: Optional[torch.Tensor],
+        x: torch.Tensor,
+        context: Optional[torch.Tensor] = None,
+        x_pos: Optional[torch.Tensor] = None,
+        context_pos: Optional[torch.Tensor] = None,
+        key_mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        # The two maps of each head: (batch, H, n, 2d) -> (batch, 2H, n, d)
-        q = q.unflatten(-1, (2, self.head_dim)).transpose(2, 3).flatten(1, 2)
-        k = k.unflatten(-1, (2, self.head_dim)).transpose(2, 3).flatten(1, 2)
+        # Self-attention over the positions 0..n-1 unless a context is given
+        if context is None:
+            context = x
+        batch_size, n_queries, _ = x.shape
+        n_keys = context.shape[1]
+        if x_pos is None:
+            x_pos = torch.arange(n_queries, device=x.device)
+        if context_pos is None:
+            context_pos = torch.arange(n_keys, device=x.device)
+
+        # Queries and keys of the two maps of each head: (batch, 2H, n, d)
+        q = self.to_q(x).reshape(
+            batch_size, n_queries, 2 * self.num_heads, self.head_dim
+        )
+        k, v = self.to_kv(context).chunk(2, dim=-1)
+        k = k.reshape(batch_size, n_keys, 2 * self.num_heads, self.head_dim)
+        q, k = q.transpose(1, 2), k.transpose(1, 2)
+        # Both maps of a head read the same values: (batch, 2H, n_k, 2d)
+        v = v.reshape(batch_size, n_keys, self.num_heads, 2 * self.head_dim)
+        v = v.transpose(1, 2).repeat_interleave(2, dim=1)
+
         # Rotary angles in float32 at least: half precision cannot hold the
-        # positions above 256
+        # positions above 256. One angle per position and pair of features,
+        # the same for every map: (n, d) -> (1, n, d), or (batch, n, d) ->
+        # (batch, 1, n, d)
         dtype = torch.promote_types(q.dtype, torch.float32)
         inv_freq = rotary_frequencies(
             self.head_dim, self.rotary_base, device=q.device, dtype=dtype
         )
-        # One angle per position and pair of features, the same for every
-        # map: (n, d) -> (1, n, d), or (batch, n, d) -> (batch, 1, n, d)
-        q_angles = rotary_angles(q_pos.to(dtype), inv_freq).unsqueeze(-3)
-        k_angles = rotary_angles(k_pos.to(dtype), inv_freq).unsqueeze(-3)
+        q_angles = rotary_angles(x_pos.to(dtype), inv_freq).unsqueeze(-3)
+        k_angles = rotary_angles(context_pos.to(dtype), inv_freq).unsqueeze(-3)
         q = apply_rotary(q, q_angles.cos(), q_angles.sin()).to(v.dtype)
         k = apply_rotary(k, k_angles.cos(), k_angles.sin()).to(v.dtype)
-        # Both maps of a head read the same values: (batch, 2H, n_k, 2d)
-        v = v.repeat_interleave(2, dim=1)
 
         # Keys that take part, the same for every map and query:
         # (batch, 1, 1, n_k)
         attn_mask: Optional[torch.Tensor] = None
         if key_mask is not None:
             attn_mask = key_mask[:, None, None, :]
-        # Attention of every map: (batch, 2H, n_q, 2d)
-        x = scaled_dot_product_attention(
-            q,
-            k,
-            v,
-            attn_mask=attn_mask,
-            scale=self.head_dim**-0.5,
-            # Values twice as wide as the queries: torch's kernels do not all
-            # take them (the output is cut to the query width on some devices)
-            exact=True,
+        # Attention of every map: (batch, 2H, n_q, 2d). The values are twice
+        # as wide as the queries, which torch's kernels do not all take (the
+        # output is cut to the query width on some devices): exact
+        out = scaled_dot_product_attention(
+            q, k, v, attn_mask=attn_mask, scale=self.head_dim**-0.5, exact=True
         )
         # The two maps of each head: (batch, H, 2, n_q, 2d)
-        x = x.unflatten(1, (self.num_heads, 2))
-        first, second = x[:, :, 0], x[:, :, 1]
+        out = out.unflatten(1, (self.num_heads, 2))
+        first, second = out[:, :, 0], out[:, :, 1]
 
         # lambda = exp(lambda_q1 . lambda_k1) - exp(lambda_q2 . lambda_k2) + init
         lambda_qk = self.lambda_qk.view(2, 2, self.head_dim)
@@ -742,132 +674,27 @@ class _DintAttention(nn.Module):
         lambda_full = lambda_value[0] - lambda_value[1] + self.lambda_init
         # Integral term (mean over the queries) plus the differential
         # attention: (batch, H, n_q, 2d)
-        x = (
+        out = (
             lambda_full * first.mean(dim=-2, keepdim=True)
             + first
             - lambda_full * second
         )
         # Heads normalized one by one, then concatenated: (batch, n_q, dim)
-        x = self.head_norm(x).transpose(1, 2).flatten(2)
+        out = self.head_norm(out).transpose(1, 2).flatten(2)
         # Output projection and its dropout: (batch, n_q, dim)
-        return self.proj_drop(self.proj(x))
-
-
-class _SelfDintAttention(_DintAttention):
-    """DINT self-attention over a sequence (private: see
-    :class:`_DintAttention`).
-
-    One bias-free projection gives the queries, keys and values; the
-    positions are the indices of the sequence. Input and output
-    ``(batch, n, dim)``.
-    """
-
-    def __init__(self, dim: int, **kwargs) -> None:
-        super().__init__(dim=dim, **kwargs)
-        self.qkv = nn.Linear(dim, 3 * dim, bias=False)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        batch_size, n_tokens, _ = x.shape
-        # Queries, keys and values per head: 3 x (batch, H, n, 2d)
-        qkv = self.qkv(x).reshape(
-            batch_size, n_tokens, 3, self.num_heads, 2 * self.head_dim
-        )
-        qkv = qkv.permute(2, 0, 3, 1, 4)
-        q, k, v = qkv[0], qkv[1], qkv[2]
-        # Positions of the sequence: (n,)
-        pos = torch.arange(n_tokens, device=x.device)
-        return self._attend(q, k, v, pos, pos, None)
-
-
-class _ARNESSAttention(_DintAttention):
-    """DINT cross-attention from the latents to the tokens and the latents
-    (private: see :class:`_DintAttention`).
-
-    The queries come from the latents; the keys and values from the tokens
-    followed by the latents. Token ``i`` has position ``i`` and latent ``j``
-    position ``latent_position_offset + j``, so the latents sit after the
-    tokens of any window with up to ``latent_position_offset`` tokens. Tokens
-    ``(batch, n_tokens, dim)`` and latents ``(batch, n_latents, dim)`` give
-    ``(batch, n_latents, dim)``.
-    """
-
-    def __init__(self, dim: int, latent_position_offset: int, **kwargs) -> None:
-        super().__init__(dim=dim, **kwargs)
-        self.latent_position_offset = latent_position_offset
-        self.to_q = nn.Linear(dim, dim, bias=False)
-        self.to_kv = nn.Linear(dim, 2 * dim, bias=False)
-
-    def forward(
-        self,
-        tokens: torch.Tensor,
-        latents: torch.Tensor,
-        token_mask: Optional[torch.Tensor],
-    ) -> torch.Tensor:
-        batch_size, n_tokens, _ = tokens.shape
-        n_latents = latents.shape[1]
-        # Queries of the latents: (batch, H, L, 2d)
-        q = self.to_q(latents).reshape(
-            batch_size, n_latents, self.num_heads, 2 * self.head_dim
-        )
-        q = q.transpose(1, 2)
-        # Keys and values of the tokens, then of the latents:
-        # 2 x (batch, H, N + L, 2d)
-        kv = self.to_kv(torch.cat((tokens, latents), dim=1))
-        kv = kv.reshape(
-            batch_size, n_tokens + n_latents, 2, self.num_heads, 2 * self.head_dim
-        )
-        kv = kv.permute(2, 0, 3, 1, 4)
-        k, v = kv[0], kv[1]
-        # Positions: the tokens first, the latents from the offset on
-        token_pos = torch.arange(n_tokens, device=tokens.device)
-        latent_pos = self.latent_position_offset + torch.arange(
-            n_latents, device=tokens.device
-        )
-        key_mask: Optional[torch.Tensor] = None
-        if token_mask is None:
-            k_pos = torch.cat((token_pos, latent_pos))  # (N + L,)
-        else:
-            # Padded tokens are hidden as keys, and the real ones are numbered
-            # as if they were alone, as the reference packs them; the latents
-            # are always attended
-            key_mask = torch.cat(
-                (token_mask, token_mask.new_ones(batch_size, n_latents)), dim=1
-            )
-            k_pos = torch.cat(
-                (token_mask.cumsum(dim=1) - 1, latent_pos.expand(batch_size, -1)),
-                dim=1,
-            )  # (batch, N + L)
-        return self._attend(q, k, v, latent_pos, k_pos, key_mask)
-
-
-def _swiglu(
-    dim: int, hidden_dim: int, multiple_of: int, drop_prob: float
-) -> nn.Sequential:
-    """Bias-free gated feed-forward layer, ``w2(hidden * silu(gate))``, where
-    one projection gives the hidden features and their gate. The hidden width
-    is two thirds of ``hidden_dim``, rounded up to a multiple of
-    ``multiple_of``: the gated layer has three matrices where a dense one has
-    two. Input and output ``(..., dim)``."""
-    hidden_dim = int(2 * hidden_dim / 3)
-    hidden_dim = multiple_of * ((hidden_dim + multiple_of - 1) // multiple_of)
-    return nn.Sequential(
-        nn.Linear(dim, 2 * hidden_dim, bias=False),
-        GatedLinearUnit(nn.SiLU),
-        nn.Dropout(drop_prob),
-        nn.Linear(hidden_dim, dim, bias=False),
-        nn.Dropout(drop_prob),
-    )
+        return self.proj_drop(self.proj(out))
 
 
 class _SparseMoE(nn.Module):
-    """Sparse mixture of experts with a shared expert.
+    """Sparse mixture of experts with a shared expert. Private:
+    ``braindecode.modules`` has no mixture of experts; the experts themselves
+    are :class:`~braindecode.modules.FeedForwardBlock`.
 
     Steps, for tokens ``(batch, n, dim)`` and ``E = n_experts``::
 
         1. gate: a score per expert, sigmoid, plus the balancing bias -> (batch, n, E)
-        2. the n_active_experts (at least 2) best experts of each
-           token, weighted by the softmax of their log-sigmoid
-           scores, zero elsewhere                                     -> (batch, n, E)
+        2. the n_active_experts best experts of each token, weighted
+           by the softmax of their log-sigmoid scores, zero elsewhere -> (batch, n, E)
         3. sum of the experts' outputs with these weights             -> (batch, n, dim)
         4. plus the shared expert, which every token goes through     -> (batch, n, dim)
 
@@ -880,9 +707,7 @@ class _SparseMoE(nn.Module):
         dim: int,
         n_experts: int,
         n_active_experts: int,
-        expert_dim: int,
-        shared_dim: int,
-        ffn_multiple_of: int,
+        hidden_dims: list[int],
         drop_prob: float,
     ) -> None:
         super().__init__()
@@ -891,11 +716,22 @@ class _SparseMoE(nn.Module):
         self.gate = nn.Linear(dim, n_experts, bias=False)
         # Load-balancing bias of the selection, learned in pretraining
         self.register_buffer("probs_correction_bias", torch.zeros(n_experts))
-        self.experts = nn.ModuleList(
-            _swiglu(dim, expert_dim, ffn_multiple_of, drop_prob)
-            for _ in range(n_experts)
+        # Bias-free gated layers, w2(silu(gate) * hidden), with dropout after
+        # the gating and after the output; hidden_dims: routed, shared
+        expert = partial(
+            FeedForwardBlock,
+            dim,
+            expansion=1,
+            drop_p=drop_prob,
+            activation=nn.SiLU,
+            gated=True,
+            bias=False,
+            output_drop_p=drop_prob,
         )
-        self.shared_expert = _swiglu(dim, shared_dim, ffn_multiple_of, drop_prob)
+        self.experts = nn.ModuleList(
+            expert(hidden_features=hidden_dims[0]) for _ in range(n_experts)
+        )
+        self.shared_expert = expert(hidden_features=hidden_dims[1])
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Scores in float32 at least, as the reference: half precision would
@@ -920,11 +756,14 @@ class _SparseMoE(nn.Module):
 
 class _ARNESSBlock(nn.Module):
     """Pre-norm sampler block, :class:`~braindecode.modules.PreNormBlock` with
-    two inputs: the latents cross-attend the tokens and themselves, then go
-    through a sparse mixture of experts, each scaled per feature (layer scale)
-    and added to the latents with drop path. Tokens ``(batch, n_tokens, dim)``
-    and latents ``(batch, n_latents, dim)`` give the new latents; the tokens
-    are not updated. Private: the shared block takes one input."""
+    two inputs (private: the shared block takes one). The latents attend the
+    tokens followed by the latents, then go through a sparse mixture of
+    experts, each scaled per feature (layer scale) and added to the latents
+    with drop path. Token ``i`` has position ``i``, or its rank among the
+    real tokens under a mask, and latent ``j`` position
+    ``latent_position_offset + j``. Tokens ``(batch, n_tokens, dim)`` and
+    latents ``(batch, n_latents, dim)`` give the new latents; the tokens are
+    not updated."""
 
     def __init__(
         self,
@@ -933,8 +772,10 @@ class _ARNESSBlock(nn.Module):
         mlp: nn.Module,
         norm_eps: float,
         drop_path_prob: float,
+        latent_position_offset: int,
     ) -> None:
         super().__init__()
+        self.latent_position_offset = latent_position_offset
         self.norm1 = nn.RMSNorm(dim, eps=norm_eps)
         self.norm_latents = nn.RMSNorm(dim, eps=norm_eps)
         self.attn = attn
@@ -951,8 +792,26 @@ class _ARNESSBlock(nn.Module):
         latents: torch.Tensor,
         token_mask: Optional[torch.Tensor],
     ) -> torch.Tensor:
+        batch_size, n_tokens, _ = tokens.shape
+        n_latents = latents.shape[1]
+        # Positions of the tokens, then of the latents: (batch, N + L). Padded
+        # tokens are hidden as keys and the real ones are numbered as if they
+        # were alone, as the reference packs them; the latents are always
+        # attended
+        token_pos = torch.arange(n_tokens, device=tokens.device).expand(batch_size, -1)
+        key_mask: Optional[torch.Tensor] = None
+        if token_mask is not None:
+            token_pos = token_mask.cumsum(dim=1) - 1
+            key_mask = F.pad(token_mask, (0, n_latents), value=True)
+        latent_pos = self.latent_position_offset + torch.arange(
+            n_latents, device=tokens.device
+        )
+        context_pos = torch.cat((token_pos, latent_pos.expand(batch_size, -1)), dim=1)
+
         # Cross-attention from the latents: (batch, n_latents, dim)
-        attended = self.attn(self.norm1(tokens), self.norm_latents(latents), token_mask)
+        queries = self.norm_latents(latents)
+        context = torch.cat((self.norm1(tokens), queries), dim=1)
+        attended = self.attn(queries, context, latent_pos, context_pos, key_mask)
         latents = latents + self.drop_path(self.gamma_1 * attended)
         # Mixture of experts: (batch, n_latents, dim)
         return latents + self.drop_path(self.gamma_2 * self.mlp(self.norm2(latents)))
