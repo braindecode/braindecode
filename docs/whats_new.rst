@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.NeuroRVQ` and :class:`braindecode.models.NeuroRVQTokenizer` read a rate inferred from
+  ``n_times / input_window_seconds`` within 1e-6 Hz of an integer as that integer: 220 samples over 1.1 s (199.99999999999997 Hz)
+  raised a ``ValueError`` and now build as with ``sfreq=200``; other configurations are unchanged (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
   with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`1871` by `Axel Coiffard-Donaty`_).

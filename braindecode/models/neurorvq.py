@@ -178,7 +178,10 @@ _MODALITIES = {
 def _input_sfreq(model) -> float | None:
     """The input's sampling rate, given or inferred from the window length."""
     if model._sfreq is None and model._input_window_seconds is not None:
-        return model.n_times / model._input_window_seconds
+        sfreq = model.n_times / model._input_window_seconds
+        # The division is inexact (220 / 1.1 gives 199.99999999999997): snap to the
+        # integer rate within the 1e-6 Hz tolerance of warn_if_sfreq_differs.
+        return float(round(sfreq)) if abs(sfreq - round(sfreq)) <= 1e-6 else sfreq
     return model._sfreq
 
 
