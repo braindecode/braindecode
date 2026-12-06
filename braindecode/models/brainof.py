@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from functools import partial
 from typing import Dict, Optional, Union
 
@@ -19,6 +20,7 @@ from braindecode.functional import (
     apply_rotary,
     check_ch_mask,
     init_weights_,
+    rescale_parameter,
     rotary_angles,
     rotary_frequencies,
     scaled_dot_product_attention,
@@ -151,7 +153,8 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
       the left, as in the reference.
     - **Number of tokens.** The latents take the positions from
       ``latent_position_offset`` on, and the released weights never saw more
-      tokens than that: keep :math:`C P` at 2048 or below with them.
+      tokens than that: keep :math:`C P` at 2048 or below with them. A
+      model built for more warns; the reference refuses such a window.
     - **Padded batches.** ``ch_mask`` hides the tokens of padded channels as
       attention keys, so a recording padded in a batch
       (:func:`~braindecode.datasets.pad_channels_collate`) gives the output
@@ -343,9 +346,19 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             ("sampler_rotary_base", sampler_rotary_base),
             ("encoder_rotary_base", encoder_rotary_base),
             ("init_std", init_std),
+            ("norm_eps", norm_eps),
+            ("standardize_eps", standardize_eps),
         ):
             if value <= 0:
                 raise ValueError(f"{name} must be positive, got {value}.")
+        for name, value in (
+            ("lambda_init_std", lambda_init_std),
+            ("latent_position_offset", latent_position_offset),
+        ):
+            if value < 0:
+                raise ValueError(f"{name} must not be negative, got {value}.")
+        if not 0 <= drop_path_prob < 1:
+            raise ValueError(f"drop_path_prob must be in [0, 1), got {drop_path_prob}.")
         # A token is the patch_size samples of each of embed_dim // patch_size filters
         if embed_dim < patch_size or embed_dim % patch_size != 0:
             raise ValueError(
@@ -369,6 +382,20 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             raise ValueError(
                 "patch_embed_kernel_size must be a positive odd number, got "
                 f"{patch_embed_kernel_size}: the convolutions keep the patch length."
+            )
+
+        # The tokens take the positions below latent_position_offset and the
+        # latents those from it on, as in pretraining; the reference refuses
+        # a window with more tokens than its budget
+        n_tokens = self.n_chans * -(-self.n_times // patch_size)
+        if n_tokens > latent_position_offset:
+            warnings.warn(
+                f"BrainOF: {self.n_chans} channels x {-(-self.n_times // patch_size)} "
+                f"patches = {n_tokens} tokens, more than latent_position_offset "
+                f"({latent_position_offset}): the positions of the last tokens "
+                "overlap those of the latents, which pretraining never saw.",
+                UserWarning,
+                stacklevel=2,
             )
 
         # Parameters
@@ -487,7 +514,8 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     def _init_parameters(self) -> None:
         """Truncated-normal Linear and Conv2d weights with zero biases, unit
-        RMSNorm weights, normal latents and lambdas, constant layer scales; the
+        RMSNorm weights, normal latents and lambdas, constant layer scales, a
+        zero balancing bias; the
         residual outputs of encoder block ``i`` are divided by
         ``sqrt(2 * (i + 1))`` and the head is scaled by ``head_init_scale``, as
         the reference does."""
@@ -504,12 +532,12 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             nn.init.normal_(block.attn.lambda_qk, std=self.lambda_init_std)
             nn.init.constant_(block.gamma_1, self.layer_scale_init_value)
             nn.init.constant_(block.gamma_2, self.layer_scale_init_value)
-        for i, block in enumerate(self.encoder):
-            scale = math.sqrt(2.0 * (i + 1))
-            with torch.no_grad():
-                block.attn.proj.weight.div_(scale)
+            nn.init.zeros_(block.mlp.probs_correction_bias)
+        with torch.no_grad():
+            for i, block in enumerate(self.encoder):
+                rescale_parameter(block.attn.proj.weight, i + 1)
                 for expert in [*block.mlp.experts, block.mlp.shared_expert]:
-                    expert[-2].weight.div_(scale)  # the output projection
+                    rescale_parameter(expert[-2].weight, i + 1)  # output projection
         if isinstance(self.final_layer, nn.Linear):
             with torch.no_grad():
                 self.final_layer.weight.mul_(self.head_init_scale)
@@ -596,6 +624,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Context across the latents: (batch, L, D)
         for block in self.encoder:
             latents = block(latents)
+        # Final RMS norm: (batch, L, D)
         latents = self.norm(latents)
         if return_features:
             return {"features": latents, "cls_token": None}
@@ -679,7 +708,7 @@ class _DintAttention(nn.Module):
             self.head_dim, self.rotary_base, device=q.device, dtype=dtype
         )
         # One angle per position and pair of features, the same for every
-        # map: (n, d) or (batch, n, d) -> (1 or batch, 1, n, d)
+        # map: (n, d) -> (1, n, d), or (batch, n, d) -> (batch, 1, n, d)
         q_angles = rotary_angles(q_pos.to(dtype), inv_freq).unsqueeze(-3)
         k_angles = rotary_angles(k_pos.to(dtype), inv_freq).unsqueeze(-3)
         q = apply_rotary(q, q_angles.cos(), q_angles.sin()).to(v.dtype)
@@ -699,6 +728,9 @@ class _DintAttention(nn.Module):
             v,
             attn_mask=attn_mask,
             scale=self.head_dim**-0.5,
+            # Values twice as wide as the queries: torch's kernels do not all
+            # take them (the output is cut to the query width on some devices)
+            exact=True,
         )
         # The two maps of each head: (batch, H, 2, n_q, 2d)
         x = x.unflatten(1, (self.num_heads, 2))
@@ -717,6 +749,7 @@ class _DintAttention(nn.Module):
         )
         # Heads normalized one by one, then concatenated: (batch, n_q, dim)
         x = self.head_norm(x).transpose(1, 2).flatten(2)
+        # Output projection and its dropout: (batch, n_q, dim)
         return self.proj_drop(self.proj(x))
 
 
@@ -881,6 +914,7 @@ class _SparseMoE(nn.Module):
         out = torch.zeros_like(x)
         for i, expert in enumerate(self.experts):
             out = out + expert(x) * gates[..., i : i + 1]
+        # Plus the expert every token goes through: (batch, n, dim)
         return out + self.shared_expert(x)
 
 

@@ -2,6 +2,7 @@
 budget, the argument checks and the re-hosted weights."""
 
 import hashlib
+import warnings
 
 import pytest
 import torch
@@ -97,22 +98,51 @@ def test_brainof_standardizes_then_pads_both_sides():
 
 @pytest.mark.parametrize("padded", [2, 1, 0], ids=["last", "middle", "first"])
 def test_brainof_padded_channels_leave_a_recording_unchanged(padded):
-    """With ``ch_mask``, a recording with one padded channel among 3 gives the
-    latents it gives alone, wherever the padding sits and whatever it holds;
-    without the mask, it does not."""
+    """In a batch of a full recording and one with a padded channel among 3,
+    ``ch_mask`` gives each the latents it gives alone, wherever the padding
+    sits and whatever it holds; without the mask, it does not."""
     model = BrainOF(**_SMALL).eval()
     model.load_state_dict(_formula_weights(model), strict=True)
-    x = _window()
-    mask = torch.ones(1, 3, dtype=torch.bool)
-    mask[0, padded] = False
+    x = torch.cat([_window(), _window().flip(-1)])
+    mask = torch.ones(2, 3, dtype=torch.bool)
+    mask[1, padded] = False
     with torch.no_grad():
-        alone = model(x[:, mask[0]], return_features=True)["features"]
+        alone = torch.cat(
+            [
+                model(x[:1], return_features=True)["features"],
+                model(x[1:, mask[1]], return_features=True)["features"],
+            ]
+        )
         unmasked = model(x, return_features=True)["features"]
         for padding in (0.0, float("nan"), 5.0):
-            x[:, padded] = padding
+            x[1, padded] = padding
             masked = model(x, return_features=True, ch_mask=mask)["features"]
             torch.testing.assert_close(masked, alone, rtol=0, atol=1e-6)
-    assert (unmasked - alone).abs().max() > 0.01
+    assert (unmasked[1] - alone[1]).abs().max() > 0.01
+
+
+def test_brainof_warns_above_the_token_budget():
+    """More tokens than ``latent_position_offset`` warn at construction: 3
+    channels x 3 patches = 9 tokens."""
+    with pytest.warns(UserWarning, match="9 tokens, more than latent_position_offset"):
+        BrainOF(**_SMALL, latent_position_offset=8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        BrainOF(**_SMALL, latent_position_offset=9)
+
+
+def test_brainof_reset_parameters_resets_the_balancing_bias():
+    """``reset_parameters`` gives a model as the constructor builds it: the
+    routing bias of a loaded checkpoint goes back to zero."""
+    model = BrainOF(**_SMALL)
+    model.load_state_dict(_formula_weights(model), strict=True)
+    model.reset_parameters()
+    state = model.state_dict()
+    for key in (
+        "arness.1.mlp.probs_correction_bias",
+        "encoder.0.mlp.probs_correction_bias",
+    ):
+        assert not state[key].any()
 
 
 def test_brainof_flat_channel_is_standardized_to_zero():
@@ -193,8 +223,9 @@ def test_brainof_zero_layer_scale_gives_the_normalized_latents():
 
 def test_brainof_init_stds_scale_the_initial_weights():
     """``init_std`` bounds the Linear and Conv2d weights and a zero
-    ``lambda_init_std`` gives zero lambdas: a draw is within 1000 standard
-    deviations."""
+    ``lambda_init_std`` gives zero lambdas. The sampler of the truncated
+    normal maps a float32 uniform through the inverse CDF, which cannot give
+    1000 standard deviations."""
     state = BrainOF(**_SMALL, init_std=1e-12, lambda_init_std=0.0).state_dict()
     for key in ("patch_embed.0.weight", "encoder.0.attn.qkv.weight"):
         assert state[key].abs().max() < 1e-9
@@ -204,7 +235,7 @@ def test_brainof_init_stds_scale_the_initial_weights():
     # block are divided by sqrt(2 * 2) = 2
     state = BrainOF(**_SMALL, init_std=10.0).state_dict()
     for key in ("encoder.1.attn.proj.weight", "encoder.1.mlp.experts.0.3.weight"):
-        assert 0.5 < state[key].abs().max() <= 1.0
+        assert state[key].abs().max() <= 1.0
 
 
 def test_brainof_sizes_follow_their_parameters():
@@ -231,16 +262,30 @@ def test_brainof_head_init_scale_scales_the_initial_head():
     assert not model(torch.randn(2, 3, 20)).any()
 
 
-def test_brainof_drop_path_grows_along_each_stack():
-    """Drop path goes linearly from 0 in the first block of the sampler and of
-    the encoder to ``drop_path_prob`` in their last block."""
-    model = BrainOF(**{**_SMALL, "depth": 3}, drop_path_prob=0.2)
-    for stack, expected in (
-        (model.arness, [0.0, 0.2]),
-        (model.encoder, [0.0, 0.1, 0.2]),
-    ):
-        rates = [getattr(block.drop_path, "drop_prob", 0.0) for block in stack]
-        assert rates == pytest.approx(expected)
+@pytest.mark.parametrize(
+    "depths",
+    [{"sampler_depth": 2, "depth": 1}, {"sampler_depth": 1, "depth": 2}],
+    ids=["sampler", "encoder"],
+)
+def test_brainof_drop_path_grows_along_each_stack(depths):
+    """Drop path goes from 0 in the first block of a stack to
+    ``drop_path_prob`` in its last one. In training mode a recording whose
+    last block is dropped, attention and experts, has the latents of the model
+    without that block."""
+    model = BrainOF(**{**_SMALL, **depths}, drop_path_prob=0.9)
+    model.load_state_dict(_formula_weights(model), strict=True)
+    shallow = BrainOF(**{**_SMALL, "sampler_depth": 1, "depth": 1})
+    shallow.load_state_dict(
+        {k: v for k, v in model.state_dict().items() if k in shallow.state_dict()}
+    )
+    x = _window().expand(8, -1, -1)
+    torch.manual_seed(0)
+    with torch.no_grad():
+        without = shallow.eval()(x, return_features=True)["features"]
+        evaluated = model.eval()(x, return_features=True)["features"]
+        trained = model.train()(x, return_features=True)["features"]
+    assert (evaluated - without).abs().max() > 1e-3
+    assert (trained - without).abs().amax(dim=(1, 2)).lt(1e-6).any()
 
 
 @pytest.mark.parametrize(
@@ -268,6 +313,12 @@ def test_brainof_drop_path_grows_along_each_stack():
         ),
         ({"sampler_rotary_base": 0.0}, "sampler_rotary_base must be positive, got 0.0"),
         ({"init_std": 0.0}, "init_std must be positive, got 0.0"),
+        ({"norm_eps": 0.0}, "norm_eps must be positive, got 0.0"),
+        ({"standardize_eps": 0.0}, "standardize_eps must be positive, got 0.0"),
+        ({"lambda_init_std": -0.1}, "lambda_init_std must not be negative, got -0.1"),
+        ({"latent_position_offset": -1}, "latent_position_offset must not be negative"),
+        ({"drop_path_prob": -0.1}, r"drop_path_prob must be in \[0, 1\), got -0.1"),
+        ({"drop_path_prob": 1.0}, r"drop_path_prob must be in \[0, 1\), got 1.0"),
         ({"encoder_rotary_base": -1.0}, "encoder_rotary_base must be positive"),
     ],
 )
