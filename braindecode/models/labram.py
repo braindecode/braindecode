@@ -269,6 +269,13 @@ class Labram(EEGModuleMixin, nn.Module):
         self.init_scale = init_scale
 
         if patch_size > self.n_times:
+            if not neural_tokenizer:
+                # The decoder's patch embedding takes patch_size as given, so
+                # it cannot use the clamp below.
+                raise ValueError(
+                    f"patch_size ({patch_size}) must be at most n_times "
+                    f"({self.n_times}) when neural_tokenizer=False."
+                )
             warn(
                 f"patch_size ({patch_size}) > n_times ({self.n_times}); "
                 f"setting patch_size = {self.n_times}.",
@@ -674,7 +681,13 @@ class Labram(EEGModuleMixin, nn.Module):
                 "channels into each token."
             )
         n_canonical = len(self._canonical_index)  # len(LABRAM_CHANNEL_ORDER)
-        if ch_names is None:
+        if not self.neural_tokenizer:
+            # The decoder's position embedding is sequential: ch_names is unused
+            # and x may have any number of channels.
+            input_chans = torch.arange(
+                n_canonical + 1, device=x.device, dtype=torch.long
+            )
+        elif ch_names is None:
             if x.shape[1] != n_canonical:
                 raise ValueError(
                     f"x has {x.shape[1]} channels but ch_names is None; "

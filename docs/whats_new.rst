@@ -51,6 +51,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`~braindecode.models.Labram` with ``neural_tokenizer=False`` ignores ``ch_names``, as documented, and runs on any number of channels without them; it
+  no longer refuses names outside ``LABRAM_CHANNEL_ORDER``. ``patch_size > n_times`` raises a ``ValueError`` at construction instead of a ``TypeError``
+  (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
   with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`1871` by `Axel Coiffard-Donaty`_).

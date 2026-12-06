@@ -352,6 +352,29 @@ def test_labram_neural_decoder_rejects_bad_channels_at_construction(kwargs, matc
         Labram(n_times=800, n_outputs=2, neural_tokenizer=False, **kwargs)
 
 
+@pytest.mark.parametrize("ch_names", [None, [f"E{i + 1}" for i in range(22)]])
+def test_labram_neural_decoder_ignores_ch_names(ch_names):
+    """The decoder's position embedding is sequential, so it takes any montage."""
+    model = Labram(
+        n_chans=22,
+        n_outputs=2,
+        n_times=400,
+        embed_dim=8,
+        num_layers=1,
+        num_heads=2,
+        neural_tokenizer=False,
+    ).eval()
+    x = torch.randn(2, 22, 400)
+    with torch.no_grad():
+        reference = model(x, ch_names=list(LABRAM_CHANNEL_ORDER[:22]))
+        assert torch.equal(model(x, ch_names=ch_names), reference)
+
+
+def test_labram_neural_decoder_rejects_patch_size_above_n_times():
+    with pytest.raises(ValueError, match=r"patch_size \(200\).*n_times \(100\)"):
+        Labram(n_chans=22, n_outputs=2, n_times=100, neural_tokenizer=False)
+
+
 @pytest.mark.network
 @pytest.mark.huggingface
 def test_labram_can_load_pretrained_weights():
