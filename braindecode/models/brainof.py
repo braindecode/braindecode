@@ -98,9 +98,9 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
       *Operations.* ``depth`` pre-norm blocks over the latents: DINT
       self-attention [dint]_, then a sparse mixture of experts, each scaled
-      per feature (layer scale) and added to its input. A head of the
-      attention holds two softmax maps :math:`A_1` and :math:`A_2`, over half
-      of its features each, and combines their outputs as
+      per feature (layer scale) and added to its input. Specifically, each
+      attention head holds two softmax maps :math:`A_1` and :math:`A_2`, over
+      half of its features each, and combines their outputs as
 
       .. math::
 
@@ -110,12 +110,12 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
       where the bar is the mean over the queries and :math:`\lambda_{init} =
       0.8 - 0.6\,e^{-0.3\,l}` in layer :math:`l`, counted from 0 in each
-      stack. In the mixture, a linear gate scores the ``n_experts`` experts
-      for each latent; the ``n_active_experts`` best ones (sigmoid score plus
-      a balancing bias) are summed with the softmax of their log-sigmoid
-      scores, and a shared expert that every latent goes through is added.
-      The experts are bias-free gated layers, :math:`W_2(\mathrm{SiLU}(W_g x)
-      \odot W_1 x)`.
+      stack. For each latent, the mixture (1) scores the ``n_experts``
+      experts with a linear gate, (2) keeps the ``n_active_experts`` best
+      ones (sigmoid score plus a balancing bias), (3) sums them, weighted by
+      the softmax of their log-sigmoid scores, and (4) adds a shared expert
+      that every latent goes through. The experts are bias-free gated layers,
+      :math:`W_2(\mathrm{SiLU}(W_g x) \odot W_1 x)`.
 
       *Role.* The difference of the two maps suppresses irrelevant context
       and the mean brings in the context of all the latents. The shared
@@ -140,15 +140,15 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. rubric:: Additional Mechanisms
 
-    - **Standardization.** The model z-scores each channel over the window
-      itself, :math:`(x - \mu) / (\sigma + \epsilon)` with :math:`\epsilon` =
-      ``standardize_eps``, as the ``DataTransform`` of the reference. The
-      floor :math:`\epsilon` is absolute: it is negligible for EEG in µV and
-      MEG in fT, the authors' units, but it flattens MEG in teslas
-      (:math:`\sigma \approx 10^{-13}`). Scale such recordings first, or
-      lower ``standardize_eps``. The reference standardizes the stored window
-      and then cuts it to its configured length (2001 to 2000 samples for
-      TUAB); this class standardizes the window it is given.
+    - **Standardization.** To take a raw window, the model z-scores each
+      channel over the window itself, :math:`(x - \mu) / (\sigma + \epsilon)`
+      with :math:`\epsilon` = ``standardize_eps``, as the ``DataTransform`` of
+      the reference. The floor :math:`\epsilon` is absolute: it is negligible
+      for EEG in µV and MEG in fT, the authors' units, but it flattens MEG in
+      teslas (:math:`\sigma \approx 10^{-13}`). Scale such recordings first,
+      or lower ``standardize_eps``. The reference standardizes the stored
+      window and then cuts it to its configured length (2001 to 2000 samples
+      for TUAB); this class standardizes the window it is given.
     - **Window length.** ``n_times`` need not be a multiple of ``patch_size``:
       the standardized window is zero-padded on both sides, the odd sample on
       the left, as in the reference.
@@ -156,12 +156,12 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
       ``latent_position_offset`` on, and the released weights never saw more
       tokens than that: keep :math:`C P` at 2048 or below with them. A model
       built for more warns; the reference refuses such a window.
-    - **Padded batches.** ``ch_mask`` hides the tokens of padded channels as
-      attention keys and numbers the others as if they were alone, so a
-      recording padded in a batch
-      (:func:`~braindecode.datasets.pad_channels_collate`) gives the output
-      it gives alone. The reference pads the token sequence up to a fixed
-      length and masks the padding, which gives the same features.
+    - **Padded batches.** To give a recording padded in a batch
+      (:func:`~braindecode.datasets.pad_channels_collate`) the output it
+      gives alone, ``ch_mask`` hides the tokens of padded channels as
+      attention keys and numbers the others as if they were alone. The
+      reference pads the token sequence up to a fixed length and masks the
+      padding, which gives the same features.
     - **Mixture of experts.** The reference runs each expert on the latents
       routed to it. To keep a graph that does not depend on the data, this
       class runs every expert on every latent and gives the unselected ones a
@@ -191,8 +191,8 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
     The authors' preparation scripts band-pass EEG (TUAB, SEED-V) and MEG
     (Cam-CAN) at 1-80 Hz and resample them to 200 Hz (resting-state Cam-CAN:
     190 Hz). Their TUAB windows, 10 s of 19 channels in µV, are also
-    notch-filtered at 60 Hz and re-referenced to the average; MEG is in fT
-    (magnetometers) and fT/cm (gradiometers); fMRI (HCP) is the mean signal
+    notch-filtered at 60 Hz and re-referenced to the average. MEG is in fT
+    (magnetometers) and fT/cm (gradiometers). fMRI (HCP) is the mean signal
     of the 246 regions of the Brainnetome atlas. The order of their channels
     is in these scripts (``dataset_maker/``). Their fine-tuning configurations
     (``configs/BrainOF_Base_*.yaml``) set ``head_init_scale=0.1`` and
