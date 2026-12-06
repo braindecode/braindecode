@@ -51,10 +51,6 @@ Requirements
 Bug fixes
 ==========
 
-- ContraWR's private blocks no longer document names they do not take: ``_ResBlock.forward``
-  documented ``X`` where it takes ``x``, and ``_STFTModule.__init__`` documented ``steps``,
-  which belongs to ``ContraWR`` (:gh:`1876` by `Dylan Pulver <https://github.com/dylanpulver>`_).
-
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
   with a NumPy scalar no longer breaks ``json.dumps(model.get_config())`` (:gh:`1871` by `Axel Coiffard-Donaty`_).
