@@ -893,11 +893,11 @@ class _SegmentPatch(nn.Module):
     to learn the segmentation; the input shape is:
     (Batch, Number of Channels, number of times points).
 
-    We apply a 2D convolution with kernel size of (1, patch_size)
-    and a stride of (1, patch_size).
+    We apply a 1D convolution with kernel size ``patch_size``
+    and stride ``patch_size``.
 
     The results output shape will be:
-    (Batch, Number of Channels, Number of patches, patch size).
+    (Batch, Number of Channels, Number of patches, emb_dim).
 
     This way, we learned a convolution to segment the input shape.
 
@@ -908,13 +908,20 @@ class _SegmentPatch(nn.Module):
     ----------
     n_times: int (default=2000)
         Number of temporal components of the input tensor.
+    patch_size: int (default=200)
+        Size of the patch, default is 1-seconds with 200Hz.
     n_chans: int (default=1)
         number of electrodes of the EEG signal
     emb_dim: int (default=200)
         Number of n_output to be used in the convolution, here,
         we used the same as patch_size.
-    patch_size: int (default=200)
-        Size of the patch, default is 1-seconds with 200Hz.
+    learned_patcher: bool (default=True)
+        If False, the patches are cut without the convolution and the last
+        dimension of the output is ``patch_size``.
+    on_non_divisible: str (default="pad")
+        What to do when ``n_times`` is not a multiple of ``patch_size``, see
+        :class:`~braindecode.modules.PatchTokenizer`.
+
     Returns
     -------
     x_patched: torch.Tensor
@@ -973,7 +980,7 @@ class _SegmentPatch(nn.Module):
 
         Returns
         -------
-        X_patch: Tensor
+        x: Tensor
             [batch, n_chans, n_patchs, emb_dim] if ``learned_patcher``, else
             [batch, n_chans, n_patchs, patch_size], where ``n_patchs`` is
             ``ceil(n_times / patch_size)`` for ``on_non_divisible="pad"`` and
