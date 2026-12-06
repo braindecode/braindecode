@@ -716,10 +716,15 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         ordered_ch_names = raw_or_epoch.info["ch_names"]
     ten_twenty_montage = make_standard_montage(resolve_montage_name("standard_1020"))
     positions_dict = ten_twenty_montage.get_positions()["ch_pos"]
-    positions_subdict = {
-        k: positions_dict[k] for k in ordered_ch_names if k in positions_dict
+    positions_by_name = {
+        name.upper(): position for name, position in positions_dict.items()
     }
-    return np.stack(list(positions_subdict.values())).T
+    missing = [
+        name for name in ordered_ch_names if name.upper() not in positions_by_name
+    ]
+    if missing:
+        raise ValueError(f"Channels not found in standard 10-20 montage: {missing}")
+    return np.stack([positions_by_name[name.upper()] for name in ordered_ch_names]).T
 
 
 class SensorsRotation(_SignalTransform):

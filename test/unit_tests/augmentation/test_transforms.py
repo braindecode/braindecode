@@ -623,6 +623,27 @@ def test_sensors_rotation_functional():
 
 
 @pytest.mark.parametrize(
+    "rotation", [SensorsXRotation, SensorsYRotation, SensorsZRotation]
+)
+def test_sensors_rotation_channel_names(rotation):
+    channels = ["FP1", "Fp2", "C3", "C3"]
+    transform = rotation(1.0, channels)
+    assert transform.sensors_positions_matrix.shape == (3, len(channels))
+    np.testing.assert_array_equal(
+        transform.sensors_positions_matrix[:, 2],
+        transform.sensors_positions_matrix[:, 3],
+    )
+
+
+@pytest.mark.parametrize(
+    "rotation", [SensorsXRotation, SensorsYRotation, SensorsZRotation]
+)
+def test_sensors_rotation_rejects_unknown_channels(rotation):
+    with pytest.raises(ValueError, match="EOG.*AUX"):
+        rotation(1.0, ["C3", "EOG", "AUX"])
+
+
+@pytest.mark.parametrize(
     "rotation,max_degrees,fail,diff",
     [
         (SensorsXRotation, 15, False, False),
