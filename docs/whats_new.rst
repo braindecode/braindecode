@@ -60,6 +60,9 @@ Bug fixes
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.TUH` reads the v2.0.1 and v2.0.2 corpora, whose 26,846 session folders all hold only the year
+  (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
+  (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).

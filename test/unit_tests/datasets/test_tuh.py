@@ -54,6 +54,31 @@ def test_parse_from_tuh_file_path():
     assert description["version"] == "v1.2.0"
 
 
+@pytest.mark.skipif(
+    platform.system() == "Windows", reason="Not supported on Windows"
+)  # TODO: Fix this
+@pytest.mark.parametrize(
+    "header_date, month_day",
+    [({"year": 2003, "month": 5, "day": 17}, (5, 17)), ({}, (1, 1))],
+    ids=["header_date", "no_header_date"],
+)
+def test_parse_from_tuh_v2_year_only_session_folder(
+    monkeypatch, header_date, month_day
+):
+    """The v2.0.1 session folder holds only the year, not the full date."""
+    monkeypatch.setattr(
+        "braindecode.datasets.tuh._read_date", lambda file_path: dict(header_date)
+    )
+    file_path = "v2.0.1/edf/003/aaaaaalr/s001_2003/02_tcp_le/aaaaaalr_s001_t000.edf"
+    description = _parse_description_from_file_path(
+        file_path, version="v2.0.1", ds_name="tuh"
+    )
+    assert description["year"] == 2003
+    assert (description["month"], description["day"]) == month_day
+    assert description["session"] == 1
+    assert description["segment"] == 0
+
+
 # Skip if OS is Windows
 @pytest.mark.skipif(
     platform.system() == "Windows", reason="Not supported on Windows"
