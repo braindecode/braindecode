@@ -162,6 +162,13 @@ def test_resolve_channel_indices_transformed_head_geometry(metric):
     ) == list(range(len(names)))
 
 
+def test_resolve_channel_indices_legacy_names():
+    chs = [{"ch_name": "t5"}, {"ch_name": "P7"}]
+    assert resolve_channel_indices(chs, ["P7"]) is None
+    assert resolve_channel_indices(chs, ["P7"], match_alias=True) == [0, 0]
+    assert resolve_channel_indices(chs, ["P7", "T5"], match_alias=True) == [1, 0]
+
+
 @pytest.mark.parametrize(
     "loc, frame",
     [

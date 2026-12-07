@@ -37,6 +37,7 @@ from torchaudio.transforms import Resample
 
 from braindecode import modules as bd_modules
 from braindecode.functional import check_n_chans  # noqa: F401
+from braindecode.modules.channels import _ALIASES
 from braindecode.util import resolve_montage_name
 
 # Canonical MNE channel-type name for the electrode kinds braindecode models
@@ -47,6 +48,9 @@ _KIND_TO_CH_TYPE = {
     FIFF.FIFFV_DBS_CH: "dbs",
     FIFF.FIFFV_ECOG_CH: "ecog",
 }
+
+#: EPOC acquisition order for the 14-electrode Emotiv headset.
+EPOC_CHANNELS = "AF3 F7 F3 FC5 T7 P7 O1 O2 P8 T8 FC6 F4 F8 AF4".split()
 
 #: MNE channel types recorded from inside the skull.
 INTRACRANIAL_CH_TYPES = frozenset({"seeg", "dbs", "ecog"})
@@ -702,10 +706,7 @@ models_mandatory_parameters: list[
         "EEGX",
         ["n_outputs"],
         {
-            "chs_info": [
-                {"ch_name": name, "kind": "eeg"}
-                for name in "AF3 F7 F3 FC5 T7 P7 O1 O2 P8 T8 FC6 F4 F8 AF4".split()
-            ],
+            "chs_info": [{"ch_name": name, "kind": "eeg"} for name in EPOC_CHANNELS],
             "n_times": 256,
             "sfreq": 128.0,
         },
@@ -1159,6 +1160,7 @@ def resolve_channel_indices(
     *,
     montage: Optional[str] = None,
     metric: str | Callable = "cosine",
+    match_alias: bool = False,
 ) -> Optional[list[int]]:
     """Resolve input channels into an ordered, case-insensitive vocabulary.
 
@@ -1188,6 +1190,10 @@ def resolve_channel_indices(
         callable takes two direction vectors and returns their distance.
         Used only for positional fallback; exact names always take precedence.
 
+    match_alias : bool
+        Also match the legacy 10-20 names T3/T4/T5/T6 to T7/T8/P7/P8.
+        An exact name in the supplied vocabulary still takes precedence.
+
     Returns
     -------
     list of int | None
@@ -1203,6 +1209,10 @@ def resolve_channel_indices(
     exact correspondence to a pretrained sensor layout.
     """
     name_to_index = {name.upper(): i for i, name in enumerate(channel_names)}
+    if match_alias:
+        for alias, name in _ALIASES.items():
+            if name.upper() in name_to_index:
+                name_to_index.setdefault(alias.upper(), name_to_index[name.upper()])
     indices = [name_to_index.get(ch.get("ch_name", "").upper()) for ch in chs_info]
     unresolved = [i for i, index in enumerate(indices) if index is None]
     if not unresolved:

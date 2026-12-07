@@ -75,11 +75,14 @@ from braindecode.models import (
 from braindecode.models.bendr import BENDR_CHANNEL_ORDER
 from braindecode.models.biot import BIOT_CHANNEL_ORDER
 from braindecode.models.eegpt import EEGPT_19_CHANNELS
-from braindecode.models.eegx import _MONTAGES
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.mirepnet import MIREPNET_CHANNEL_ORDER
 from braindecode.models.neurorvq import NEURORVQ_CHANNELS
-from braindecode.models.util import models_dict, models_mandatory_parameters
+from braindecode.models.util import (
+    EPOC_CHANNELS,
+    models_dict,
+    models_mandatory_parameters,
+)
 from braindecode.util import resolve_montage_name
 from test.unit_tests.models._fixtures import _get_signal_params
 
@@ -152,9 +155,9 @@ COMPAT = {
         cls=EEGX,
         sfreq=128,
         n_times=256,
-        canon=_MONTAGES["epoc"][0],
+        canon=EPOC_CHANNELS,
         channels="names",
-        vocab=[n.lower() for n in _MONTAGES["epoc"][0]],
+        vocab=[n.lower() for n in EPOC_CHANNELS],
         min_n_times=128,
         kwargs={"montage": "epoc"},
     ),
@@ -816,3 +819,21 @@ def test_forward_in_dtype(name, dtype):
         with torch.no_grad():
             y = model(x)
     assert y.dtype == dtype and torch.isfinite(y).all()
+
+
+def test_eegx_checkpoint_follows_input_names():
+    source = EEGX(n_chans=14, n_outputs=2)
+    names = ["T7", "P7", "P8", "T8"]
+    canonical = EEGX(
+        chs_info=[{"ch_name": n} for n in names], montage="tuh", n_outputs=2
+    ).eval()
+    canonical.load_state_dict(source.state_dict(), strict=True)
+    with torch.device("meta"):
+        reordered = EEGX(
+            chs_info=[{"ch_name": n} for n in ("T4", "T6", "T5", "T3")],
+            montage="tuh",
+            n_outputs=2,
+        ).eval()
+    reordered.to_empty(device="cpu").load_state_dict(source.state_dict(), strict=True)
+    x = torch.randn(2, len(names), 128)
+    torch.testing.assert_close(reordered(x.flip(1)), canonical(x))

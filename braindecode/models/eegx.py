@@ -1,26 +1,28 @@
-# Authors: Braindecode developers
+# Authors: Navid Mohammadi Foumani and the EEG-X authors (original model)
+#          Braindecode developers (independent implementation)
 # License: BSD-3-Clause
-# Reference: Emotiv/EEG-X, revision be72d069 (research and academic use).
+# Upstream checkpoints: Emotiv/EEG-X at be72d069, research and academic use.
 from __future__ import annotations
 
 import math
 
 import numpy as np
 import torch
+from mne.channels import make_standard_montage
 from torch import nn
 
-from braindecode.functional import sinusoidal_positional_encoding, spectral_input
-from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import resolve_channel_indices
-from braindecode.modules import (
-    FeedForwardBlock,
-    MultiHeadAttention,
-    PostNormTransformerBlock,
+from braindecode.functional import (
+    check_n_chans,
+    scaled_dot_product_attention,
+    sinusoidal_positional_encoding,
+    spectral_input,
 )
-from braindecode.modules.channels import _ALIASES
+from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import EPOC_CHANNELS, resolve_channel_indices
+from braindecode.modules import FeedForwardBlock
 
 
-class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
+class EEGX(EEGModuleMixin, nn.Module, license="other"):
     r"""EEG-X from Mohammadi Foumani et al. (2026) [eegx]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
@@ -46,30 +48,46 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     .. rubric:: Macro Components
 
-    - ``EEGX.patch_projection`` linearly embeds each patch's spectrum.
-    - ``EEGX.encoder`` mixes channel and patch tokens by self-attention and a
-      feed-forward network. Each residual branch has its own learned scalar,
-      dropout and post-residual layer normalization.
-    - ``EEGX.final_layer`` maps the mean token embedding to class logits.
+    - ``EEGX.tokenizer`` **Spectral and positional embedding**
+
+      *Operations.* A linear projection and layer normalization map each
+      one-sided magnitude spectrum to a token. Add scalp and time embeddings
+      and normalize the sum. *Role.* The same spectral filters serve every
+      electrode and patch, whose positions distinguish them.
+
+    - ``EEGX.encoder`` **Context encoder**
+
+      *Operations.* Apply self-attention and a feed-forward network, each
+      with a learned scalar, dropout and post-residual normalization. *Role.* A token
+      can draw on any electrode at any patch position in the window.
+
+    - ``EEGX.final_layer`` **Classification head**
+
+      *Operations.* Average the contextualized tokens and apply a linear
+      layer. *Role.* Predict one set of class logits per EEG window.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
-    - Temporal positions count patches from zero within each electrode.
-    - Spatial positions encode two scalp coordinates. The released models pair
-      the rows of a coordinate table with signals in acquisition order. The
-      calibration below preserves this pairing even for reordered inputs.
-    - Spectral inputs are unnormalized one-sided Fourier magnitudes of
+    - **Temporal.** Positions count patches from zero within each electrode.
+    - **Spatial.** The release pairs coordinate rows with electrodes in acquisition
+      order. For TUH the table includes the P5 and P6 sites. Named inputs keep
+      the trained pairing when electrodes are reordered or selected.
+    - **Spectral.** Inputs are unnormalized one-sided Fourier magnitudes of
       rectangular patches. Trailing samples outside a full patch are unused.
 
     .. rubric:: Additional Mechanisms
 
     ``model(x, return_features=True)`` exposes the contextualized tokens in
     ``features`` and their mean in ``embedding`` for a downstream probe.
+    Build with ``n_outputs=None`` to use the encoder alone. Attach a classifier
+    with ``reset_head(n_outputs)``.
 
     .. rubric:: Pretrained Weights
 
-    The authors distribute STEW, DREAMER, TUEV and TUAB weights in their historical
-    repository [eegx_code]_. Emotiv specifies research and academic use.
+    Emotiv releases trained classifiers for STEW, DREAMER and TUEV, and a
+    TUAB encoder for transfer learning [eegx_code]_. The Braindecode converter
+    is on the Hugging Face Hub [eegx_hub]_. Emotiv specifies research and
+    academic use for the weights.
     This implementation covers supervised fine-tuning and feature extraction.
     The subsequent eight-layer release has a different tokenizer and encoder.
 
@@ -110,6 +128,8 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
     .. [eegx] N. Mohammadi Foumani, S. Ghane, N. Nguyen, M. Salehi, G. I. Webb
        and G. Mackellar. EEG-X: Toward Device-Agnostic and Noise-Robust
        Foundation Models for EEG. https://arxiv.org/abs/2511.08861
+    .. [eegx_hub] Braindecode. EEG-X checkpoint converter.
+       https://huggingface.co/braindecode/EEGX
     .. [eegx_filter] Emotiv. Preprocessing used in the STEW replay.
        https://github.com/Emotiv/EEG-X/blob/7d00629/datasets/data_preparation/filtering.py
     .. [eegx_code] Emotiv. EEG-X reference implementation and checkpoints.
@@ -120,7 +140,6 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         *EEGModuleMixin.__jit_ignored_attributes__,
         "_channel_target",
     ]
-    __constants__ = ["channel_indices"]
     _time_axis = "free"
     _channel_axis = "fixed"
 
@@ -155,10 +174,9 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             raise ValueError(
                 f"montage must be one of {tuple(_MONTAGES)}, got {montage!r}"
             )
-        names, calibration = _MONTAGES[montage]
-        self._channel_target = names
+        self._channel_target = _MONTAGES[montage]
         if count is None:
-            n_chans = len(names)
+            n_chans = len(self._channel_target)
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -186,96 +204,82 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             raise ValueError(
                 f"embed_dim={embed_dim} must be divisible by four and n_heads={n_heads}"
             )
+        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
+            raise ValueError(
+                f"activation must be an nn.Module class, got {activation!r}"
+            )
         if not 0 <= drop_prob <= 1:
             raise ValueError(f"drop_prob must be between 0 and 1, got {drop_prob}")
         if not math.isfinite(residual_scale):
             raise ValueError(f"residual_scale must be finite, got {residual_scale}")
-        self.patch_size = self._min_n_times = patch_size
-        self.patch_stride = patch_stride
+        self._min_n_times = patch_size
         self._check_declared_n_times()
 
-        if self._chs_info is None:
-            if self.n_chans != len(calibration):
-                raise ValueError(
-                    f"Provide chs_info for a subset of the {montage} montage ({len(calibration)} channels)"
-                )
-            indices = list(range(self.n_chans))
-        else:
-            channels = [
-                {"ch_name": _ALIASES.get(ch["ch_name"].lower(), ch["ch_name"])}
-                for ch in self.chs_info
-            ]
-            indices = resolve_channel_indices(channels, names)
-            if not indices or len(set(indices)) != len(indices):
-                raise ValueError(
-                    f"Each input channel name must identify a distinct {montage} electrode: {self._channel_target}"
-                )
-        # Share one checkpoint across montages; only the lookup depends on the input.
-        bank = list(_XY)
-        self.channel_indices = tuple(bank.index(calibration[i]) for i in indices)
-        self.register_buffer(
-            "spatial_encoding", _spatial_encoding(list(_XY.values()), embed_dim)
+        self.tokenizer = _SpectralTokenizer(
+            patch_size,
+            patch_stride,
+            embed_dim,
+            _calibration_indices(montage, self._chs_info, self.n_chans),
         )
-
-        self.patch_projection = nn.Linear(patch_size // 2 + 1, embed_dim)
-        self.patch_norm = nn.LayerNorm(embed_dim)
-        self.position_norm = nn.LayerNorm(embed_dim)
         self.encoder = nn.Sequential(
-            *(
-                PostNormTransformerBlock(
+            *[
+                _ContextLayer(
                     embed_dim,
-                    nn.Sequential(
-                        MultiHeadAttention(embed_dim, n_heads, drop_prob),
-                        _Scale(residual_scale),
-                    ),
-                    nn.Sequential(
-                        FeedForwardBlock(
-                            embed_dim,
-                            1,
-                            0.0,
-                            activation,
-                            hidden_features=hidden_dim,
-                            output_drop_p=drop_prob,
-                        ),
-                        _Scale(residual_scale),
-                    ),
+                    n_heads,
+                    hidden_dim,
                     drop_prob,
+                    activation,
+                    residual_scale,
                 )
                 for _ in range(n_layers)
-            )
+            ]
         )
-        # Keep the shared blocks and their parameters. Export their projections
-        # as 2D matrix products so the number of tokens can vary.
-        for name, layer in self.encoder.named_modules():
-            if isinstance(layer, nn.Linear):
-                projection = _TokenLinear(
-                    layer.in_features, layer.out_features, device="meta"
-                )
-                projection.weight, projection.bias = layer.weight, layer.bias
-                self.encoder.set_submodule(name, projection)
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
 
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Return class logits or channel-major tokens and their pooled embedding."""
-        if x.ndim != 3 or x.size(1) != len(self.channel_indices):
-            raise ValueError(
-                f"Expected (batch, {len(self.channel_indices)} channels, time)"
-            )
-        # Rectangular overlapping spectra (batch, channels, patches, frequencies).
-        patches = spectral_input(x).unfold(-1, self.patch_size, self.patch_stride)
-        # A batched complex FFT supports a symbolic patch count on PyTorch 2.6.
+        tokens = self.tokenizer(x)  # (batch, channels * patches, embed_dim)
+        tokens = self.encoder(tokens)
+        embedding = tokens.mean(dim=1)
+        if return_features:
+            return {"features": tokens, "embedding": embedding, "cls_token": None}
+        return self.final_layer(embedding)
+
+
+class _SpectralTokenizer(nn.Module):
+    """Embed overlapping spectra of (B, C, T) as positioned (B, C*P, D) tokens."""
+
+    __constants__ = ["channel_indices"]
+
+    def __init__(self, patch_size, stride, dim, channel_indices):
+        super().__init__()
+        self.patch_size = patch_size
+        self.stride = stride
+        self.channel_indices = channel_indices
+        self.register_buffer("spatial_encoding", _spatial_encoding(dim))
+        self.projection = nn.Linear(patch_size // 2 + 1, dim)
+        self.patch_norm = nn.LayerNorm(dim)
+        self.position_norm = nn.LayerNorm(dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.ndim != 3:
+            raise ValueError("EEGX expects (batch, channels, time)")
+        check_n_chans(x, len(self.channel_indices), "EEGX")
+        patches = spectral_input(x).unfold(-1, self.patch_size, self.stride)
+        # unfold yields at least one patch. Keep this bound visible to torch.export.
+        patches = patches.narrow(2, 0, max(1, patches.size(2)))
         rows = patches.contiguous().flatten().view(-1, self.patch_size)
+        # PyTorch 2.6 can export a batched complex FFT with a variable number of rows.
         spectrum = torch.fft.fft(
             rows.to(torch.promote_types(rows.dtype, torch.complex64))
         )
         magnitude = spectrum[:, : self.patch_size // 2 + 1].abs().to(x)
-        # Normalize each projected spectrum (batch, channels, patches, embed_dim).
-        tokens = self.patch_norm(self.patch_projection(magnitude)).unflatten(
+        # Restore (batch, channels, patches, dim) to broadcast the two positions.
+        tokens = self.patch_norm(self.projection(magnitude)).unflatten(
             0, patches.shape[:-1]
         )
-        # Broadcast scalp coordinates across patches and patch indices across channels.
         spatial = self.spatial_encoding[list(self.channel_indices)]
         temporal = sinusoidal_positional_encoding(
             tokens.size(2),
@@ -284,119 +288,110 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             torch.promote_types(tokens.dtype, torch.float32),
         )
         tokens = self.position_norm(
-            tokens + spatial[:, None, :].to(tokens) + temporal.to(tokens)
+            tokens + spatial[:, None].to(tokens) + temporal.to(tokens)
         )
-        # Mix channel-major tokens (batch, channels * patches, embed_dim).
-        tokens = (
-            tokens.flatten().view(-1, tokens.size(-1)).unflatten(0, (x.size(0), -1))
-        )
-        tokens = self.encoder(tokens)
-        # Average across channels and patches (batch, embed_dim).
-        embedding = tokens.mean(dim=1)
-        if return_features:
-            features: dict[str, torch.Tensor | None] = {
-                "features": tokens,
-                "embedding": embedding,
-                "cls_token": None,
-            }
-            return features
-        return self.final_layer(embedding)
+        rows = tokens.flatten().view(-1, tokens.size(-1))
+        return rows.unflatten(0, (x.size(0), -1))
 
 
-class _TokenLinear(nn.Linear):
-    """A projection over the last dimension, keeping the token count symbolic."""
+class _ContextLayer(nn.Module):
+    """EEG-X post-norm residuals with one learned scalar per branch.
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        rows = x.flatten().view(-1, self.in_features)
-        return nn.functional.linear(rows, self.weight, self.bias).unflatten(
-            0, x.shape[:-1]
-        )
+    Input and output are (B, N, D). Only attention mixes tokens within
+    each recording. Linear projections run on rows for variable-length export.
+    """
 
-
-class _Scale(nn.Module):
-    """Multiply a residual update of any shape by one learned scalar."""
-
-    def __init__(self, initial: float):
+    def __init__(self, dim, n_heads, hidden_dim, drop_prob, activation, residual_scale):
         super().__init__()
-        self.initial = initial
-        self.weight = nn.Parameter(torch.empty(()))
+        self.n_heads = n_heads
+        self.head_dim = dim // n_heads
+        self.qkv = nn.Linear(dim, 3 * dim)
+        self.projection = nn.Linear(dim, dim)
+        self.ffn = FeedForwardBlock(
+            dim,
+            expansion=1,
+            drop_p=0.0,
+            activation=activation,
+            hidden_features=hidden_dim,
+            output_drop_p=drop_prob,
+        )
+        self.dropout = nn.Dropout(drop_prob)
+        self.attn_norm = nn.LayerNorm(dim)
+        self.ffn_norm = nn.LayerNorm(dim)
+        self.residual_scale = residual_scale
+        self.attn_scale = nn.Parameter(torch.empty(()))
+        self.ffn_scale = nn.Parameter(torch.empty(()))
         self.reset_parameters()
 
     def reset_parameters(self):
-        nn.init.constant_(self.weight, self.initial)
+        nn.init.constant_(self.attn_scale, self.residual_scale)
+        nn.init.constant_(self.ffn_scale, self.residual_scale)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return x * self.weight
+        batch_size, _, dim = x.shape
+        rows = x.flatten().view(-1, dim)
+        # Group Q, K and V by recording and head: each is (B, heads, N, head_dim).
+        qkv = self.qkv(rows).unflatten(1, (3, self.n_heads, self.head_dim))
+        q, k, v = qkv.unflatten(0, (batch_size, -1)).permute(2, 0, 3, 1, 4).unbind(0)
+        mixed = scaled_dot_product_attention(
+            q, k, v, dropout_p=self.dropout.p if self.training else 0.0
+        )
+        # Rejoin heads into token rows for the two scaled residual updates.
+        mixed = mixed.transpose(1, 2).contiguous().flatten().view(-1, rows.size(1))
+        rows = self.attn_norm(
+            rows + self.dropout(self.attn_scale * self.projection(mixed))
+        )
+        rows = self.ffn_norm(rows + self.dropout(self.ffn_scale * self.ffn(rows)))
+        return rows.unflatten(0, (batch_size, -1))
 
 
-def _spatial_encoding(positions, dim):
-    """Encode each calibrated (x, y) as interleaved sine/cosine pairs."""
-    # The original projected scalp coordinates use a fixed offset and wavelength base.
-    xy = (np.asarray(positions) + [0.8, 1.0]) * 5
+def _calibration_indices(montage, chs_info, n_chans):
+    """Pair acquisition channels with the coordinate rows used in training."""
+    names = _MONTAGES[montage]
+    sites = set(names)
+    if montage == "tuh":
+        sites = (sites - {"P7", "P8"}) | {"P5", "P6"}
+    rows = [i for i, name in enumerate(_COORDINATE_ORDER) if name in sites]
+    if chs_info is None:
+        if n_chans != len(names):
+            raise ValueError(
+                f"Got {n_chans} channels for the {len(names)}-channel {montage} "
+                "montage. Provide chs_info for a subset."
+            )
+        return tuple(rows)
+
+    indices = resolve_channel_indices(chs_info, names, match_alias=True)
+    if not indices or len(set(indices)) != len(indices):
+        raise ValueError(
+            f"Each channel name must identify a distinct {montage} electrode: {names}"
+        )
+    return tuple(rows[i] for i in indices)
+
+
+def _spatial_encoding(dim):
+    """Encode the stereographic (x, y) of each site in the checkpoint table."""
+    xyz_by_name = make_standard_montage(
+        "spherical_1005", head_size=None
+    ).get_positions()["ch_pos"]
+    xyz = np.asarray([xyz_by_name[name] for name in _COORDINATE_ORDER])
+    xy = xyz[:, :2] / (1 + xyz[:, 2:])
+    # The release offsets and scales the projected coordinates before encoding them.
+    xy = (xy + [0.8, 1.0]) * 5
     phase = xy[:, None, :] / (5 ** (np.arange(0, dim, 4) / dim))[:, None]
     pairs = np.stack((np.sin(phase), np.cos(phase)), axis=-1)
     return torch.as_tensor(pairs.reshape(len(xy), dim), dtype=torch.float32)
 
 
-# Stereographic scalp coordinates from eeg_positions 2.1.2 (MIT).
-_XY = {
-    "Fp1": (-0.2245225362872422, 0.6909854851031322),
-    "AF3": (-0.20670981376304318, 0.5274072117289658),
-    "F3": (-0.2744172145845786, 0.346682606096832),
-    "F7": (-0.5878533231474408, 0.42704354469060357),
-    "Fp2": (0.2245225362872422, 0.6909854851031322),
-    "AF4": (0.20670981376304318, 0.5274072117289658),
-    "F4": (0.2744172145845786, 0.346682606096832),
-    "F8": (0.5878533231474408, 0.42704354469060357),
-    "FC5": (-0.4881438041815401, 0.19122896481387047),
-    "FC3": (-0.31264795400743994, 0.17179573892458574),
-    "FC1": (-0.15274425438136216, 0.16155945009969566),
-    "C1": (-0.1583722002972682, 0.0),
-    "C3": (-0.324930901050304, 0.0),
-    "C5": (-0.5095100138556493, 0.0),
-    "T7": (-0.726585179526356, 0.0),
-    "CP3": (-0.31264795400743994, -0.17179573892458574),
-    "CP1": (-0.15274425438136216, -0.16155945009969566),
-    "FC6": (0.4881438041815401, 0.19122896481387047),
-    "FC4": (0.31264795400743994, 0.17179573892458574),
-    "FC2": (0.15274425438136216, 0.16155945009969566),
-    "C2": (0.1583722002972682, 0.0),
-    "C4": (0.324930901050304, 0.0),
-    "C6": (0.5095100138556493, 0.0),
-    "T8": (0.726585179526356, 0.0),
-    "CP4": (0.31264795400743994, -0.17179573892458574),
-    "CP2": (0.15274425438136216, -0.16155945009969566),
-    "P1": (-0.13492644986755342, -0.3301583723158429),
-    "P3": (-0.2744172145845786, -0.346682606096832),
-    "P5": (-0.42338949454905844, -0.3771390815989428),
-    "P7": (-0.5878533231474408, -0.42704354469060357),
-    "O1": (-0.2245225362872422, -0.6909854851031322),
-    "P2": (0.13492644986755342, -0.3301583723158429),
-    "P4": (0.2744172145845786, -0.346682606096832),
-    "P6": (0.42338949454905844, -0.3771390815989428),
-    "P8": (0.5878533231474408, -0.42704354469060357),
-    "O2": (0.2245225362872422, -0.6909854851031322),
-    "POz": (0.0, -0.5095100138556493),
-    "Pz": (0.0, -0.324930901050304),
-    "Fz": (0.0, 0.324930901050304),
-    "CPz": (0.0, -0.1583722002972682),
-    "Cz": (0.0, 0.0),
-    "FCz": (0.0, 0.1583722002972682),
-}
+# Emotiv selected these sites in the row order of its electrode_positions.csv.
+_COORDINATE_ORDER = (
+    "Fp1 AF3 F3 F7 Fp2 AF4 F4 F8 FC5 FC3 FC1 C1 C3 C5 T7 CP3 CP1 "
+    "FC6 FC4 FC2 C2 C4 C6 T8 CP4 CP2 P1 P3 P5 P7 O1 P2 P4 P6 P8 O2 "
+    "POz Pz Fz CPz Cz FCz"
+).split()
 
-# Acquisition channel order and corresponding spatial calibration rows at be72d069.
-# The release selected coordinates in CSV order, including P5/P6 for TUH.
+# Signals in each released montage are supplied in acquisition order.
 _MONTAGES = {
-    "epoc": (
-        "AF3 F7 F3 FC5 T7 P7 O1 O2 P8 T8 FC6 F4 F8 AF4".split(),
-        "AF3 F3 F7 AF4 F4 F8 FC5 T7 FC6 T8 P7 O1 P8 O2".split(),
-    ),
-    "tuh": (
-        "Fp1 Fp2 F3 F4 C3 C4 P3 P4 O1 O2 F7 F8 T7 T8 P7 P8 Fz Cz Pz".split(),
-        "Fp1 F3 F7 Fp2 F4 F8 C3 T7 C4 T8 P3 P5 O1 P4 P6 O2 Pz Fz Cz".split(),
-    ),
-    "bci": (
-        "Fz FC3 FC1 FCz FC2 FC4 C5 C3 C1 Cz C2 C4 C6 CP3 CP1 CPz CP2 CP4 P1 Pz P2 POz".split(),
-        "FC3 FC1 C1 C3 C5 CP3 CP1 FC4 FC2 C2 C4 C6 CP4 CP2 P1 P2 POz Pz Fz CPz Cz FCz".split(),
-    ),
+    "epoc": EPOC_CHANNELS,
+    "tuh": "Fp1 Fp2 F3 F4 C3 C4 P3 P4 O1 O2 F7 F8 T7 T8 P7 P8 Fz Cz Pz".split(),
+    "bci": "Fz FC3 FC1 FCz FC2 FC4 C5 C3 C1 Cz C2 C4 C6 CP3 CP1 CPz CP2 CP4 P1 Pz P2 POz".split(),
 }
