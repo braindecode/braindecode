@@ -719,12 +719,19 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
     positions_by_name = {
         name.upper(): position for name, position in positions_dict.items()
     }
-    missing = [
-        name for name in ordered_ch_names if name.upper() not in positions_by_name
-    ]
+    # A list, so a generator survives the passes below.
+    ordered_ch_names = [name.upper() for name in ordered_ch_names]
+    missing = [name for name in ordered_ch_names if name not in positions_by_name]
     if missing:
-        raise ValueError(f"Channels not found in standard 10-20 montage: {missing}")
-    return np.stack([positions_by_name[name.upper()] for name in ordered_ch_names]).T
+        raise ValueError(
+            f"ordered_ch_names has channels not in the standard 10-20 montage: {missing}"
+        )
+    # Two sensors at one position make the spline interpolation singular.
+    if len(set(ordered_ch_names)) < len(ordered_ch_names):
+        raise ValueError(
+            f"ordered_ch_names repeats a channel (case-insensitive): {ordered_ch_names}"
+        )
+    return np.stack([positions_by_name[name] for name in ordered_ch_names]).T
 
 
 class SensorsRotation(_SignalTransform):
