@@ -16,8 +16,8 @@ def zscore(
 
         z = \frac{x - \mu}{\max(\sigma + \epsilon,\ \sigma_{\min})}
 
-    With the defaults this is :func:`sklearn.preprocessing.scale` and
-    :func:`scipy.stats.zscore` on the window: a zero denominator becomes one.
+    On a window that is not flat, the defaults match
+    :func:`sklearn.preprocessing.scale`, and a zero denominator becomes one.
     ``eps`` reproduces ``(x - mean) / (std + eps)`` (BrainOF) and ``min_std``
     a floor on the standard deviation (AXON, Pratibha2).
 
@@ -29,7 +29,8 @@ def zscore(
     dim : int or tuple of int, default=-1
         Axes of the statistics. ``-1`` standardizes each channel over time;
         ``(-2, -1)`` standardizes each window across channels, which suits
-        self-supervised pretraining better [1]_.
+        self-supervised pretraining better [1]_. A tuple works in eager mode
+        and :func:`torch.export`, not in TorchScript.
     eps : float, default=0.0
         Offset added to the standard deviation, in the input's units.
     min_std : float, default=0.0
@@ -43,8 +44,9 @@ def zscore(
     torch.Tensor
         Standardized signal with the input shape, dtype and device. A NaN
         propagates across its window. The mean of a flat window can round
-        away from its value, so subtract a sample first
-        (``x - x[..., :1]``) when flat channels must map exactly to zero.
+        away from its value, so subtract a sample along ``dim`` first, as
+        :class:`~braindecode.modules.ChannelScaler` does, when flat windows
+        must map exactly to zero.
 
     References
     ----------
@@ -52,6 +54,8 @@ def zscore(
        for EEG deep learning. IEEE/EMBS Conference on Neural Engineering.
        https://doi.org/10.1109/ner61569.2025.11589116
     """
+    if not x.is_floating_point():
+        raise TypeError("x must be a real floating-point tensor.")
     dtype = x.dtype
     x = x.to(torch.promote_types(dtype, torch.float32))
     # The mean comes first: autograd sums the gradients of x in graph order.
@@ -85,6 +89,8 @@ def robust_scale(x: torch.Tensor, dim: int = -1, eps: float = 0.0) -> torch.Tens
     torch.Tensor
         Scaled signal with the input shape, dtype and device.
     """
+    if not x.is_floating_point():
+        raise TypeError("x must be a real floating-point tensor.")
     dtype = x.dtype
     x = x.to(torch.promote_types(dtype, torch.float32)).movedim(dim, -1)
     missing = x.isnan()

@@ -40,7 +40,7 @@ def set_seed():
 
 
 def _brainof_zscore(x, eps=1e-8):
-    return zscore(x - x[..., :1], eps=eps)
+    return ChannelScaler(zscore, eps=eps)(x)
 
 
 @pytest.mark.parametrize("n_times", [4, 5])
@@ -85,14 +85,21 @@ def test_zscore_across_channels_matches_layer_norm():
 @pytest.mark.parametrize("n_times", [1, 21])
 @pytest.mark.parametrize("scale", [robust_scale, _brainof_zscore])
 def test_scalers_flat(dtype, n_times, scale):
-    x = torch.full((2, 3, n_times), 2.7, dtype=dtype)
+    # The float32 mean of 21 copies of 123.456 rounds away from it.
+    x = torch.full((2, 3, n_times), 123.456, dtype=dtype)
     torch.testing.assert_close(scale(x), torch.zeros_like(x), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 def test_zscore_half_precision_runs_in_float32(dtype):
     x = (torch.randn(2, 3, 64) * 300).to(dtype)
-    torch.testing.assert_close(zscore(x), zscore(x.float()).to(dtype), rtol=0, atol=0)
+    samples = x.flatten(0, 1).T.double().numpy()
+    expected = StandardScaler().fit_transform(samples).T.reshape(x.shape)
+    torch.testing.assert_close(zscore(x), torch.from_numpy(expected).to(dtype))
+    # The layer's first-sample shift would overflow in half precision.
+    x = torch.tensor([-6e4, 0.0, 6e4], dtype=dtype)
+    expected = torch.tensor([-1.2247, 0.0, 1.2247], dtype=dtype)
+    torch.testing.assert_close(ChannelScaler(zscore)(x), expected)
 
 
 def test_zscore_eps_below_float32_range():
@@ -126,7 +133,8 @@ def test_robust_scale_preserves_small_variations_on_dc_offset():
 def test_robust_scale_eps_and_dim():
     x = torch.tensor([[0.0, 1.0, 2.0, 3.0, 100.0]])
     torch.testing.assert_close(robust_scale(x, eps=2.0), x - 2.0)
-    torch.testing.assert_close(robust_scale(x.T, dim=0), robust_scale(x).T)
+    expected = torch.tensor([[-1.0, -0.5, 0.0, 0.5, 49.0]])
+    torch.testing.assert_close(robust_scale(x.T, dim=0), expected.T)
 
 
 @pytest.mark.parametrize("scale", [robust_scale, zscore])
@@ -176,6 +184,7 @@ def test_channel_scaler_script_and_dynamic_export(scale):
         ({"method": torch.mean}, "method"),
         ({"eps": -1}, "eps"),
         ({"eps": float("inf")}, "eps"),
+        ({"dim": (-2, -1)}, "dim"),
     ],
 )
 def test_channel_scaler_rejects_invalid_config(kwargs, error):
@@ -184,8 +193,9 @@ def test_channel_scaler_rejects_invalid_config(kwargs, error):
 
 
 def test_channel_scaler_rejects_invalid_input():
-    with pytest.raises(TypeError, match="real floating-point"):
-        ChannelScaler()(torch.tensor([1, 2]))
+    for scale in (ChannelScaler(), ChannelScaler(zscore), zscore, robust_scale):
+        with pytest.raises(TypeError, match="real floating-point"):
+            scale(torch.tensor([1, 2]))
     for x in (torch.tensor(1.0), torch.empty(2, 0)):
         with pytest.raises(ValueError, match="at least one sample"):
             ChannelScaler()(x)

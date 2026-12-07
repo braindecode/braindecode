@@ -600,10 +600,10 @@ The functional module contains various functions that can be used like functiona
      rescale_parameter
      init_weights_
      apply_rotary
+     robust_scale
      rotary_angles
      rotary_frequencies
      rotate_half
-     robust_scale
      rotate_pairs
      safe_log
      scaled_dot_product_attention

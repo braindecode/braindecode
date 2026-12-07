@@ -552,9 +552,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
             # Padded channels, whatever they hold, become zeros: (batch, C, n_times)
             x = x.masked_fill(~ch_mask.unsqueeze(-1), 0.0)
 
-        # Subtracting a sample first makes flat channels exactly zero.
-        x32 = x.to(torch.promote_types(x.dtype, torch.float32))
-        x = self.standardize(x32 - x32[..., :1]).to(x.dtype)
+        x = self.standardize(x)
         # Zeros on both sides up to P whole patches, the odd one on the left:
         # (batch, C, P * Q)
         n_patches = (n_times + self.patch_size - 1) // self.patch_size
