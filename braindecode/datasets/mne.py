@@ -182,9 +182,11 @@ def create_from_mne_epochs(
         if not epochs.preload:
             epochs = epochs.copy().drop_bad()
         event_descriptions = epochs.events[:, 2]
-        # An epoch's data starts tmin after its event, at the sample MNE rounds to.
+        # Positions are in the samples of epochs.events, which MNE keeps at the
+        # raw's rate after decimate or resample; the data starts tmin after them.
+        scale = epochs._raw_sfreq / epochs.info["sfreq"]
         original_trial_starts = epochs.events[:, 0] + round(
-            epochs.times[0] * epochs.info["sfreq"]
+            epochs.times[0] * epochs._raw_sfreq
         )
         stop = len(epochs.times) - window_size_samples
 
@@ -210,10 +212,12 @@ def create_from_mne_epochs(
             metadata = pd.DataFrame(
                 {
                     "i_window_in_trial": np.arange(len(fake_events)),
-                    "i_start_in_trial": starts + original_trial_starts[trial_i],
-                    "i_stop_in_trial": starts
-                    + original_trial_starts[trial_i]
-                    + window_size_samples,
+                    "i_start_in_trial": np.round(starts * scale).astype(int)
+                    + original_trial_starts[trial_i],
+                    "i_stop_in_trial": np.round(
+                        (starts + window_size_samples) * scale
+                    ).astype(int)
+                    + original_trial_starts[trial_i],
                     "target": len(fake_events) * [target],
                 }
             )

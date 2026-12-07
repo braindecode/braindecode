@@ -265,8 +265,9 @@ def test_create_from_mne_epochs_rejects_window_longer_than_epoch(
         )
 
 
+@pytest.mark.parametrize("decim", [1, 2])
 @pytest.mark.parametrize("tmin", [-0.2, 0.0, 0.13, 0.29])
-def test_create_from_mne_epochs_window_starts_match_the_recording(tmin):
+def test_create_from_mne_epochs_window_starts_match_the_recording(tmin, decim):
     # Each sample holds its own index, so a window's first value is its start.
     info = mne.create_info(["ramp"], sfreq=100, ch_types="eeg")
     raw = mne.io.RawArray(np.arange(3000.0)[None], info, verbose=False)
@@ -274,14 +275,16 @@ def test_create_from_mne_epochs_window_starts_match_the_recording(tmin):
     epochs = mne.Epochs(
         raw, events, tmin=tmin, tmax=tmin + 0.99, baseline=None, preload=True,
         verbose=False,
-    )
+    ).decimate(decim)
     windows = create_from_mne_epochs(
-        [epochs], window_size_samples=50, window_stride_samples=25,
+        [epochs], window_size_samples=50 // decim, window_stride_samples=25 // decim,
         drop_last_window=True,
     )
     metadata = windows.get_metadata()
     first = [windows[i][0][0, 0] for i in range(len(windows))]
     np.testing.assert_array_equal(metadata["i_start_in_trial"], first)
+    # Positions are in the samples of epochs.events, which decimate keeps: a
+    # window of 50 // decim samples spans 50 of them.
     np.testing.assert_array_equal(metadata["i_stop_in_trial"], np.add(first, 50))
 
 
