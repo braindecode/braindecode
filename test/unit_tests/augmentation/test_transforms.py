@@ -7,6 +7,7 @@
 # License: BSD (3-clause)
 import pickle  # nosec B403 - only round-trips objects built in the tests
 
+import mne
 import numpy as np
 import pytest
 import torch
@@ -633,6 +634,15 @@ def test_sensors_rotation_channel_names(rotation):
     expected = np.stack([positions[name] for name in ("Fp1", "Fp2", "C3")]).T
     transform = rotation(1.0, (name for name in ["FP1", "Fp2", "c3"]))
     np.testing.assert_array_equal(transform.sensors_positions_matrix, expected)
+
+
+def test_standard_positions_of_raw_keep_eeg_channels():
+    positions = make_standard_montage(resolve_montage_name("standard_1020"))
+    positions = positions.get_positions()["ch_pos"]
+    info = mne.create_info(["C3", "STI 014", "Cz"], 100.0, ["eeg", "stim", "eeg"])
+    raw = mne.io.RawArray(np.zeros((3, 10)), info, verbose=False)
+    expected = np.stack([positions["C3"], positions["Cz"]]).T
+    np.testing.assert_array_equal(_get_standard_10_20_positions(raw), expected)
 
 
 @pytest.mark.parametrize(

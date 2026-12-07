@@ -12,6 +12,7 @@ from numbers import Real
 
 import numpy as np
 import torch
+from mne import pick_types
 from mne.channels import make_standard_montage
 
 from braindecode.util import resolve_montage_name
@@ -701,8 +702,9 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
     Parameters
     ----------
     raw_or_epoch : mne.io.Raw | mne.Epoch, optional
-        Example of raw or epoch to retrieve ordered channels list from. Need to
-        be named as in 10-20. By default None.
+        Example of raw or epoch to retrieve ordered channels list from. Its EEG
+        channels need to be named as in 10-20; other channel types are left out.
+        By default None.
     ordered_ch_names : list, optional
         List of strings representing the channels of the montage considered.
         The order has to be consistent with the order of channels in the input
@@ -713,7 +715,9 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         "At least one of raw_or_epoch and ordered_ch_names is needed."
     )
     if ordered_ch_names is None:
-        ordered_ch_names = raw_or_epoch.info["ch_names"]
+        # Only the EEG channels: stim, EOG or ECG channels have no 10-20 position.
+        info = raw_or_epoch.info
+        ordered_ch_names = [info["ch_names"][i] for i in pick_types(info, eeg=True)]
     ten_twenty_montage = make_standard_montage(resolve_montage_name("standard_1020"))
     positions_dict = ten_twenty_montage.get_positions()["ch_pos"]
     positions_by_name = {
