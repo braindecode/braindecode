@@ -152,9 +152,11 @@ def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
     """Convert the sleep stages of a wfdb.io.Annotation to MNE annotations.
 
     A stage annotation marks a change: it lasts until the next stage, and the
-    last one for the whole 30 s epochs left in the recording (none: dropped).
-    Arousal and respiratory events, the paired ``(event`` and ``event)``
-    labels, are not kept.
+    last one for the whole 30 s epochs left in the recording, as in the
+    challenge's per-sample labels (``*-arousal.mat``). A stage with no whole
+    epoch left, or starting at or after the end, is dropped. Arousal and
+    respiratory events, the paired ``(event`` and ``event)`` labels, are not
+    kept.
 
     Parameters
     ----------
@@ -162,7 +164,7 @@ def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
         Annotation object obtained by e.g. loading an annotation file with
         wfdb.rdann().
     recording_end : float
-        Duration of the recording, in seconds.
+        Duration of the recording in seconds, from its first sample.
 
     Returns
     -------
@@ -181,6 +183,15 @@ def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
         if all([(i.startswith("(") or i.endswith(")")) for i in ch_descs]):
             pass
         else:  # Sleep stage-like annotations
+            # A stage at or after the end has no data; dropping it first keeps the
+            # stage before it from running past the recording.
+            inside = ch_onsets < recording_end
+            if not inside.all():
+                warn(
+                    f"Dropping the stages at {ch_onsets[~inside]} s, at or after the "
+                    f"recording end ({recording_end} s)."
+                )
+                ch_onsets, ch_descs = ch_onsets[inside], ch_descs[inside]
             # The last stage gets the whole 30 s epochs left in the recording: a
             # partial epoch is not scored, and a stop on the last sample can fall
             # one sample past it after resampling.
@@ -221,8 +232,8 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
     See `fetch_pc18_data` for a more complete description.
 
     The annotations are the sleep stages, each lasting until the next stage or,
-    for the last one, the last whole 30 s epoch of the recording. The arousal and respiratory events of the
-    challenge are not loaded.
+    for the last one, the last whole 30 s epoch of the recording. The arousal
+    and respiratory events of the challenge are not loaded.
 
     Parameters
     ----------

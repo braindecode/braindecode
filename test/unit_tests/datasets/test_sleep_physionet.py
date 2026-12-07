@@ -178,9 +178,14 @@ def test_pc18_stage_durations():
     np.testing.assert_array_equal(annots.duration, [30, 60, 90])
     annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]), 110.0)
     np.testing.assert_array_equal(annots.duration, [30, 60])
-    for samples in ([60, 30], [30, 30], [30, 230]):
+    for samples in ([60, 30], [30, 30]):
         with pytest.raises(ValueError, match=r"positive durations; got \[-?\d"):
             _convert_wfdb_anns_to_mne_annotations(_stage_annots(samples), 200.0)
+    # A stage starting at or after the end has no data; the one before it ends
+    # on the recording's last whole epoch, not at the dropped onset.
+    with pytest.warns(RuntimeWarning, match=r"at or after the recording end"):
+        annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([30, 230]), 200.0)
+    np.testing.assert_array_equal(annots.duration, [150])
 
 
 def test_pc18_last_stage_fits_the_resampled_recording(monkeypatch):
