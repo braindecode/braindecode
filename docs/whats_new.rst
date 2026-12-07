@@ -70,7 +70,7 @@ Bug fixes
   the epoch length; it previously raised ``IndexError`` or ``TypeError`` depending on ``drop_last_window``
   (:gh:`1883` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.augmentation.ChannelsSymmetry` mirrors the electrodes of bipolar channels (``C3-A2`` pairs with ``C4-A1``); it kept the identity permutation for them, so
-  the transform did nothing silently. Monopolar channels are unchanged (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  the transform did nothing silently. Monopolar channels are unchanged (:gh:`1887` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
