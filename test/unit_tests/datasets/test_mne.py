@@ -252,9 +252,13 @@ def test_create_from_mne_epochs_descriptions_length_mismatch(epochs_for_params):
 def test_create_from_mne_epochs_rejects_window_longer_than_epoch(
     epochs_for_params, drop_last_window, window_size_samples
 ):
-    with pytest.raises(ValueError, match=r"window_size_samples \(101\).*100"):
+    longer = mne.EpochsArray(
+        np.zeros((1, 4, 120)), epochs_for_params.info, tmin=0, baseline=None
+    )
+    match = r"window_size_samples \(101\).*list_of_epochs\[1\] \(100\)"
+    with pytest.raises(ValueError, match=match):
         create_from_mne_epochs(
-            [epochs_for_params],
+            [longer, epochs_for_params],
             window_size_samples=window_size_samples,
             window_stride_samples=50,
             drop_last_window=drop_last_window,

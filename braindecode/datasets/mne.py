@@ -120,7 +120,8 @@ def create_from_mne_epochs(
     list_of_epochs : array-like
         list of mne.Epochs
     window_size_samples : int
-        window size
+        window size, at most the number of samples of every epoch; a longer
+        window raises ``ValueError``
     window_stride_samples : int
         stride between windows
     drop_last_window : bool
@@ -164,6 +165,15 @@ def create_from_mne_epochs(
                 f"'descriptions' ({len(descriptions)}) has to match"
             )
 
+    # Before any data is copied or windowed. Compared rather than subtracted:
+    # an unsigned integer would wrap around.
+    for i, epochs in enumerate(list_of_epochs):
+        if window_size_samples > len(epochs.times):
+            raise ValueError(
+                f"window_size_samples ({window_size_samples}) exceeds the "
+                f"epoch length of list_of_epochs[{i}] ({len(epochs.times)})"
+            )
+
     list_of_windows_ds = []
     for i, epochs in enumerate(list_of_epochs):
         # drop rejected epochs first (on a copy) so that iterating over the
@@ -173,12 +183,6 @@ def create_from_mne_epochs(
             epochs = epochs.copy().drop_bad()
         event_descriptions = epochs.events[:, 2]
         original_trial_starts = epochs.events[:, 0]
-        # Compared before subtracting: an unsigned integer would wrap around.
-        if window_size_samples > len(epochs.times):
-            raise ValueError(
-                f"window_size_samples ({window_size_samples}) exceeds "
-                f"epoch length ({len(epochs.times)})"
-            )
         stop = len(epochs.times) - window_size_samples
 
         # already includes last incomplete window start
