@@ -148,14 +148,20 @@ def fetch_pc18_data(subjects, path=None, force_update=False, base_url=PC18_URL):
     return fnames
 
 
-def _convert_wfdb_anns_to_mne_annotations(annots):
-    """Convert wfdb.io.Annotation format to MNE's.
+def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
+    """Convert the sleep stages of a wfdb.io.Annotation to MNE annotations.
+
+    A stage annotation marks a change: it lasts until the next stage, and the
+    last one until the end of the recording. Arousal and respiratory events,
+    the paired ``(event`` and ``event)`` labels, are not kept.
 
     Parameters
     ----------
     annots : wfdb.io.Annotation
         Annotation object obtained by e.g. loading an annotation file with
         wfdb.rdann().
+    recording_end : float
+        Duration of the recording, in seconds.
 
     Returns
     -------
@@ -174,7 +180,7 @@ def _convert_wfdb_anns_to_mne_annotations(annots):
         if all([(i.startswith("(") or i.endswith(")")) for i in ch_descs]):
             pass
         else:  # Sleep stage-like annotations
-            ch_durations = np.concatenate([np.diff(ch_onsets), [30]])
+            ch_durations = np.diff(ch_onsets, append=recording_end)
             bad = ch_durations <= 0
             if np.any(bad):
                 raise ValueError(
@@ -202,6 +208,10 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
     downloading.
 
     See `fetch_pc18_data` for a more complete description.
+
+    The annotations are the sleep stages, each lasting until the next stage or
+    the end of the recording. The arousal and respiratory events of the
+    challenge are not loaded.
 
     Parameters
     ----------
@@ -337,7 +347,9 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
                 return_label_elements=["symbol"],
                 summarize_labels=False,
             )
-            mne_annots = _convert_wfdb_anns_to_mne_annotations(annots)
+            mne_annots = _convert_wfdb_anns_to_mne_annotations(
+                annots, raw_file.n_times / raw_file.info["sfreq"]
+            )
             raw_file = raw_file.set_annotations(mne_annots)
 
         record_name = op.splitext(op.basename(raw_fname[0]))[0]

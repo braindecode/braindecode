@@ -172,8 +172,9 @@ def _stage_annots(samples):
 
 
 def test_pc18_stage_durations():
-    annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]))
-    np.testing.assert_array_equal(annots.duration, [30, 60, 30])
-    for samples in ([60, 30], [30, 30]):
+    # A stage lasts until the next one, and the last one until the recording ends.
+    annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]), 200.0)
+    np.testing.assert_array_equal(annots.duration, [30, 60, 110])
+    for samples in ([60, 30], [30, 30], [30, 200]):
         with pytest.raises(ValueError, match=r"positive durations; got \[-?\d"):
-            _convert_wfdb_anns_to_mne_annotations(_stage_annots(samples))
+            _convert_wfdb_anns_to_mne_annotations(_stage_annots(samples), 200.0)
