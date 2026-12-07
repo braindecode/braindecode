@@ -63,9 +63,9 @@ Bug fixes
 - :class:`braindecode.datasets.SleepPhysionetChallenge2018` gives the last sleep stage the whole 30 s epochs left in the
   recording; it lasted 30 s, which dropped 188 hours of stage labels over the 994 training recordings. A partial last
   epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
-- :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to ``i_start_in_trial`` and ``i_stop_in_trial``;
-  windows of epochs with ``tmin`` -0.2 s at 100 Hz were 20 samples late. The docstring states when these columns are recording
-  positions (one raw, ``first_samp`` 0, not decimated or shifted) (:gh:`1890` by `Bruno Aristimunha`_).
+- :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
+  metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
+  Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
