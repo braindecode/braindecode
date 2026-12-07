@@ -15,6 +15,7 @@ from braindecode.functional import (
     check_n_chans,
     scaled_dot_product_attention,
     sinusoidal_positional_encoding,
+    zscore,
 )
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import warn_if_sfreq_differs
@@ -367,10 +368,7 @@ class _AXONEncoder(nn.Module):
             # that a flat channel cannot become 0/0 in float16. Scale-free, so
             # volts (MNE) and microvolts give the same result; on microvolt data
             # this matches the reference evaluation's ``(x - mean) / (std + 1e-6)``.
-            x32 = x.to(torch.promote_types(x.dtype, torch.float32))
-            mean = x32.mean(dim=-1, keepdim=True)
-            std = x32.std(dim=-1, keepdim=True)
-            x = ((x32 - mean) / std.clamp_min(1e-12)).to(x.dtype)
+            x = zscore(x, min_std=1e-12, correction=1)
         patches = x.unfold(-1, self.patch_size, self.patch_stride)  # (B, C, P, S)
         tokens = self.patch_embed(patches)  # (B, C, P, D)
         n_patches = tokens.shape[2]

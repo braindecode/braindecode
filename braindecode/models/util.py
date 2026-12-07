@@ -887,6 +887,12 @@ models_mandatory_parameters: list[
     ("DGCNN", ["n_chans", "n_outputs", "n_times", "chs_info"], None),
     ("GCNsNet", ["n_chans", "n_outputs", "n_times"], None),
     ("BrainOmni", ["chs_info", "n_outputs", "n_times", "sfreq"], None),
+    # 10 s at 200 Hz, the EEG windows of the release: 19 x 32 tokens
+    (
+        "BrainOF",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 19, "n_times": 2000, "sfreq": 200.0},
+    ),
     # 0.5 s at 250 Hz, the pretraining window
     (
         "BBL",

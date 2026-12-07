@@ -7,9 +7,11 @@
 # License: BSD (3-clause)
 import pickle  # nosec B403 - only round-trips objects built in the tests
 
+import mne
 import numpy as np
 import pytest
 import torch
+from mne.channels import make_standard_montage
 from scipy.fft import fft, fftfreq, fftshift
 from scipy.signal import find_peaks, welch
 from sklearn.utils import check_random_state
@@ -54,6 +56,7 @@ from braindecode.augmentation.transforms import (
     _get_standard_10_20_positions,
 )
 from braindecode.models import ShallowFBCSPNet
+from braindecode.util import resolve_montage_name
 from test.dataset import concat_ds_targets, concat_windows_dataset
 from test.unit_tests.augmentation.test_base import common_transform_assertions
 
@@ -620,6 +623,39 @@ def test_sensors_rotation_functional():
         [torch.ones(signal_length), torch.zeros(signal_length)]
     ).repeat(batch_size, 1, 1)
     assert torch.all(torch.abs(expected_X - transformed_X) < 0.02)
+
+
+@pytest.mark.parametrize(
+    "rotation", [SensorsXRotation, SensorsYRotation, SensorsZRotation]
+)
+def test_sensors_rotation_channel_names(rotation):
+    montage = make_standard_montage(resolve_montage_name("standard_1020"))
+    positions = montage.get_positions()["ch_pos"]
+    expected = np.stack([positions[name] for name in ("Fp1", "Fp2", "C3")]).T
+    transform = rotation(1.0, (name for name in ["FP1", "Fp2", "c3"]))
+    np.testing.assert_array_equal(transform.sensors_positions_matrix, expected)
+
+
+def test_standard_positions_of_raw_keep_eeg_channels():
+    positions = make_standard_montage(resolve_montage_name("standard_1020"))
+    positions = positions.get_positions()["ch_pos"]
+    info = mne.create_info(["C3", "STI 014", "Cz"], 100.0, ["eeg", "stim", "eeg"])
+    raw = mne.io.RawArray(np.zeros((3, 10)), info, verbose=False)
+    expected = np.stack([positions["C3"], positions["Cz"]]).T
+    np.testing.assert_array_equal(_get_standard_10_20_positions(raw), expected)
+
+
+@pytest.mark.parametrize(
+    "rotation", [SensorsXRotation, SensorsYRotation, SensorsZRotation]
+)
+def test_sensors_rotation_rejects_unknown_channels(rotation):
+    with pytest.raises(ValueError, match="EOG.*AUX"):
+        rotation(1.0, ["C3", "EOG", "AUX"])
+    with pytest.raises(ValueError, match="repeats a channel"):
+        rotation(1.0, ["Fp1", "FP1", "C3"])
+    for names in ([], ["C3", None]):
+        with pytest.raises(ValueError, match="non-empty list of str"):
+            rotation(1.0, names)
 
 
 @pytest.mark.parametrize(

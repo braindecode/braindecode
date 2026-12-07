@@ -72,6 +72,8 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`BIOT` - Foundation model with pre-trained weights
     - :class:`BrainBERT` - Intracranial (sEEG/iEEG) foundation model with pre-trained
       weights
+    - :class:`BrainOF` - EEG, MEG and fMRI foundation model for any channel count and
+      window length, with pre-trained weights
     - :class:`BrainOmni` and :class:`BrainTokenizer` - Unified EEG/MEG foundation model
       and sensor-conditioned tokenizer with pre-trained weights
     - :class:`Brant` - Intracranial (sEEG/ECoG) foundation model with pre-trained
@@ -192,6 +194,7 @@ interface for all EEG models and can derive variable names when needed.
      BIOT
      BrainBERT
      BrainModule
+     BrainOF
      BrainOmni
      BrainTokenizer
      Brant
@@ -523,6 +526,7 @@ the log power and log variance of input data. Mostly used on FilterBank models.
     :toctree: generated/stats
     :template: class_in_subdir
 
+    ChannelScaler
     StatLayer
 
 .. autosummary::
@@ -596,6 +600,7 @@ The functional module contains various functions that can be used like functiona
      rescale_parameter
      init_weights_
      apply_rotary
+     robust_scale
      rotary_angles
      rotary_frequencies
      rotate_half
@@ -606,6 +611,7 @@ The functional module contains various functions that can be used like functiona
      spectral_input
      square
      unpack_channels
+     zscore
 
 **********
  Datasets
@@ -710,6 +716,53 @@ Core Functions
      exponential_moving_demean
      exponential_moving_standardize
      filterbank
+
+.. _channel_scaling_preprocessing:
+
+Scaling EEG epochs
+------------------
+
+For NumPy epochs, reshape each channel and window into a row of time samples.
+Scikit-learn can then normalize each row to unit length or scale it by a percentile
+range.
+
+.. code-block:: python
+
+    from sklearn.preprocessing import normalize, robust_scale
+
+    rows = X.reshape(-1, X.shape[-1])  # X has shape (epochs, channels, time)
+    unit = normalize(rows, norm="l2").reshape(X.shape)
+    robust = robust_scale(rows, axis=1, quantile_range=(10, 90)).reshape(X.shape)
+
+Use ``norm="l1"`` or ``norm="max"`` for L1 or max-absolute scaling. For mean-centering,
+use :func:`sklearn.preprocessing.scale` with ``axis=1`` and ``with_std=False``. To learn
+one transform per channel across training epochs, fit the estimator through MNE once per
+training split.
+
+.. code-block:: python
+
+    from mne.decoding import UnsupervisedSpatialFilter
+    from sklearn.preprocessing import QuantileTransformer
+
+    scaler = UnsupervisedSpatialFilter(QuantileTransformer(), average=False)
+    scaler.fit(X_train)
+    X_train_scaled = scaler.transform(X_train)
+    X_test_scaled = scaler.transform(X_test)
+
+:class:`sklearn.preprocessing.PowerTransformer` works in the same pipeline for
+Yeo–Johnson or, on strictly positive data, Box–Cox scaling.
+
+These normalizations take statistics from many windows, so they belong in preprocessing
+rather than in a model:
+
+- :class:`mne.decoding.Scaler` with ``scalings="mean"`` or ``"median"`` fits one
+  standard or robust scaler per channel on all training epochs and time points.
+- :func:`~braindecode.preprocessing.exponential_moving_standardize` standardizes each
+  sample with running statistics of the past samples only.
+- Euclidean alignment (He and Wu, 2018, https://arxiv.org/abs/1808.05464) whitens each
+  session with its mean spatial covariance; the REVE sparse-autoencoder example applies
+  MOABB's ``EuclideanAlignment``. ``pyriemann.transfer.TLCenter`` recenters covariance
+  matrices in the same way.
 
 EEGPrep Pipeline
 ================
