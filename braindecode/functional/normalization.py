@@ -27,6 +27,10 @@ def _check_scale_params(
         )
 
 
+def _replace_zero_scale(scale: torch.Tensor) -> torch.Tensor:
+    return scale.masked_fill(scale == 0, 1.0)
+
+
 def _zscore(x: torch.Tensor, method: str, eps: float) -> torch.Tensor:
     unit: torch.Tensor | None = None
     if method == "zscore":
@@ -41,12 +45,11 @@ def _zscore(x: torch.Tensor, method: str, eps: float) -> torch.Tensor:
     mean = x.mean(dim=-1, keepdim=True)
     std = x.std(dim=-1, keepdim=True, correction=int(method == "sample_zscore"))
     if unit is not None:
-        denom = std + eps / unit
-        denom = denom.masked_fill(denom == 0, 1.0)
+        denom = _replace_zero_scale(std + eps / unit)
     elif method == "sample_zscore":
         denom = std.clamp_min(eps)
     else:
-        denom = std.masked_fill(std == 0, 1.0)
+        denom = _replace_zero_scale(std)
     return (x - mean) / denom
 
 
@@ -72,6 +75,14 @@ def _robust_scale(x: torch.Tensor, missing: torch.Tensor) -> torch.Tensor:
     return centered / torch.where(iqr == 0, factor, iqr)
 
 
+def _mad_scale(x: torch.Tensor, eps: float) -> torch.Tensor:
+    median = x.median(dim=-1, keepdim=True).values
+    sigma = 1.4826 * (x - median).abs().median(dim=-1, keepdim=True).values
+    denom = _replace_zero_scale(sigma.clamp_min(eps))
+    z = (x - median) / denom
+    return torch.where((sigma >= eps) & (sigma > 0), z, torch.zeros_like(z))
+
+
 def _minmax_scale(
     x: torch.Tensor, missing: torch.Tensor, feature_range: tuple[float, float]
 ) -> torch.Tensor:
@@ -83,7 +94,7 @@ def _minmax_scale(
     factor = torch.where((upper - lower).isinf(), 0.5, 1.0)
     upper, lower, x = upper * factor, lower * factor, x * factor
     spread = upper - lower
-    safe_spread = spread.masked_fill(spread == 0, 1.0)
+    safe_spread = _replace_zero_scale(spread)
     # Separate endpoint weights avoid forming high - low in backward.
     from_low = (x - lower).masked_fill(missing, 0.0) / safe_spread
     from_high = (upper - x).masked_fill(missing, 0.0) / safe_spread
@@ -143,11 +154,7 @@ def scale_channels(
     if method in ("zscore", "sample_zscore", "population_zscore"):
         return _zscore(x, method, eps).to(dtype)
     if method == "mad":
-        median = x.median(dim=-1, keepdim=True).values
-        sigma = 1.4826 * (x - median).abs().median(dim=-1, keepdim=True).values
-        valid = (sigma >= eps) & (sigma > 0)
-        z = (x - median) / sigma.masked_fill(~valid, 1.0)
-        return torch.where(valid, z, torch.zeros_like(z)).to(dtype)
+        return _mad_scale(x, eps).to(dtype)
 
     missing = x.isnan()
     if method == "robust":

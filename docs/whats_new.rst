@@ -29,7 +29,7 @@ Enhancements
 ============
 
 - Share per-window z-score and median absolute deviation scaling across AXON, BrainBERT, MAPA
-  and Pratibha2 through :func:`braindecode.functional.scale_channels`.
+  and Pratibha2 through :func:`braindecode.functional.scale_channels` (:gh:`1885` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026) for EEG, MEG and fMRI windows of any channel count and length.
   The pretrained Base encoder is on the Hugging Face Hub at ``braindecode/brainof-base-pretrained``.
   :class:`braindecode.modules.ChannelScaler` provides robust, z-score and min–max scaling (:gh:`1881` by `Bruno Aristimunha`_).

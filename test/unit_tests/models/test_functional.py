@@ -112,11 +112,21 @@ def test_scale_channels_opposite_extremes(dtype, method):
 
 def test_scale_channels_mad_lower_median_and_floor():
     x = torch.tensor(
-        [[0, 1, 3, 9], [1, 1, 1, 9], [0, 1, 3, float("nan")]], dtype=torch.float64
+        [[0, 1, 3, 9], [1, 1, 1, 9], [0, 1, 3, float("nan")]],
+        dtype=torch.float64, requires_grad=True,
     )
     expected = torch.tensor([[-1, 0, 2, 8], [0] * 4, [0] * 4], dtype=x.dtype) / 1.4826
-    torch.testing.assert_close(ChannelScaler("mad", eps=1.4826)(x), expected)
+    scaled = ChannelScaler("mad", eps=1.4826)(x)
+    torch.testing.assert_close(scaled, expected)
+    # MAPA zeros a contaminated bin on forward; its MAD gradient is undefined.
+    grad = torch.autograd.grad(scaled.sum(), x)[0]
+    torch.testing.assert_close(grad[1], torch.zeros(4, dtype=x.dtype))
+    assert grad[2].isnan().all()
     torch.testing.assert_close(scale_channels(x, "mad", eps=1.5), torch.zeros_like(x))
+    flat_mad = x[1].float()
+    tiny = scale_channels(flat_mad, "mad", eps=1e-46)
+    torch.testing.assert_close(tiny, torch.zeros_like(flat_mad))
+    torch.testing.assert_close(torch.autograd.grad(tiny.sum(), flat_mad)[0], torch.zeros_like(flat_mad))
 
 
 def test_scale_channels_single_sample_zscores():
