@@ -57,6 +57,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
+  its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
+  with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).
