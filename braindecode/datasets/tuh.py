@@ -59,8 +59,9 @@ class TUH(BaseConcatDataset):
     on_missing_files : Literal['warn', 'raise']
         Behavior when the number of files found in the dataset directory
         does not match the expected number of files.
-    version: Literal['v1.1.0', 'v1.2.0']
-        Version of the TUH EEG Corpus to use. Currently only v1.1.0 and v1.2.0 are supported.
+    version : Literal['v1.1.0', 'v1.2.0', 'v2.0.1', 'v2.0.2'], default='v2.0.1'
+        Version of the TUH EEG Corpus to use: the name of the folder in
+        ``path`` that holds it.
     n_jobs : int
         Number of jobs to be used to read files in parallel.
     """
@@ -75,7 +76,7 @@ class TUH(BaseConcatDataset):
         rename_channels: bool = False,
         set_montage: bool = False,
         on_missing_files: Literal["warn", "raise"] = "raise",
-        version: Literal["v1.1.0", "v1.2.0", "v2.0.1"] = "v2.0.1",
+        version: Literal["v1.1.0", "v1.2.0", "v2.0.1", "v2.0.2"] = "v2.0.1",
         n_jobs: int = 1,
     ):
         self.version = version
@@ -365,10 +366,13 @@ def _parse_description_from_file_path(
             }
         )
         if ds_name != "abnormal":
-            # v2.0.0 folders are s001_YYYY_MM_DD, v2.0.1 folders are s001_YYYY;
-            # a missing month or day keeps the value read from the EDF header.
+            # v2.0.0 folders are s001_YYYY_MM_DD, v2.0.1 and v2.0.2 folders are
+            # s001_YYYY; a missing month or day keeps the value read from the EDF
+            # header, or 1 like TUH's de-identified headers if it has no date.
             date = tokens[-3].split("_")[1:]
             description.update(zip(("year", "month", "day"), map(int, date)))
+            description.setdefault("month", 1)
+            description.setdefault("day", 1)
         return description
     elif ds_name == "events" and v_number >= 2:
         # Train path example: tuh_eeg_events/v2.0.1/edf/train/aaaaaaar/aaaaaaar_00000001.edf"
