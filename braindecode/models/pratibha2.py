@@ -12,7 +12,7 @@ import torch
 from mne.channels import make_standard_montage
 from torch import nn
 
-from braindecode.functional import check_n_chans
+from braindecode.functional import check_n_chans, zscore
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import warn_if_sfreq_differs
 from braindecode.modules import (
@@ -349,9 +349,7 @@ class Pratibha2(EEGModuleMixin, nn.Module, license="apache-2.0"):
             # that volts and microvolts give the same tokens:
             # x: (batch, n_kept_chans, n_times)
             x32 = x.to(torch.promote_types(x.dtype, torch.float32))
-            mean = x32.mean(dim=-1, keepdim=True)
-            std = x32.std(dim=-1, keepdim=True)
-            z = (x32 - mean) / std.clamp_min(self.std_floor)
+            z = zscore(x32, min_std=self.std_floor, correction=1)
             # a constant channel gives 0 at any finite value, also where its
             # rounded mean differs from it; x - x[..., :1] keeps NaN for inf:
             # constant: (batch, n_kept_chans, 1)

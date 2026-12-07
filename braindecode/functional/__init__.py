@@ -36,7 +36,7 @@ from .initialization import (
     init_weights_,
     rescale_parameter,
 )
-from .normalization import scale_channels
+from .normalization import robust_scale, zscore
 from .patches import pad_or_crop_to_patches, patch_count
 
 __all__ = [
@@ -61,18 +61,19 @@ __all__ = [
     "patch_count",
     "plv_time",
     "prefer_fft_conv",
+    "robust_scale",
     "rotary_angles",
     "rotary_frequencies",
     "rotate_half",
     "rotate_pairs",
     "safe_log",
-    "scale_channels",
     "scaled_dot_product_attention",
     "sinusoidal_positional_encoding",
     "spectral_input",
     "square",
     "unpack_channels",
     "wavelet_decomposition",
+    "zscore",
     "glorot_weight_zero_bias",
     "rescale_parameter",
     "init_weights_",

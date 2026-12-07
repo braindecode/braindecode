@@ -28,9 +28,12 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
+  that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
+  ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026) for EEG, MEG and fMRI windows of any channel count and length.
   The pretrained Base encoder is on the Hugging Face Hub at ``braindecode/brainof-base-pretrained``.
-  :class:`braindecode.modules.ChannelScaler` provides robust, z-score and min–max scaling (:gh:`1881` by `Bruno Aristimunha`_).
+  :class:`braindecode.modules.ChannelScaler` provides robust and z-score scaling (:gh:`1881` by `Bruno Aristimunha`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
@@ -54,6 +57,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
+  its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
+  with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.TUH` reads the v2.0.1 and v2.0.2 corpora, whose 26,846 session folders all hold only the year
   (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
   (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
@@ -63,6 +69,15 @@ Bug fixes
 - ``braindecode.datasets.sleep_physio_challe_18.fetch_pc18_data`` no longer documents ``update_path``
   or a ``%(verbose)s`` placeholder: it takes neither, and no ``fill_doc`` in the project expands the
   placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+- :class:`braindecode.augmentation.SensorsXRotation`, :class:`~braindecode.augmentation.SensorsYRotation`, and
+  :class:`~braindecode.augmentation.SensorsZRotation` accept mixed-case 10-20 names and raise ``ValueError`` at construction for an
+  empty list or unknown or repeated names; unknown and repeated names used to fail during rotation (:gh:`1882` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.datasets.create_from_mne_epochs` raises ``ValueError`` when ``window_size_samples`` exceeds
+  the epoch length; it previously raised ``IndexError`` or ``TypeError`` depending on ``drop_last_window``
+  (:gh:`1883` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises ``ValueError`` on stage annotations with zero or negative
+  durations; zero durations used to load and negative ones raised MNE's ``AssertionError``. No PC18 training recording has
+  them (:gh:`1884` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
