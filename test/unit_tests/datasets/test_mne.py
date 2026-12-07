@@ -265,6 +265,17 @@ def test_create_from_mne_epochs_rejects_window_longer_than_epoch(
         )
 
 
+@pytest.mark.parametrize("size, stride", [(None, None), (50, {"a": 10})])
+def test_create_from_mne_epochs_rejects_non_int_window(epochs_for_params, size, stride):
+    with pytest.raises(ValueError, match="int window_size_samples and window_stride"):
+        create_from_mne_epochs(
+            [epochs_for_params],
+            window_size_samples=size,
+            window_stride_samples=stride,
+            drop_last_window=False,
+        )
+
+
 def test_create_from_mne_epochs_with_rejected_epochs():
     """Targets and data stay aligned when some epochs are rejected lazily."""
     sfreq = 100

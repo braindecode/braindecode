@@ -157,6 +157,16 @@ def create_from_mne_epochs(
     from ..preprocessing.windowers import _check_windowing_arguments
 
     _check_windowing_arguments(0, 0, window_size_samples, window_stride_samples)
+    # Unlike the other windowers, a window here needs a fixed size and stride.
+    if not all(
+        isinstance(v, (int, np.integer))
+        for v in (window_size_samples, window_stride_samples)
+    ):
+        raise ValueError(
+            "create_from_mne_epochs needs int window_size_samples and "
+            f"window_stride_samples, got {window_size_samples!r} and "
+            f"{window_stride_samples!r}."
+        )
 
     if descriptions is not None:
         if len(descriptions) != len(list_of_epochs):

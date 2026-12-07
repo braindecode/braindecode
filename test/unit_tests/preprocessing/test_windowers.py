@@ -181,6 +181,48 @@ def lazy_loadable_dataset(tmpdir_factory):
     return concat_ds
 
 
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"trial_start_offset_samples": "0"}, "trial_start_offset_samples"),
+        ({"trial_stop_offset_samples": 0.5}, "trial_stop_offset_samples"),
+        ({"window_size_samples": 2.0}, "window_size_samples must be an int"),
+        ({"window_stride_samples": "1"}, "window_stride_samples"),
+        ({"window_stride_samples": None}, "both be None or both be set"),
+        ({"window_size_samples": 0}, "window_size_samples must be > 0"),
+        ({"window_stride_samples": 0}, "window_stride_samples must be > 0"),
+        ({"window_stride_samples": {"a": -1}}, "window_stride_samples must be > 0"),
+        ({"window_size_samples": True}, "window_size_samples must be an int"),
+        ({"trial_start_offset_samples": {"a": 0.5}}, "trial_start_offset_samples must be an int or a dict"),
+        ({"trial_stop_offset_samples": None}, "trial_stop_offset_samples"),
+        ({"window_size_samples": None, "window_stride_samples": {"a": 1}}, "a dict stride"),
+    ],
+)
+def test_windows_from_events_rejects_invalid_arguments(concat_ds_targets, kwargs, match):
+    # ValueError rather than assert: python -O drops asserts.
+    kwargs = {
+        "trial_start_offset_samples": 0,
+        "trial_stop_offset_samples": 0,
+        "window_size_samples": 100,
+        "window_stride_samples": 100,
+        **kwargs,
+    }
+    with pytest.raises(ValueError, match=match):
+        create_windows_from_events(concat_ds_targets[0], **kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"start_offset_samples": {"a": 0}}, {"stop_offset_samples": {"a": 0}},
+     {"window_stride_samples": {"a": 10}}],
+)
+def test_fixed_length_windows_rejects_dict_arguments(concat_ds_targets, kwargs):
+    with pytest.raises(ValueError, match="must be an int for fixed-length windows"):
+        create_fixed_length_windows(
+            concat_ds_targets[0], window_size_samples=100, **kwargs
+        )
+
+
 def test_windows_from_events_preload_false(lazy_loadable_dataset):
     windows = create_windows_from_events(
         concat_ds=lazy_loadable_dataset,
