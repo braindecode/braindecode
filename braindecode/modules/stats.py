@@ -15,10 +15,12 @@ class ChannelScaler(nn.Module):
 
     Parameters
     ----------
-    method : {"robust", "zscore", "minmax"}, default="robust"
-        Median and interquartile range, population z-score, or min–max scaling.
+    method : str, default="robust"
+        Median/IQR (``"robust"``), median absolute deviation (``"mad"``), ``"minmax"``,
+        or a z-score. :func:`~braindecode.functional.scale_channels` describes
+        the three z-score conventions.
     eps : float, default=1e-8
-        Offset added to the standard deviation for ``"zscore"``.
+        Offset for ``"zscore"`` or floor for ``"sample_zscore"`` and ``"mad"``.
     feature_range : tuple of float, default=(0., 1.)
         Output interval for ``"minmax"``.
 
@@ -28,6 +30,8 @@ class ChannelScaler(nn.Module):
     >>> x = torch.tensor([[0., 1., 2., 3., 100.]])
     >>> ChannelScaler()(x)
     tensor([[-1.0000, -0.5000,  0.0000,  0.5000, 49.0000]])
+
+    For fitted transforms and NumPy epochs, see :ref:`channel_scaling_preprocessing`.
     """
 
     def __init__(

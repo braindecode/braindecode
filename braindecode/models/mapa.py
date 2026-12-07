@@ -32,6 +32,7 @@ from braindecode.functional import (
     pack_channels,
     rescale_parameter,
     rotate_pairs,
+    scale_channels,
     spectral_input,
     unpack_channels,
 )
@@ -920,12 +921,7 @@ class _SpectrogramFrontend(nn.Module):
             if self.normalization == "window":
                 # Robust z-score per contact and bin over time: median centre,
                 # MAD scale (x1.4826), zero the sub-floor bins.
-                median = band.median(dim=-1, keepdim=True).values
-                sigma = (
-                    1.4826 * (band - median).abs().median(dim=-1, keepdim=True).values
-                )
-                z = (band - median) / sigma.clamp(min=1e-6)
-                band = torch.where(sigma >= 1e-6, z, torch.zeros_like(z))
+                band = scale_channels(band, "mad", eps=1e-6)
             bands.append(band.reshape(batch, n_chans, k1 - k0 + 1, n_frames).to(x))
         return bands
 

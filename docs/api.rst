@@ -716,6 +716,41 @@ Core Functions
      exponential_moving_standardize
      filterbank
 
+.. _channel_scaling_preprocessing:
+
+Scaling EEG epochs
+------------------
+
+For NumPy epochs, reshape each channel and window into a row of time samples.
+Scikit-learn can then normalize each row to unit length or scale it by a percentile
+range.
+
+.. code-block:: python
+
+    from sklearn.preprocessing import normalize, robust_scale
+
+    rows = X.reshape(-1, X.shape[-1])  # X has shape (epochs, channels, time)
+    unit = normalize(rows, norm="l2").reshape(X.shape)
+    robust = robust_scale(rows, axis=1, quantile_range=(10, 90)).reshape(X.shape)
+
+Use ``norm="l1"`` or ``norm="max"`` for L1 or max-absolute scaling. For mean-centering,
+use :func:`sklearn.preprocessing.scale` with ``axis=1`` and ``with_std=False``. To learn
+one transform per channel across training epochs, fit the estimator through MNE once per
+training split.
+
+.. code-block:: python
+
+    from mne.decoding import UnsupervisedSpatialFilter
+    from sklearn.preprocessing import QuantileTransformer
+
+    scaler = UnsupervisedSpatialFilter(QuantileTransformer(), average=False)
+    scaler.fit(X_train)
+    X_train_scaled = scaler.transform(X_train)
+    X_test_scaled = scaler.transform(X_test)
+
+:class:`sklearn.preprocessing.PowerTransformer` works in the same pipeline for
+Yeo–Johnson or, on strictly positive data, Box–Cox scaling.
+
 EEGPrep Pipeline
 ================
 

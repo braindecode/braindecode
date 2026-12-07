@@ -20,6 +20,7 @@ from braindecode.functional import (
     pack_channels,
     pad_or_crop_to_patches,
     patch_count,
+    scale_channels,
     sinusoidal_positional_encoding,
     spectral_input,
     unpack_channels,
@@ -468,10 +469,9 @@ class _STFTSpectrogram(nn.Module):
     @staticmethod
     def _zscore(mag: torch.Tensor) -> torch.Tensor:
         """Per-bin z-score over time (ddof=0); zero standard deviations become one."""
-        mean = mag.mean(dim=-2, keepdim=True)
-        std = mag.std(dim=-2, unbiased=False, keepdim=True)
-        std = std.masked_fill(std == 0, 1.0)
-        return (mag - mean) / std
+        return scale_channels(mag.transpose(-2, -1), "population_zscore").transpose(
+            -2, -1
+        )
 
 
 class _BrainBERTInputEmbedding(nn.Module):
