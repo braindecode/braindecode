@@ -78,11 +78,7 @@ from braindecode.models.eegpt import EEGPT_19_CHANNELS
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.mirepnet import MIREPNET_CHANNEL_ORDER
 from braindecode.models.neurorvq import NEURORVQ_CHANNELS
-from braindecode.models.util import (
-    EPOC_CHANNELS,
-    models_dict,
-    models_mandatory_parameters,
-)
+from braindecode.models.util import models_dict, models_mandatory_parameters
 from braindecode.util import resolve_montage_name
 from test.unit_tests.models._fixtures import _get_signal_params
 
@@ -155,9 +151,9 @@ COMPAT = {
         cls=EEGX,
         sfreq=128,
         n_times=256,
-        canon=EPOC_CHANNELS,
+        canon=EEGX.EPOC_CHANNELS,
         channels="names",
-        vocab=[n.lower() for n in EPOC_CHANNELS],
+        vocab=[n.lower() for n in EEGX.EPOC_CHANNELS],
         min_n_times=128,
         kwargs={"montage": "epoc"},
     ),

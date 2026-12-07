@@ -18,8 +18,9 @@ from braindecode.functional import (
     spectral_input,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import EPOC_CHANNELS, resolve_channel_indices
+from braindecode.models.util import resolve_channel_indices
 from braindecode.modules import FeedForwardBlock
+from braindecode.modules.channels import _ALIASES
 
 
 class EEGX(EEGModuleMixin, nn.Module, license="other"):
@@ -136,6 +137,8 @@ class EEGX(EEGModuleMixin, nn.Module, license="other"):
        https://github.com/Emotiv/EEG-X/tree/be72d069
     """
 
+    #: Acquisition order of the 14-channel Emotiv EPOC headset.
+    EPOC_CHANNELS = tuple("AF3 F7 F3 FC5 T7 P7 O1 O2 P8 T8 FC6 F4 F8 AF4".split())
     __jit_ignored_attributes__ = [
         *EEGModuleMixin.__jit_ignored_attributes__,
         "_channel_target",
@@ -360,7 +363,9 @@ def _calibration_indices(montage, chs_info, n_chans):
             )
         return tuple(rows)
 
-    indices = resolve_channel_indices(chs_info, names, match_alias=True)
+    input_names = (ch.get("ch_name", "") for ch in chs_info)
+    channels = [{"ch_name": _ALIASES.get(n.lower(), n)} for n in input_names]
+    indices = resolve_channel_indices(channels, names)
     if not indices or len(set(indices)) != len(indices):
         raise ValueError(
             f"Each channel name must identify a distinct {montage} electrode: {names}"
@@ -391,7 +396,7 @@ _COORDINATE_ORDER = (
 
 # Signals in each released montage are supplied in acquisition order.
 _MONTAGES = {
-    "epoc": EPOC_CHANNELS,
+    "epoc": EEGX.EPOC_CHANNELS,
     "tuh": "Fp1 Fp2 F3 F4 C3 C4 P3 P4 O1 O2 F7 F8 T7 T8 P7 P8 Fz Cz Pz".split(),
     "bci": "Fz FC3 FC1 FCz FC2 FC4 C5 C3 C1 Cz C2 C4 C6 CP3 CP1 CPz CP2 CP4 P1 Pz P2 POz".split(),
 }
