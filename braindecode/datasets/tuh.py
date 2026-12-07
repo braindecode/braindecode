@@ -637,10 +637,10 @@ class TUHEvents(TUH):
     set_montage : bool
         If True, set the montage to the standard 10-05 system.
     channel_events : bool
-        If True, each ``.rec`` channel index selects a name in ``raw.ch_names``.
-        This requires the EDF channels to match the annotation montage, including
-        its bipolar derivations and their order. If False, events are global and
-        the channel index is ignored.
+        If True, each event is attached to the two electrodes of its ``.rec``
+        channel, a derivation of the corpus's TCP bipolar montage (channel 0 is
+        FP1-F7, so FP1 and F7). If False, events are global and the channel
+        number is ignored.
     merge_events : bool
         If True, merge overlapping or touching events of the same type into a
         single event covering their full span.
@@ -721,6 +721,12 @@ class TUHEvents(TUH):
             )
             return
 
+        # A .rec channel number is a derivation of the TCP montage, not an EDF
+        # channel: the event goes to its two electrodes, renamed or not.
+        electrodes = {
+            c.upper().replace("EEG ", "").replace("-REF", "").replace("-LE", ""): c
+            for c in raw.ch_names
+        }
         # One (onset, stop, label, channels) tuple per row: sorting and merging move
         # whole rows, so a channel always keeps the times of its own event.
         events = []
@@ -737,7 +743,11 @@ class TUHEvents(TUH):
                     f"Unknown event code '{event_code}' in '{rec_path}'. No event annotations will be added."
                 )
                 return
-            channels = (raw.ch_names[int(channel_idx)],) if channel_events else ()
+            channels = (
+                tuple(electrodes[e] for e in _TUEV_TCP_MONTAGE[int(channel_idx)])
+                if channel_events
+                else ()
+            )
             events.append(
                 (float(start_text), float(stop_text), EVENTS_MAP[event_code], channels)
             )
@@ -772,6 +782,17 @@ class TUHEvents(TUH):
             ch_names=ch_names if channel_events else None,
         )
         raw.set_annotations(annotations)
+
+
+# The ACNS TCP bipolar montage that numbers the channels of TUEV's .rec files,
+# as electrode pairs (tuh_eeg_events/v2.0.1/AAREADME.txt).
+_TUEV_TCP_MONTAGE = (
+    ("FP1", "F7"), ("F7", "T3"), ("T3", "T5"), ("T5", "O1"),
+    ("FP2", "F8"), ("F8", "T4"), ("T4", "T6"), ("T6", "O2"),
+    ("A1", "T3"), ("T3", "C3"), ("C3", "CZ"), ("CZ", "C4"), ("C4", "T4"), ("T4", "A2"),
+    ("FP1", "F3"), ("F3", "C3"), ("C3", "P3"), ("P3", "O1"),
+    ("FP2", "F4"), ("F4", "C4"), ("C4", "P4"), ("P4", "O2"),
+)  # fmt: skip
 
 
 def _fake_raw(*args, **kwargs):

@@ -335,7 +335,11 @@ def test_tuh_shared_montage_matches_a_fresh_one():
             "1,6,7,1\n0,1,2,3\n",
             True,
             False,
-            [(1, 1, "pled", ("EEG A1-REF",)), (6, 1, "spsw", ("EEG A2-REF",))],
+            # .rec channel 0 is FP1-F7 and 1 is F7-T3 in the TUEV TCP montage.
+            [
+                (1, 1, "pled", ("EEG FP1-REF", "EEG F7-REF")),
+                (6, 1, "spsw", ("EEG F7-REF", "EEG T3-REF")),
+            ],
             id="unsorted-channel-events",
         ),
         pytest.param(
