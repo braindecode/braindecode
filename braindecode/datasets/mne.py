@@ -182,7 +182,10 @@ def create_from_mne_epochs(
         if not epochs.preload:
             epochs = epochs.copy().drop_bad()
         event_descriptions = epochs.events[:, 2]
-        original_trial_starts = epochs.events[:, 0]
+        # An epoch's data starts tmin after its event, at the sample MNE rounds to.
+        original_trial_starts = epochs.events[:, 0] + round(
+            epochs.times[0] * epochs.info["sfreq"]
+        )
         stop = len(epochs.times) - window_size_samples
 
         # already includes last incomplete window start
