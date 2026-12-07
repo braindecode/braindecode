@@ -192,10 +192,15 @@ def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
                     f"recording end ({recording_end} s)."
                 )
                 ch_onsets, ch_descs = ch_onsets[inside], ch_descs[inside]
+                if not len(ch_onsets):
+                    continue
             # The last stage gets the whole 30 s epochs left in the recording: a
-            # partial epoch is not scored, and a stop on the last sample can fall
-            # one sample past it after resampling.
-            last = (recording_end - ch_onsets[-1]) // 30 * 30
+            # partial epoch is not scored, and for stages on the 30 s grid the stop
+            # stays off the last sample, which resampling can round past. The time
+            # left is counted in annotation samples, so float error cannot drop
+            # an epoch.
+            left = round((recording_end - ch_onsets[-1]) * annots.fs) / annots.fs
+            last = left // 30 * 30
             ch_durations = np.diff(ch_onsets, append=ch_onsets[-1] + last)
             if last == 0:
                 ch_onsets, ch_durations, ch_descs = (

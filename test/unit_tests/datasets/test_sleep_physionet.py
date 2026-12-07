@@ -186,6 +186,19 @@ def test_pc18_stage_durations():
     with pytest.warns(RuntimeWarning, match=r"at or after the recording end"):
         annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([30, 230]), 200.0)
     np.testing.assert_array_equal(annots.duration, [150])
+    with pytest.warns(RuntimeWarning, match=r"at or after the recording end"):
+        annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([230, 260]), 200.0)
+    assert len(annots) == 0
+    # Exactly one epoch (6000 samples at 200 Hz) is left, although the seconds
+    # 1053.995 - 1023.995 round to 29.999999999999886.
+    annots = SimpleNamespace(
+        chan=np.zeros(2, dtype=int),
+        sample=np.array([0, 204799]),
+        fs=200,
+        aux_note=["N2", "W"],
+    )
+    annots = _convert_wfdb_anns_to_mne_annotations(annots, 210799 / 200)
+    np.testing.assert_allclose(annots.duration, [1023.995, 30])
 
 
 def test_pc18_last_stage_fits_the_resampled_recording(monkeypatch):
