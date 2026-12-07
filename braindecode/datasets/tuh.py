@@ -365,10 +365,10 @@ def _parse_description_from_file_path(
             }
         )
         if ds_name != "abnormal":
-            year, month, day = tokens[-3].split("_")[1:]
-            description["year"] = int(year)
-            description["month"] = int(month)
-            description["day"] = int(day)
+            # v2.0.0 folders are s001_YYYY_MM_DD, v2.0.1 folders are s001_YYYY;
+            # a missing month or day keeps the value read from the EDF header.
+            date = tokens[-3].split("_")[1:]
+            description.update(zip(("year", "month", "day"), map(int, date)))
         return description
     elif ds_name == "events" and v_number >= 2:
         # Train path example: tuh_eeg_events/v2.0.1/edf/train/aaaaaaar/aaaaaaar_00000001.edf"
