@@ -276,6 +276,33 @@ def test_create_from_mne_epochs_rejects_non_int_window(epochs_for_params, size, 
         )
 
 
+@pytest.mark.parametrize("tmin", [-0.21, -0.2, 0.0, 0.13, 0.29])
+def test_create_from_mne_epochs_window_starts_match_the_recording(tmin):
+    # Each sample holds its own index, so a window's first value is its start.
+    info = mne.create_info(["ramp"], sfreq=100, ch_types="eeg")
+    raw = mne.io.RawArray(np.arange(3000.0)[None], info, verbose=False)
+    events = np.array([[1000, 0, 1], [2000, 0, 2]])
+    epochs = mne.Epochs(
+        raw,
+        events,
+        tmin=tmin,
+        tmax=tmin + 0.99,
+        baseline=None,
+        preload=True,
+        verbose=False,
+    )
+    windows = create_from_mne_epochs(
+        [epochs],
+        window_size_samples=50,
+        window_stride_samples=25,
+        drop_last_window=True,
+    )
+    metadata = windows.get_metadata()
+    first = [windows[i][0][0, 0] for i in range(len(windows))]
+    np.testing.assert_array_equal(metadata["i_start_in_trial"], first)
+    np.testing.assert_array_equal(metadata["i_stop_in_trial"], np.add(first, 50))
+
+
 def test_create_from_mne_epochs_with_rejected_epochs():
     """Targets and data stay aligned when some epochs are rejected lazily."""
     sfreq = 100
