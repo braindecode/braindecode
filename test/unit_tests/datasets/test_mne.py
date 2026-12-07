@@ -284,11 +284,18 @@ def test_create_from_mne_epochs_window_starts_match_the_recording(tmin, decim):
     raw = mne.io.RawArray(np.arange(3000.0)[None], info, verbose=False)
     events = np.array([[1000, 0, 1], [2000, 0, 2]])
     epochs = mne.Epochs(
-        raw, events, tmin=tmin, tmax=tmin + 0.99, baseline=None, preload=True,
+        raw,
+        events,
+        tmin=tmin,
+        tmax=tmin + 0.99,
+        baseline=None,
+        preload=True,
         verbose=False,
     ).decimate(decim)
     windows = create_from_mne_epochs(
-        [epochs], window_size_samples=50 // decim, window_stride_samples=25 // decim,
+        [epochs],
+        window_size_samples=50 // decim,
+        window_stride_samples=25 // decim,
         drop_last_window=True,
     )
     metadata = windows.get_metadata()
