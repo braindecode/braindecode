@@ -274,6 +274,8 @@ def test_create_from_mne_epochs_rejects_non_int_window(epochs_for_params, size, 
             window_stride_samples=stride,
             drop_last_window=False,
         )
+
+
 @pytest.mark.parametrize("decim", [1, 2])
 @pytest.mark.parametrize("tmin", [-0.2, 0.0, 0.13, 0.29])
 def test_create_from_mne_epochs_window_starts_match_the_recording(tmin, decim):
