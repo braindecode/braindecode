@@ -720,6 +720,11 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         name.upper(): position for name, position in positions_dict.items()
     }
     # A list, so a generator survives the passes below.
+    ordered_ch_names = list(ordered_ch_names)
+    if not ordered_ch_names or not all(isinstance(n, str) for n in ordered_ch_names):
+        raise ValueError(
+            f"ordered_ch_names must be a non-empty list of str, got {ordered_ch_names}"
+        )
     ordered_ch_names = [name.upper() for name in ordered_ch_names]
     missing = [name for name in ordered_ch_names if name not in positions_by_name]
     if missing:
@@ -881,7 +886,9 @@ class SensorsZRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -938,7 +945,9 @@ class SensorsYRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -995,7 +1004,9 @@ class SensorsXRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.

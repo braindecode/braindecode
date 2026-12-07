@@ -643,6 +643,9 @@ def test_sensors_rotation_rejects_unknown_channels(rotation):
         rotation(1.0, ["C3", "EOG", "AUX"])
     with pytest.raises(ValueError, match="repeats a channel"):
         rotation(1.0, ["Fp1", "FP1", "C3"])
+    for names in ([], ["C3", None]):
+        with pytest.raises(ValueError, match="non-empty list of str"):
+            rotation(1.0, names)
 
 
 @pytest.mark.parametrize(
