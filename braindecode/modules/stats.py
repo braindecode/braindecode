@@ -1,54 +1,68 @@
 from __future__ import annotations
 
+import math
 from functools import partial
 from typing import Callable, Optional
 
 import torch
 from torch import nn
 
-from braindecode.functional import scale_channels
-from braindecode.functional.normalization import _check_scale_params
+from braindecode.functional import robust_scale, zscore
+
+_SCALERS = (robust_scale, zscore)
 
 
 class ChannelScaler(nn.Module):
-    """Scale each channel over time with :func:`~braindecode.functional.scale_channels`.
+    """Normalize each window with a function of :mod:`braindecode.functional`.
+
+    Like SPDlearn's ``CovLayer``, the layer takes the function itself and
+    calls it on every input.
 
     Parameters
     ----------
-    method : str, default="robust"
-        Median/IQR (``"robust"``), median absolute deviation (``"mad"``), ``"minmax"``,
-        or a z-score. :func:`~braindecode.functional.scale_channels` describes
-        the three z-score conventions.
-    eps : float, default=1e-8
-        Offset for ``"zscore"`` or floor for ``"sample_zscore"`` and ``"mad"``.
-    feature_range : tuple of float, default=(0., 1.)
-        Output interval for ``"minmax"``.
+    method : callable, default=robust_scale
+        :func:`~braindecode.functional.robust_scale` (median and
+        interquartile range) or :func:`~braindecode.functional.zscore`.
+    dim : int, default=-1
+        Axis of the statistics.
+    eps : float, default=0.0
+        Passed to ``method``: the offset of the standard deviation for
+        ``zscore``, or the interquartile range below which ``robust_scale``
+        leaves the centered values unscaled.
 
     Examples
     --------
+    >>> from braindecode.functional import zscore
     >>> from braindecode.modules import ChannelScaler
     >>> x = torch.tensor([[0., 1., 2., 3., 100.]])
     >>> ChannelScaler()(x)
     tensor([[-1.0000, -0.5000,  0.0000,  0.5000, 49.0000]])
+    >>> ChannelScaler(zscore, eps=1e-8)(x).shape
+    torch.Size([1, 5])
 
-    For fitted transforms and NumPy epochs, see :ref:`channel_scaling_preprocessing`.
+    For fitted, online and alignment methods, see :ref:`channel_scaling_preprocessing`.
     """
 
     def __init__(
-        self,
-        method: str = "robust",
-        *,
-        eps: float = 1e-8,
-        feature_range: tuple[float, float] = (0.0, 1.0),
+        self, method: Callable = robust_scale, dim: int = -1, eps: float = 0.0
     ) -> None:
         super().__init__()
-        _check_scale_params(method, eps, feature_range)
+        if method not in _SCALERS:
+            raise ValueError(
+                f"method must be one of {[f.__name__ for f in _SCALERS]}, got {method}."
+            )
+        if not (math.isfinite(eps) and eps >= 0):
+            raise ValueError(f"eps must be non-negative and finite, got {eps}.")
         self.method = method
+        self.dim = dim
         self.eps = float(eps)
-        self.feature_range = (float(feature_range[0]), float(feature_range[1]))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return scale_channels(x, self.method, self.eps, self.feature_range)
+        if not x.is_floating_point():
+            raise TypeError("x must be a real floating-point tensor.")
+        if x.ndim == 0 or x.size(self.dim) == 0:
+            raise ValueError("x must have at least one sample along dim.")
+        return self.method(x, self.dim, self.eps)
 
 
 class StatLayer(nn.Module):

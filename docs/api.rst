@@ -603,14 +603,15 @@ The functional module contains various functions that can be used like functiona
      rotary_angles
      rotary_frequencies
      rotate_half
+     robust_scale
      rotate_pairs
      safe_log
-     scale_channels
      scaled_dot_product_attention
      sinusoidal_positional_encoding
      spectral_input
      square
      unpack_channels
+     zscore
 
 **********
  Datasets
@@ -750,6 +751,18 @@ training split.
 
 :class:`sklearn.preprocessing.PowerTransformer` works in the same pipeline for
 Yeo–Johnson or, on strictly positive data, Box–Cox scaling.
+
+These normalizations take statistics from many windows, so they belong in preprocessing
+rather than in a model:
+
+- :class:`mne.decoding.Scaler` with ``scalings="mean"`` or ``"median"`` fits one
+  standard or robust scaler per channel on all training epochs and time points.
+- :func:`~braindecode.preprocessing.exponential_moving_standardize` standardizes each
+  sample with running statistics of the past samples only.
+- Euclidean alignment (He and Wu, 2018, https://arxiv.org/abs/1808.05464) whitens each
+  session with its mean spatial covariance; the REVE sparse-autoencoder example applies
+  MOABB's ``EuclideanAlignment``. ``pyriemann.transfer.TLCenter`` recenters covariance
+  matrices in the same way.
 
 EEGPrep Pipeline
 ================
