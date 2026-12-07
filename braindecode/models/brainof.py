@@ -25,6 +25,7 @@ from braindecode.functional import (
     rotary_angles,
     rotary_frequencies,
     scaled_dot_product_attention,
+    zscore,
 )
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import (
@@ -399,7 +400,7 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Layers
         # Following the nomenclature of the reference implementation
 
-        self.standardize = ChannelScaler("zscore", eps=standardize_eps)
+        self.standardize = ChannelScaler(zscore, eps=standardize_eps)
         # BrainOF centres the padding before the tokenizer sees the window.
         self.patch_tokenizer = PatchTokenizer(
             patch_size, n_times=n_patches * patch_size, on_non_divisible="error"
