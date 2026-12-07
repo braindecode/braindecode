@@ -238,9 +238,9 @@ Mask and position arguments
       - ``(batch, n_chans)`` bool
       - ``True`` for real channels of a padded batch
         (:func:`~braindecode.datasets.pad_channels_collate`). BBL, BIOT, BaRISTA,
-        BrainBERT, Brant, CBraMod, CORTEG, DIVER1, EpiNT, GeoNIRS, JungMAE, LUNA,
-        Labram, MAPA, MEGGPT, MVPFormer, MtReNIRS, PopulationTransformer, REVE, SleepFM,
-        SleepFMStager.
+        BrainBERT, BrainOF, Brant, CBraMod, CORTEG, DIVER1, EpiNT, GeoNIRS, JungMAE,
+        LUNA, Labram, MAPA, MEGGPT, MVPFormer, MtReNIRS, PopulationTransformer, REVE,
+        SleepFM, SleepFMStager.
     - - ``pos``
       - ``(batch, n_chans, 3)`` float
       - Electrode positions in metres; default those of ``chs_info``. CORTEG, LUNA,
