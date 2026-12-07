@@ -698,6 +698,18 @@ models_mandatory_parameters: list[
     ("SPARCNet", ["n_chans", "n_outputs", "n_times"], None),
     ("ContraWR", ["n_chans", "n_outputs", "sfreq", "n_times"], {"sfreq": 200.0}),
     ("EEGNeX", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "EEGX",
+        ["n_outputs"],
+        {
+            "chs_info": [
+                {"ch_name": name, "kind": "eeg"}
+                for name in "AF3 F7 F3 FC5 T7 P7 O1 O2 P8 T8 FC6 F4 F8 AF4".split()
+            ],
+            "n_times": 256,
+            "sfreq": 128.0,
+        },
+    ),
     ("EEGSym", ["chs_info", "n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("TSception", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("EEGTCNet", ["n_chans", "n_outputs", "n_times"], None),

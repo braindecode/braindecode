@@ -37,6 +37,7 @@ from braindecode.models import (
     DIVER1,
     EEGDINO,
     EEGPT,
+    EEGX,
     LUNA,
     MAPA,
     MEGGPT,
@@ -74,6 +75,7 @@ from braindecode.models import (
 from braindecode.models.bendr import BENDR_CHANNEL_ORDER
 from braindecode.models.biot import BIOT_CHANNEL_ORDER
 from braindecode.models.eegpt import EEGPT_19_CHANNELS
+from braindecode.models.eegx import _MONTAGES
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.mirepnet import MIREPNET_CHANNEL_ORDER
 from braindecode.models.neurorvq import NEURORVQ_CHANNELS
@@ -145,6 +147,16 @@ COMPAT = {
         canon=LABRAM_CHANNEL_ORDER,
         channels="names",
         names_required_at_forward=True,
+    ),
+    "EEGX": dict(
+        cls=EEGX,
+        sfreq=128,
+        n_times=256,
+        canon=_MONTAGES["epoc"][0],
+        channels="names",
+        vocab=[n.lower() for n in _MONTAGES["epoc"][0]],
+        min_n_times=128,
+        kwargs={"montage": "epoc"},
     ),
     "EEGPT": dict(
         cls=EEGPT,
