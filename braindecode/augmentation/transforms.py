@@ -12,6 +12,7 @@ from numbers import Real
 
 import numpy as np
 import torch
+from mne import pick_types
 from mne.channels import make_standard_montage
 
 from braindecode.util import resolve_montage_name
@@ -701,8 +702,9 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
     Parameters
     ----------
     raw_or_epoch : mne.io.Raw | mne.Epoch, optional
-        Example of raw or epoch to retrieve ordered channels list from. Need to
-        be named as in 10-20. By default None.
+        Example of raw or epoch to retrieve ordered channels list from. Its EEG
+        channels need to be named as in 10-20; other channel types are left out.
+        By default None.
     ordered_ch_names : list, optional
         List of strings representing the channels of the montage considered.
         The order has to be consistent with the order of channels in the input
@@ -713,13 +715,32 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         "At least one of raw_or_epoch and ordered_ch_names is needed."
     )
     if ordered_ch_names is None:
-        ordered_ch_names = raw_or_epoch.info["ch_names"]
+        # Only the EEG channels: stim, EOG or ECG channels have no 10-20 position.
+        info = raw_or_epoch.info
+        ordered_ch_names = [info["ch_names"][i] for i in pick_types(info, eeg=True)]
     ten_twenty_montage = make_standard_montage(resolve_montage_name("standard_1020"))
     positions_dict = ten_twenty_montage.get_positions()["ch_pos"]
-    positions_subdict = {
-        k: positions_dict[k] for k in ordered_ch_names if k in positions_dict
+    positions_by_name = {
+        name.upper(): position for name, position in positions_dict.items()
     }
-    return np.stack(list(positions_subdict.values())).T
+    # A list, so a generator survives the passes below.
+    ordered_ch_names = list(ordered_ch_names)
+    if not ordered_ch_names or not all(isinstance(n, str) for n in ordered_ch_names):
+        raise ValueError(
+            f"ordered_ch_names must be a non-empty list of str, got {ordered_ch_names}"
+        )
+    ordered_ch_names = [name.upper() for name in ordered_ch_names]
+    missing = [name for name in ordered_ch_names if name not in positions_by_name]
+    if missing:
+        raise ValueError(
+            f"ordered_ch_names has channels not in the standard 10-20 montage: {missing}"
+        )
+    # Two sensors at one position make the spline interpolation singular.
+    if len(set(ordered_ch_names)) < len(ordered_ch_names):
+        raise ValueError(
+            f"ordered_ch_names repeats a channel (case-insensitive): {ordered_ch_names}"
+        )
+    return np.stack([positions_by_name[name] for name in ordered_ch_names]).T
 
 
 class SensorsRotation(_SignalTransform):
@@ -869,7 +890,9 @@ class SensorsZRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -926,7 +949,9 @@ class SensorsYRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -983,7 +1008,9 @@ class SensorsXRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
