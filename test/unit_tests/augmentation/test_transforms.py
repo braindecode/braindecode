@@ -324,6 +324,33 @@ def test_channels_symmetry_transform(probability):
 
 
 @pytest.mark.parametrize(
+    "names, permutation, sign",
+    [
+        # Each electrode of a bipolar channel is mirrored: C3-A2 pairs with C4-A1.
+        (["C3-A2", "C4-A1", "Fp1-F3", "Fp2-F4", "Cz-Pz"], [1, 0, 3, 2, 4], [1] * 5),
+        # The TCP montage stores T3-C3's mirror reversed: T4-C4 = -(C4-T4).
+        (["T3-C3", "C4-T4", "C3-C4"], [1, 0, 2], [-1, -1, -1]),
+        # MNE's duplicate suffix has no side, and names match regardless of case.
+        (["C3-0", "C3-1", "c4-0", "C4-1"], [2, 3, 0, 1], [1] * 4),
+        # 0 and a non-ASCII digit have no side either: E0 is not mirrored to E-1.
+        (["E0", "E-1", "C²", "C3", "C4"], [0, 1, 2, 4, 3], [1] * 5),
+    ],
+)
+def test_channels_symmetry_mirrors_bipolar_channels(names, permutation, sign):
+    transform = ChannelsSymmetry(1.0, names)
+    assert transform.permutation == permutation
+    X = torch.randn(2, len(names), 8)
+    expected = X[:, permutation] * torch.tensor(sign, dtype=X.dtype)[:, None]
+    torch.testing.assert_close(transform(X), expected, rtol=0, atol=0)
+
+
+def test_channels_symmetry_warns_about_unmatched_channels():
+    with pytest.warns(UserWarning, match=r"no mirror.*\['C3'\]"):
+        transform = ChannelsSymmetry(1.0, ["C3", "Cz"])
+    assert transform.permutation == [0, 1]
+
+
+@pytest.mark.parametrize(
     "mask_len_samples,fail,diff",
     [
         (0.5, True, False),

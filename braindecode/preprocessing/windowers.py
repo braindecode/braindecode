@@ -367,6 +367,11 @@ def create_windows_from_events(
         window_size_samples,
         window_stride_samples,
     )
+    # The shared check allows None for the fixed-length windower only.
+    if trial_stop_offset_samples is None:
+        raise ValueError(
+            "trial_stop_offset_samples must be an int or a dict[str, int]."
+        )
     if on_overlapping_events not in ["raise", "warn", "ignore"]:
         raise ValueError(
             f"Invalid value {on_overlapping_events} for on_overlapping_events."
@@ -1341,26 +1346,34 @@ def _check_windowing_arguments(
     def _is_int_or_none(v, allow_none=False):
         if allow_none and v is None:
             return True
-        return isinstance(v, (int, np.integer))
+        # bool is an int subclass, but True is not a sample count.
+        return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
 
     def _is_int_or_dict(v, allow_none=False):
         if isinstance(v, dict):
-            if not all(_is_int_or_none(val) for val in v.values()):
-                raise ValueError(f"All values in dict must be integers, got {v}.")
-            return True
+            return all(_is_int_or_none(val) for val in v.values())
         return _is_int_or_none(v, allow_none=allow_none)
 
-    assert _is_int_or_dict(trial_start_offset_samples), (
-        "trial_start_offset_samples must be an int or a dict[str, int]"
-    )
-    assert _is_int_or_dict(trial_stop_offset_samples, allow_none=True), (
-        "trial_stop_offset_samples must be an int, None, or a dict[str, int]"
-    )
-    assert isinstance(window_size_samples, (int, np.integer, type(None)))
-
-    assert _is_int_or_dict(window_stride_samples, allow_none=True), (
-        "window_stride_samples must be an int, None, or a dict[str, int]"
-    )
+    # ValueError rather than assert: python -O would drop these checks.
+    if not _is_int_or_dict(trial_start_offset_samples):
+        raise ValueError(
+            "trial_start_offset_samples must be an int or a dict[str, int], "
+            f"got {trial_start_offset_samples!r}."
+        )
+    if not _is_int_or_dict(trial_stop_offset_samples, allow_none=True):
+        raise ValueError(
+            "trial_stop_offset_samples must be an int, None, or a dict[str, int], "
+            f"got {trial_stop_offset_samples!r}."
+        )
+    if not _is_int_or_none(window_size_samples, allow_none=True):
+        raise ValueError(
+            f"window_size_samples must be an int or None, got {window_size_samples!r}."
+        )
+    if not _is_int_or_dict(window_stride_samples, allow_none=True):
+        raise ValueError(
+            "window_stride_samples must be an int, None, or a dict[str, int], "
+            f"got {window_stride_samples!r}."
+        )
 
     # When stride is a dict, window_size_samples must be provided
     stride_is_none = (
@@ -1368,18 +1381,27 @@ def _check_windowing_arguments(
         if not isinstance(window_stride_samples, dict)
         else False
     )
-    assert (window_size_samples is None) == stride_is_none, (
-        "window_size_samples and window_stride_samples must both be None or both be set"
-    )
+    if (window_size_samples is None) != stride_is_none:
+        raise ValueError(
+            "window_size_samples and window_stride_samples must both be None or both "
+            f"be set (a dict stride needs a window size), got {window_size_samples!r} "
+            f"and {window_stride_samples!r}."
+        )
 
     if window_size_samples is not None:
-        assert window_size_samples > 0, "window size has to be larger than 0"
-        if isinstance(window_stride_samples, dict):
-            assert all(v > 0 for v in window_stride_samples.values()), (
-                "all window stride values have to be larger than 0"
+        if window_size_samples <= 0:
+            raise ValueError(
+                f"window_size_samples must be > 0, got {window_size_samples}."
             )
-        else:
-            assert window_stride_samples > 0, "window stride has to be larger than 0"
+        strides = (
+            window_stride_samples.values()
+            if isinstance(window_stride_samples, dict)
+            else [window_stride_samples]
+        )
+        if any(v <= 0 for v in strides):
+            raise ValueError(
+                f"window_stride_samples must be > 0, got {window_stride_samples}."
+            )
 
 
 def _check_and_set_fixed_length_window_arguments(
@@ -1405,6 +1427,16 @@ def _check_and_set_fixed_length_window_arguments(
         window_size_samples,
         window_stride_samples,
     )
+    # The shared check allows dicts for the events windower only.
+    for name, value in [
+        ("start_offset_samples", start_offset_samples),
+        ("stop_offset_samples", stop_offset_samples),
+        ("window_stride_samples", window_stride_samples),
+    ]:
+        if isinstance(value, dict):
+            raise ValueError(
+                f"{name} must be an int for fixed-length windows, got {value!r}."
+            )
 
     if stop_offset_samples == 0:
         warnings.warn(
