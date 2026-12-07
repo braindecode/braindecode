@@ -60,6 +60,9 @@ Bug fixes
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` gives the last sleep stage the whole 30 s epochs left in the
+  recording; it lasted 30 s, which dropped 188 hours of stage labels over the 994 training recordings. A partial last
+  epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` gives ``i_start_in_trial`` and ``i_stop_in_trial`` in samples of the window
   data, like the other windowers: they ignored ``tmin`` (``-0.2`` s at 100 Hz: 20 samples late) and, for decimated or resampled
   epochs, added the events' raw-rate samples to data-rate offsets (:gh:`1890` by `Bruno Aristimunha`_).
