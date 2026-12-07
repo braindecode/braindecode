@@ -54,6 +54,8 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.TUH` no longer raises ``ValueError`` on v2.0.1 session folders that hold only the year (``s001_2003``);
+  the default ``version`` is affected (:gh:`1846` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).
