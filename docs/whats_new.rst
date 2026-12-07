@@ -60,9 +60,9 @@ Bug fixes
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
-- :func:`braindecode.datasets.create_from_mne_epochs` gives ``i_start_in_trial`` and ``i_stop_in_trial`` in the samples of
-  ``epochs.events``: they ignored ``tmin`` (``-0.2`` s at 100 Hz: 20 samples late) and, for decimated or resampled epochs,
-  mixed the two sampling rates (:gh:`1890` by `Bruno Aristimunha`_).
+- :func:`braindecode.datasets.create_from_mne_epochs` gives ``i_start_in_trial`` and ``i_stop_in_trial`` in samples of the window
+  data, like the other windowers: they ignored ``tmin`` (``-0.2`` s at 100 Hz: 20 samples late) and, for decimated or resampled
+  epochs, added the events' raw-rate samples to data-rate offsets (:gh:`1890` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).

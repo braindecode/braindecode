@@ -277,7 +277,7 @@ def test_create_from_mne_epochs_rejects_non_int_window(epochs_for_params, size, 
 
 
 @pytest.mark.parametrize("decim", [1, 2])
-@pytest.mark.parametrize("tmin", [-0.2, 0.0, 0.13, 0.29])
+@pytest.mark.parametrize("tmin", [-0.21, -0.2, 0.0, 0.13, 0.29])
 def test_create_from_mne_epochs_window_starts_match_the_recording(tmin, decim):
     # Each sample holds its own index, so a window's first value is its start.
     info = mne.create_info(["ramp"], sfreq=100, ch_types="eeg")
@@ -300,10 +300,13 @@ def test_create_from_mne_epochs_window_starts_match_the_recording(tmin, decim):
     )
     metadata = windows.get_metadata()
     first = [windows[i][0][0, 0] for i in range(len(windows))]
-    np.testing.assert_array_equal(metadata["i_start_in_trial"], first)
-    # Positions are in the samples of epochs.events, which decimate keeps: a
-    # window of 50 // decim samples spans 50 of them.
-    np.testing.assert_array_equal(metadata["i_stop_in_trial"], np.add(first, 50))
+    # Positions are in samples of the window data, like the other windowers: a
+    # decimated window starts at raw sample `first`, i.e. data sample first / decim
+    # (half a sample off for an odd offset), and spans its own 50 // decim samples.
+    start, stop = metadata["i_start_in_trial"], metadata["i_stop_in_trial"]
+    assert np.abs(start - np.divide(first, decim)).max() <= 0.5
+    np.testing.assert_array_equal(stop - start, 50 // decim)
+    np.testing.assert_array_equal(np.diff(start[:3]), 25 // decim)
 
 
 def test_create_from_mne_epochs_with_rejected_epochs():
