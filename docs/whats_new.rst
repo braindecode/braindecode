@@ -69,8 +69,9 @@ Bug fixes
 - :func:`braindecode.datasets.create_from_mne_epochs` raises ``ValueError`` when ``window_size_samples`` exceeds
   the epoch length; it previously raised ``IndexError`` or ``TypeError`` depending on ``drop_last_window``
   (:gh:`1883` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
-- :class:`braindecode.augmentation.ChannelsSymmetry` mirrors the electrodes of bipolar channels (``C3-A2`` pairs with ``C4-A1``); it kept the identity permutation for them, so
-  the transform did nothing silently. Monopolar channels are unchanged (:gh:`1887` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.augmentation.ChannelsSymmetry` mirrors bipolar channels electrode by electrode (``C3-A2`` with ``C4-A1``) and negates a mirror stored
+  reversed (``C4-T4`` for ``T3-C3``); channels with two numbered electrodes kept their place. Names match regardless of case, unmatched lateral channels warn, and
+  bare numbers (EasyCap M10/M43, MNE duplicate suffixes) are no longer swapped (:gh:`1887` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``

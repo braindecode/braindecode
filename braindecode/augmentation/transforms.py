@@ -344,6 +344,12 @@ class GaussianNoise(_SignalTransform):
         }
 
 
+def _channels_mirror(X, y, permutation, sign):
+    """Permute the channels and negate those whose mirror is stored reversed."""
+    X, y = channels_permute(X, y, permutation)
+    return X * X.new_tensor(sign).unsqueeze(-1), y
+
+
 class ChannelsSymmetry(_SignalTransform):
     """Permute EEG channels inverting left and right-side sensors.
 
@@ -357,7 +363,12 @@ class ChannelsSymmetry(_SignalTransform):
         Ordered list of strings containing the names (in 10-20
         nomenclature) of the EEG channels that will be transformed. The
         first name should correspond the data in the first row of X, the
-        second name in the second row and so on.
+        second name in the second row and so on. Names match regardless of
+        case, and a bipolar ``A-B`` channel is mirrored electrode by electrode;
+        a mirror stored reversed (``C4-T4`` for ``T3-C3``) is used negated. A
+        lateral channel without a mirror keeps its place, with a warning. Any
+        number is read as a 10-20 side, so other numbered labels (``E1``,
+        ``E2``) would be swapped.
     random_state : int | numpy.random.Generator, optional
         Seed to be used to instantiate numpy random number generator instance.
         Used to decide whether or not to transform given the probability
@@ -370,7 +381,7 @@ class ChannelsSymmetry(_SignalTransform):
        arXiv preprint arXiv:1803.09702.
     """
 
-    operation = staticmethod(channels_permute)  # type: ignore[assignment]
+    operation = staticmethod(_channels_mirror)  # type: ignore[assignment]
 
     def __init__(self, probability, ordered_ch_names, random_state=None):
         super().__init__(
@@ -383,23 +394,37 @@ class ChannelsSymmetry(_SignalTransform):
 
         def mirror(electrode):
             # Find digits in electrode name (assuming 10-20 system)
-            d = "".join(filter(str.isdigit, electrode))
-            if not d:
+            d = "".join(filter(str.isdecimal, electrode))
+            # A number alone (MNE's duplicate suffix in "C3-1") or 0 has no side.
+            if not d or d == electrode or int(d) == 0:
                 return electrode
             d = int(d)
-            sym = d - 1 if d % 2 == 0 else d + 1
+            if d % 2 == 0:  # pair/right electrodes
+                sym = d - 1
+            else:  # odd/left electrodes
+                sym = d + 1
             return electrode.replace(str(d), str(sym))
 
-        permutation = list()
+        index = {name.upper(): i for i, name in enumerate(ordered_ch_names)}
+        self.permutation, self.sign, unmatched = [], [], []
         for idx, ch_name in enumerate(ordered_ch_names):
-            # A bipolar channel "C3-A2" is mirrored electrode by electrode
-            new_channel = "-".join(mirror(e) for e in channel_electrodes(ch_name))
-            permutation.append(
-                ordered_ch_names.index(new_channel)
-                if new_channel in ordered_ch_names
-                else idx
+            # A bipolar channel "T3-C3" is mirrored electrode by electrode; when the
+            # montage stores the mirror reversed ("C4-T4"), it is used negated.
+            ends = [mirror(e) for e in channel_electrodes(ch_name)]
+            new = index.get("-".join(ends).upper())
+            reverse = (
+                index.get("-".join(ends[::-1]).upper()) if len(ends) == 2 else None
             )
-        self.permutation = permutation
+            match = new if new is not None else reverse
+            if match is None:
+                unmatched.append(ch_name)
+            self.permutation.append(idx if match is None else match)
+            self.sign.append(1.0 if new is not None or reverse is None else -1.0)
+        if unmatched:
+            warnings.warn(
+                f"ChannelsSymmetry keeps these channels in place, as ordered_ch_names "
+                f"has no mirror for them: {unmatched}"
+            )
 
     def get_augmentation_params(self, *batch):
         """Return transform parameters.
@@ -418,8 +443,10 @@ class ChannelsSymmetry(_SignalTransform):
 
             * permutation : float
                 List of integers defining the new channels order.
+            * sign : list of float
+                1 for each channel, or -1 when its mirror is stored reversed.
         """
-        return {"permutation": self.permutation}
+        return {"permutation": self.permutation, "sign": self.sign}
 
 
 class SmoothTimeMask(_SignalTransform):
