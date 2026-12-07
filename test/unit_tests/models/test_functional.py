@@ -192,6 +192,21 @@ def test_channel_scaler_rejects_invalid_config(kwargs, error):
         ChannelScaler(**kwargs)
 
 
+@pytest.mark.parametrize(
+    "call, error",
+    [
+        (lambda x: zscore(x, eps=-1.0), "eps and min_std"),
+        (lambda x: zscore(x, min_std=float("inf")), "eps and min_std"),
+        (lambda x: zscore(x, correction=-1), "correction"),
+        (lambda x: robust_scale(x, eps=float("nan")), "eps"),
+        (lambda x: robust_scale(x[:, :0]), "at least one sample"),
+    ],
+)
+def test_scalers_reject_invalid_arguments(call, error):
+    with pytest.raises(ValueError, match=error):
+        call(torch.ones(2, 3))
+
+
 def test_channel_scaler_rejects_invalid_input():
     for scale in (ChannelScaler(), ChannelScaler(zscore), zscore, robust_scale):
         with pytest.raises(TypeError, match="real floating-point"):

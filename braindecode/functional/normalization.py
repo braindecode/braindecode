@@ -56,6 +56,12 @@ def zscore(
     """
     if not x.is_floating_point():
         raise TypeError("x must be a real floating-point tensor.")
+    if not (0 <= eps < float("inf") and 0 <= min_std < float("inf")):
+        raise ValueError(
+            f"eps and min_std must be finite and >= 0, got {eps}, {min_std}."
+        )
+    if correction < 0:
+        raise ValueError(f"correction must be >= 0, got {correction}.")
     dtype = x.dtype
     x = x.to(torch.promote_types(dtype, torch.float32))
     # The mean comes first: autograd sums the gradients of x in graph order.
@@ -91,6 +97,10 @@ def robust_scale(x: torch.Tensor, dim: int = -1, eps: float = 0.0) -> torch.Tens
     """
     if not x.is_floating_point():
         raise TypeError("x must be a real floating-point tensor.")
+    if not 0 <= eps < float("inf"):
+        raise ValueError(f"eps must be finite and >= 0, got {eps}.")
+    if x.ndim == 0 or x.size(dim) == 0:
+        raise ValueError("x must have at least one sample along dim.")
     dtype = x.dtype
     x = x.to(torch.promote_types(dtype, torch.float32)).movedim(dim, -1)
     missing = x.isnan()
