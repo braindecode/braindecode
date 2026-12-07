@@ -59,7 +59,7 @@ Bug fixes
   placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` raises ``ValueError`` when ``window_size_samples`` exceeds
   the epoch length; it previously raised ``IndexError`` or ``TypeError`` depending on ``drop_last_window``
-  (by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  (:gh:`1883` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
