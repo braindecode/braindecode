@@ -59,7 +59,7 @@ Bug fixes
 
 - :func:`braindecode.datasets.create_from_mne_epochs` gives ``i_start_in_trial`` and ``i_stop_in_trial`` in recording samples
   for epochs with a non-zero ``tmin``; they were offset by ``tmin`` times the sampling rate (``-0.2`` s at 100 Hz: 20 samples
-  late), so windows built from such epochs had wrong positions (by `Bruno Aristimunha`_).
+  late), so windows built from such epochs had wrong positions (:gh:`1890` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
