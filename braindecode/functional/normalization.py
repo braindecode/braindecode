@@ -31,19 +31,21 @@ def _replace_zero_scale(scale: torch.Tensor) -> torch.Tensor:
     return scale.masked_fill(scale == 0, 1.0)
 
 
-def _zscore(x: torch.Tensor, method: str, eps: float) -> torch.Tensor:
+def _zscore(
+    x: torch.Tensor, method: str, eps: float = 1e-8, dim: int = -1
+) -> torch.Tensor:
     unit: torch.Tensor | None = None
     if method == "zscore":
         # BrainOF adds eps in signal units. Center on a sample to keep flat
         # windows exactly zero and rescale before the variance can overflow.
-        lo, hi = torch.aminmax(x.detach(), dim=-1, keepdim=True)
+        lo, hi = torch.aminmax(x.detach(), dim=dim, keepdim=True)
         unit = torch.where(
             (hi - lo).square().isinf(), torch.maximum(hi.abs(), lo.abs()), 1.0
         )
         x = x / unit
-        x = x - x[..., :1]
-    mean = x.mean(dim=-1, keepdim=True)
-    std = x.std(dim=-1, keepdim=True, correction=int(method == "sample_zscore"))
+        x = x - x.narrow(dim, 0, 1)
+    mean = x.mean(dim=dim, keepdim=True)
+    std = x.std(dim=dim, keepdim=True, correction=int(method == "sample_zscore"))
     if unit is not None:
         denom = _replace_zero_scale(std + eps / unit)
     elif method == "sample_zscore":
