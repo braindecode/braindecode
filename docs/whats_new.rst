@@ -69,6 +69,9 @@ Bug fixes
 - :func:`braindecode.datasets.create_from_mne_epochs` raises ``ValueError`` when ``window_size_samples`` exceeds
   the epoch length; it previously raised ``IndexError`` or ``TypeError`` depending on ``drop_last_window``
   (:gh:`1883` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises ``ValueError`` on stage annotations with zero or negative
+  durations; zero durations used to load and negative ones raised MNE's ``AssertionError``. No PC18 training recording has
+  them (:gh:`1884` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - Model ``get_config()`` and ``save_pretrained`` keep arguments passed as NumPy scalars (``n_outputs=y.max() + 1``), also in lists
   and dicts, as Python numbers; they were left out, so ``from_config`` and ``from_pretrained`` built the default. ``reset_head``
