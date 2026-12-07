@@ -57,9 +57,9 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`braindecode.datasets.SleepPhysionetChallenge2018` makes the last sleep stage of a recording last until its end;
-  it lasted 30 s, which dropped 191 hours of stage labels over the 994 training recordings (median 454 s per recording).
-  The docstring says that arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` gives the last sleep stage the whole 30 s epochs left in the
+  recording; it lasted 30 s, which dropped 188 hours of stage labels over the 994 training recordings. A partial last
+  epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).

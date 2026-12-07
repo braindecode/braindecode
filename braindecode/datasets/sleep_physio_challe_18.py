@@ -152,8 +152,9 @@ def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
     """Convert the sleep stages of a wfdb.io.Annotation to MNE annotations.
 
     A stage annotation marks a change: it lasts until the next stage, and the
-    last one until the end of the recording. Arousal and respiratory events,
-    the paired ``(event`` and ``event)`` labels, are not kept.
+    last one for the whole 30 s epochs left in the recording (none: dropped).
+    Arousal and respiratory events, the paired ``(event`` and ``event)``
+    labels, are not kept.
 
     Parameters
     ----------
@@ -180,7 +181,17 @@ def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
         if all([(i.startswith("(") or i.endswith(")")) for i in ch_descs]):
             pass
         else:  # Sleep stage-like annotations
-            ch_durations = np.diff(ch_onsets, append=recording_end)
+            # The last stage gets the whole 30 s epochs left in the recording: a
+            # partial epoch is not scored, and a stop on the last sample can fall
+            # one sample past it after resampling.
+            last = (recording_end - ch_onsets[-1]) // 30 * 30
+            ch_durations = np.diff(ch_onsets, append=ch_onsets[-1] + last)
+            if last == 0:
+                ch_onsets, ch_durations, ch_descs = (
+                    ch_onsets[:-1],
+                    ch_durations[:-1],
+                    ch_descs[:-1],
+                )
             bad = ch_durations <= 0
             if np.any(bad):
                 raise ValueError(
@@ -202,15 +213,15 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
     """Physionet Challenge 2018 polysomnography dataset.
 
     Sleep dataset from https://physionet.org/content/challenge-2018/1.0.0/.
-    Contains overnight recordings from 1983 healthy subjects.
+    Contains overnight recordings from 1983 subjects with (suspected) sleep apnea.
 
     The total size is 266 GB, so make sure you have enough space before
     downloading.
 
     See `fetch_pc18_data` for a more complete description.
 
-    The annotations are the sleep stages, each lasting until the next stage or
-    the end of the recording. The arousal and respiratory events of the
+    The annotations are the sleep stages, each lasting until the next stage or,
+    for the last one, the last whole 30 s epoch of the recording. The arousal and respiratory events of the
     challenge are not loaded.
 
     Parameters
@@ -223,7 +234,7 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
         - Otherwise, expects an iterable of subject IDs.
     path : None | str
         Location of where to look for the PC18 data storing location. If None,
-        the environment variable or config parameter ``MNE_DATASETS_PC18_PATH``
+        the environment variable or config parameter ``PC18_DATASET_PATH``
         is used. If it doesn't exist, the "~/mne_data" directory is used. If
         the dataset is not found under the given path, the data will be
         automatically downloaded to the specified folder.

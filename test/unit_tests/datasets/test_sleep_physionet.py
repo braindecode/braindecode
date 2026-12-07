@@ -172,9 +172,37 @@ def _stage_annots(samples):
 
 
 def test_pc18_stage_durations():
-    # A stage lasts until the next one, and the last one until the recording ends.
+    # A stage lasts until the next one, the last one for the whole 30 s epochs
+    # left in the recording; a partial last epoch is not a stage.
     annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]), 200.0)
-    np.testing.assert_array_equal(annots.duration, [30, 60, 110])
-    for samples in ([60, 30], [30, 30], [30, 200]):
+    np.testing.assert_array_equal(annots.duration, [30, 60, 90])
+    annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]), 110.0)
+    np.testing.assert_array_equal(annots.duration, [30, 60])
+    for samples in ([60, 30], [30, 30], [30, 230]):
         with pytest.raises(ValueError, match=r"positive durations; got \[-?\d"):
             _convert_wfdb_anns_to_mne_annotations(_stage_annots(samples), 200.0)
+
+
+def test_pc18_last_stage_fits_the_resampled_recording(monkeypatch):
+    import pandas as pd
+    import wfdb
+
+    from braindecode.preprocessing import Preprocessor, create_windows_from_events
+
+    # 95.005 s at 200 Hz: resampling to 100 Hz rounds the sample count down.
+    record = SimpleNamespace(
+        p_signal=np.zeros((19001, 7)), units=["uV"] * 7,
+        sig_name=[f"EEG{i}" for i in range(7)], fs=200,
+    )
+    monkeypatch.setattr(wfdb.io, "rdrecord", lambda *args, **kwargs: record)
+    monkeypatch.setattr(wfdb, "rdann", lambda *args, **kwargs: _stage_annots([0, 30]))
+    pc18 = PC18.__new__(PC18)
+    pc18.info_df = pd.DataFrame({"Record": ["tr00-0001"], "Age": [50], "Sex": ["F"]})
+    ds = pc18._load_raw(
+        0, ["tr00-0001.mat"], "tr00-0001.arousal", True, [Preprocessor("resample", sfreq=100)]
+    )
+    np.testing.assert_array_equal(ds.raw.annotations.duration, [30, 60])
+    windows = create_windows_from_events(
+        BaseConcatDataset([ds]), 0, 0, window_size_samples=3000, window_stride_samples=3000
+    )
+    assert len(windows) == 3  # one 30 s window in the first stage, two in the last
