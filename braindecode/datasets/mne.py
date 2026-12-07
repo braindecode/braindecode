@@ -147,6 +147,13 @@ def create_from_mne_epochs(
         This allows identifying windows that fall outside of the valid
         signal range. Defaults to True.
 
+    Notes
+    -----
+    ``i_start_in_trial`` and ``i_stop_in_trial`` count from ``epochs.events``
+    plus ``tmin``. They are recording positions only for epochs cut from one raw
+    with ``first_samp`` 0 and not decimated, resampled, time-shifted or
+    concatenated; ``mne.EpochsArray`` events are not recording positions.
+
     Returns
     -------
     windows_datasets : BaseConcatDataset
@@ -192,7 +199,10 @@ def create_from_mne_epochs(
         if not epochs.preload:
             epochs = epochs.copy().drop_bad()
         event_descriptions = epochs.events[:, 2]
-        original_trial_starts = epochs.events[:, 0]
+        # An epoch's data starts tmin after its event, at the sample MNE rounds to.
+        original_trial_starts = epochs.events[:, 0] + round(
+            epochs.times[0] * epochs.info["sfreq"]
+        )
         stop = len(epochs.times) - window_size_samples
 
         # already includes last incomplete window start
