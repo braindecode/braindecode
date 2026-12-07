@@ -162,14 +162,18 @@ def test_crop_wake_keeps_full_last_annotation(
     assert crop_kwargs.get("include_tmax") is False
 
 
-@pytest.mark.parametrize("samples", [[60, 30], [30, 30]])
-def test_pc18_rejects_nonpositive_stage_duration(samples):
-    annots = SimpleNamespace(
-        chan=np.array([0, 0]),
+def _stage_annots(samples):
+    return SimpleNamespace(
+        chan=np.zeros(len(samples), dtype=int),
         sample=np.array(samples),
         fs=1.0,
-        aux_note=["N2", "N3"],
+        aux_note=["N2", "N3", "W"][: len(samples)],
     )
 
-    with pytest.raises(ValueError, match="Negative duration"):
-        _convert_wfdb_anns_to_mne_annotations(annots)
+
+def test_pc18_stage_durations():
+    annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]))
+    np.testing.assert_array_equal(annots.duration, [30, 60, 30])
+    for samples in ([60, 30], [30, 30]):
+        with pytest.raises(ValueError, match="positive durations"):
+            _convert_wfdb_anns_to_mne_annotations(_stage_annots(samples))
