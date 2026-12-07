@@ -367,6 +367,11 @@ def create_windows_from_events(
         window_size_samples,
         window_stride_samples,
     )
+    # The shared check allows None for the fixed-length windower only.
+    if trial_stop_offset_samples is None:
+        raise ValueError(
+            "trial_stop_offset_samples must be an int or a dict[str, int]."
+        )
     if on_overlapping_events not in ["raise", "warn", "ignore"]:
         raise ValueError(
             f"Invalid value {on_overlapping_events} for on_overlapping_events."
@@ -1341,13 +1346,12 @@ def _check_windowing_arguments(
     def _is_int_or_none(v, allow_none=False):
         if allow_none and v is None:
             return True
-        return isinstance(v, (int, np.integer))
+        # bool is an int subclass, but True is not a sample count.
+        return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
 
     def _is_int_or_dict(v, allow_none=False):
         if isinstance(v, dict):
-            if not all(_is_int_or_none(val) for val in v.values()):
-                raise ValueError(f"All values in dict must be integers, got {v}.")
-            return True
+            return all(_is_int_or_none(val) for val in v.values())
         return _is_int_or_none(v, allow_none=allow_none)
 
     # ValueError rather than assert: python -O would drop these checks.
@@ -1379,7 +1383,9 @@ def _check_windowing_arguments(
     )
     if (window_size_samples is None) != stride_is_none:
         raise ValueError(
-            "window_size_samples and window_stride_samples must both be None or both be set"
+            "window_size_samples and window_stride_samples must both be None or both "
+            f"be set (a dict stride needs a window size), got {window_size_samples!r} "
+            f"and {window_stride_samples!r}."
         )
 
     if window_size_samples is not None:
@@ -1421,6 +1427,16 @@ def _check_and_set_fixed_length_window_arguments(
         window_size_samples,
         window_stride_samples,
     )
+    # The shared check allows dicts for the events windower only.
+    for name, value in [
+        ("start_offset_samples", start_offset_samples),
+        ("stop_offset_samples", stop_offset_samples),
+        ("window_stride_samples", window_stride_samples),
+    ]:
+        if isinstance(value, dict):
+            raise ValueError(
+                f"{name} must be an int for fixed-length windows, got {value!r}."
+            )
 
     if stop_offset_samples == 0:
         warnings.warn(
