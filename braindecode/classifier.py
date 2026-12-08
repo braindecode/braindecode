@@ -7,14 +7,24 @@
 #
 # License: BSD (3-clause)
 
-import warnings
-from functools import partial
+from __future__ import annotations
 
+import warnings
+from collections.abc import Callable
+from functools import partial
+from typing import TYPE_CHECKING, Any, Literal
+
+import numpy as np
+import torch
 from skorch import NeuralNet
 from skorch.callbacks import EpochScoring
 from skorch.classifier import NeuralNetClassifier
 from torch import Tensor
 from torch.nn import CrossEntropyLoss
+from torch.utils.data import DataLoader
+
+if TYPE_CHECKING:
+    from .datasets import BaseConcatDataset
 
 from .eegneuralnet import _EEGNeuralNet
 from .training.scoring import predict_trials
@@ -93,16 +103,16 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
 
     def __init__(
         self,
-        module,
-        *args,
-        criterion=CrossEntropyLoss,
-        cropped=False,
-        callbacks=None,
-        iterator_train__shuffle=True,
-        iterator_train__drop_last=True,
-        aggregate_predictions=True,
-        **kwargs,
-    ):
+        module: str | type[torch.nn.Module] | torch.nn.Module,
+        *args: Any,
+        criterion: type[torch.nn.Module] | torch.nn.Module = CrossEntropyLoss,
+        cropped: bool = False,
+        callbacks: list[Any] | None = None,
+        iterator_train__shuffle: bool = True,
+        iterator_train__drop_last: bool = True,
+        aggregate_predictions: bool = True,
+        **kwargs: Any,
+    ) -> None:
         self.cropped = cropped
         self.aggregate_predictions = aggregate_predictions
         self._last_window_inds_ = None
@@ -116,14 +126,16 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
             **kwargs,
         )
 
-    def get_iterator(self, dataset, training=False, drop_index=True):
+    def get_iterator(
+        self, dataset: Any, training: bool = False, drop_index: bool = True
+    ) -> DataLoader | ThrowAwayIndexLoader:
         iterator = super().get_iterator(dataset, training=training)
         if drop_index:
             return ThrowAwayIndexLoader(self, iterator, is_regression=False)
         else:
             return iterator
 
-    def _get_predict_nonlinearity(self):
+    def _get_predict_nonlinearity(self) -> Callable[..., Tensor]:
         nonlinearity = super()._get_predict_nonlinearity()
         if self.predict_nonlinearity == "auto" and len(self._criteria) == 1:
             criterion = getattr(self, self._criteria[0] + "_")
@@ -133,7 +145,7 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
                 return partial(Tensor.softmax, dim=1)
         return nonlinearity
 
-    def predict_proba(self, X):
+    def predict_proba(self, X: Any) -> np.ndarray:
         """Return the output of the module's forward method as a numpy.
 
         array. In case of cropped decoding returns averaged values for
@@ -177,7 +189,7 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
         else:
             return y_pred
 
-    def get_loss(self, y_pred, y_true, *args, **kwargs):
+    def get_loss(self, y_pred: Any, y_true: Any, *args: Any, **kwargs: Any) -> Tensor:
         """Return the loss for this batch by calling NeuralNet get_loss.
 
         A floating ``y_true`` with the shape of ``y_pred`` is read as class
@@ -213,7 +225,7 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
         y_true = _class_indices(y_pred, y_true)
         return NeuralNet.get_loss(self, y_pred, y_true, *args, **kwargs)
 
-    def predict(self, X):
+    def predict(self, X: Any) -> np.ndarray:
         """Return class labels for samples in X.
 
         Parameters
@@ -238,7 +250,17 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
         """
         return self.predict_proba(X).argmax(1)
 
-    def predict_trials(self, X, return_targets=True, *, loader_kwargs=None):
+    def predict_trials(
+        self,
+        X: BaseConcatDataset,
+        return_targets: bool = True,
+        *,
+        loader_kwargs: dict[str, Any] | None = None,
+    ) -> (
+        np.ndarray
+        | list[np.ndarray]
+        | tuple[np.ndarray | list[np.ndarray], np.ndarray | list[np.ndarray]]
+    ):
         """Create trialwise predictions from a cropped dataset.
 
         Parameters
@@ -297,12 +319,12 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
         )
 
     @property
-    def mode(self):
+    def mode(self) -> Literal["classification"]:
         return "classification"
 
     # Only add the 'accuracy' callback if we are not in cropped mode.
     @property
-    def _default_callbacks(self):
+    def _default_callbacks(self) -> list[tuple[str, Any]]:
         callbacks = list(super()._default_callbacks)
         if not self.cropped:
             callbacks.append(
@@ -319,7 +341,9 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
 
 
 # Helper of EEGClassifier.get_loss, below the class.
-def _class_indices(y_pred, y_true):
+def _class_indices(
+    y_pred: Tensor, y_true: Tensor | tuple[Any, ...] | list[Any]
+) -> Tensor | tuple[Any, ...] | list[Any]:
     """Cast a float target to int64 unless it has the shape of ``y_pred``.
 
     Window datasets slice targets out of the float32 signal, and labels read from
