@@ -58,7 +58,7 @@ Bug fixes
 ==========
 
 - :class:`braindecode.datasets.TUHAbnormal` with ``version="v3.0.1"`` (the default) reports ``version == "v3.0.1"`` in its description;
-  it was an empty string for absolute roots and raised ``IndexError`` for short ones (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  it was an empty string for absolute roots and raised ``IndexError`` for short ones (:gh:`1896` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
