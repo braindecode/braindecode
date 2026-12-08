@@ -54,6 +54,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
+  ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
+  (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).

@@ -211,6 +211,8 @@ class BIDSIterableDataset(IterableDataset):
                     pool.append((ds, idx))
                 except StopIteration:
                     end = True
+            if not pool:  # every remaining path was skipped or there were none
+                break
             i_pool = random.randint(0, len(pool) - 1)
             ds, idx = pool[i_pool]
             try:
