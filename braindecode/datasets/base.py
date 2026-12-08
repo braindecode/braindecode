@@ -2224,7 +2224,8 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     def _save_metadata(sub_dir, ds):
         if hasattr(ds, "metadata"):
             metadata_file_path = os.path.join(sub_dir, "metadata_df.pkl")
-            ds.metadata.to_pickle(metadata_file_path)
+            # lazy metadata is not a DataFrame and has no ``to_pickle`` method
+            pd.to_pickle(ds.metadata, metadata_file_path)
 
     @staticmethod
     def _save_description(sub_dir, description):
