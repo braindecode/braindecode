@@ -293,7 +293,9 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
                 y = np.array(y).reshape(-1, 1)
         return super().fit(X=X, y=y, **kwargs)
 
-    def get_loss(self, y_pred: Any, y_true: Any, *args: Any, **kwargs: Any) -> torch.Tensor:
+    def get_loss(
+        self, y_pred: Any, y_true: Any, *args: Any, **kwargs: Any
+    ) -> torch.Tensor:
         """Return the loss for this batch.
 
         A one-dimensional target of shape ``(batch,)`` is reshaped to
