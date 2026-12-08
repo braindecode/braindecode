@@ -5,6 +5,7 @@ import platform
 from datetime import datetime
 from pathlib import PureWindowsPath
 from typing import Literal
+from unittest import mock
 
 import pandas as pd
 import pytest
@@ -40,9 +41,11 @@ def test_mock_header_accepts_posix_and_windows_paths():
 )  # TODO: Fix this
 def test_parse_from_tuh_file_path():
     file_path = (
-        "v1.2.0/edf/01_tcp_ar/000/00000021/" "s004_2013_08_15/00000021_s004_t000.edf"
+        "v1.2.0/edf/01_tcp_ar/000/00000021/s004_2013_08_15/00000021_s004_t000.edf"
     )
-    description = _parse_description_from_file_path(file_path, version="v1.2.0", ds_name="tuh")
+    description = _parse_description_from_file_path(
+        file_path, version="v1.2.0", ds_name="tuh"
+    )
     assert len(description) == 8
     assert description["path"] == file_path
     assert description["year"] == 2013
@@ -91,10 +94,9 @@ def test_parse_from_tuh_abnormal_file_path():
     additional_description = TUHAbnormal._parse_additional_description_from_file_path(
         file_path
     )
-    assert len(additional_description) == 3
+    assert len(additional_description) == 2
     assert additional_description["pathological"]
     assert not additional_description["train"]
-    assert additional_description["version"] == "v2.0.0"
 
     file_path = (
         "v2.0.0/edf/train/normal/01_tcp_ar/107/00010782/"
@@ -103,10 +105,26 @@ def test_parse_from_tuh_abnormal_file_path():
     additional_description = TUHAbnormal._parse_additional_description_from_file_path(
         file_path
     )
-    assert len(additional_description) == 3
+    assert len(additional_description) == 2
     assert not additional_description["pathological"]
     assert additional_description["train"]
-    assert additional_description["version"] == "v2.0.0"
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_tuh_abnormal_v3_keeps_version(tmp_path):
+    """v3.0.1 paths are one level deep: the version must not come from a path index."""
+    hdr = b"0       aaaaaaav M 01-JAN-1978 aaaaaaav Age:37".ljust(88)
+    edf_dir = tmp_path / "v3.0.1" / "edf" / "train" / "normal" / "01_tcp_ar"
+    edf_dir.mkdir(parents=True)
+    edf = edf_dir / "aaaaaaav_s004_t000.edf"
+    edf.write_bytes(hdr)
+    edf.with_name(edf.stem + "_date.txt").write_text(
+        '{"year": 2015, "month": 1, "day": 2}'
+    )
+    with mock.patch("mne.io.read_raw_edf", new=_fake_raw):
+        ds = TUHAbnormal(str(tmp_path), on_missing_files="warn")
+    assert ds.description["version"].tolist() == ["v3.0.1"]
+    assert ds.description["train"].tolist() == [True]
 
 
 # Skip if OS is Windows
@@ -434,7 +452,9 @@ def test_tuh_date_fif_cannot_store_stays_in_description(tmp_path, date, year):
         mock.patch("mne.io.read_raw_edf", new=_fake_raw),
         mock.patch("braindecode.datasets.tuh._read_edf_header", return_value=header),
     ):
-        ds = TUH._create_dataset(pd.Series({"path": path, **date}), None, False, False, False, False)
+        ds = TUH._create_dataset(
+            pd.Series({"path": path, **date}), None, False, False, False, False
+        )
     BaseConcatDataset([ds]).save(str(tmp_path))  # FIF refuses dates before 1901-12-13
     reloaded = load_concat_dataset(tmp_path, preload=False)
     assert reloaded.description["year"].tolist() == [year]
