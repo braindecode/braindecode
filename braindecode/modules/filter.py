@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+import numpy as np
 import torch
 from mne.filter import _check_coefficients, create_filter
 from mne.utils import warn
@@ -269,6 +270,9 @@ class FilterBankLayer(nn.Module):
             )
             if not self.method_iir:
                 # FIR filter
+                if phase == "zero-double":
+                    # MNE applies h forward then backward: response h * h.
+                    filt = np.convolve(filt, filt)
                 filt = from_numpy(filt).float()
                 self.fir_list.append(nn.Parameter(filt, requires_grad=False))
                 fir_a = torch.nn.functional.pad(
