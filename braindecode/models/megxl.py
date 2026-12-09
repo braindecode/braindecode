@@ -406,6 +406,12 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
                 )
             channel_positions = channel_positions.to(device=codes.device)
             valid = (channel_positions != -0.1).any(dim=-1)
+            mag, grad = channel_positions[..., 6], channel_positions[..., 7]
+            one_hot = ((mag == 1) & (grad == 0)) | ((mag == 0) & (grad == 1))
+            if (valid & ~one_hot).any():
+                raise ValueError(
+                    "Sensor type indicators must be one-hot on valid channels."
+                )
             count = valid.sum(dim=1, keepdim=True).unsqueeze(-1)
             if (count == 0).any():
                 raise ValueError("Each recording needs at least one valid channel.")
@@ -418,7 +424,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
             xyz = xyz / scale_sq.masked_fill(scale_sq == 0, 1).sqrt()
             xyz = xyz.to(self.position_freqs)
             abc = channel_positions[..., 3:6].to(self.orientation_freqs)
-            sensor_type = (channel_positions[..., 6] == 1).long()
+            sensor_type = (mag == 1).long()
         xyz = self.flatten_sensor_batch(xyz)
         # (n_chans, 3) -> (batch, n_chans, 3) -> (batch * n_chans, 3)
         abc = self.flatten_sensor_batch(abc)

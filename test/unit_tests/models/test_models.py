@@ -7790,6 +7790,7 @@ def test_megxl_padded_montages():
     x = torch.randn(2, 4, 25)
     positions = torch.randn(2, 4, 8)
     positions[..., 6:] = torch.tensor([1.0, 0.0])
+    positions[1, ::2, 6:] = torch.tensor([0.0, 1.0])
     positions[0, 1::2] = -0.1
     mask = torch.rand(2, 4, 3) > 0.5
     token = torch.randn(model.latent_dim)
@@ -7797,11 +7798,18 @@ def test_megxl_padded_montages():
     assert features[0, 1::2].count_nonzero() == 0
     perturbed = x.clone()
     perturbed[0, 1::2] = torch.randn_like(perturbed[0, 1::2]) * 100
-    torch.testing.assert_close(model.encode(perturbed, mask, token, positions), features)
+    torch.testing.assert_close(
+        model.encode(perturbed, mask, token, positions), features
+    )
     with pytest.raises(ValueError, match="at least one valid"):
         model.encode(x, channel_positions=torch.full_like(positions, -0.1))
     with pytest.raises(ValueError, match="shape"):
         model.encode(x, channel_positions=positions[..., :6])
+    for flags in ([0, 0], [1, 1], [0.5, 0.5]):
+        malformed = positions.clone()
+        malformed[0, 0, 6:] = torch.tensor(flags)
+        with pytest.raises(ValueError, match="one-hot"):
+            model.encode(x, channel_positions=malformed)
     for i, idx in enumerate(([2, 0], [1, 3, 0, 2])):
         expected = model.encode(
             x[i : i + 1, idx], mask[i : i + 1, idx], token, positions[i : i + 1, idx]
