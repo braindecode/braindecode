@@ -114,7 +114,7 @@ if TYPE_CHECKING:
     from .tinymyo import TinyMyo
     from .tmsanet import TMSANet
     from .tsinception import TSception
-    from .universal_brain import UniversalBrainBaseEEG
+    from .universal_brain import UniversalBrainBase, UniversalBrainBaseEEG
     from .usleep import USleep
     from .util import (
         _init_models_dict,

@@ -62,7 +62,7 @@ def _net(module, collate_fn=pad_channels_collate, **kwargs):
 
 # Backbones that need metadata of each recording to run on fewer channels than
 # they were built with; without it the input contract refuses the channel count.
-_MISSING_METADATA = {"PopulationTransformer", "Labram", "MAPA"}
+_MISSING_METADATA = {"PopulationTransformer", "Labram", "MAPA", "UniversalBrainBaseEEG"}
 
 
 def _collate_native_metadata(batch):

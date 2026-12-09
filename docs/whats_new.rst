@@ -28,7 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
-- Add :class:`braindecode.models.UniversalBrainBaseEEG` for EEG classification and extraction of pretrained patch and register tokens. Compare them with
+- Add :class:`braindecode.models.UniversalBrainBase` for pretrained EEG, MEG, iEEG, fNIRS and fMRI features
+  (see :doc:`universal_brain_modalities`) and :class:`braindecode.models.UniversalBrainBaseEEG` for EEG classification and extraction of pretrained patch and register tokens. Compare them with
   signal features in :doc:`the stimulus-decoding tutorial <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901`).
 
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
