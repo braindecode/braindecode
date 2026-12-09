@@ -7769,3 +7769,57 @@ def test_output_shape_follows_a_replaced_head(cls, n_times):
     model = cls(n_outputs=5, n_times=n_times, sfreq=2000.0)
     model.final_layer = nn.Linear(model.final_layer.in_features, 7)
     assert model.get_output_shape()[-1] == 7
+
+
+def test_megxl_padded_montages():
+    model = _megxl()
+    x = torch.randn(2, 4, 25)
+    positions = torch.randn(2, 4, 8)
+    positions[..., 6:] = torch.tensor([1.0, 0.0])
+    positions[0, 1::2] = -0.1
+    mask = torch.rand(2, 4, 3) > 0.5
+    token = torch.randn(model.latent_dim)
+    features = model.encode(x, mask, token, positions)
+    assert features[0, 1::2].count_nonzero() == 0
+    perturbed = x.clone()
+    perturbed[0, 1::2] = torch.randn_like(perturbed[0, 1::2]) * 100
+    torch.testing.assert_close(model.encode(perturbed, mask, token, positions), features)
+    with pytest.raises(ValueError, match="at least one valid"):
+        model.encode(x, channel_positions=torch.full_like(positions, -0.1))
+    with pytest.raises(ValueError, match="shape"):
+        model.encode(x, channel_positions=positions[..., :6])
+    for i, idx in enumerate(([2, 0], [1, 3, 0, 2])):
+        expected = model.encode(
+            x[i : i + 1, idx], mask[i : i + 1, idx], token, positions[i : i + 1, idx]
+        )
+        torch.testing.assert_close(features[i, idx], expected[0], atol=1e-5, rtol=1e-5)
+    features.sum().backward()
+    assert model.position_projector.weight.grad.abs().sum() > 0
+
+
+def test_brainmodule_3d_linear_pool():
+    model = BrainModule(
+        chs_info=_make_chs_info(4),
+        n_outputs=2,
+        n_times=12,
+        hidden_dim=4,
+        depth=1,
+        use_merger=True,
+        n_virtual_channels=3,
+        merger_spatial_dims=3,
+        time_agg_out="linear",
+    ).eval()
+    x = torch.randn(2, 4, 12)
+    logits = model(x)
+    xyz = np.stack([c["loc"][:3] for c in model.chs_info])
+    np.testing.assert_allclose(
+        model.channel_positions.numpy(), (xyz - xyz.min(0)) / np.ptp(xyz, axis=0)
+    )
+    grid = torch.cartesian_prod(*[model.merger.embedding.pos] * 3)
+    phase = (model.channel_positions + 0.2) @ grid.T
+    weights = (
+        model.merger.heads @ torch.cat([phase.cos(), phase.sin()], -1).T
+    ).softmax(-1)
+    hidden = model.encoder(model.input_projection(weights @ x))
+    pooled = (hidden * model.final_layer[0].weight).sum(-1) + model.final_layer[0].bias
+    torch.testing.assert_close(logits, model.final_layer[2](pooled))

@@ -69,6 +69,10 @@ The following components are licensed under the MIT License:
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
 
+The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
+conversion follow the MIT-licensed NeuralTrain reference in
+`facebookresearch/neuroai`, copyright Meta Platforms, Inc. and affiliates.
+
 The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
 `seanet.py` module holds its SEANet codec, derived from Meta's
 `facebookresearch/encodec` (MIT). The `quantization.py` module holds the
