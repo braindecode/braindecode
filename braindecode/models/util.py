@@ -1246,6 +1246,15 @@ def resolve_channel_indices(
     return cast(list[int], indices)
 
 
+def _positions_from_tensor(chs_info: torch.Tensor) -> torch.Tensor:
+    xy = chs_info[:, :2]
+    # Preserve the floor and backward intermediates at small half spans.
+    if xy.dtype == torch.float16 or xy.dtype == torch.bfloat16:
+        xy = xy.float()
+    mn, mx = xy.amin(dim=0), xy.amax(dim=0)
+    return ((xy - mn) / (mx - mn).clamp_min(1e-9)).to(chs_info.dtype)
+
+
 def positions_from_chs_info(
     chs_info: list[dict] | torch.Tensor,
 ) -> np.ndarray | torch.Tensor:
@@ -1274,16 +1283,15 @@ def positions_from_chs_info(
         convert metres to millimetres.
     """
     if isinstance(chs_info, torch.Tensor):
-        xy = chs_info[:, :2]
-        # Preserve the floor and backward intermediates at small half spans.
-        if xy.dtype == torch.float16 or xy.dtype == torch.bfloat16:
-            xy = xy.float()
-        mn, mx = xy.amin(dim=0), xy.amax(dim=0)
-        return ((xy - mn) / (mx - mn).clamp_min(1e-9)).to(chs_info.dtype)
+        return _positions_from_tensor(chs_info)
     xyz = np.array([ch["loc"][:3] for ch in chs_info], dtype=float)
     xy = xyz[:, :2]
     mn, mx = xy.min(axis=0), xy.max(axis=0)
     return (xy - mn) / np.maximum(mx - mn, 1e-9)
+
+
+# TorchScript accepts tensor inputs only; eager callers can also pass MNE metadata.
+positions_from_chs_info.__prepare_scriptable__ = lambda: _positions_from_tensor
 
 
 def has_valid_locations(chs_info: list[dict] | torch.Tensor) -> bool:
