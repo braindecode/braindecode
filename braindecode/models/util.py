@@ -973,6 +973,11 @@ models_mandatory_parameters: list[
         # 10 one-second tokens of the released model's 19 channels at 256 Hz
         {"n_chans": 19, "n_times": 2560, "sfreq": 256.0},
     ),
+    (
+        "UniversalBrainBaseEEG",
+        ["n_chans", "n_outputs"],
+        {"sfreq": 200.0, "n_layers": 1},
+    ),
     ("Guetschel2026", ["chs_info", "n_outputs", "n_times"], {"sfreq": 200.0}),
     (
         "FNIRSNet",

@@ -21,8 +21,6 @@ data and 522 MB of weights once. CPU inference works.
 # event names. Selecting by name avoids relying on trigger numbers that differ
 # across distributions. The FIF also contains MEG and a stimulus channel.
 
-from pathlib import Path
-
 import matplotlib.pyplot as plt
 import mne
 import numpy as np
@@ -38,7 +36,7 @@ from sklearn.preprocessing import RobustScaler, StandardScaler
 from torch.utils.data import DataLoader
 
 from braindecode.datasets import create_from_mne_epochs
-from braindecode.models.universal_brain import load_universal_brain_eeg_encoder
+from braindecode.models import UniversalBrainBaseEEG
 
 url = "https://s3.amazonaws.com/openneuro.org/ds000248/sub-01/meg/"
 prefix = "sub-01_task-audiovisual_run-01"
@@ -78,13 +76,6 @@ raw.apply_function(
     picks="all",
     channel_wise=False,
 )
-xyz = np.array([ch["loc"][:3] for ch in raw.info["chs"]])
-known = np.isfinite(xyz).all(axis=1) & np.any(xyz != 0, axis=1)
-trans = mne.read_trans(Path(mne.__file__).parent / "data/fsaverage/fsaverage-trans.fif")
-xyz[known] = mne.transforms.apply_trans(trans, xyz[known])
-xyz[~known] = 0  # learned unknown-position embedding
-positions = torch.as_tensor(xyz, dtype=torch.float32)
-
 # %%
 # Make one Braindecode window per stimulus
 # ----------------------------------------
@@ -123,20 +114,21 @@ print(f"{len(windows)} trials, {len(raw.ch_names)} EEG channels")
 # even when recordings have different channel counts.
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-encoder = load_universal_brain_eeg_encoder(
+encoder = UniversalBrainBaseEEG.from_base_checkpoint(
     hf_hub_download(
         "facebook/universal-brain-base",
         "model.safetensors",
         revision="13bd400448a5805f33934b1a6b75c422bdb9c5ce",
-    )
+    ),
+    chs_info=epochs.info["chs"],
+    sfreq=200.0,
+    n_outputs=4,
 ).to(device)
 features = {"EEG samples": [], "Patch tokens": [], "Register tokens": []}
 targets = []
 with torch.inference_mode():
     for x, y, _ in DataLoader(windows, batch_size=4, shuffle=False):
-        tokens, registers = encoder(
-            x.to(device), positions.to(device).expand(len(x), -1, -1)
-        )
+        tokens, registers = encoder.encode(x.to(device))
         for name, value in zip(features, (x, tokens, registers)):
             features[name].append(value.flatten(1).cpu().numpy())
         targets.append(y.numpy())
