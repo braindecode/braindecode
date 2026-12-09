@@ -6902,15 +6902,28 @@ def test_megxl_min_rms_floors_the_scale_each_channel_is_divided_by():
 
 @pytest.mark.network
 @pytest.mark.huggingface
-def test_megxl_pretrained_matches_the_release():
-    """The re-hosted weights give the codes and features of ``meg-xl-med-v2.ckpt``
-    (pnpl/MEG-XL@79838987), on the 306 saved channels."""
+@pytest.mark.parametrize(
+    "revision,expected",
+    [
+        (
+            "0446ce5d77d0d0297e59e3a536b2e44f30815eb5",
+            [1.061779, -2.169349, 1.731128, -0.373779, 0.119500],
+        ),
+        (
+            "595cfd2be147156c414666464be38fdbbded8a4e",
+            [-1.006081, -1.227999, 2.090005, 0.236679, -6.410137],
+        ),
+    ],
+    ids=["v2", "paper"],
+)
+def test_megxl_pretrained_matches_the_release(revision, expected):
+    """Both releases reproduce tokenizer codes and their own 306-channel features."""
     pytest.importorskip("huggingface_hub")
     from braindecode.models import MEGXL
 
     model = MEGXL.from_pretrained(
         "braindecode/megxl-pretrained",
-        revision="0446ce5d77d0d0297e59e3a536b2e44f30815eb5",
+        revision=revision,
         n_outputs=2,
         n_times=100,
     ).eval()
@@ -6922,8 +6935,9 @@ def test_megxl_pretrained_matches_the_release():
         [145, 191, 203, 33, 26, 119],
         [13, 155, 141, 211, 160, 224],
     ]
-    expected = torch.tensor([1.061779, -2.169349, 1.731128, -0.373779, 0.119500])
-    torch.testing.assert_close(features[0, :5], expected, rtol=0, atol=1e-5)
+    torch.testing.assert_close(
+        features[0, :5], torch.tensor(expected), rtol=0, atol=1e-5
+    )
 
 
 def _bbl(**kwargs):

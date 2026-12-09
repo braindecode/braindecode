@@ -113,9 +113,9 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
             from braindecode.models import MEGXL
             model = MEGXL.from_pretrained("braindecode/megxl-pretrained", chs_info=raw.info["chs"], n_outputs=2)
 
-        For the original paper weights, convert ``pnpl/MEG-XL/meg-xl-med.ckpt``
-        with ``scripts/convert_megxl.py`` and pass the output directory to
-        ``from_pretrained``.
+        Load the original paper checkpoint with the same montage and head arguments::
+
+            model = MEGXL.from_pretrained("braindecode/megxl-pretrained", revision="595cfd2be147156c414666464be38fdbbded8a4e", chs_info=raw.info["chs"], n_outputs=2)
 
         Input is expected at 50 Hz, preprocessed as in the authors' code
         (0.1-40 Hz band-pass, baseline correction and robust scaling per 3 s
