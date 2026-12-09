@@ -2,6 +2,7 @@
 #
 # License: BSD (3-clause)
 import pickle
+from types import SimpleNamespace
 
 import mne
 import numpy as np
@@ -10,6 +11,9 @@ import pytest
 from braindecode.datasets.base import BaseConcatDataset
 from braindecode.datasets.sleep_physio_challe_18 import (
     SleepPhysionetChallenge2018 as PC18,
+)
+from braindecode.datasets.sleep_physio_challe_18 import (
+    _convert_wfdb_anns_to_mne_annotations,
 )
 from braindecode.datasets.sleep_physionet import SleepPhysionet
 
@@ -156,3 +160,77 @@ def test_crop_wake_keeps_full_last_annotation(
     assert crop_kwargs["tmin"] == pytest.approx(expected_tmin)
     assert crop_kwargs["tmax"] == pytest.approx(expected_tmax)
     assert crop_kwargs.get("include_tmax") is False
+
+
+def _stage_annots(samples):
+    return SimpleNamespace(
+        chan=np.zeros(len(samples), dtype=int),
+        sample=np.array(samples),
+        fs=1.0,
+        aux_note=["N2", "N3", "W"][: len(samples)],
+    )
+
+
+def test_pc18_stage_durations():
+    # A stage lasts until the next one, the last one for the whole 30 s epochs
+    # left in the recording; a partial last epoch is not a stage.
+    annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]), 200.0)
+    np.testing.assert_array_equal(annots.duration, [30, 60, 90])
+    annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([0, 30, 90]), 110.0)
+    np.testing.assert_array_equal(annots.duration, [30, 60])
+    for samples in ([60, 30], [30, 30]):
+        with pytest.raises(ValueError, match=r"positive durations; got \[-?\d"):
+            _convert_wfdb_anns_to_mne_annotations(_stage_annots(samples), 200.0)
+    # A stage starting at or after the end has no data; the one before it ends
+    # on the recording's last whole epoch, not at the dropped onset.
+    with pytest.warns(RuntimeWarning, match=r"at or after the recording end"):
+        annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([30, 230]), 200.0)
+    np.testing.assert_array_equal(annots.duration, [150])
+    with pytest.warns(RuntimeWarning, match=r"at or after the recording end"):
+        annots = _convert_wfdb_anns_to_mne_annotations(_stage_annots([230, 260]), 200.0)
+    assert len(annots) == 0
+    # Exactly one epoch (6000 samples at 200 Hz) is left, although the seconds
+    # 1053.995 - 1023.995 round to 29.999999999999886.
+    annots = SimpleNamespace(
+        chan=np.zeros(2, dtype=int),
+        sample=np.array([0, 204799]),
+        fs=200,
+        aux_note=["N2", "W"],
+    )
+    annots = _convert_wfdb_anns_to_mne_annotations(annots, 210799 / 200)
+    np.testing.assert_allclose(annots.duration, [1023.995, 30])
+
+
+def test_pc18_last_stage_fits_the_resampled_recording(monkeypatch):
+    import pandas as pd
+    import wfdb
+
+    from braindecode.preprocessing import Preprocessor, create_windows_from_events
+
+    # 95.005 s at 200 Hz: resampling to 100 Hz rounds the sample count down.
+    record = SimpleNamespace(
+        p_signal=np.zeros((19001, 7)),
+        units=["uV"] * 7,
+        sig_name=[f"EEG{i}" for i in range(7)],
+        fs=200,
+    )
+    monkeypatch.setattr(wfdb.io, "rdrecord", lambda *args, **kwargs: record)
+    monkeypatch.setattr(wfdb, "rdann", lambda *args, **kwargs: _stage_annots([0, 30]))
+    pc18 = PC18.__new__(PC18)
+    pc18.info_df = pd.DataFrame({"Record": ["tr00-0001"], "Age": [50], "Sex": ["F"]})
+    ds = pc18._load_raw(
+        0,
+        ["tr00-0001.mat"],
+        "tr00-0001.arousal",
+        True,
+        [Preprocessor("resample", sfreq=100)],
+    )
+    np.testing.assert_array_equal(ds.raw.annotations.duration, [30, 60])
+    windows = create_windows_from_events(
+        BaseConcatDataset([ds]),
+        0,
+        0,
+        window_size_samples=3000,
+        window_stride_samples=3000,
+    )
+    assert len(windows) == 3  # one 30 s window in the first stage, two in the last

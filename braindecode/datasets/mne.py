@@ -120,7 +120,8 @@ def create_from_mne_epochs(
     list_of_epochs : array-like
         list of mne.Epochs
     window_size_samples : int
-        window size
+        window size, at most the number of samples of every epoch; a longer
+        window raises ``ValueError``
     window_stride_samples : int
         stride between windows
     drop_last_window : bool
@@ -146,6 +147,13 @@ def create_from_mne_epochs(
         This allows identifying windows that fall outside of the valid
         signal range. Defaults to True.
 
+    Notes
+    -----
+    ``i_start_in_trial`` and ``i_stop_in_trial`` count from ``epochs.events``
+    plus ``tmin``. They are recording positions only for epochs cut from one raw
+    with ``first_samp`` 0 and not decimated, resampled, time-shifted or
+    concatenated; ``mne.EpochsArray`` events are not recording positions.
+
     Returns
     -------
     windows_datasets : BaseConcatDataset
@@ -156,12 +164,31 @@ def create_from_mne_epochs(
     from ..preprocessing.windowers import _check_windowing_arguments
 
     _check_windowing_arguments(0, 0, window_size_samples, window_stride_samples)
+    # Unlike the other windowers, a window here needs a fixed size and stride.
+    if not all(
+        isinstance(v, (int, np.integer))
+        for v in (window_size_samples, window_stride_samples)
+    ):
+        raise ValueError(
+            "create_from_mne_epochs needs int window_size_samples and "
+            f"window_stride_samples, got {window_size_samples!r} and "
+            f"{window_stride_samples!r}."
+        )
 
     if descriptions is not None:
         if len(descriptions) != len(list_of_epochs):
             raise ValueError(
                 f"length of 'list_of_epochs' ({len(list_of_epochs)}) and "
                 f"'descriptions' ({len(descriptions)}) has to match"
+            )
+
+    # Before any data is copied or windowed. Compared rather than subtracted:
+    # an unsigned integer would wrap around.
+    for i, epochs in enumerate(list_of_epochs):
+        if window_size_samples > len(epochs.times):
+            raise ValueError(
+                f"window_size_samples ({window_size_samples}) exceeds the "
+                f"epoch length of list_of_epochs[{i}] ({len(epochs.times)})"
             )
 
     list_of_windows_ds = []
@@ -172,7 +199,10 @@ def create_from_mne_epochs(
         if not epochs.preload:
             epochs = epochs.copy().drop_bad()
         event_descriptions = epochs.events[:, 2]
-        original_trial_starts = epochs.events[:, 0]
+        # An epoch's data starts tmin after its event, at the sample MNE rounds to.
+        original_trial_starts = epochs.events[:, 0] + round(
+            epochs.times[0] * epochs.info["sfreq"]
+        )
         stop = len(epochs.times) - window_size_samples
 
         # already includes last incomplete window start

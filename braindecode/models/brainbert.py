@@ -23,6 +23,7 @@ from braindecode.functional import (
     sinusoidal_positional_encoding,
     spectral_input,
     unpack_channels,
+    zscore,
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
@@ -453,7 +454,7 @@ class _STFTSpectrogram(nn.Module):
         # The time axis is -2. The z-score and the trimming happen in the order
         # the recipe dictates (see the class docstring).
         if self.normalizing == "zscore" and self.zscore_before_clip:
-            mag = self._zscore(mag)
+            mag = zscore(mag, dim=-2)
             # upstream stft.py: a flat (e.g. dead) channel becomes ones. Written
             # branch-free so torch.export sees no data-dependent guard.
             degenerate = mag.flatten(start_dim=-2).std(dim=-1) == 0
@@ -461,17 +462,9 @@ class _STFTSpectrogram(nn.Module):
         if self.clip:
             mag = mag[..., self.clip : -self.clip, :]
         if self.normalizing == "zscore" and not self.zscore_before_clip:
-            mag = self._zscore(mag)
+            mag = zscore(mag, dim=-2)
         # upstream stft.py: NaNs surviving the statistics are zeroed, not kept.
         return torch.nan_to_num(mag, nan=0.0).to(x)
-
-    @staticmethod
-    def _zscore(mag: torch.Tensor) -> torch.Tensor:
-        """Per-bin z-score over time (ddof=0); zero standard deviations become one."""
-        mean = mag.mean(dim=-2, keepdim=True)
-        std = mag.std(dim=-2, unbiased=False, keepdim=True)
-        std = std.masked_fill(std == 0, 1.0)
-        return (mag - mean) / std
 
 
 class _BrainBERTInputEmbedding(nn.Module):

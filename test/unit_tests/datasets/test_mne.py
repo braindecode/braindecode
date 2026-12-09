@@ -247,6 +247,62 @@ def test_create_from_mne_epochs_descriptions_length_mismatch(epochs_for_params):
         )
 
 
+@pytest.mark.parametrize("window_size_samples", [101, np.uint16(101)])
+@pytest.mark.parametrize("drop_last_window", [True, False])
+def test_create_from_mne_epochs_rejects_window_longer_than_epoch(
+    epochs_for_params, drop_last_window, window_size_samples
+):
+    longer = mne.EpochsArray(
+        np.zeros((1, 4, 120)), epochs_for_params.info, tmin=0, baseline=None
+    )
+    match = r"window_size_samples \(101\).*list_of_epochs\[1\] \(100\)"
+    with pytest.raises(ValueError, match=match):
+        create_from_mne_epochs(
+            [longer, epochs_for_params],
+            window_size_samples=window_size_samples,
+            window_stride_samples=50,
+            drop_last_window=drop_last_window,
+        )
+
+
+@pytest.mark.parametrize("size, stride", [(None, None), (50, {"a": 10})])
+def test_create_from_mne_epochs_rejects_non_int_window(epochs_for_params, size, stride):
+    with pytest.raises(ValueError, match="int window_size_samples and window_stride"):
+        create_from_mne_epochs(
+            [epochs_for_params],
+            window_size_samples=size,
+            window_stride_samples=stride,
+            drop_last_window=False,
+        )
+
+
+@pytest.mark.parametrize("tmin", [-0.21, -0.2, 0.0, 0.13, 0.29])
+def test_create_from_mne_epochs_window_starts_match_the_recording(tmin):
+    # Each sample holds its own index, so a window's first value is its start.
+    info = mne.create_info(["ramp"], sfreq=100, ch_types="eeg")
+    raw = mne.io.RawArray(np.arange(3000.0)[None], info, verbose=False)
+    events = np.array([[1000, 0, 1], [2000, 0, 2]])
+    epochs = mne.Epochs(
+        raw,
+        events,
+        tmin=tmin,
+        tmax=tmin + 0.99,
+        baseline=None,
+        preload=True,
+        verbose=False,
+    )
+    windows = create_from_mne_epochs(
+        [epochs],
+        window_size_samples=50,
+        window_stride_samples=25,
+        drop_last_window=True,
+    )
+    metadata = windows.get_metadata()
+    first = [windows[i][0][0, 0] for i in range(len(windows))]
+    np.testing.assert_array_equal(metadata["i_start_in_trial"], first)
+    np.testing.assert_array_equal(metadata["i_stop_in_trial"], np.add(first, 50))
+
+
 def test_create_from_mne_epochs_with_rejected_epochs():
     """Targets and data stay aligned when some epochs are rejected lazily."""
     sfreq = 100
