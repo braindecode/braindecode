@@ -12,7 +12,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -23,9 +23,7 @@ from torch import Tensor
 from torch.nn import CrossEntropyLoss
 from torch.utils.data import DataLoader
 
-if TYPE_CHECKING:
-    from .datasets import BaseConcatDataset
-
+from .datasets import BaseConcatDataset
 from .eegneuralnet import _EEGNeuralNet
 from .training.scoring import predict_trials
 from .util import ThrowAwayIndexLoader, update_estimator_docstring
@@ -107,7 +105,7 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
         *args: Any,
         criterion: type[torch.nn.Module] | torch.nn.Module = CrossEntropyLoss,
         cropped: bool = False,
-        callbacks: list[Any] | None = None,
+        callbacks: list[Any] | Literal["disable"] | None = None,
         iterator_train__shuffle: bool = True,
         iterator_train__drop_last: bool = True,
         aggregate_predictions: bool = True,
