@@ -94,7 +94,7 @@ class GroupedBatchSampler(Sampler[list[int]]):
 
     def __iter__(self):
         # Match the REVE recipe's independent random stream for each seed/epoch.
-        rng = random.Random(f"{self.seed}-{self.epoch}")
+        rng = random.Random(f"{self.seed}-{self.epoch}")  # nosec B311
         batches = []
         for indices, size in self._groups:
             shuffled = indices.copy()
