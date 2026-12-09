@@ -2,6 +2,7 @@
 #          Sarthak Tayal <sarthaktayal2@gmail.com>
 #
 # License: BSD-3
+import torch
 from einops.layers.torch import Rearrange
 from torch import nn
 from torch.nn.utils.parametrize import register_parametrization
@@ -85,12 +86,12 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model parameters
         n_filters_time: int = 2,
         kernel_length: int = 16,
@@ -101,7 +102,7 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
         drop_prob: float = 0.4,
         tcn_dilatation: int = 1,
         activation: type[nn.Module] = nn.ELU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -244,7 +245,7 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
         )
 
     @deprecated_forward_kwargs(input="x")
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:
             x = module(x)

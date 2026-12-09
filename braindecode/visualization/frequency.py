@@ -21,9 +21,11 @@ in :mod:`braindecode.visualization.attribution`.
 import numpy as np
 import torch
 from skorch.utils import to_numpy, to_tensor
+from torch import nn
+from torch.utils.data import Dataset
 
 
-def amplitude_gradients(model, x):
+def amplitude_gradients(model: nn.Module, x: torch.Tensor | np.ndarray) -> np.ndarray:
     """Per-batch amplitude gradients.
 
     Parameters
@@ -68,7 +70,9 @@ def amplitude_gradients(model, x):
     return grads_per_output
 
 
-def amplitude_gradients_per_trial(model, dataset, batch_size):
+def amplitude_gradients_per_trial(
+    model: nn.Module, dataset: Dataset, batch_size: int
+) -> np.ndarray:
     """Concatenated :func:`amplitude_gradients` over every trial in a dataset.
 
     Parameters

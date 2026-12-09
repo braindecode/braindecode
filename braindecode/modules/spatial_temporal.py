@@ -72,7 +72,9 @@ class SpatialTemporalBlock(nn.Module):
         longer sequence rebuilds it.
     """
 
-    def __init__(self, n_dim, n_head, dropout, rope_positions=240):
+    def __init__(
+        self, n_dim: int, n_head: int, dropout: float, rope_positions: int = 240
+    ) -> None:
         super().__init__()
         self.pre_attn_norm = RMSNorm(n_dim, eps=1e-6)
         self.time_attn = _MultiHeadAttentionRoPE(

@@ -8,6 +8,8 @@
 # models that run an EnCodec SEANet (BrainOmni, BBL).
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -22,8 +24,14 @@ class SEANetConv1d(nn.Module):
     """
 
     def __init__(
-        self, in_channels, out_channels, kernel_size, stride=1, dilation=1, causal=False
-    ):
+        self,
+        in_channels: int,
+        out_channels: int,
+        kernel_size: int,
+        stride: int = 1,
+        dilation: int = 1,
+        causal: bool = False,
+    ) -> None:
         super().__init__()
         self.conv = weight_norm(
             nn.Conv1d(in_channels, out_channels, kernel_size, stride, dilation=dilation)
@@ -57,7 +65,14 @@ class SEANetConv1d(nn.Module):
 class SEANetConvTranspose1d(nn.Module):
     """Weight-normed ConvTranspose1d trimmed as EnCodec (all on the right if causal)."""
 
-    def __init__(self, in_channels, out_channels, kernel_size, stride, causal=False):
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        kernel_size: int,
+        stride: int,
+        causal: bool = False,
+    ) -> None:
         super().__init__()
         self.convtr = weight_norm(
             nn.ConvTranspose1d(in_channels, out_channels, kernel_size, stride)
@@ -77,7 +92,7 @@ class SEANetConvTranspose1d(nn.Module):
 class SEANetLSTM(nn.Module):
     """Two-layer LSTM with a skip connection over ``(batch, dim, time)``."""
 
-    def __init__(self, dimension: int):
+    def __init__(self, dimension: int) -> None:
         super().__init__()
         self.lstm = nn.LSTM(dimension, dimension, 2)
 
@@ -106,7 +121,14 @@ class SEANetResBlock(nn.Module):
         Left padding only.
     """
 
-    def __init__(self, dim, dilation=1, compress=2, true_skip=False, causal=False):
+    def __init__(
+        self,
+        dim: int,
+        dilation: int = 1,
+        compress: int = 2,
+        true_skip: bool = False,
+        causal: bool = False,
+    ) -> None:
         super().__init__()
         hidden = dim // compress
         self.block = nn.Sequential(
@@ -156,18 +178,18 @@ class SEANetEncoder(nn.Sequential):
 
     def __init__(
         self,
-        dim,
-        n_filters,
-        ratios,
-        kernel_size,
-        last_kernel_size,
-        in_channels=1,
-        n_residual_layers=1,
-        dilation_base=2,
-        compress=2,
-        true_skip=False,
-        causal=False,
-    ):
+        dim: int,
+        n_filters: int,
+        ratios: Sequence[int],
+        kernel_size: int,
+        last_kernel_size: int,
+        in_channels: int = 1,
+        n_residual_layers: int = 1,
+        dilation_base: int = 2,
+        compress: int = 2,
+        true_skip: bool = False,
+        causal: bool = False,
+    ) -> None:
         layers = [SEANetConv1d(in_channels, n_filters, kernel_size, causal=causal)]
         mult = 1
         for ratio in reversed(ratios):
@@ -204,18 +226,18 @@ class SEANetDecoder(nn.Sequential):
 
     def __init__(
         self,
-        dim,
-        n_filters,
-        ratios,
-        kernel_size,
-        last_kernel_size,
-        out_channels=1,
-        n_residual_layers=1,
-        dilation_base=2,
-        compress=2,
-        true_skip=False,
-        causal=False,
-    ):
+        dim: int,
+        n_filters: int,
+        ratios: Sequence[int],
+        kernel_size: int,
+        last_kernel_size: int,
+        out_channels: int = 1,
+        n_residual_layers: int = 1,
+        dilation_base: int = 2,
+        compress: int = 2,
+        true_skip: bool = False,
+        causal: bool = False,
+    ) -> None:
         mult = 2 ** len(ratios)
         layers = [SEANetConv1d(dim, mult * n_filters, kernel_size, causal=causal)]
         layers += [SEANetLSTM(mult * n_filters)]

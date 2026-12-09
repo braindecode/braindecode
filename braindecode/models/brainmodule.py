@@ -336,7 +336,7 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         # GLU gates (optional)
         glu: int = 2,
         glu_context: int = 1,
-    ):
+    ) -> None:
         # Initialize EEGModuleMixin
         super().__init__(
             n_outputs=n_outputs,

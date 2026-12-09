@@ -9,6 +9,9 @@ Sampler classes.
 #
 # License: BSD (3-clause)
 
+from collections.abc import Iterator
+from typing import Any
+
 import numpy as np
 import pandas as pd
 from sklearn.utils import check_random_state
@@ -99,7 +102,11 @@ class RecordingSampler(Sampler):
         Number of recordings available.
     """
 
-    def __init__(self, metadata, random_state=None):
+    def __init__(
+        self,
+        metadata: pd.DataFrame,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         self.metadata = metadata
         self.info = self._init_info(metadata)
         self.rng = check_random_state(random_state)
@@ -119,12 +126,12 @@ class RecordingSampler(Sampler):
         """
         return _group_windows_by_recording(metadata, required_keys)
 
-    def sample_recording(self):
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index."""
         # XXX docstring missing
         return self.rng.choice(self.n_recordings)
 
-    def sample_window(self, rec_ind=None):
+    def sample_window(self, rec_ind: int | None = None) -> tuple[int, int]:
         """Return a specific window."""
         # XXX docstring missing
         if rec_ind is None:
@@ -132,11 +139,11 @@ class RecordingSampler(Sampler):
         win_ind = self.rng.choice(self.info.iloc[rec_ind]["index"])
         return win_ind, rec_ind
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator:
         raise NotImplementedError
 
     @property
-    def n_recordings(self):
+    def n_recordings(self) -> int:
         return self.info.shape[0]
 
 
@@ -175,10 +182,10 @@ class DistributedRecordingSampler(DistributedSampler):
 
     def __init__(
         self,
-        metadata,
-        random_state=None,
-        **kwargs,
-    ):
+        metadata: pd.DataFrame,
+        random_state: np.random.RandomState | int | None = None,
+        **kwargs: Any,
+    ) -> None:
         self.metadata = metadata
         self.info = self._init_info(metadata)
         self.rng = check_random_state(random_state)
@@ -208,7 +215,7 @@ class DistributedRecordingSampler(DistributedSampler):
         """
         return _group_windows_by_recording(metadata, required_keys)
 
-    def sample_recording(self):
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index.
         super().__iter__() contains indices of datasets specific to the current process
         determined by the DistributedSampler
@@ -216,7 +223,7 @@ class DistributedRecordingSampler(DistributedSampler):
         # XXX docstring missing
         return self.rng.choice(list(super().__iter__()))
 
-    def sample_window(self, rec_ind=None):
+    def sample_window(self, rec_ind: int | None = None) -> tuple[int, int]:
         """Return a specific window."""
         # XXX docstring missing
         if rec_ind is None:
@@ -225,7 +232,7 @@ class DistributedRecordingSampler(DistributedSampler):
         return win_ind, rec_ind
 
     @property
-    def n_recordings(self):
+    def n_recordings(self) -> int:
         return super().__len__()
 
 
@@ -259,8 +266,13 @@ class SequenceSampler(RecordingSampler):
     """
 
     def __init__(
-        self, metadata, n_windows, n_windows_stride, randomize=False, random_state=None
-    ):
+        self,
+        metadata: pd.DataFrame,
+        n_windows: int,
+        n_windows_stride: int,
+        randomize: bool = False,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(metadata, random_state=random_state)
         self.randomize = randomize
         self.n_windows = n_windows
@@ -299,10 +311,10 @@ class SequenceSampler(RecordingSampler):
         )
         return start_inds, file_ids
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.start_inds)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, ...]]:
         order = np.arange(len(self.start_inds))
         if self.randomize:
             self.rng.shuffle(order)
@@ -346,7 +358,13 @@ class BalancedSequenceSampler(RecordingSampler):
            https://github.com/perslev/U-Time/blob/master/utime/models/usleep.py
     """
 
-    def __init__(self, metadata, n_windows, n_sequences=10, random_state=None):
+    def __init__(
+        self,
+        metadata: pd.DataFrame,
+        n_windows: int,
+        n_sequences: int = 10,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(metadata, random_state=random_state)
 
         self.n_windows = n_windows
@@ -378,11 +396,11 @@ class BalancedSequenceSampler(RecordingSampler):
             )
         return long_enough
 
-    def sample_recording(self):
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index among the ones long enough."""
         return self.rng.choice(self.long_enough_recordings)
 
-    def sample_class(self, rec_ind=None):
+    def sample_class(self, rec_ind: int | None = None) -> tuple[int, int]:
         """Return a random class.
 
         Parameters
@@ -445,10 +463,10 @@ class BalancedSequenceSampler(RecordingSampler):
 
         return start_ind, rec_ind, class_ind
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.n_sequences
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, ...]]:
         for _ in range(self.n_sequences):
             start_ind, rec_ind, _ = self._sample_seq_start_ind()
             # the windows of a recording need not be contiguous in the metadata

@@ -35,7 +35,7 @@ class Ensure4d(nn.Module):
     torch.Size([2, 3, 10, 1])
     """
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         while len(x.shape) < 4:
             x = x.unsqueeze(-1)
         return x
@@ -55,14 +55,14 @@ class Chomp1d(nn.Module):
     torch.Size([2, 3, 15])
     """
 
-    def __init__(self, chomp_size):
+    def __init__(self, chomp_size: int) -> None:
         super().__init__()
         self.chomp_size = chomp_size
 
-    def extra_repr(self):
+    def extra_repr(self) -> str:
         return "chomp_size={}".format(self.chomp_size)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self.chomp_size == 0:
             return x.contiguous()
         return x[:, :, : -self.chomp_size].contiguous()
@@ -95,11 +95,11 @@ class TimeDistributed(nn.Module):
     torch.Size([2, 5, 4])
     """
 
-    def __init__(self, module):
+    def __init__(self, module: nn.Module) -> None:
         super().__init__()
         self.module = module
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Parameters
         ----------
@@ -154,11 +154,11 @@ class DropPath(nn.Module):
     torch.Size([2, 3, 10])
     """
 
-    def __init__(self, drop_prob=None):
+    def __init__(self, drop_prob: float | None = None) -> None:
         super(DropPath, self).__init__()
         self.drop_prob = drop_prob
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         return drop_path(x, self.drop_prob, self.training)
 
     # Utility function to print DropPath module
@@ -181,7 +181,7 @@ class Residual(nn.Module):
         ``0`` (default) disables it.
     """
 
-    def __init__(self, fn: nn.Module, drop_path: float = 0.0):
+    def __init__(self, fn: nn.Module, drop_path: float = 0.0) -> None:
         super().__init__()
         self.fn = fn
         self.drop_path = DropPath(drop_path) if drop_path else nn.Identity()
@@ -203,7 +203,7 @@ class PostNormResidual(nn.Module):
         Dropout rate on the sub-layer's output.
     """
 
-    def __init__(self, module: nn.Module, dim: int, drop_prob: float):
+    def __init__(self, module: nn.Module, dim: int, drop_prob: float) -> None:
         super().__init__()
         self.module = module
         self.drop = nn.Dropout(drop_prob)
@@ -259,7 +259,7 @@ class PreNormBlock(nn.Module):
         norm_layer: Callable[[int], nn.Module] = nn.LayerNorm,
         drop_path: float = 0.0,
         layer_scale: Optional[float] = None,
-    ):
+    ) -> None:
         super().__init__()
         self.norm1 = norm_layer(dim)
         self.attn = attn
@@ -304,7 +304,7 @@ class LearnedPositionalEncoding(nn.Module):
         Dropout after the addition.
     """
 
-    def __init__(self, length: int, dim: int, drop_prob: float = 0.0):
+    def __init__(self, length: int, dim: int, drop_prob: float = 0.0) -> None:
         super().__init__()
         self.dropout = nn.Dropout(drop_prob)
         self.encoding = nn.Parameter(torch.randn(1, length, dim))
@@ -335,7 +335,7 @@ class SinusoidalPositionalEncoding(nn.Module):
 
     def __init__(
         self, max_len: int, dim: int, drop_prob: float = 0.0, persistent: bool = False
-    ):
+    ) -> None:
         super().__init__()
         self.dropout = nn.Dropout(drop_prob)
         pe = sinusoidal_positional_encoding(max_len, dim).unsqueeze(0)
@@ -382,7 +382,7 @@ class PreNormTransformerBlock(nn.Sequential):
         *,
         eps: float = 1e-5,
         drop_path: float = 0.0,
-    ):
+    ) -> None:
         super().__init__(
             Residual(
                 nn.Sequential(nn.LayerNorm(dim, eps=eps), attn, nn.Dropout(drop_prob)),
@@ -423,7 +423,9 @@ class PostNormTransformerBlock(nn.Module):
         Dropout on each sub-layer's output.
     """
 
-    def __init__(self, dim: int, attn: nn.Module, ffn: nn.Module, drop_prob: float):
+    def __init__(
+        self, dim: int, attn: nn.Module, ffn: nn.Module, drop_prob: float
+    ) -> None:
         super().__init__()
         self.attention = PostNormResidual(attn, dim, drop_prob)
         self.feed_forward = PostNormResidual(ffn, dim, drop_prob)
@@ -445,7 +447,7 @@ class SqueezeFinalOutput(nn.Module):
         squeezed tensor
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         self.squeeze = Rearrange("b c t 1 -> b c t")
@@ -473,7 +475,7 @@ class SubjectLayers(nn.Module):
         out_channels: int,
         n_subjects: int,
         init_id: bool = False,
-    ):
+    ) -> None:
         super().__init__()
         self.weights = nn.Parameter(torch.randn(n_subjects, in_channels, out_channels))
         if init_id:
@@ -509,7 +511,7 @@ class FourierEmb(nn.Module):
         Position offset/width term from the upstream construction.
     """
 
-    def __init__(self, dimension: int = 2048, margin: float = 0.2):
+    def __init__(self, dimension: int = 2048, margin: float = 0.2) -> None:
         super().__init__()
         n_freqs_f = (dimension / 2) ** (1 / 2)
         n_freqs = round(n_freqs_f)
@@ -568,7 +570,7 @@ class ChannelMerger(nn.Module):
         pos_dim: int = 2048,
         dropout: float = 0.2,
         invalid_value: float = -0.1,
-    ):
+    ) -> None:
         super().__init__()
         self.heads = nn.Parameter(torch.randn(out_channels, pos_dim))
         self.heads.data /= pos_dim**0.5

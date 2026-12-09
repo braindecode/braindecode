@@ -17,6 +17,7 @@ import operator
 import sys
 import warnings
 from collections import OrderedDict
+from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import (
     TYPE_CHECKING,
@@ -26,6 +27,7 @@ from typing import (
     Dict,
     Iterable,
     Optional,
+    Self,
     Union,
 )
 
@@ -195,14 +197,14 @@ _HF_INSTALL_HINT = (
 
 
 class _BaseHubMixinStub:
-    def __init_subclass__(cls, **kwargs):
+    def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__()
 
     @classmethod
-    def from_pretrained(cls, *args, **kwargs):
+    def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
         raise ImportError(f"{cls.__name__}.from_pretrained() {_HF_INSTALL_HINT}")
 
-    def push_to_hub(self, *args, **kwargs):
+    def push_to_hub(self, *args: Any, **kwargs: Any) -> str:
         raise ImportError(f"{type(self).__name__}.push_to_hub() {_HF_INSTALL_HINT}")
 
 
@@ -217,7 +219,7 @@ else:
     _DocstringMetaBase = NumpyDocstringInheritanceInitMeta
 
 
-def deprecated_args(obj, *old_new_args):
+def deprecated_args(obj: object, *old_new_args: Any) -> list:
     out_args = []
     for old_name, new_name, old_val, new_val in old_new_args:
         if old_val is None:
@@ -234,7 +236,12 @@ def deprecated_args(obj, *old_new_args):
     return out_args
 
 
-def deprecated_forward_kwargs(*, removed_in="2.3", old_positional=None, **aliases):
+def deprecated_forward_kwargs(
+    *,
+    removed_in: str = "2.3",
+    old_positional: Sequence[str] | None = None,
+    **aliases: Any,
+) -> Callable:
     """Keep the old ``forward`` arguments of braindecode 2.0 working until ``removed_in``.
 
     Each alias maps an old keyword to its new name, or to ``(new_name, convert)``
@@ -255,7 +262,9 @@ def deprecated_forward_kwargs(*, removed_in="2.3", old_positional=None, **aliase
     return mark
 
 
-def deprecated_init_flags(*, removed_in="2.3", identity_head=(), **flags):
+def deprecated_init_flags(
+    *, removed_in: str = "2.3", identity_head: Sequence[str] = (), **flags: Any
+) -> Callable:
     """Keep the constructor feature flags of braindecode 2.0 working until ``removed_in``.
 
     Each flag maps to its 2.0 output, read from ``model(x, return_features=True)``:
@@ -602,7 +611,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
     #: forwards; they remain unchanged on eager models and in saved configs.
     __jit_unused_properties__ = ["chs_info"]
 
-    def __init_subclass__(cls, **kwargs):
+    def __init_subclass__(cls, **kwargs: Any) -> None:
         license = kwargs.pop("license", "bsd-3-clause")
         forward = getattr(cls, "forward", None)
         cls._native_features = (
@@ -679,13 +688,13 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         self,
         n_outputs: Optional[int] = None,  # type: ignore[assignment]
         n_chans: Optional[int] = None,  # type: ignore[assignment]
-        chs_info=None,  # type: ignore[assignment]
+        chs_info: list[dict] | None = None,  # type: ignore[assignment]
         n_times: Optional[int] = None,  # type: ignore[assignment]
         input_window_seconds: Optional[float] = None,  # type: ignore[assignment]
         sfreq: Optional[float] = None,  # type: ignore[assignment]
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
-    ):
+    ) -> None:
         # Deserialize chs_info if it comes as a list of dicts (from Hub)
         if chs_info is not None and isinstance(chs_info, list):
             if len(chs_info) > 0 and isinstance(chs_info[0], dict):
@@ -1081,11 +1090,11 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         return self._sfreq
 
     @property
-    def input_shape(self) -> tuple[int, int, int]:
+    def input_shape(self) -> tuple[int, int, int] | tuple[int, int, int, int]:
         """Input data shape."""
         return (1, self.n_chans, self.n_times)
 
-    def __dir__(self):
+    def __dir__(self) -> list[str]:
         # torch.jit.trace probes every name of dir() with hasattr(), which lets a
         # property's ValueError through: list a signal parameter only when its
         # value is stored (reading a missing one still raises the same error).
@@ -1100,7 +1109,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
     #: The true deprecated constructor flag that decides the output (deprecated_init_flags).
     _legacy_flag = None
 
-    def __prepare_scriptable__(self):
+    def __prepare_scriptable__(self) -> torch.nn.Module:
         # Called by torch.jit.script before compiling the model.
         if self._adapt_config is not None:
             raise NotImplementedError(
@@ -1461,7 +1470,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
                     # the length the weights saw: on the model's length grid
                     self._materialized_n_times = self._snap_grid_target(n_times)
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         spec = type(self)._forward_deprecation
         if spec is not None:
             args, kwargs = _map_deprecated_args(
@@ -1893,7 +1902,9 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
     _input_sfreq: Optional[float] = None
     _adapt_config: Optional[dict] = None
 
-    def load_state_dict(self, state_dict, *args, **kwargs):
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
+    ) -> torch.nn.modules.module._IncompatibleKeys:
         own = super().state_dict()
         new_state_dict = OrderedDict(state_dict)
         # An old name never replaces a current one: strict loads report it.
@@ -2279,7 +2290,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
             return super()._decode_arg(expected_type, value)
 
         @classmethod
-        def from_pretrained(cls, *args, **kwargs):
+        def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
             if kwargs.get("filename") is not None:
                 _validate_weights_filename(kwargs["filename"])
             # The Hub mixin fills only the __init__ args whose keys are absent,
@@ -2394,7 +2405,9 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
             cls._warn_if_unloaded(model, provenance)
             return model
 
-        def generate_model_card(self, *args, **kwargs):
+        def generate_model_card(
+            self, *args: Any, **kwargs: Any
+        ) -> huggingface_hub.ModelCard:
             # ``model_card_kwargs`` only fill the card's Jinja template; also
             # write these two to its YAML header so the Hub indexes them.
             card = super().generate_model_card(*args, **kwargs)

@@ -34,7 +34,7 @@ import logging
 import tempfile
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Optional, Union
+from typing import TYPE_CHECKING, Any, List, Optional, Union
 from uuid import uuid4
 
 import mne
@@ -44,7 +44,7 @@ import scipy
 from mne.utils import _soft_import
 
 if TYPE_CHECKING:
-    from ..base import BaseDataset
+    from ..base import BaseConcatDataset, BaseDataset
 
 import braindecode
 
@@ -136,7 +136,7 @@ class HubDatasetMixin:
         pipeline_name: str = "braindecode",
         chunk_size: int = 5_000_000,
         local_cache_dir: str | Path | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> str:
         """
         Upload the dataset to the Hugging Face Hub in BIDS-like Zarr format.
@@ -505,8 +505,8 @@ class HubDatasetMixin:
         cache_dir: Optional[Union[str, Path]] = None,
         force_download: bool = False,
         revision: str | None = None,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> "BaseConcatDataset":
         """
         Load a dataset from the Hugging Face Hub.
 

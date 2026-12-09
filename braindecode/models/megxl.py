@@ -178,12 +178,12 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         latent_dim: int = 512,
@@ -204,7 +204,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         codebook_size: int = 256,
         codebook_dim: int = 16,
         min_rms: float = 1e-8,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

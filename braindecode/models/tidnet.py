@@ -73,12 +73,12 @@ class TIDNet(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
-        chs_info=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        chs_info: list[dict] | None = None,
         s_growth: int = 24,
         t_filters: int = 32,
         drop_prob: float = 0.4,
@@ -89,7 +89,7 @@ class TIDNet(EEGModuleMixin, nn.Module):
         bottleneck: int = 3,
         summary: int = -1,
         activation: type[nn.Module] = nn.LeakyReLU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -151,7 +151,7 @@ class TIDNet(EEGModuleMixin, nn.Module):
         return self.final_layer(x)
 
     @property
-    def num_features(self):
+    def num_features(self) -> int:
         return self._num_features
 
 

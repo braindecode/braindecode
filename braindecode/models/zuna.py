@@ -253,7 +253,7 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         registers: bool = True,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -365,7 +365,7 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self,
         x: torch.Tensor,
         return_features: bool = False,
-    ):
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         patch_tokens = self.patch_embedding(x)
         token_latents = self.encoder(patch_tokens)
         structured_latents = token_latents.reshape(

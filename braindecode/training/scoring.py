@@ -9,22 +9,28 @@
 # License: BSD-3
 
 import warnings
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from itertools import tee
 from operator import itemgetter
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 import torch
 from skorch.callbacks.scoring import EpochScoring
 from skorch.dataset import unpack_data
 from skorch.utils import to_numpy
-from torch.utils.data import DataLoader
+from torch import nn
+from torch.utils.data import DataLoader, Dataset
 
 from ._trial_aggregation import _iter_trial_pred_chunks, iter_trial_preds
 
 
-def trial_preds_from_window_preds(preds, i_window_in_trials, i_stop_in_trials):
+def trial_preds_from_window_preds(
+    preds: Sequence[np.ndarray],
+    i_window_in_trials: int,
+    i_stop_in_trials: Sequence[int],
+) -> list[np.ndarray]:
     """
     Assigning window predictions to trials  while removing duplicate
     predictions.
@@ -92,13 +98,13 @@ class CroppedTrialEpochScoring(EpochScoring):
 
     def __init__(
         self,
-        scoring,
-        lower_is_better=True,
-        on_train=False,
-        name=None,
-        target_extractor=to_numpy,
-        use_caching=True,
-    ):
+        scoring: str | Callable,
+        lower_is_better: bool = True,
+        on_train: bool = False,
+        name: str | None = None,
+        target_extractor: Callable = to_numpy,
+        use_caching: bool = True,
+    ) -> None:
         super().__init__(
             scoring=scoring,
             lower_is_better=lower_is_better,
@@ -118,7 +124,14 @@ class CroppedTrialEpochScoring(EpochScoring):
         if not self.on_train:
             self.window_inds_ = []
 
-    def on_batch_end(self, net, batch, y_pred, training, **kwargs):
+    def on_batch_end(
+        self,
+        net: Any,
+        batch: Sequence,
+        y_pred: torch.Tensor,
+        training: bool,
+        **kwargs: Any,
+    ) -> None:
         # Skorch saves the predictions without moving them from GPU
         # https://github.com/skorch-dev/skorch/blob/fe71e3d55a4ae5f5f94ef7bdfc00fca3b3fd267f/skorch/callbacks/scoring.py#L385
         # This can cause memory issues in case of a large number of predictions
@@ -127,7 +140,9 @@ class CroppedTrialEpochScoring(EpochScoring):
         if self.use_caching and training == self.on_train:
             self.y_preds_[-1] = self.y_preds_[-1].cpu()
 
-    def on_epoch_end(self, net, dataset_train, dataset_valid, **kwargs):
+    def on_epoch_end(
+        self, net: Any, dataset_train: Dataset, dataset_valid: Dataset, **kwargs: Any
+    ) -> None:
         assert self.use_caching
         if not self.crops_to_trials_computed:
             if self.on_train:
@@ -210,7 +225,9 @@ class CroppedTimeSeriesEpochScoring(CroppedTrialEpochScoring):
     time series target.
     """
 
-    def on_epoch_end(self, net, dataset_train, dataset_valid, **kwargs):
+    def on_epoch_end(
+        self, net: Any, dataset_train: Dataset, dataset_valid: Dataset, **kwargs: Any
+    ) -> None:
         assert self.use_caching
         if not self.crops_to_trials_computed:
             if self.on_train:
@@ -319,11 +336,11 @@ class PostEpochTrainScoring(EpochScoring):
 
     def __init__(
         self,
-        scoring,
-        lower_is_better=True,
-        name=None,
-        target_extractor=to_numpy,
-    ):
+        scoring: str | Callable,
+        lower_is_better: bool = True,
+        name: str | None = None,
+        target_extractor: Callable = to_numpy,
+    ) -> None:
         super().__init__(
             scoring=scoring,
             lower_is_better=lower_is_better,
@@ -333,7 +350,9 @@ class PostEpochTrainScoring(EpochScoring):
             use_caching=False,
         )
 
-    def on_epoch_end(self, net, dataset_train, dataset_valid, **kwargs):
+    def on_epoch_end(
+        self, net: Any, dataset_train: Dataset, dataset_valid: Dataset, **kwargs: Any
+    ) -> None:
         if len(self.y_preds_) == 0:
             dataset = net.get_dataset(dataset_train)
             # Prevent that rng state of torch is changed by
@@ -379,13 +398,17 @@ class PostEpochTrainScoring(EpochScoring):
 
 
 def predict_trials(
-    module,
-    dataset,
-    return_targets=True,
-    batch_size=1,
-    num_workers=0,
+    module: nn.Module,
+    dataset: Dataset,
+    return_targets: bool = True,
+    batch_size: int = 1,
+    num_workers: int = 0,
     *,
-    loader_kwargs=None,
+    loader_kwargs: dict[str, Any] | None = None,
+) -> (
+    np.ndarray
+    | list[np.ndarray]
+    | tuple[np.ndarray | list[np.ndarray], np.ndarray | list[np.ndarray]]
 ):
     """Create trialwise predictions and optionally also return trialwise
     targets from a cropped dataset given a module.
@@ -516,14 +539,14 @@ def _prepend_first(first, remaining):
 
 
 def iter_trial_predictions(
-    module,
-    dataset,
-    return_targets=True,
-    batch_size=1,
-    num_workers=0,
+    module: nn.Module,
+    dataset: Dataset,
+    return_targets: bool = True,
+    batch_size: int = 1,
+    num_workers: int = 0,
     *,
-    loader_kwargs=None,
-):
+    loader_kwargs: dict[str, Any] | None = None,
+) -> Iterator:
     """Yield cropped predictions, or ``(prediction, target)`` pairs, trial by trial.
 
     Parameters
@@ -609,15 +632,15 @@ class TrialPredictionChunk(NamedTuple):
 
 
 def iter_trial_prediction_chunks(
-    module,
-    dataset,
+    module: nn.Module,
+    dataset: Dataset,
     *,
-    windows_per_chunk,
-    return_targets=True,
-    batch_size=1,
-    num_workers=0,
-    loader_kwargs=None,
-):
+    windows_per_chunk: int,
+    return_targets: bool = True,
+    batch_size: int = 1,
+    num_workers: int = 0,
+    loader_kwargs: dict[str, Any] | None = None,
+) -> Iterator:
     """Yield predictions in chunks of at most ``windows_per_chunk`` windows.
 
     Takes the arguments of :func:`iter_trial_predictions` and has the same
@@ -769,7 +792,11 @@ def _stack_trials(per_trial):
     return per_trial
 
 
-def f1_event(pred_events, gt_events, iou_threshold: float = 0.5) -> float:
+def f1_event(
+    pred_events: Sequence[tuple[float, ...]],
+    gt_events: Sequence[tuple[float, ...]],
+    iou_threshold: float = 0.5,
+) -> float:
     """COCO-style greedy event F1: TP requires IoU > threshold AND class match.
 
     Inputs are lists of ``(start, end, class[, conf])`` tuples with class in
@@ -833,8 +860,8 @@ def _szcore_events(events, name, max_event_duration, min_gap):
 
 
 def szcore_event_scores(
-    reference,
-    hypothesis,
+    reference: np.ndarray,
+    hypothesis: Any,
     recording_duration: float,
     *,
     tolerance_start: float = 30.0,

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Self, Sequence
 
 import mne_bids
 from torch.utils.data import IterableDataset, get_worker_info
@@ -145,7 +146,7 @@ class BIDSIterableDataset(IterableDataset):
         ],
         datatypes: str | list[str] | None = None,
         check: bool = False,
-    ):
+    ) -> None:
         if bids_paths is None:
             bids_paths = mne_bids.find_matching_paths(
                 root=root,
@@ -175,7 +176,7 @@ class BIDSIterableDataset(IterableDataset):
         self.reader_fn = reader_fn
         self.pool_size = pool_size
 
-    def __add__(self, other):
+    def __add__(self, other: "BIDSIterableDataset") -> "BIDSIterableDataset":
         assert isinstance(other, BIDSIterableDataset)
         return BIDSIterableDataset(
             reader_fn=self.reader_fn,
@@ -183,12 +184,12 @@ class BIDSIterableDataset(IterableDataset):
             pool_size=self.pool_size,
         )
 
-    def __iadd__(self, other):
+    def __iadd__(self, other: "BIDSIterableDataset") -> Self:
         assert isinstance(other, BIDSIterableDataset)
         self.bids_paths += other.bids_paths
         return self
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator:
         worker_info = get_worker_info()
         if worker_info is None:  # single-process data loading, return the full iterator
             bids_paths = self.bids_paths

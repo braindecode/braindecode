@@ -5,6 +5,8 @@
 #
 # License: BSD (3-clause)
 
+from collections.abc import Callable
+
 import numpy as np
 import torch
 from scipy.optimize import linear_sum_assignment
@@ -18,11 +20,15 @@ class CroppedLoss(nn.Module):
     Assumes predictions are in shape:
     n_batch size x n_classes x n_predictions (in time)"""
 
-    def __init__(self, loss_function):
+    def __init__(self, loss_function: Callable) -> None:
         super().__init__()
         self.loss_function = loss_function
 
-    def forward(self, preds, targets):
+    def forward(
+        self,
+        preds: torch.Tensor,
+        targets: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...],
+    ) -> torch.Tensor:
         """Forward pass.
 
         Parameters
@@ -58,11 +64,15 @@ class TimeSeriesLoss(nn.Module):
     with time before joints: their docstrings show how to train them with this loss.
     """
 
-    def __init__(self, loss_function):
+    def __init__(self, loss_function: Callable) -> None:
         super().__init__()
         self.loss_function = loss_function
 
-    def forward(self, preds, targets):
+    def forward(
+        self,
+        preds: torch.Tensor,
+        targets: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...],
+    ) -> torch.Tensor:
         """Forward pass.
 
         Parameters
@@ -83,7 +93,10 @@ class TimeSeriesLoss(nn.Module):
         return self.loss_function(masked_preds, masked_targets)
 
 
-def mixup_criterion(preds, target):
+def mixup_criterion(
+    preds: torch.Tensor,
+    target: torch.Tensor | tuple[torch.Tensor, ...] | list[torch.Tensor],
+) -> torch.Tensor:
     """Implements loss for Mixup for EEG data. See [1]_.
 
     Implementation based on [2]_.
@@ -196,13 +209,15 @@ class HungarianMatcher(nn.Module):
     only the DETR IoU loss term in :class:`DanceLoss`.
     """
 
-    def __init__(self, weight_class: float = 1.0, weight_iou: float = 5.0):
+    def __init__(self, weight_class: float = 1.0, weight_iou: float = 5.0) -> None:
         super().__init__()
         self.weight_class = weight_class
         self.weight_iou = weight_iou
 
     @torch.no_grad()
-    def forward(self, outputs, targets):
+    def forward(
+        self, outputs: dict[str, torch.Tensor], targets: dict[str, torch.Tensor]
+    ) -> dict[str, torch.Tensor]:
         cls = outputs["class"]  # (B, Q, n_classes)
         b, q, _ = cls.shape
         # Buffers on the preds' device so GPU targets assign cleanly.
@@ -249,7 +264,7 @@ class DanceLoss(nn.Module):
         weight_dense: float = 1.0,
         weight_consistency: float = 0.5,
         num_latents: int = 256,
-    ):
+    ) -> None:
         super().__init__()
         self.matcher = HungarianMatcher(weight_class, weight_iou)
         self.weight_class = weight_class
@@ -309,7 +324,12 @@ class DanceLoss(nn.Module):
             out.append(mask / (mask.sum(-1, keepdim=True) + 1e-8))
         return torch.stack(out)
 
-    def forward(self, detect_output, targets, duration=None):
+    def forward(
+        self,
+        detect_output: dict[str, torch.Tensor],
+        targets: dict[str, torch.Tensor],
+        duration: float | torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, dict]:
         # `duration` kept for API symmetry but UNUSED: the consistency KL is
         # built on the num_latents token grid directly (see _detr_to_dense_probs).
         n_classes = detect_output["class"].shape[-1]

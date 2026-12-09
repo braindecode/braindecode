@@ -22,7 +22,7 @@ import re
 import warnings
 from collections import OrderedDict
 from functools import lru_cache
-from typing import cast
+from typing import Any, cast
 
 import mne
 import numpy as np
@@ -103,7 +103,12 @@ def _resolve(chs_info: list[dict]):
     return names, pos, std, types, given
 
 
-def resolve_channel_positions(chs_info, bank, montage=None, on_missing="error"):
+def resolve_channel_positions(
+    chs_info: list[dict],
+    bank: dict[str, np.ndarray],
+    montage: str | None = None,
+    on_missing: str = "error",
+) -> np.ndarray | tuple[np.ndarray, list[int]] | None:
     """Positions of ``chs_info`` in a name -> position ``bank`` (REVE's bank).
 
     Each channel takes, in order: ``"<montage>_<name>"`` when ``montage`` is
@@ -349,14 +354,14 @@ class ChannelLayer(nn.Module):
 
     def __init__(
         self,
-        target,
-        strategy,
-        chs_info=None,
+        target: list[dict],
+        strategy: str,
+        chs_info: list[dict] | None = None,
         *,
-        drop_non_eeg=False,
-        trainable=False,
-        **kwargs,
-    ):
+        drop_non_eeg: bool = False,
+        trainable: bool = False,
+        **kwargs: Any,
+    ) -> None:
         super().__init__()
         if strategy not in STRATEGIES:
             close = difflib.get_close_matches(strategy, STRATEGIES, n=3)
@@ -556,7 +561,7 @@ class ChannelLayer(nn.Module):
         self._buffers.update(self._cache.get(self._key, {}))
         return self
 
-    def fit(self, X, chs_info_dense: list[dict]) -> ChannelLayer:
+    def fit(self, X: torch.Tensor, chs_info_dense: list[dict]) -> ChannelLayer:
         """Fit the spatial covariance of the ``wiener`` strategy on a dense recording.
 
         Parameters

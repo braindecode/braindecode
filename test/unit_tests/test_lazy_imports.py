@@ -108,3 +108,46 @@ assert "wfdb" not in sys.modules
 
 def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
+
+
+def test_public_signatures_have_annotations():
+    """All source-defined public functions and methods expose their signature."""
+    import ast
+
+    root = Path(braindecode.__file__).parent
+    missing = []
+    for path in root.rglob("*.py"):
+        if any(
+            part.startswith("_") and part != "__init__"
+            for part in path.relative_to(root).with_suffix("").parts
+        ):
+            continue
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if getattr(node, "name", "_").startswith("_"):
+                continue
+            functions = node.body if isinstance(node, ast.ClassDef) else [node]
+            for fn in functions:
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if fn.name.startswith("_") and not fn.name.endswith("__"):
+                    continue
+                args = fn.args
+                params = [
+                    *args.posonlyargs,
+                    *args.args,
+                    *args.kwonlyargs,
+                    args.vararg,
+                    args.kwarg,
+                ]
+                gaps = [
+                    p.arg
+                    for p in params
+                    if p and p.arg not in {"self", "cls"} and p.annotation is None
+                ]
+                if fn.returns is None:
+                    gaps.append("return")
+                if gaps:
+                    missing.append(
+                        (str(path.relative_to(root)), fn.lineno, fn.name, gaps)
+                    )
+    assert not missing, missing

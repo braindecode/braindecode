@@ -698,7 +698,7 @@ class BIDSSourcedataLayout:
         self,
         root: Union[str, Path],
         pipeline_name: str = DEFAULT_PIPELINE_NAME,
-    ):
+    ) -> None:
         """
         Initialize BIDS sourcedata layout.
 

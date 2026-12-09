@@ -78,7 +78,7 @@ class TUH(BaseConcatDataset):
         on_missing_files: Literal["warn", "raise"] = "raise",
         version: Literal["v1.1.0", "v1.2.0", "v2.0.1", "v2.0.2"] = "v2.0.1",
         n_jobs: int = 1,
-    ):
+    ) -> None:
         self.version = version
         if on_missing_files not in ["warn", "raise"]:
             raise ValueError(
@@ -531,7 +531,7 @@ class TUHAbnormal(TUH):
         on_missing_files: Literal["warn", "raise"] = "raise",
         version: Literal["v2.0.0", "v3.0.1"] = "v3.0.1",
         n_jobs: int = 1,
-    ):
+    ) -> None:
         super().__init__(
             path=path,
             recording_ids=recording_ids,
@@ -671,7 +671,7 @@ class TUHEvents(TUH):
         on_missing_files: Literal["warn", "raise"] = "raise",
         version: Literal["v2.0.1"] = "v2.0.1",
         n_jobs: int = 1,
-    ):
+    ) -> None:
         if merge_events and channel_events:
             raise NotImplementedError(
                 "Merging events is not implemented for channel-specific events."

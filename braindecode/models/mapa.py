@@ -244,12 +244,12 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
     def __init__(
         self,
         # --- signal-related (handled by EEGModuleMixin) ---
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # --- model hyperparameters (defaults: the released mapa_vits384) ---
         *,
         contact_labels: list[str] | None = None,
@@ -264,7 +264,7 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         if normalization == "session" and (
             channel_strategy != "native" or channel_strategy_kwargs
         ):
@@ -414,7 +414,11 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     @property
     @torch.jit.unused
-    def input_shape(self):  # 3-D, or 4-D for normalization="session"
+    def input_shape(
+        self,
+    ) -> (
+        tuple[int, int, int] | tuple[int, int, int, int]
+    ):  # 3-D, or 4-D for normalization="session"
         """Input data shape; ``normalization="session"`` takes the spectrogram."""
         if self.normalization == "session":
             return (1, self.n_chans, sum(_BAND_BINS), self.n_times)

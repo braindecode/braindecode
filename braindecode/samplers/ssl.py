@@ -7,7 +7,11 @@ Self-supervised learning samplers.
 #
 # License: BSD (3-clause)
 
+from collections.abc import Iterator
+from typing import Any, Self
+
 import numpy as np
+import pandas as pd
 
 from . import DistributedRecordingSampler, RecordingSampler
 
@@ -49,14 +53,14 @@ class RelativePositioningSampler(RecordingSampler):
 
     def __init__(
         self,
-        metadata,
-        tau_pos,
-        tau_neg,
-        n_examples,
-        tau_max=None,
-        same_rec_neg=True,
-        random_state=None,
-    ):
+        metadata: pd.DataFrame,
+        tau_pos: int,
+        tau_neg: int,
+        n_examples: int,
+        tau_max: float | None = None,
+        same_rec_neg: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(metadata, random_state=random_state)
 
         self.tau_pos = tau_pos
@@ -101,7 +105,7 @@ class RelativePositioningSampler(RecordingSampler):
 
         return win_ind1, win_ind2, float(pair_type)
 
-    def presample(self):
+    def presample(self) -> Self:
         """Presample examples.
 
         Once presampled, the examples are the same from one epoch to another.
@@ -109,7 +113,7 @@ class RelativePositioningSampler(RecordingSampler):
         self.examples = [self._sample_pair() for _ in range(self.n_examples)]
         return self
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, int, float]]:
         """
         Iterate over pairs.
 
@@ -128,7 +132,7 @@ class RelativePositioningSampler(RecordingSampler):
             else:
                 yield self._sample_pair()
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.n_examples
 
 
@@ -175,15 +179,15 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
 
     def __init__(
         self,
-        metadata,
-        tau_pos,
-        tau_neg,
-        n_examples,
-        tau_max=None,
-        same_rec_neg=True,
-        random_state=None,
-        **kwargs,
-    ):
+        metadata: pd.DataFrame,
+        tau_pos: int,
+        tau_neg: int,
+        n_examples: int,
+        tau_max: float | None = None,
+        same_rec_neg: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(metadata, random_state=random_state, **kwargs)
         self.tau_pos = tau_pos
         self.tau_neg = tau_neg
@@ -230,7 +234,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
 
         return win_ind1, win_ind2, float(pair_type)
 
-    def presample(self):
+    def presample(self) -> Self:
         """Presample examples.
 
         Once presampled, the examples are the same from one epoch to another.
@@ -238,7 +242,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
         self.examples = [self._sample_pair() for _ in range(self.n_examples)]
         return self
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, int, float]]:
         """
         Iterate over pairs.
 
@@ -257,5 +261,5 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
             else:
                 yield self._sample_pair()
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.n_examples

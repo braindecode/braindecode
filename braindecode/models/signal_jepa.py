@@ -7,7 +7,7 @@ import math
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence, Union
+from typing import Any, Dict, Optional, Self, Sequence, Union
 
 import torch
 from einops.layers.torch import Rearrange
@@ -245,12 +245,12 @@ class _BaseSignalJEPA(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # feature_encoder
         feature_encoder__conv_layers_spec: Sequence[
@@ -276,7 +276,7 @@ class _BaseSignalJEPA(EEGModuleMixin, nn.Module):
         _init_transformer: bool,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         # Resolve channel embedding config before calling super().__init__
         # (under a channel strategy: on the 62 pre-training channels, the target).
         native = channel_strategy == "native"
@@ -499,12 +499,12 @@ class SignalJEPA(_BaseSignalJEPA):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # feature_encoder
         feature_encoder__conv_layers_spec: Sequence[
@@ -528,7 +528,7 @@ class SignalJEPA(_BaseSignalJEPA):
         channel_embedding: str = "scratch",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -668,12 +668,12 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         n_spat_filters: int = 4,
         # feature_encoder
@@ -700,7 +700,7 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         _init_transformer: bool = True,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -738,7 +738,7 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
             n_spat_filters=n_spat_filters,
         )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _get_separable_clf_layer(
@@ -773,8 +773,8 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         n_outputs: Optional[int] = None,  # type: ignore
         n_spat_filters: int = 4,
         chs_info: Optional[list[dict[str, Any]]] = None,  # type: ignore
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> Self:
         """Instantiate a new model from a pre-trained :class:`SignalJEPA` model or from Hub.
 
         Parameters
@@ -939,12 +939,12 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         n_spat_filters: int = 4,
         # feature_encoder
@@ -969,7 +969,7 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         _init_feature_encoder: bool = True,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -1006,7 +1006,7 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
             n_spat_filters=n_spat_filters,
         )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _get_separable_clf_layer(
@@ -1024,8 +1024,8 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         n_outputs: int = None,  # type: ignore
         n_spat_filters: int = 4,
         chs_info: Optional[list[dict[str, Any]]] = None,  # type: ignore
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> Self:
         """Instantiate a new model from a pre-trained :class:`SignalJEPA` model or from Hub.
 
         Parameters
@@ -1190,12 +1190,12 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         n_spat_filters: int = 4,
         # feature_encoder
@@ -1220,7 +1220,7 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
         _init_feature_encoder: bool = True,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         self.n_spat_filters = n_spat_filters
         super().__init__(
             n_outputs=n_outputs,
@@ -1263,7 +1263,7 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
             nn.Linear(self._out_emb_dim, self.n_outputs),
         )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = nn.Sequential(
@@ -1278,8 +1278,8 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
         n_outputs: int = None,  # type: ignore
         n_spat_filters: int = 4,
         chs_info: Optional[list[dict[str, Any]]] = None,  # type: ignore
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> Self:
         """Instantiate a new model from a pre-trained :class:`SignalJEPA` model or from Hub.
 
         Parameters

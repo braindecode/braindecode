@@ -36,6 +36,7 @@ language encoder without making Transformers a Braindecode dependency::
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import torch
 import torch.distributed as dist
@@ -145,24 +146,24 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        n_times=None,
-        text_encoder=None,
-        text_embedding_dim=768,
-        eeg_encoder=None,
-        eeg_embedding_dim=128,
-        text_pooling="cls",
-        projection_layers=3,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        n_times: int | None = None,
+        text_encoder: nn.Module | None = None,
+        text_embedding_dim: int = 768,
+        eeg_encoder: nn.Module | None = None,
+        eeg_embedding_dim: int = 128,
+        text_pooling: str = "cls",
+        projection_layers: int = 3,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob=0.1,
-        initial_temperature=0.07,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        drop_prob: float = 0.1,
+        initial_temperature: float = 0.07,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -235,7 +236,9 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     @deprecated_forward_kwargs(X="x")
     @_disable_batch_norm_training_if_batch_size_one
-    def forward(self, x, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Return projected EEG embeddings, shape ``(batch, n_outputs)``."""
         features = self.eeg_encoder(x)
         if features.ndim == 2:
@@ -251,7 +254,12 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         ).mean(dim=1)
 
     @_disable_batch_norm_training_if_batch_size_one
-    def encode_text(self, text_inputs, attention_mask=None, **text_kwargs):
+    def encode_text(
+        self,
+        text_inputs: torch.Tensor | dict[str, torch.Tensor],
+        attention_mask: torch.Tensor | None = None,
+        **text_kwargs: Any,
+    ) -> torch.Tensor:
         """Encode text tokens or features as shared-space projection vectors."""
         features = text_inputs
         if self.text_encoder is not None:
@@ -270,7 +278,9 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                 features = (features * mask).sum(dim=1) / mask.sum(dim=1).clamp_min(1)
         return self.text_projection(features)
 
-    def compute_logits(self, eeg_embeds, text_embeds):
+    def compute_logits(
+        self, eeg_embeds: torch.Tensor, text_embeds: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Return EEG-to-text and text-to-EEG similarity logits.
 
         As in the authors' ``ClipLoss``, embeddings are not L2-normalized and
@@ -280,8 +290,13 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         return logits_per_eeg, logits_per_eeg.T
 
     def contrastive_loss(
-        self, eeg_embeds, text_embeds, *, distributed=False, group=None
-    ):
+        self,
+        eeg_embeds: torch.Tensor,
+        text_embeds: torch.Tensor,
+        *,
+        distributed: bool = False,
+        group: torch.distributed.ProcessGroup | None = None,
+    ) -> torch.Tensor:
         """Symmetric cross-entropy over a batch of paired EEG/text embeddings.
 
         With ``distributed=True`` in an initialized process group, the pairs of
@@ -344,7 +359,13 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         )
         return loss * (world_size / (2 * sum(sizes)))
 
-    def forward_paired(self, X, text_inputs, attention_mask=None, **text_kwargs):
+    def forward_paired(
+        self,
+        X: torch.Tensor,
+        text_inputs: torch.Tensor | dict[str, torch.Tensor],
+        attention_mask: torch.Tensor | None = None,
+        **text_kwargs: Any,
+    ) -> dict[str, torch.Tensor]:
         """Return paired EEG/text embeddings and bidirectional similarity logits."""
         eeg_embeds = self(X)
         text_embeds = self.encode_text(
@@ -358,7 +379,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             "logits_per_text": logits_per_text,
         }
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         """Rebuild both projection heads for a new shared embedding dimension."""
         self._set_n_outputs(n_outputs)
         for name, in_dim in (
@@ -376,7 +397,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             new_head.to(next(old_head.parameters())).train(old_head.training)
             setattr(self, name, new_head)
 
-    def get_config(self):
+    def get_config(self) -> dict[str, Any]:
         """Return the config; custom encoders cannot be rebuilt from one."""
         if self._custom_encoders:
             raise ValueError(

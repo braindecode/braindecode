@@ -4,12 +4,15 @@
 
 import mne
 import numpy as np
+import torch
 from mne.channels.layout import _find_topomap_coords
 from mne.utils import _check_sphere
 from scipy.interpolate import CloughTocher2DInterpolator
 
 
-def project_to_topomap(data, chs_info, res=64):
+def project_to_topomap(
+    data: torch.Tensor | np.ndarray, chs_info: list[dict], res: int = 64
+) -> np.ndarray:
     """Project per-channel attribution values onto a 2-D scalp topomap grid.
 
     Projects channel values onto a ``(res, res)`` grid using Clough-Tocher

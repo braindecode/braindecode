@@ -201,7 +201,7 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Braindecode parameters
         n_outputs: Optional[int] = None,
         n_chans: Optional[int] = None,
-        chs_info=None,
+        chs_info: list[dict] | None = None,
         n_times: Optional[int] = None,
         input_window_seconds: Optional[float] = None,
         sfreq: Optional[float] = None,

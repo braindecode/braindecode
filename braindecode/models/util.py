@@ -88,7 +88,7 @@ for _module in (nn, bd_modules):
             _CONFIG_MODULE_TYPES[f"{_type.__module__}.{_type.__qualname__}"] = _type
 
 
-def resolve_config_type(value):
+def resolve_config_type(value: object) -> Any:
     """Decode a shipped module class without importing user-selected modules.
 
     Python class/callable objects supplied by application code are left intact;
@@ -237,7 +237,7 @@ def track_model_init_kwargs(cls) -> None:
     cls.__init__ = wrapped
 
 
-def build_model_config(model) -> dict:
+def build_model_config(model: nn.Module) -> dict:
     """Build a JSON-serializable config dict from a model instance.
 
     Prefers ``_hub_mixin_config`` when available (it uses Hub coders to
@@ -294,7 +294,7 @@ def build_model_config(model) -> dict:
     return config
 
 
-def resolve_type_kwargs(cls, kwargs):
+def resolve_type_kwargs(cls, kwargs: Any) -> dict[str, Any]:
     """Resolve type-encoded strings in *kwargs* back to Python types.
 
     When a model config is saved to JSON, ``type[nn.Module]`` parameters
@@ -1024,7 +1024,7 @@ def _modalities(cell: str) -> set[str]:
     return {m.strip() for m in cell.split(",")}
 
 
-def get_summary_table(dir_name=None):
+def get_summary_table(dir_name: str | Path | None = None) -> "pd.DataFrame":
     import pandas as pd
 
     # Package data rather than a file path, so a zip archive works too.
@@ -1246,7 +1246,9 @@ def resolve_channel_indices(
     return cast(list[int], indices)
 
 
-def positions_from_chs_info(chs_info):
+def positions_from_chs_info(
+    chs_info: list[dict] | torch.Tensor,
+) -> np.ndarray | torch.Tensor:
     """``(n_chans, 2)`` electrode xy normalized to ``[0, 1]`` per axis.
 
     Takes the raw 3D sensor coordinates ``ch["loc"][:3]``, keeps ``xy`` and
@@ -1284,7 +1286,7 @@ def positions_from_chs_info(chs_info):
     return (xy - mn) / np.maximum(mx - mn, 1e-9)
 
 
-def has_valid_locations(chs_info) -> bool:
+def has_valid_locations(chs_info: list[dict] | torch.Tensor) -> bool:
     """Whether a montage has finite, not approximately all-zero locations.
 
     ``chs_info`` accepts MNE channel dictionaries or a coordinate tensor of
@@ -1338,7 +1340,7 @@ def valid_location_mask(locations: torch.Tensor) -> torch.Tensor:
     )
 
 
-def chs_info_positions(chs_info, model_name: str) -> Optional[torch.Tensor]:
+def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.Tensor]:
     """``(n_chans, 3)`` positions of ``chs_info``, or None when it has none.
 
     A ``chs_info`` with positions for some channels only raises, naming the
@@ -1541,7 +1543,7 @@ def _coil_name(ch) -> str:
     return _COIL_NAMES.get(int(ch.get("coil_type", 0)), "")
 
 
-def sensor_type_of(chs_info, index: int) -> str:
+def sensor_type_of(chs_info: list[dict], index: int) -> str:
     """EEG, MAG or GRAD as released: an MEG coil is MAG iff its name has "MAG".
 
     So CTF/KIT axial gradiometers are GRAD although MNE types them ``mag``.
@@ -1560,7 +1562,7 @@ def sensor_type_of(chs_info, index: int) -> str:
     return str(resolved_type).lower()
 
 
-def geometry_from_chs_info(chs_info):
+def geometry_from_chs_info(chs_info: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     """``(pos (n_chans, 6) float32, sensor_type (n_chans,) int64)``, as released.
 
     Positions are centred and scaled per modality (EEG, MEG); the orientation
