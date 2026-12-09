@@ -406,6 +406,31 @@ def test_exponential_running_nan_matches_pandas(nan_positions):
     assert not np.isnan(standardized[1]).any()
 
 
+@pytest.mark.parametrize("nan_positions", [[0], [3, 4], [9]])
+def test_exponential_running_init_block_skips_nan(nan_positions):
+    # A NaN in the init block is skipped, as in the moving part, instead of
+    # turning the whole init block of its channel into NaN.
+    rng = np.random.RandomState(0)
+    data = rng.randn(2, 100) * 5 + 2
+    data[0, nan_positions] = np.nan
+    init_block_size = 10
+
+    block = data[:, :init_block_size]
+    mean = np.nanmean(block, axis=1, keepdims=True)
+    std = np.maximum(1e-4, np.nanstd(block, axis=1, keepdims=True))
+
+    standardized = exponential_moving_standardize(
+        data, factor_new=0.1, init_block_size=init_block_size
+    )
+    demeaned = exponential_moving_demean(
+        data, factor_new=0.1, init_block_size=init_block_size
+    )
+    np.testing.assert_allclose(standardized[:, :init_block_size], (block - mean) / std)
+    np.testing.assert_allclose(demeaned[:, :init_block_size], block - mean)
+    for out in (standardized, demeaned):
+        np.testing.assert_array_equal(np.isnan(out), np.isnan(data))
+
+
 def test_exponential_running_init_block_size(mock_data):
     mock_input, _, _ = mock_data
     init_block_size = 3
