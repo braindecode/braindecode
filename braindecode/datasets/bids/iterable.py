@@ -146,6 +146,8 @@ class BIDSIterableDataset(IterableDataset):
         datatypes: str | list[str] | None = None,
         check: bool = False,
     ):
+        if pool_size <= 0:
+            raise ValueError("pool_size must be positive.")
         if bids_paths is None:
             bids_paths = mne_bids.find_matching_paths(
                 root=root,

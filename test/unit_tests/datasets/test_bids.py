@@ -369,3 +369,11 @@ def test_bids_iterable_dataset_small_pool_and_no_paths(paths, pool_size, n_items
         pool_size=pool_size,
     )
     assert len(list(ds)) == n_items
+
+
+@pytest.mark.parametrize("pool_size", [0, -1])
+def test_bids_iterable_dataset_rejects_nonpositive_pool(pool_size):
+    from braindecode.datasets.bids import BIDSIterableDataset
+
+    with pytest.raises(ValueError, match="pool_size must be positive"):
+        BIDSIterableDataset(reader_fn=list, bids_paths=["a"], pool_size=pool_size)
