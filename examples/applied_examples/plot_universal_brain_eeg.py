@@ -11,7 +11,7 @@ This adapts the EEG experiment from the authors'
 linked through `Jean-Rémi King's release announcement <https://x.com/JeanRemiKing/status/2130621090518974743>`_.
 Here we use the Base checkpoint, Braindecode windows and three representations
 of the same trials. Running the example downloads about 128 MB of recording
-data and 522 MB of weights once. CPU inference works.
+data and 342 MB of weights once. CPU inference works.
 """
 
 # %%
@@ -27,7 +27,6 @@ import numpy as np
 import pandas as pd
 import pooch
 import torch
-from huggingface_hub import hf_hub_download
 from matplotlib.colors import BoundaryNorm
 from sklearn.linear_model import RidgeClassifier
 from sklearn.metrics import balanced_accuracy_score
@@ -36,19 +35,18 @@ from sklearn.preprocessing import RobustScaler, StandardScaler
 from torch.utils.data import DataLoader
 
 from braindecode.datasets import create_from_mne_epochs
-from braindecode.models import UniversalBrainBaseEEG
+from braindecode.models import UniversalBrainBase
 
-url = "https://s3.amazonaws.com/openneuro.org/ds000248/sub-01/meg/"
 prefix = "sub-01_task-audiovisual_run-01"
 cache = pooch.os_cache("braindecode") / "universal-brain"
 raw_path = pooch.retrieve(
-    url + prefix + "_meg.fif",
+    "https://s3.amazonaws.com/openneuro.org/ds000248/sub-01/meg/sub-01_task-audiovisual_run-01_meg.fif",
     known_hash="sha256:d92a44c6e6e62503ec75e9e07e70e9b650cf444bc0f0e8ff37e2bed162548966",
     path=cache,
     fname=prefix + "_meg.fif",
 )
 event_path = pooch.retrieve(
-    url + prefix + "_events.tsv",
+    "https://s3.amazonaws.com/openneuro.org/ds000248/sub-01/meg/sub-01_task-audiovisual_run-01_events.tsv",
     known_hash="sha256:a7f7c77010c9204ebe601d44b2af23a65e3926a855dd74553e1725a1515ef1c7",
     path=cache,
     fname=prefix + "_events.tsv",
@@ -114,12 +112,9 @@ print(f"{len(windows)} trials, {len(raw.ch_names)} EEG channels")
 # even when recordings have different channel counts.
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-encoder = UniversalBrainBaseEEG.from_base_checkpoint(
-    hf_hub_download(
-        "facebook/universal-brain-base",
-        "model.safetensors",
-        revision="13bd400448a5805f33934b1a6b75c422bdb9c5ce",
-    ),
+encoder = UniversalBrainBase.from_pretrained(
+    "braindecode/universal-brain-base-eeg",
+    revision="46b7951d725c0ec5fdbd1011e0d34a1745942927",
     chs_info=epochs.info["chs"],
     sfreq=200.0,
     n_outputs=4,

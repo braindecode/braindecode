@@ -70,7 +70,7 @@ from braindecode.models import (
     SleepFMStager,
     STEEGFormer,
     TFMTokenizer,
-    UniversalBrainBaseEEG,
+    UniversalBrainBase,
 )
 from braindecode.models.bendr import BENDR_CHANNEL_ORDER
 from braindecode.models.biot import BIOT_CHANNEL_ORDER
@@ -413,13 +413,13 @@ COMPAT = {
         windows=(256, 1024),
         skip=("G2",),
     ),
+    "UniversalBrainBase": dict(
+        cls=UniversalBrainBase, sfreq=200, n_times=200, canon=TEN_TWENTY,
+        channels="coords", coords_checked=False, kwargs=dict(n_layers=1),
+    ),
     # random_projection=64 exercises the projection head with a light buffer:
     # 5000 components in float32 take 3.3 GB on the 64-channel cell (G2, 5
     # patches) and 6.4 GB on the 6000-sample one (G5b, 19 channels, 33 patches).
-    "UniversalBrainBaseEEG": dict(
-        cls=UniversalBrainBaseEEG, sfreq=200, n_times=200, canon=TEN_TWENTY,
-        channels="coords", coords_checked=False, kwargs=dict(n_layers=1),
-    ),
     "Guetschel2026": dict(
         cls=Guetschel2026,
         sfreq=200,

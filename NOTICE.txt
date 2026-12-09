@@ -62,12 +62,17 @@ The following components are licensed under the MIT License:
 - `braindecode/models/corteg.py`
 - `braindecode/models/meggpt.py`
 - `braindecode/models/megxl.py`
+- `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
 - `braindecode/models/fnirs_t.py`
 - `docs/_static/model/fnirst.png` (wzhlearning/fNIRS-Transformer `fig/model.png`)
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+
+Universal Brain Base uses the MIT-licensed NeuralTrain reference implementation
+from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
+Universal Brain Base weights separately under CC BY-NC 4.0.
 
 The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
 `seanet.py` module holds its SEANet codec, derived from Meta's

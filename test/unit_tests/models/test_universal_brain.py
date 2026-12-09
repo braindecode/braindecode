@@ -1,11 +1,29 @@
 import pytest
 import torch
-from huggingface_hub import hf_hub_download
 
 from braindecode.models.universal_brain import (
-    UniversalBrainBaseEEG,
+    UniversalBrainBase,
     _EEGPatchProjection,
 )
+
+REVISIONS = {
+    "eeg": "46b7951d725c0ec5fdbd1011e0d34a1745942927",
+    "meg": "878e5bc325a21b5ccb260f0073aad82d83362e97",
+    "ieeg": "505c4538e68c7cf945630da8c3809eee2416b15f",
+    "fnirs": "6df167c762ba03e56524555dd851dac2885fa169",
+    "fmri": "a537cf50f27dab82a5a4ad4da0db50cf6498100f",
+}
+
+
+def _released_model(modality, **kwargs):
+    model = UniversalBrainBase.from_pretrained(
+        f"braindecode/universal-brain-base-{modality}",
+        revision=REVISIONS[modality],
+        strict=True,
+        **kwargs,
+    )
+    model.reset_head(2)
+    return model.eval()
 
 
 def test_patch_padding():
@@ -21,15 +39,7 @@ def test_patch_padding():
 @pytest.mark.network
 @pytest.mark.huggingface
 def test_base_eeg_matches_neuraltrain():
-    model = UniversalBrainBaseEEG.from_base_checkpoint(
-        hf_hub_download(
-            "facebook/universal-brain-base",
-            "model.safetensors",
-            revision="13bd400448a5805f33934b1a6b75c422bdb9c5ce",
-        ),
-        n_chans=3,
-        n_outputs=2,
-    )
+    model = _released_model("eeg", n_chans=3)
     x = torch.arange(606, dtype=torch.float32).reshape(2, 3, 101).remainder(17) / 17
     positions = torch.tensor(
         [
@@ -71,7 +81,7 @@ def test_classifier_trains_by_model_name():
     x = np.random.default_rng(0).standard_normal((6, 3, 101)).astype("float32")
     y = np.array([0, 1, 0, 1, 0, 1])
     clf = EEGClassifier(
-        "UniversalBrainBaseEEG",
+        "UniversalBrainBase",
         module__n_layers=1,
         max_epochs=1,
         batch_size=3,
@@ -122,23 +132,7 @@ def test_classifier_trains_by_model_name():
 def test_released_modalities_match_neuraltrain(
     modality, channels, samples, gold_patch, gold_register
 ):
-    from braindecode.models import UniversalBrainBase
-
-    atlas = None
-    if modality == "fmri":
-        pytest.importorskip("neuraltrain.pretrain.device_patching")
-    if modality == "ieeg":
-        regions = torch.full((105, 3), torch.nan)
-        regions[3] = torch.tensor([-0.02691412, -0.34105712, 0.08726436])
-        atlas = {"region_centroids": regions}
-    checkpoint = hf_hub_download(
-        "facebook/universal-brain-base",
-        "model.safetensors",
-        revision="13bd400448a5805f33934b1a6b75c422bdb9c5ce",
-    )
-    model = UniversalBrainBase.from_base_checkpoint(
-        checkpoint, modality, 2, atlas=atlas
-    )
+    model = _released_model(modality)
     x = torch.randn(1, channels, samples, generator=torch.Generator().manual_seed(16))
     positions = None
     if modality != "fmri":
@@ -162,3 +156,35 @@ def test_released_modalities_match_neuraltrain(
     torch.testing.assert_close(
         registers[0, -1, ::192], torch.tensor(gold_register), atol=2e-5, rtol=1e-5
     )
+
+
+def test_meg_classifier_and_native_round_trip(tmp_path):
+    import numpy as np
+
+    from braindecode import EEGClassifier
+
+    inputs = {"x": torch.randn(4, 2, 101), "channel_positions": torch.zeros(4, 2, 8)}
+    inputs["channel_positions"][..., 5:7] = 1
+    clf = EEGClassifier(
+        "UniversalBrainBase",
+        module__modality="meg",
+        module__n_layers=1,
+        module__n_chans=2,
+        module__n_outputs=2,
+        train_split=None,
+        classes=[0, 1],
+        max_epochs=1,
+        batch_size=2,
+        verbose=0,
+    )
+    clf.fit(inputs, np.array([0, 1, 0, 1]))
+    model = clf.module_.eval()
+    model.save_pretrained(tmp_path)
+    restored = UniversalBrainBase.from_pretrained(tmp_path, strict=True).eval()
+    with torch.inference_mode():
+        torch.testing.assert_close(restored(**inputs), model(**inputs), atol=0, rtol=0)
+        features = restored(**inputs, return_features=True)["features"]
+        restored.reset_head(3)
+        torch.testing.assert_close(restored(**inputs), restored.final_layer(features))
+        assert restored(**inputs).shape == (4, 3)
+        assert restored.get_output_shape() == (1, 3)

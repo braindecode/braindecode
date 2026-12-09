@@ -357,7 +357,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_times": 200,
         "sfreq": 200,
     },
-    "UniversalBrainBaseEEG": {
+    "UniversalBrainBase": {
         "n_chans": 60,
         "n_times": 200,
         "sfreq": 200.0,

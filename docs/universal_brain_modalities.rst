@@ -25,26 +25,28 @@ in Braindecode.
 
     import pooch
     import torch
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import hf_hub_download
     from universal_brain import load_processor
 
     from braindecode.models import UniversalBrainBase
 
-    release = Path(
-        snapshot_download(
+    config = Path(
+        hf_hub_download(
             "facebook/universal-brain-base",
             revision="13bd400448a5805f33934b1a6b75c422bdb9c5ce",
-            allow_patterns=["config.json", "model.safetensors"],
+            filename="config.json",
         )
     )
-    url = "https://s3.amazonaws.com/openneuro.org/ds000248/sub-01/meg/"
+    url = "https://s3.amazonaws.com/openneuro.org/ds000248/sub-01/meg/sub-01_task-audiovisual_run-01_meg.fif"
     filename = "sub-01_task-audiovisual_run-01_meg.fif"
     digest = "sha256:d92a44c6e6e62503ec75e9e07e70e9b650cf444bc0f0e8ff37e2bed162548966"
-    recording = pooch.retrieve(url + filename, known_hash=digest, fname=filename)
-    processor = load_processor(release, device="meg")
+    recording = pooch.retrieve(url, known_hash=digest, fname=filename)
+    processor = load_processor(config.parent, device="meg")
     inputs = processor(recording, starts=[65.0], duration=1.0)
-    model = UniversalBrainBase.from_base_checkpoint(
-        release / "model.safetensors", modality="meg", n_outputs=2
+    model = UniversalBrainBase.from_pretrained(
+        "braindecode/universal-brain-base-meg",
+        revision="878e5bc325a21b5ccb260f0073aad82d83362e97",
+        n_outputs=2,
     )
     with torch.inference_mode():
         patches, registers = model.encode(**inputs)
@@ -63,9 +65,23 @@ windows.
  Choose the processor for your recording
 *****************************************
 
-Set both the processor's ``device`` and the model's ``modality`` to the same name. Start
+Select the checkpoint whose modality matches the processor's ``device`` name. Start
 times and durations are in seconds. The following rates and patch widths describe the
 Base tokenizer after preprocessing.
+
+Each link below pins the native checkpoint used for the parity tests. Pass its
+repository ID and revision to ``UniversalBrainBase.from_pretrained``.
+
+- `eeg checkpoint
+  <https://huggingface.co/braindecode/universal-brain-base-eeg/tree/46b7951d725c0ec5fdbd1011e0d34a1745942927>`_
+- `meg checkpoint
+  <https://huggingface.co/braindecode/universal-brain-base-meg/tree/878e5bc325a21b5ccb260f0073aad82d83362e97>`_
+- `ieeg checkpoint
+  <https://huggingface.co/braindecode/universal-brain-base-ieeg/tree/505c4538e68c7cf945630da8c3809eee2416b15f>`_
+- `fnirs checkpoint
+  <https://huggingface.co/braindecode/universal-brain-base-fnirs/tree/6df167c762ba03e56524555dd851dac2885fa169>`_
+- `fmri checkpoint
+  <https://huggingface.co/braindecode/universal-brain-base-fmri/tree/a537cf50f27dab82a5a4ad4da0db50cf6498100f>`_
 
 .. list-table::
     :header-rows: 1
@@ -110,10 +126,9 @@ sensor modalities, pass ``channel_positions`` shaped (windows, channels, metadat
 columns). An all-minus-0.1 row marks padding. Keep complete HbO/HbR pairs together when
 padding fNIRS batches. For fMRI, omit sensor positions. Optional ``sample_times`` has
 shape (windows, samples, 2) with seconds and a binary real-sample flag. The default uses
-consecutive seconds from zero. The iEEG and fMRI encoders obtain their anatomical tables
-from NeuralTrain. To reuse these offline, pass ``atlas={"region_centroids": ...}`` for
-iEEG or ``atlas={"indices": ..., "centroids": ...}`` for fMRI, using the release's DKT
-or fsLR tables respectively.
+consecutive seconds from zero. The native iEEG and fMRI checkpoints include their DKT or
+fsLR tables. Only raw recording preprocessing requires the authors' processor. A model
+initialized from scratch takes these tables through ``set_atlas``.
 
 **********************************
  Fit a readout on labeled windows

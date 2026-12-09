@@ -974,7 +974,7 @@ models_mandatory_parameters: list[
         {"n_chans": 19, "n_times": 2560, "sfreq": 256.0},
     ),
     (
-        "UniversalBrainBaseEEG",
+        "UniversalBrainBase",
         ["n_chans", "n_outputs"],
         {"sfreq": 200.0, "n_layers": 1},
     ),

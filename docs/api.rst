@@ -95,8 +95,8 @@ interface for all EEG models and can derive variable names when needed.
       with released weights
     - :class:`GeoNIRS` - Geometry-conditioned fNIRS foundation model with pre-trained
       weights
-    - :class:`UniversalBrainBaseEEG` - Universal Brain Base EEG encoder with patch and
-      register tokens.
+    - :class:`UniversalBrainBase` - EEG, MEG, iEEG, fNIRS and fMRI encoder with patch
+      and register tokens.
     - :class:`Guetschel2026` - 58 MAE/JEPA encoders sharing one backbone, from the EEG
       masking-geometry study
     - :class:`JungMAE` - Masked autoencoder for fNIRS with pre-trained weights
@@ -240,7 +240,6 @@ interface for all EEG models and can derive variable names when needed.
      GCNsNet
      GeoNIRS
      Guetschel2026
-     UniversalBrainBaseEEG
      UniversalBrainBase
      IFNet
      JungMAE

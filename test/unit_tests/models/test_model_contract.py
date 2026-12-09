@@ -604,7 +604,7 @@ def test_registered_model_reset_head_keeps_dtype_and_config(
 # model name -> (forward argument, f(recording index, n_chans)), which returns a
 # per-sample tensor or a value the batch shares (e.g. channel names).
 _CH_MASK_EXTRAS = {
-    "UniversalBrainBaseEEG": ("positions", lambda i, n: torch.rand(n, 3) * 0.1),
+    "UniversalBrainBase": ("channel_positions", lambda i, n: torch.rand(n, 3) * 0.1),
     "PopulationTransformer": (
         "coords",
         lambda i, n: torch.randint(
