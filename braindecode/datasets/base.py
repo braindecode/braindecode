@@ -32,10 +32,10 @@ import mne
 import mne.io
 import numpy as np
 import pandas as pd
-import torch
 from mne.io.constants import FIFF
 from mne.utils import _soft_import
 from mne.utils.docs import deprecated
+from numpy.typing import NDArray
 from torch.utils.data import ConcatDataset, Dataset, IterableDataset
 from typing_extensions import TypeVar
 
@@ -1001,7 +1001,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         self._ch_pos = None  # invalidate cached positions
 
     @property
-    def ch_pos(self) -> torch.Tensor | None:
+    def ch_pos(self) -> NDArray[np.float32]:
         """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
 
         Cached MNE head-frame coordinates in meters. Rows match the channels
@@ -1288,7 +1288,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
             self._sync_with_windows()
 
     @property
-    def ch_pos(self) -> torch.Tensor | None:
+    def ch_pos(self) -> NDArray[np.float32]:
         """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
 
         Cached MNE head-frame coordinates in meters. Rows match the channels
@@ -1960,7 +1960,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         return self
 
     @property
-    def ch_pos(self) -> torch.Tensor | None:
+    def ch_pos(self) -> NDArray[np.float32]:
         """Electrode positions ``(n_ch, 3)`` from the first recording.
 
         Convenience accessor mirroring how the repr reports channel info "from

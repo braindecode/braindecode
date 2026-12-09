@@ -33,15 +33,15 @@ def ms_to_samples(ms: float, fs: float) -> float:
 
     Returns
     -------
-    n_samples : int
+    n_samples : float
         Number of samples
     """
     return ms * fs / 1000.0
 
 
-def samples_to_ms(n_samples: int, fs: float) -> float:
+def samples_to_ms(n_samples: float, fs: float) -> float:
     """
-    Compute milliseconds to number of samples.
+    Convert a sample count to milliseconds.
 
     Parameters
     ----------
@@ -52,7 +52,7 @@ def samples_to_ms(n_samples: int, fs: float) -> float:
 
     Returns
     -------
-    milliseconds : int
+    milliseconds : float
     """
     return n_samples * 1000.0 / fs
 
