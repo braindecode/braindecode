@@ -10,16 +10,14 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 import numpy as np
 import torch
 from skorch.regressor import NeuralNetRegressor
 from torch.utils.data import DataLoader
 
-if TYPE_CHECKING:
-    from .datasets import BaseConcatDataset
-
+from .datasets import BaseConcatDataset
 from .eegneuralnet import _EEGNeuralNet
 from .training.scoring import predict_trials
 from .util import ThrowAwayIndexLoader, update_estimator_docstring
@@ -94,7 +92,7 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
         module: str | type[torch.nn.Module] | torch.nn.Module,
         *args: Any,
         cropped: bool = False,
-        callbacks: list[Any] | None = None,
+        callbacks: list[Any] | Literal["disable"] | None = None,
         iterator_train__shuffle: bool = True,
         iterator_train__drop_last: bool = True,
         aggregate_predictions: bool = True,
