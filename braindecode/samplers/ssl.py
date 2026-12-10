@@ -7,6 +7,8 @@ Self-supervised learning samplers.
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 from typing import Any, Self
 
@@ -35,7 +37,7 @@ class RelativePositioningSampler(RecordingSampler):
         at most `tau_max` samples. Ignored if `same_rec_neg` is False.
     n_examples : int
         Number of pairs to extract.
-    tau_max : int | None
+    tau_max : float | None
         See `tau_neg`.
     same_rec_neg : bool
         If True, sample negative pairs from within the same recording. If
@@ -59,7 +61,7 @@ class RelativePositioningSampler(RecordingSampler):
         n_examples: int,
         tau_max: float | None = None,
         same_rec_neg: bool = True,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: int | np.random.RandomState | None = None,
     ) -> None:
         super().__init__(metadata, random_state=random_state)
 
@@ -75,7 +77,7 @@ class RelativePositioningSampler(RecordingSampler):
                 "using across-recording negative sampling."
             )
 
-    def _sample_pair(self):
+    def _sample_pair(self) -> tuple[int, int, float]:
         """Sample a pair of two windows."""
         # Sample first window
         win_ind1, rec_ind1 = self.sample_window()
@@ -158,7 +160,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
         number of pairs. A remainder rounds the global count up to a multiple
         of the world size, or down with ``drop_last=True``. If dropping the last
         recordings leaves each rank empty, every rank yields zero pairs.
-    tau_max : int | None
+    tau_max : float | None
         See `tau_neg`.
     same_rec_neg : bool
         If True, sample negative pairs from within the same recording. If
@@ -185,7 +187,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
         n_examples: int,
         tau_max: float | None = None,
         same_rec_neg: bool = True,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: int | np.random.RandomState | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(metadata, random_state=random_state, **kwargs)
@@ -204,7 +206,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
                 "using across-recording negative sampling."
             )
 
-    def _sample_pair(self):
+    def _sample_pair(self) -> tuple[int, int, float]:
         """Sample a pair of two windows."""
         # Sample first window
         win_ind1, rec_ind1 = self.sample_window()

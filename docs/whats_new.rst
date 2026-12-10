@@ -49,6 +49,9 @@ Enhancements
 - :class:`braindecode.samplers.GroupedBatchSampler` groups windows by metadata, takes a batch size per group,
   and shuffles and distributes complete batches across ranks (:gh:`1903` by `Bruno Aristimunha`_).
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- Add type annotations to :class:`braindecode.samplers.RelativePositioningSampler` and
+  :class:`braindecode.samplers.DistributedRelativePositioningSampler`, part of the type-checking
+  tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 
 API and behavior changes
 ========================
