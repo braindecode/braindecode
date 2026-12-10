@@ -1634,7 +1634,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             concatenated. The target output can be modified on the
             fly by the ``traget_transform`` parameter.
         """
-        if isinstance(idx, Iterable) and np.ndim(idx) > 0:  # Sample multiple windows
+        if isinstance(idx, Iterable) and getattr(idx, "ndim", None) != 0:
             item = self._get_sequence(idx)
         else:  # 0-d tensors and arrays are scalars, e.g. from Subset(ds, randperm)
             item = self._get_single_item(operator.index(idx))

@@ -881,14 +881,15 @@ def test_lazy_cumulative_sizes_property(concat_ds_targets):
     np.testing.assert_array_equal(cumsizes, concat_ds.cumulative_sizes)
 
 
-def test_lazy_get_sequence(concat_ds_targets):
+@pytest.mark.parametrize("make_indices", [list, iter])
+def test_lazy_get_sequence(concat_ds_targets, make_indices):
     """Test _get_sequence works correctly with lazy initialization."""
     concat_ds, _ = concat_ds_targets
     lazy_ds = BaseConcatDataset(concat_ds.datasets, lazy=True)
     eager_ds = BaseConcatDataset(concat_ds.datasets, lazy=False)
 
     indices = list(range(min(5, len(eager_ds))))
-    lazy_X, lazy_y = lazy_ds[indices]
+    lazy_X, lazy_y = lazy_ds[make_indices(indices)]
     eager_X, eager_y = eager_ds[indices]
 
     np.testing.assert_array_equal(lazy_X, eager_X)
