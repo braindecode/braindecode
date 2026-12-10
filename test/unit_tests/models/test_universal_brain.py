@@ -358,3 +358,99 @@ def test_ieeg_from_scratch_with_separate_metadata():
         model(x, channel_positions=positions.zero_(), channel_regions=regions)
     with pytest.raises(ValueError, match="region codes"):
         model(x, channel_positions=positions, channel_regions=torch.ones(1, 4, 2))
+
+
+def test_fmri_cortical_and_time_padding_offline():
+    model = UniversalBrainModel(modality="fmri", size="xtiny", n_layers=1, n_outputs=2)
+    x = torch.zeros(1, 59412, 3)
+    x[0, 0, :2] = torch.tensor([1.0, 2.0])
+    # Only cortical parcels have a member within this cortical-only signal.
+    indices = torch.full((407, 839), 91282, dtype=torch.long)
+    indices[:360, 0] = 0
+    indices[360:, 0] = 59412
+    atlas = {"centroids": torch.zeros(407, 3), "indices": indices}
+    with pytest.raises(ValueError, match="anatomical tables"):
+        model(x)
+    with pytest.raises(ValueError, match="407-parcel"):
+        model.set_atlas({**atlas, "indices": indices.float()})
+    model.set_atlas(atlas)
+    with torch.inference_mode():
+        times = torch.tensor([[[3.0, 1.0], [4.0, 1.0], [0.0, 0.0]]])
+        tokens, registers = model.encode(x, sample_times=times)
+        whole = torch.nn.functional.pad(x, (0, 0, 0, 91282 - x.size(1)))
+        padded, padded_regs = model.encode(whole, sample_times=times)
+        torch.testing.assert_close(tokens, padded)
+        torch.testing.assert_close(registers, padded_regs)
+        patches = tokens.unflatten(1, (407, 2))
+        assert patches[:, :360, 0].count_nonzero() > 0
+        assert patches[:, 360:].count_nonzero() == 0
+        assert patches[:, :, 1].count_nonzero() == 0
+        assert model(x, ch_mask=torch.ones(1, 59412, dtype=torch.bool)).shape == (1, 2)
+    with pytest.raises(ValueError, match="grayordinates"):
+        model(x[:, :2])
+    with pytest.raises(ValueError, match="sample_times"):
+        model(x, sample_times=times[..., 0])
+    with pytest.raises(ValueError, match="binary validity"):
+        model(x, sample_times=times + 1)
+    with pytest.raises(ValueError, match="sensor positions"):
+        model(x, channel_positions=torch.zeros(1, 1, 3))
+
+
+def test_ieeg_centroid_matches_explicit_contact_offline():
+    model = UniversalBrainModel(modality="ieeg", size="xtiny", n_layers=1, n_outputs=2)
+    centroids = torch.full((105, 3), float("nan"))
+    centroids[3] = torch.tensor([0.03, -0.05, 0.02])
+    with pytest.raises(ValueError, match="105 DKT"):
+        model.set_atlas({"region_centroids": centroids[:2]})
+    model.set_atlas({"region_centroids": centroids})
+    x = torch.ones(1, 1, 250)
+    rows = torch.tensor([[[0.0, 0.0, 0.0, 3.0, -0.1, 2.0]]])
+    with torch.inference_mode():
+        inferred = model(x, channel_positions=rows)
+        rows[..., :3] = centroids[3]
+        torch.testing.assert_close(model(x, channel_positions=rows), inferred)
+    rows[..., 3] = 999
+    with pytest.raises(ValueError, match="region or channel type"):
+        model(x, channel_positions=rows)
+
+
+def test_fnirs_pairs_and_padding_offline():
+    model = UniversalBrainModel(modality="fnirs", size="xtiny", n_layers=1, n_outputs=2)
+    x = torch.randn(1, 4, 11)
+    rows = torch.zeros(1, 4, 3)
+    with torch.inference_mode():
+        single, regs = model.encode(x[:, :2], rows[:, :2])
+        padded, padded_regs = model.encode(
+            x, rows, ch_mask=torch.tensor([[True, True, False, False]])
+        )
+        torch.testing.assert_close(padded[:, :2], single)
+        torch.testing.assert_close(padded_regs, regs)
+        assert padded[:, 2:].count_nonzero() == 0
+    with pytest.raises(ValueError, match="HbO and HbR"):
+        model(x[:, :3], channel_positions=rows[:, :3])
+    with pytest.raises(ValueError, match="sample_times"):
+        model(x, channel_positions=rows, sample_times=torch.ones(1))
+    with pytest.raises(ValueError, match="channel_positions"):
+        model(x)
+    with pytest.raises(ValueError, match="metadata columns"):
+        model(x, channel_positions=rows[..., :2])
+    with pytest.raises(ValueError, match="finite"):
+        model(x, channel_positions=rows.fill_(float("nan")))
+    with pytest.raises(ValueError, match="nonempty"):
+        model.encode(x[..., :0], channel_positions=torch.zeros_like(rows))
+    with pytest.raises(ValueError, match="anatomical tables"):
+        model.set_atlas({})
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"size": "large"}, "Unknown size"),
+        ({"modality": "audio"}, "Unknown modality"),
+        ({"n_layers": 0}, "n_layers"),
+        ({"n_outputs": -2}, "n_outputs"),
+    ],
+)
+def test_invalid_configuration(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        UniversalBrainModel(**kwargs)
