@@ -5,7 +5,10 @@
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
 from collections.abc import Callable
+from typing import TypedDict
 
 import numpy as np
 import torch
@@ -14,20 +17,45 @@ from torch import nn
 
 from braindecode.functional import iou_1d, pairwise_iou_1d
 
+# Mixup's ``(y_a, y_b, lam)``: the targets of the two mixed samples and the
+# mixing coefficients, as a tuple or a list.
+_MixupTarget = tuple[torch.Tensor, torch.Tensor, torch.Tensor] | list[torch.Tensor]
+
+# DETR-style predictions: per-query class logits, start and end, and the dense
+# per-token head.
+_DetectOutput = TypedDict(
+    "_DetectOutput",
+    {
+        "class": torch.Tensor,
+        "start": torch.Tensor,
+        "end": torch.Tensor,
+        "dense": torch.Tensor,
+    },
+)
+
+_DetectTargetsRequired = TypedDict(
+    "_DetectTargetsRequired",
+    {"class": torch.Tensor, "start": torch.Tensor, "end": torch.Tensor},
+)
+
+
+class _DetectTargets(_DetectTargetsRequired, total=False):
+    """DETR targets; ``dense`` is optional and built from the spans when absent."""
+
+    dense: torch.Tensor | None
+
 
 class CroppedLoss(nn.Module):
     """Compute Loss after averaging predictions across time.
     Assumes predictions are in shape:
     n_batch size x n_classes x n_predictions (in time)"""
 
-    def __init__(self, loss_function: Callable) -> None:
+    def __init__(self, loss_function: Callable[..., torch.Tensor]) -> None:
         super().__init__()
         self.loss_function = loss_function
 
     def forward(
-        self,
-        preds: torch.Tensor,
-        targets: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...],
+        self, preds: torch.Tensor, targets: torch.Tensor | _MixupTarget
     ) -> torch.Tensor:
         """Forward pass.
 
@@ -64,15 +92,11 @@ class TimeSeriesLoss(nn.Module):
     with time before joints: their docstrings show how to train them with this loss.
     """
 
-    def __init__(self, loss_function: Callable) -> None:
+    def __init__(self, loss_function: Callable[..., torch.Tensor]) -> None:
         super().__init__()
         self.loss_function = loss_function
 
-    def forward(
-        self,
-        preds: torch.Tensor,
-        targets: torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, ...],
-    ) -> torch.Tensor:
+    def forward(self, preds: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         """Forward pass.
 
         Parameters
@@ -94,8 +118,7 @@ class TimeSeriesLoss(nn.Module):
 
 
 def mixup_criterion(
-    preds: torch.Tensor,
-    target: torch.Tensor | tuple[torch.Tensor, ...] | list[torch.Tensor],
+    preds: torch.Tensor, target: torch.Tensor | _MixupTarget
 ) -> torch.Tensor:
     """Implements loss for Mixup for EEG data. See [1]_.
 
@@ -216,8 +239,8 @@ class HungarianMatcher(nn.Module):
 
     @torch.no_grad()
     def forward(
-        self, outputs: dict[str, torch.Tensor], targets: dict[str, torch.Tensor]
-    ) -> dict[str, torch.Tensor]:
+        self, outputs: _DetectOutput, targets: _DetectTargets
+    ) -> _DetectTargets:
         cls = outputs["class"]  # (B, Q, n_classes)
         b, q, _ = cls.shape
         # Buffers on the preds' device so GPU targets assign cleanly.
@@ -275,7 +298,9 @@ class DanceLoss(nn.Module):
         self.ce = nn.CrossEntropyLoss()
         self.kl = nn.KLDivLoss(reduction="none")
 
-    def _dense_target(self, targets, n_classes, device):
+    def _dense_target(
+        self, targets: _DetectTargets, n_classes: int, device: torch.device
+    ) -> torch.Tensor:
         start = targets["start"]
         end = targets["end"]
         cls = targets["class"]
@@ -295,7 +320,9 @@ class DanceLoss(nn.Module):
         return dense
 
     @staticmethod
-    def _detr_to_dense_probs(preds, num_latents, n_classes):
+    def _detr_to_dense_probs(
+        preds: _DetectOutput, num_latents: int, n_classes: int
+    ) -> torch.Tensor:
         """Project DETR query predictions onto a dense per-token distribution.
 
         ``T == num_latents`` (passed directly, NOT derived from
@@ -326,10 +353,10 @@ class DanceLoss(nn.Module):
 
     def forward(
         self,
-        detect_output: dict[str, torch.Tensor],
-        targets: dict[str, torch.Tensor],
+        detect_output: _DetectOutput,
+        targets: _DetectTargets,
         duration: float | torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, dict]:
+    ) -> tuple[torch.Tensor, dict[str, float]]:
         # `duration` kept for API symmetry but UNUSED: the consistency KL is
         # built on the num_latents token grid directly (see _detr_to_dense_probs).
         n_classes = detect_output["class"].shape[-1]
