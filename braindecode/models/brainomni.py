@@ -153,12 +153,12 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         emb_dim: int = 256,
         n_neuro: int = 16,
@@ -175,7 +175,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: float = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         _check_channel_strategy(self, chs_info, channel_strategy)
         super().__init__(
             n_outputs=n_outputs,
@@ -264,7 +264,9 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         """Reconstruct ``x``."""
         return self.encode_decode(x)[0]
 
-    def encode_decode(self, x: torch.Tensor):
+    def encode_decode(
+        self, x: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Return the reconstruction, commitment loss and codebook indices.
 
         A dropped non-overlapping tail is zero-filled.
@@ -277,7 +279,9 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         return recon, commit, indices
 
     @torch.no_grad()
-    def tokenize(self, x: torch.Tensor, overlap_ratio: float = 0.0):
+    def tokenize(
+        self, x: torch.Tensor, overlap_ratio: float = 0.0
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Quantized features and codebook indices of ``x``, in eval mode.
 
         Parameters
@@ -437,12 +441,12 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         emb_dim: int = 256,
         n_neuro: int = 16,
@@ -465,7 +469,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         activation: type[nn.Module] = nn.SELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         _check_channel_strategy(self, chs_info, channel_strategy)
         super().__init__(
             n_outputs=n_outputs,

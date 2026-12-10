@@ -174,13 +174,13 @@ class DeepSleepNet(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=5,
-        return_feats=False,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int = 5,
+        return_feats: bool = False,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         activation_large: type[nn.Module] = nn.ELU,
         activation_small: type[nn.Module] = nn.ReLU,
         drop_prob: float = 0.5,
@@ -212,7 +212,7 @@ class DeepSleepNet(EEGModuleMixin, nn.Module):
         large_pool2_kernel_size: int = 2,
         large_pool2_stride: int = 2,
         large_pool2_padding: int = 1,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -300,7 +300,7 @@ class DeepSleepNet(EEGModuleMixin, nn.Module):
         return super()._input_chans_and_times(x)
 
     @_disable_batch_norm_training_if_batch_size_one
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         if x.ndim == 3:
             x = x.unsqueeze(1)
 

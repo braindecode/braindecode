@@ -43,7 +43,7 @@ class BBCIDataset(object):
         filename: str,
         load_sensor_names: list[str] | None = None,
         check_class_names: bool = False,
-    ):
+    ) -> None:
         self.filename = filename
         self.load_sensor_names = load_sensor_names
         self.check_class_names = check_class_names

@@ -227,12 +227,12 @@ class SSTDPN(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode standard parameters
-        n_chans=None,
-        n_times=None,
-        n_outputs=None,
-        input_window_seconds=None,
-        sfreq=None,
-        chs_info=None,
+        n_chans: int | None = None,
+        n_times: int | None = None,
+        n_outputs: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        chs_info: list[dict] | None = None,
         # models parameters
         n_spectral_filters_temporal: int = 9,
         n_fused_filters: int = 48,

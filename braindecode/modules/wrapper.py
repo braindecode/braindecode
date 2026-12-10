@@ -1,3 +1,5 @@
+from collections.abc import Callable, Sequence
+
 import torch
 from torch import nn
 
@@ -24,14 +26,14 @@ class Expression(nn.Module):
     torch.Size([2, 3])
     """
 
-    def __init__(self, expression_fn):
+    def __init__(self, expression_fn: Callable) -> None:
         super().__init__()
         self.expression_fn = expression_fn
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.expression_fn(x)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         if hasattr(self.expression_fn, "func") and hasattr(
             self.expression_fn, "kwargs"
         ):
@@ -73,7 +75,7 @@ class IntermediateOutputWrapper(nn.Module):
     2
     """
 
-    def __init__(self, to_select, model):
+    def __init__(self, to_select: Sequence[str], model: nn.Module) -> None:
         _warn_orphaned_api("IntermediateOutputWrapper")
         if not len(list(model.children())) == len(list(model.named_children())):
             raise Exception("All modules in model need to have names!")
@@ -86,7 +88,7 @@ class IntermediateOutputWrapper(nn.Module):
             self._modules[key].load_state_dict(module.state_dict())
         self._to_select = to_select
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> list[torch.Tensor]:
         # Call modules individually and append activation to output if module is in to_select
         o = []
         for name, module in self._modules.items():

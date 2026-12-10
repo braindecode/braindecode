@@ -28,15 +28,15 @@ class HybridNet(nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
-        chs_info=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        chs_info: list[dict] | None = None,
         activation: type[nn.Module] = nn.ELU,
         drop_prob: float = 0.5,
-    ):
+    ) -> None:
         super().__init__()
         deep_model = Deep4Net(
             n_chans=n_chans,
@@ -94,7 +94,7 @@ class HybridNet(nn.Module):
             nn.Identity(),
         )
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass.
 
         Parameters

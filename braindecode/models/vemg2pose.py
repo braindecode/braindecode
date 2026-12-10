@@ -202,12 +202,12 @@ class VEMG2Pose(
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         encoder_channels: int = 256,
@@ -229,7 +229,7 @@ class VEMG2Pose(
         output_scalar: float = 0.01,
         activation: type[nn.Module] = nn.LeakyReLU,
         drop_prob: float = 0.0,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -413,7 +413,7 @@ class VEMG2Pose(
         x: torch.Tensor,
         y0: torch.Tensor | None = None,
         return_features: bool = False,
-    ):
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Decode hand pose from raw EMG.
 
         Parameters
@@ -614,7 +614,7 @@ class _LstmPoseDecoder(nn.Module):
         self.add_time_axis = Rearrange("batch features -> batch 1 features")
         self.remove_time_axis = Rearrange("batch 1 features -> batch features")
 
-    def rebuilt(self, in_features: int) -> "_LstmPoseDecoder":
+    def rebuilt(self, in_features: int) -> _LstmPoseDecoder:
         """A fresh decoder of the same shape for a new input width."""
         return _LstmPoseDecoder(
             in_features=in_features,
@@ -660,7 +660,7 @@ class _MlpPoseDecoder(nn.Module):
         self._hidden_sizes = tuple(hidden_sizes)
         self._activation_cls = activation
 
-    def rebuilt(self, in_features: int) -> "_MlpPoseDecoder":
+    def rebuilt(self, in_features: int) -> _MlpPoseDecoder:
         """A fresh decoder of the same shape for a new input width."""
         return _MlpPoseDecoder(
             in_features=in_features,

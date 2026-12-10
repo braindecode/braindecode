@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
+  signatures are visible to static type checkers (:gh:`708`).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).

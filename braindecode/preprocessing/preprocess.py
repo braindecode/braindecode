@@ -21,6 +21,7 @@ from copy import copy
 from functools import cached_property, partial
 from importlib import import_module
 from inspect import signature
+from typing import Any
 from warnings import warn
 
 if sys.version_info < (3, 9):
@@ -75,7 +76,9 @@ class Preprocessor(object):
         Keyword arguments forwarded to the MNE function or callable.
     """
 
-    def __init__(self, fn: Callable | str, *, apply_on_array: bool = True, **kwargs):
+    def __init__(
+        self, fn: Callable | str, *, apply_on_array: bool = True, **kwargs: Any
+    ) -> None:
         if hasattr(fn, "__name__") and fn.__name__ == "<lambda>":
             warn("Preprocessing choices with lambda functions cannot be saved.")
         if callable(fn) and not hasattr(fn, "__name__"):
@@ -128,7 +131,7 @@ class Preprocessor(object):
             raise AttributeError(f"MNE object does not have a {fn} method.")
         return getattr(raw_or_epochs, fn)(**kwargs)
 
-    def apply(self, raw_or_epochs: BaseRaw | BaseEpochs):
+    def apply(self, raw_or_epochs: BaseRaw | BaseEpochs) -> BaseRaw | BaseEpochs:
         function = self._function
         try:
             result = function(raw_or_epochs)
@@ -144,7 +147,7 @@ class Preprocessor(object):
             return result
         return raw_or_epochs
 
-    def serialize(self):
+    def serialize(self) -> dict[str, Any]:
         """Return a serializable representation of the Preprocessor.
 
         Returns
@@ -173,7 +176,7 @@ class Preprocessor(object):
         return out
 
     @classmethod
-    def deserialize(cls_parent, data: dict):
+    def deserialize(cls_parent: type[Preprocessor], data: dict) -> Preprocessor:
         """Create a Preprocessor from its serializable representation.
 
         Parameters
@@ -217,7 +220,7 @@ class Preprocessor(object):
         """Reconstruct serialized state, allowing narrowly scoped migrations."""
         return cls(**kwargs)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         cls_name = self.__class__.__name__
         args_str = ", ".join(
             f"{k}={getattr(self, k).__repr__()}" for k in self._init_attrs
@@ -243,7 +246,7 @@ class Preprocessor(object):
             return np.array_equal(a, b)
         return a == b
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, Preprocessor):
             return False
         return all(self._same_attr(other, attr) for attr in self._all_attrs) and (
@@ -261,7 +264,7 @@ def preprocess(
     copy_data: bool | None = None,
     parallel_kwargs: dict | None = None,
     max_nbytes: int | str | None = "1M",
-):
+) -> BaseConcatDataset:
     """Apply preprocessors to a concat dataset.
 
     Parameters
@@ -543,7 +546,7 @@ def exponential_moving_standardize(
     factor_new: float = 0.001,
     init_block_size: int | None = None,
     eps: float = 1e-4,
-):
+) -> np.ndarray:
     r"""Perform exponential moving standardization.
 
     Compute the exponential moving mean :math:`m_t` at time `t` as
@@ -599,7 +602,7 @@ def exponential_moving_standardize(
 
 def exponential_moving_demean(
     data: NDArray, factor_new: float = 0.001, init_block_size: int | None = None
-):
+) -> np.ndarray:
     r"""Perform exponential moving demeaning.
 
     Compute the exponential moving mean :math:`m_t` at time `t` as
@@ -644,8 +647,8 @@ def filterbank(
     frequency_bands: list[tuple[float, float]],
     drop_original_signals: bool = True,
     order_by_frequency_band: bool = False,
-    **mne_filter_kwargs,
-):
+    **mne_filter_kwargs: Any,
+) -> None:
     """Applies multiple bandpass filters to the signals in raw. The raw will be
     modified in-place and number of channels in raw will be updated to
     len(frequency_bands) * len(raw.ch_names) (-len(raw.ch_names) if

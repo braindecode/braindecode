@@ -197,12 +197,12 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Signal related parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model parameters
         patch_len_list: Optional[List[int]] = None,
         embed_dim: int = 128,
@@ -217,7 +217,7 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
         activation_class: type[nn.Module] | None = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

@@ -16,11 +16,24 @@ import re
 import sys
 import warnings
 from collections.abc import Iterable, Sequence
+from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pandas as pd
+
 if TYPE_CHECKING:
     from braindecode.models.base import EEGModuleMixin
+
+
+def get_summary_table(dir_name: str | Path | None = None) -> pd.DataFrame:
+    """Read the packaged model summary or the table in dir_name."""
+
+    # Package data rather than a file path, so a zip archive works too.
+    root = files(__package__) if dir_name is None else Path(dir_name)
+    with root.joinpath("summary.csv").open("rb") as table:
+        return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+
 
 SUMMARY_CSV_PATH = Path(__file__).resolve().with_name("summary.csv")
 

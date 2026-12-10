@@ -10,7 +10,8 @@
 import math
 import numbers
 import warnings
-from typing import Dict, Optional, Union
+from collections.abc import Mapping
+from typing import Any, Dict, Optional, Union
 
 import numpy as np
 import torch
@@ -428,12 +429,12 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # backbone; the defaults are the ones of the 58 released checkpoints
         embed_dim: int = 512,
         depth: int = 4,
@@ -454,7 +455,7 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         random_projection_seed: int = 0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -689,7 +690,9 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
             old.in_features, n_outputs, device=old.weight.device, dtype=old.weight.dtype
         )
 
-    def load_state_dict(self, state_dict, *args, **kwargs):
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
+    ) -> torch.nn.modules.module._IncompatibleKeys:
         """Load a state dict whose backbone matches this model exactly.
 
         Arguments are passed on to :meth:`torch.nn.Module.load_state_dict`.

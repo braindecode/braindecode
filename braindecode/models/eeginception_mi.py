@@ -77,18 +77,18 @@ class EEGInceptionMI(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         n_convs: int = 5,
         n_filters: int = 48,
         kernel_unit_s: float = 0.1,
         activation: type[nn.Module] = nn.ReLU,
-        chs_info=None,
-        n_times=None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
         fft_conv: bool | None = None,
-    ):
+    ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 250
         super().__init__(

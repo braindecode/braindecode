@@ -158,7 +158,7 @@ target-version = "py311"
 exclude = ["test/**", ".github/**", "scripts/**", "benchmarks/**", "CONTRIBUTING.md"]
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "D", "NPY201"]
+select = ["E", "W", "F", "I", "D", "NPY201", "UP037"]
 ignore = [
     "D100",
     "D101",

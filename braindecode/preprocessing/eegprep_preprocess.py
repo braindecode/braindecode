@@ -66,7 +66,7 @@ class EEGPrepBasePreprocessor(Preprocessor):
         can_change_duration: str | bool = False,
         record_orig_chanlocs: bool = False,
         force_dtype: np.dtype | str | None = None,
-    ):
+    ) -> None:
         super().__init__(
             fn=self._apply_op,
             apply_on_array=False,
@@ -109,7 +109,7 @@ class EEGPrepBasePreprocessor(Preprocessor):
         preprocessor.record_orig_chanlocs = record
         return preprocessor
 
-    def serialize(self):
+    def serialize(self) -> dict[str, Any]:
         """Keep legacy internal flags when round-tripping saved pipelines."""
         data = super().serialize()
         if type(self)._uses_legacy_flags():
@@ -457,7 +457,7 @@ class EEGPrep(EEGPrepBasePreprocessor):
         bad_channel_nolocs_threshold: float = 0.45,
         bad_channel_nolocs_exclude_frac: float = 0.1,
         max_mem_mb: int = 64,
-    ):
+    ) -> None:
         can_change_duration = " and ".join(
             opname
             for opname in (
@@ -489,7 +489,7 @@ class EEGPrep(EEGPrepBasePreprocessor):
         self.max_mem_mb = max_mem_mb
 
     @property
-    def clean_artifacts_params(self):
+    def clean_artifacts_params(self) -> dict[str, Any]:
         if self.bad_channel_corr_threshold is None:
             line_noise_crit = None
         else:
@@ -638,7 +638,7 @@ class RemoveFlatChannels(EEGPrepBasePreprocessor):
         *,
         max_flatline_duration: float = 5.0,
         max_allowed_jitter: float = 20.0,
-    ):
+    ) -> None:
         super().__init__(record_orig_chanlocs=True)
         self.max_flatline_duration = max_flatline_duration
         self.max_allowed_jitter = max_allowed_jitter
@@ -691,7 +691,7 @@ class RemoveDCOffset(EEGPrepBasePreprocessor):
 
     """
 
-    def __init__(self, *, force_dtype: np.dtype | str | None = None):
+    def __init__(self, *, force_dtype: np.dtype | str | None = None) -> None:
         super().__init__(force_dtype=force_dtype)
 
     def apply_eeg(self, eeg: dict[str, Any], raw: BaseRaw) -> dict[str, Any]:
@@ -749,7 +749,7 @@ class RemoveDrifts(EEGPrepBasePreprocessor):
         *,
         attenuation: float = 80.0,
         method: str = "fft",
-    ):
+    ) -> None:
         super().__init__()
         self.transition = transition
         self.attenuation = attenuation
@@ -825,7 +825,7 @@ class Resampling(EEGPrepBasePreprocessor):
     def __init__(
         self,
         sfreq: float | None,
-    ):
+    ) -> None:
         super().__init__(can_change_duration=True)
         self.sfreq = sfreq
 
@@ -928,7 +928,7 @@ class RemoveBadChannels(EEGPrepBasePreprocessor):
         max_broken_time: float = 0.4,
         subset_size: float = 0.25,
         num_samples: int = 50,
-    ):
+    ) -> None:
         super().__init__(record_orig_chanlocs=True)
         self.corr_threshold = corr_threshold
         self.noise_threshold = noise_threshold
@@ -1030,7 +1030,7 @@ class RemoveBadChannelsNoLocs(EEGPrepBasePreprocessor):
         window_len: float = 2.0,
         max_broken_time: float = 0.4,
         linenoise_aware: bool = True,
-    ):
+    ) -> None:
         super().__init__(record_orig_chanlocs=True)
         self.min_corr = min_corr
         self.ignored_quantile = ignored_quantile
@@ -1150,7 +1150,7 @@ class RemoveBursts(EEGPrepBasePreprocessor):
         ref_tolerances: tuple[float, float] = (-np.inf, 5.5),
         ref_wndlen: float = 1.0,
         maxmem: int = 64,
-    ):
+    ) -> None:
         super().__init__(can_change_duration=True)
         self.cutoff = cutoff
         self.window_len = window_len
@@ -1278,7 +1278,7 @@ class RemoveBadWindows(EEGPrepBasePreprocessor):
         truncate_quant: tuple[float, float] = (0.022, 0.6),
         step_sizes: tuple[float, float] = (0.01, 0.01),
         shape_range: np.ndarray | Sequence[float] = np.arange(1.7, 3.6, 0.15),
-    ):
+    ) -> None:
         super().__init__(can_change_duration=True)
         self.max_bad_channels = max_bad_channels
         self.zthresholds = zthresholds
@@ -1364,7 +1364,7 @@ class ReinterpolateRemovedChannels(EEGPrepBasePreprocessor):
 
     """
 
-    def __init__(self, *, force_dtype: np.dtype | str | None = None):
+    def __init__(self, *, force_dtype: np.dtype | str | None = None) -> None:
         super().__init__(force_dtype=force_dtype)
 
     def apply_eeg(self, eeg: dict[str, Any], raw: BaseRaw) -> dict[str, Any]:
@@ -1418,7 +1418,7 @@ class RemoveCommonAverageReference(EEGPrepBasePreprocessor):
 
     """
 
-    def __init__(self, *, force_dtype: np.dtype | str | None = None):
+    def __init__(self, *, force_dtype: np.dtype | str | None = None) -> None:
         super().__init__(force_dtype=force_dtype)
 
     def apply_eeg(self, eeg: dict[str, Any], raw: BaseRaw) -> dict[str, Any]:

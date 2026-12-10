@@ -86,22 +86,22 @@ class SyncNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # braindecode convention
-        n_chans=None,
-        n_times=None,
-        n_outputs=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_times: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model parameters
-        num_filters=1,
-        filter_width=40,
-        pool_size=40,
+        num_filters: int = 1,
+        filter_width: int = 40,
+        pool_size: int = 40,
         activation: type[nn.Module] = nn.ReLU,
         ampli_init_values: tuple[float, float] = (-0.05, 0.05),
         omega_init_values: tuple[float, float] = (0.0, 1.0),
         beta_init_values: tuple[float, float] = (0.0, 0.05),
         phase_init_values: tuple[float, float] = (0.0, 0.05),
-    ):
+    ) -> None:
         super().__init__(
             n_chans=n_chans,
             n_times=n_times,
@@ -185,7 +185,7 @@ class SyncNet(EEGModuleMixin, nn.Module):
 
         self.final_layer = nn.Linear(self.classifier_input_size, self.n_outputs)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass of the SyncNet model.
 
         Parameters

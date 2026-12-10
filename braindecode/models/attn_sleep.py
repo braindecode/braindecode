@@ -125,23 +125,23 @@ class AttnSleep(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        sfreq=None,
-        n_tce=2,
-        d_model=80,
-        d_ff=120,
-        n_attn_heads=5,
-        drop_prob=0.1,
+        sfreq: float | None = None,
+        n_tce: int = 2,
+        d_model: int = 80,
+        d_ff: int = 120,
+        n_attn_heads: int = 5,
+        drop_prob: float = 0.1,
         activation_mrcnn: type[nn.Module] = nn.GELU,
         activation: type[nn.Module] = nn.ReLU,
-        input_window_seconds=None,
-        n_outputs=None,
-        after_reduced_cnn_size=30,
-        return_feats=False,
-        chs_info=None,
-        n_chans=None,
-        n_times=None,
-        attn_query_norm=False,
-    ):
+        input_window_seconds: float | None = None,
+        n_outputs: int | None = None,
+        after_reduced_cnn_size: int = 30,
+        return_feats: bool = False,
+        chs_info: list[dict] | None = None,
+        n_chans: int | None = None,
+        n_times: int | None = None,
+        attn_query_norm: bool = False,
+    ) -> None:
         if (
             sum(value is not None for value in (n_times, sfreq, input_window_seconds))
             < 2

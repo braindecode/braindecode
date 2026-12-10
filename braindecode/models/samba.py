@@ -267,7 +267,7 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         norm_eps: float = 1e-5,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

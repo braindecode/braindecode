@@ -125,7 +125,7 @@ class LinearAttentionTransformer(nn.Module):
 
     def __init__(
         self, dim: int, depth: int, heads: int = 8, attn_layer_dropout: float = 0.0
-    ):
+    ) -> None:
         super().__init__()
         layers = nn.ModuleList()
         for _ in range(depth):

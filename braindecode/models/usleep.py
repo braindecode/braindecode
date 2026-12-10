@@ -177,20 +177,20 @@ class USleep(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        sfreq=None,
-        depth=12,
-        n_time_filters=5,
-        complexity_factor=1.67,
-        with_skip_connection=True,
-        n_outputs=5,
-        input_window_seconds=None,
-        time_conv_size_s=9 / 128,
-        ensure_odd_conv_size=False,
+        n_chans: int | None = None,
+        sfreq: float | None = None,
+        depth: int = 12,
+        n_time_filters: int = 5,
+        complexity_factor: float = 1.67,
+        with_skip_connection: bool = True,
+        n_outputs: int = 5,
+        input_window_seconds: float | None = None,
+        time_conv_size_s: float = 9 / 128,
+        ensure_odd_conv_size: bool = False,
         activation: type[nn.Module] = nn.ELU,
-        chs_info=None,
-        n_times=None,
-    ):
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

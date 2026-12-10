@@ -7,7 +7,8 @@
 import math
 import re
 from collections import OrderedDict
-from typing import Dict, Optional, Tuple, Union
+from collections.abc import Mapping
+from typing import Any, Dict, Optional, Tuple, Union
 
 import torch
 import torch.nn.functional as F
@@ -155,12 +156,12 @@ class CodeBrain(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model specific arguments
         patch_size: int = 200,
         res_channels: int = 200,
@@ -187,7 +188,7 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.ReLU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -276,7 +277,9 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         ret_feat = self._call_arg(args, kwargs, "return_features", False)
         return bool(self.pretrain_mode or ret_feat)
 
-    def load_state_dict(self, state_dict, *args, **kwargs):
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
+    ) -> torch.nn.modules.module._IncompatibleKeys:
         """Remap upstream checkpoint keys to braindecode attribute names.
 
         Handles four kinds of key differences from the original CodeBrain

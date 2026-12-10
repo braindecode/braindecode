@@ -43,7 +43,7 @@ def _pad_shift_array(x, stride=1):
     return np.lib.stride_tricks.as_strided(x_padded, strides=new_strides)
 
 
-def aggregate_probas(logits, n_windows_stride=1):
+def aggregate_probas(logits: np.ndarray, n_windows_stride: int = 1) -> np.ndarray:
     """Aggregate predicted probabilities with self-ensembling.
 
     Aggregate window-wise predicted probabilities obtained on overlapping
