@@ -1,3 +1,4 @@
+# NeuralTrain reference: facebookresearch/neuroai (MIT), Meta Platforms, Inc. and affiliates.
 # Authors: Meta Platforms, Inc. and affiliates (original)
 #          Bruno Aristimunha <b.aristimunha@gmail.com> (Braindecode adaptation)
 #          Hubert Banville <hubertjb@meta.com> (Braindecode adaptation and Review)
@@ -12,6 +13,7 @@ import math
 import typing as tp
 import warnings
 
+import numpy as np
 import torch
 import torchaudio as ta
 from torch import nn
@@ -20,7 +22,7 @@ from torch.nn import functional as F
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import has_valid_locations, positions_from_chs_info
 from braindecode.modules import ChannelMerger
-from braindecode.modules.layers import SubjectLayers
+from braindecode.modules.layers import FourierEmb, SubjectLayers
 from braindecode.util import channel_type_of
 
 __all__ = ["BrainModule"]
@@ -181,6 +183,11 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     dilation_period : int, default=5
         Reset dilation to 1 every N layers. Prevents dilation from growing
         too large and maintains local connectivity.
+    merger_spatial_dims : int
+        Use 2-D xy positions (default) or a 2000-feature 3-D xyz Fourier grid.
+    time_agg_out : str
+        Temporal pooling, "mean" or "linear". Linear learns one shared weight
+        per encoder time step and requires the same encoded length on later calls.
     use_merger : bool, default=False
         If True, prepend a spatial Fourier
         :class:`~braindecode.modules.ChannelMerger` remapping the ``n_chans``
@@ -336,6 +343,8 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         # GLU gates (optional)
         glu: int = 2,
         glu_context: int = 1,
+        merger_spatial_dims: int = 2,
+        time_agg_out: str = "mean",
     ) -> None:
         # Initialize EEGModuleMixin
         super().__init__(
@@ -358,6 +367,10 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         # before everything else. Read the raw ``self._chs_info`` (None when
         # unset); the ``chs_info`` property would raise instead of auto-disabling
         # for ``use_merger=True`` callers who passed only ``n_chans``.
+        if merger_spatial_dims not in (2, 3):
+            raise ValueError("merger_spatial_dims must be 2 or 3.")
+        if time_agg_out not in ("mean", "linear"):
+            raise ValueError("time_agg_out must be mean or linear.")
         if use_merger and not has_valid_locations(self._chs_info):
             warnings.warn(
                 "BrainModule: chs_info has no usable electrode locations "
@@ -381,10 +394,18 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
                     f"{merger_drop_prob}; values >= 1 ban all channels and zero "
                     "the merger output."
                 )
-            self.merger = ChannelMerger(
-                out_channels=n_virtual_channels, dropout=merger_drop_prob
-            )
-            pos = positions_from_chs_info(self._chs_info)  # (n_chans, 2) in [0,1]
+            if merger_spatial_dims == 3:
+                self.merger = _ChannelMerger3D(
+                    n_virtual_channels, 2000, merger_drop_prob
+                )
+                xyz = np.asarray([ch["loc"][:3] for ch in self._chs_info])
+                span = np.ptp(xyz, axis=0)
+                pos = (xyz - xyz.min(axis=0)) / np.where(span > 0, span, 1)
+            else:
+                self.merger = ChannelMerger(
+                    n_virtual_channels, dropout=merger_drop_prob
+                )
+                pos = positions_from_chs_info(self._chs_info)
             self.register_buffer(
                 "channel_positions",
                 torch.as_tensor(pos, dtype=torch.float32),
@@ -507,13 +528,27 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
         # Final layer: temporal aggregation + output projection
         # Use the last encoder dimension (may differ from hidden_dim if growth != 1)
+        if time_agg_out == "linear":
+            self._time_axis = "fixed"
         final_hidden_dim = encoder_dims[-1]
         self.final_layer = nn.Sequential(
-            nn.AdaptiveAvgPool1d(1),
+            nn.LazyLinear(1) if time_agg_out == "linear" else nn.AdaptiveAvgPool1d(1),
             nn.Flatten(start_dim=1),
             nn.Linear(final_hidden_dim, self.n_outputs),
         )
         self._min_n_times = 1
+
+    def reset_head(self, n_outputs: int) -> None:
+        """Resize the output projection while retaining learned temporal pooling."""
+        if isinstance(self.final_layer, nn.Sequential) and isinstance(
+            self.final_layer[0], nn.Linear
+        ):
+            self._set_n_outputs(n_outputs)
+            self.final_layer[-1] = nn.Linear(
+                self.final_layer[-1].in_features, n_outputs
+            )
+        else:
+            super().reset_head(n_outputs)
 
     def forward(
         self, x: torch.Tensor, subject_index: torch.Tensor | None = None
@@ -598,6 +633,14 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         x = self.final_layer(x)
 
         return x
+
+
+class _FourierEmb3D(FourierEmb):
+    _spatial_dims = 3
+
+
+class _ChannelMerger3D(ChannelMerger):
+    _embedding_cls = _FourierEmb3D
 
 
 class _ConvSequence(nn.Module):

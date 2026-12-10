@@ -109,6 +109,21 @@ contract.
 The exemplars are LaBraM's helper blocks (`braindecode/models/labram.py`) and EEGMiner as it
 was before #1101.
 
+- **Make the architecture visible in the public `forward`.** For new models and changes
+  to this method, trace the stages named in the architecture docstring from the input
+  through the encoder, pooling and output head. Shape comments identify the tensor passed
+  between stages. Keep simple operations such as mean pooling inline. A simple model can
+  express its whole architecture here. A distinct transformation belongs in its owning
+  block, with its input and output shapes and any casts or export-specific reshapes.
+  Reuse existing PyTorch or Braindecode components. The
+  [EEGX example](https://github.com/bruAristimunha/braindecode/blob/6e3e5364ee7b40e67b268c71529144c2816bf7f5/braindecode/models/eegx.py#L242-L251)
+  shows this boundary. Request changes if reviewers must reconstruct a stage from casts
+  and reshapes or follow a generic `_forward_impl` to find the architecture.
+  For refactors, run the [model gates](#1-the-model-contract) and compare public logits
+  and supported feature outputs. When moving layout or precision operations, also verify
+  gradients and the affected TorchScript or export path. Record the input shape and
+  PyTorch version behind an export workaround. For released models, apply
+  [checkpoint compatibility checks](#8-released-weights).
 - **Comment every operation** in `forward` and in the blocks, with its purpose and the
   shape it produces (`# x: (batch, electrodes, filters)`). Write one comment per operation.
   Do not comment each token of an expression. Check the shapes: run one forward with hooks

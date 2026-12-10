@@ -511,13 +511,15 @@ class FourierEmb(nn.Module):
         Position offset/width term from the upstream construction.
     """
 
+    _spatial_dims = 2
+
     def __init__(self, dimension: int = 2048, margin: float = 0.2) -> None:
         super().__init__()
-        n_freqs_f = (dimension / 2) ** (1 / 2)
+        self.n_dims = self._spatial_dims
+        n_freqs_f = (dimension / 2) ** (1 / self.n_dims)
         n_freqs = round(n_freqs_f)
         if abs(n_freqs_f - n_freqs) > 1e-6:
             raise ValueError("(dimension / 2) ** (1 / 2) must be an integer.")
-        self.n_dims = 2
         self.margin = margin
         freqs = torch.arange(n_freqs)
         width = 1 + 2 * self.margin
@@ -533,6 +535,8 @@ class FourierEmb(nn.Module):
         locs = torch.einsum("bcd,f->bcfd", [positions, self.pos])
         # Outer sum over the n_dims = 2 axes -> grid of n_freqs**2 frequencies.
         loc_grid = locs[..., 0].unsqueeze(-1) + locs[..., 1].unsqueeze(-2)
+        if self.n_dims == 3:
+            loc_grid = loc_grid.unsqueeze(-1) + locs[..., 2][:, :, None, None, :]
         loc_grid = loc_grid.flatten(positions.dim() - 1)  # (B, n_chans, n_freqs**2)
         emb = torch.cat([torch.cos(loc_grid), torch.sin(loc_grid)], dim=-1)
         return emb  # (B, n_chans, (n_freqs**2)*2) == (..., dimension)
@@ -564,6 +568,8 @@ class ChannelMerger(nn.Module):
         softmax). The default is ``-0.1``.
     """
 
+    _embedding_cls = FourierEmb
+
     def __init__(
         self,
         out_channels: int = 270,
@@ -574,7 +580,7 @@ class ChannelMerger(nn.Module):
         super().__init__()
         self.heads = nn.Parameter(torch.randn(out_channels, pos_dim))
         self.heads.data /= pos_dim**0.5
-        self.embedding = FourierEmb(pos_dim)
+        self.embedding = self._embedding_cls(pos_dim)
         self.n_dims = self.embedding.n_dims
         self.dropout = dropout
         self.invalid_value = invalid_value

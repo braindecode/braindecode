@@ -6902,15 +6902,28 @@ def test_megxl_min_rms_floors_the_scale_each_channel_is_divided_by():
 
 @pytest.mark.network
 @pytest.mark.huggingface
-def test_megxl_pretrained_matches_the_release():
-    """The re-hosted weights give the codes and features of ``meg-xl-med-v2.ckpt``
-    (pnpl/MEG-XL@79838987), on the 306 saved channels."""
+@pytest.mark.parametrize(
+    "revision,expected",
+    [
+        (
+            "0446ce5d77d0d0297e59e3a536b2e44f30815eb5",
+            [1.061779, -2.169349, 1.731128, -0.373779, 0.119500],
+        ),
+        (
+            "595cfd2be147156c414666464be38fdbbded8a4e",
+            [-1.006081, -1.227999, 2.090005, 0.236679, -6.410137],
+        ),
+    ],
+    ids=["v2", "paper"],
+)
+def test_megxl_pretrained_matches_the_release(revision, expected):
+    """Both releases reproduce tokenizer codes and their own 306-channel features."""
     pytest.importorskip("huggingface_hub")
     from braindecode.models import MEGXL
 
     model = MEGXL.from_pretrained(
         "braindecode/megxl-pretrained",
-        revision="0446ce5d77d0d0297e59e3a536b2e44f30815eb5",
+        revision=revision,
         n_outputs=2,
         n_times=100,
     ).eval()
@@ -6922,8 +6935,9 @@ def test_megxl_pretrained_matches_the_release():
         [145, 191, 203, 33, 26, 119],
         [13, 155, 141, 211, 160, 224],
     ]
-    expected = torch.tensor([1.061779, -2.169349, 1.731128, -0.373779, 0.119500])
-    torch.testing.assert_close(features[0, :5], expected, rtol=0, atol=1e-5)
+    torch.testing.assert_close(
+        features[0, :5], torch.tensor(expected), rtol=0, atol=1e-5
+    )
 
 
 def _bbl(**kwargs):
@@ -7769,3 +7783,69 @@ def test_output_shape_follows_a_replaced_head(cls, n_times):
     model = cls(n_outputs=5, n_times=n_times, sfreq=2000.0)
     model.final_layer = nn.Linear(model.final_layer.in_features, 7)
     assert model.get_output_shape()[-1] == 7
+
+
+def test_megxl_padded_montages():
+    model = _megxl()
+    x = torch.randn(2, 4, 25)
+    positions = torch.randn(2, 4, 8)
+    positions[..., 6:] = torch.tensor([1.0, 0.0])
+    positions[1, ::2, 6:] = torch.tensor([0.0, 1.0])
+    positions[0, 1::2] = -0.1
+    mask = torch.rand(2, 4, 3) > 0.5
+    token = torch.randn(model.latent_dim)
+    features = model.encode(x, mask, token, positions)
+    assert features[0, 1::2].count_nonzero() == 0
+    perturbed = x.clone()
+    perturbed[0, 1::2] = torch.randn_like(perturbed[0, 1::2]) * 100
+    torch.testing.assert_close(
+        model.encode(perturbed, mask, token, positions), features
+    )
+    with pytest.raises(ValueError, match="at least one valid"):
+        model.encode(x, channel_positions=torch.full_like(positions, -0.1))
+    with pytest.raises(ValueError, match="shape"):
+        model.encode(x, channel_positions=positions[..., :6])
+    for flags in ([0, 0], [1, 1], [0.5, 0.5]):
+        malformed = positions.clone()
+        malformed[0, 0, 6:] = torch.tensor(flags)
+        with pytest.raises(ValueError, match="one-hot"):
+            model.encode(x, channel_positions=malformed)
+    for i, idx in enumerate(([2, 0], [1, 3, 0, 2])):
+        expected = model.encode(
+            x[i : i + 1, idx], mask[i : i + 1, idx], token, positions[i : i + 1, idx]
+        )
+        torch.testing.assert_close(features[i, idx], expected[0], atol=1e-5, rtol=1e-5)
+    features.sum().backward()
+    assert model.position_projector.weight.grad.abs().sum() > 0
+
+
+def test_brainmodule_3d_linear_pool(tmp_path):
+    model = BrainModule(
+        chs_info=_make_chs_info(4),
+        n_outputs=2,
+        n_times=12,
+        hidden_dim=4,
+        depth=1,
+        use_merger=True,
+        n_virtual_channels=3,
+        merger_spatial_dims=3,
+        time_agg_out="linear",
+    ).eval()
+    x = torch.randn(2, 4, 12)
+    logits = model(x)
+    xyz = np.stack([c["loc"][:3] for c in model.chs_info])
+    np.testing.assert_allclose(
+        model.channel_positions.numpy(), (xyz - xyz.min(0)) / np.ptp(xyz, axis=0)
+    )
+    grid = torch.cartesian_prod(*[model.merger.embedding.pos] * 3)
+    phase = (model.channel_positions + 0.2) @ grid.T
+    weights = (
+        model.merger.heads @ torch.cat([phase.cos(), phase.sin()], -1).T
+    ).softmax(-1)
+    hidden = model.encoder(model.input_projection(weights @ x))
+    pooled = (hidden * model.final_layer[0].weight).sum(-1) + model.final_layer[0].bias
+    torch.testing.assert_close(logits, model.final_layer[2](pooled))
+    model.save_pretrained(tmp_path)
+    restored = BrainModule.from_pretrained(tmp_path, n_outputs=3, strict=True).eval()
+    torch.testing.assert_close(restored(x), restored.final_layer[2](pooled))
+    assert restored(x).shape == (2, 3)

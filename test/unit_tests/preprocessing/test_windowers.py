@@ -469,7 +469,7 @@ def test_maximally_overlapping_windows(concat_ds_targets):
 
 
 def test_single_sample_size_windows(concat_ds_targets):
-    concat_ds, targets = concat_ds_targets
+    concat_ds, targets = copy.deepcopy(concat_ds_targets)
     # reduce dataset for faster test, only first 3 events
     targets = targets[:3]
     underlying_raw = concat_ds.datasets[0].raw
@@ -1282,7 +1282,7 @@ def test_window_sizes_from_events_with_verbose(caplog, concat_ds_targets):
 
 
 def test_window_sizes_too_large(concat_ds_targets):
-    concat_ds, targets = concat_ds_targets
+    concat_ds, targets = copy.deepcopy(concat_ds_targets)
     # Window size larger than all trials
     window_size = len(concat_ds.datasets[0]) + 1
     with pytest.raises(

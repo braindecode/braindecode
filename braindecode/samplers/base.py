@@ -9,14 +9,111 @@ Sampler classes.
 #
 # License: BSD (3-clause)
 
-from collections.abc import Iterator
-from typing import Any
+import operator
+import random
+from collections.abc import Hashable, Iterable, Iterator, Mapping
+from numbers import Integral
+from typing import Any, TypeVar
 
 import numpy as np
 import pandas as pd
 from sklearn.utils import check_random_state
+from torch import Tensor
+from torch.utils.data import BatchSampler
 from torch.utils.data.distributed import DistributedSampler
 from torch.utils.data.sampler import Sampler
+
+_Group = TypeVar("_Group", bound=Hashable)
+
+
+class GroupedBatchSampler(Sampler[list[int]]):
+    """Yield shuffled batches of dataset indices sharing a metadata value.
+
+    Parameters
+    ----------
+    groups : iterable of hashable
+        One group label per sample, in dataset order. For a windowed dataset,
+        this can be a metadata column such as the channel count.
+    batch_sizes : mapping
+        Number of samples per batch for each included group. A group omitted
+        from the mapping is skipped. Incomplete batches are dropped per group.
+    seed : int, default=0
+        Seed shared across ranks. Use the same mapping order on every rank
+        and call ``set_epoch(epoch)`` before iterating each epoch to reshuffle.
+    num_replicas : int, default=1
+        Number of processes sharing the batches. Up to ``num_replicas - 1``
+        complete batches are dropped after shuffling for equal step counts.
+    rank : int, default=0
+        Zero-based process index. Each retained batch goes to one rank.
+
+    Examples
+    --------
+    For fixed-length REVE windows, budget 4800 channel-windows per batch and
+    include recordings with more than six channels:
+
+    >>> from torch.utils.data import DataLoader
+    >>> counts = [6, 19, 64] * 300
+    >>> sizes = {c: max(1, 4800 // c) for c in sorted(set(counts)) if c > 6}
+    >>> sampler = GroupedBatchSampler(counts, sizes, seed=42)
+    >>> loader = DataLoader(counts, batch_sampler=sampler)
+    >>> sampler.set_epoch(1)
+    >>> sorted(len(batch) for batch in loader)
+    [75, 75, 75, 75, 252]
+    """
+
+    def __init__(
+        self,
+        groups: Iterable[Hashable] | Tensor,
+        batch_sizes: Mapping[_Group, int | np.integer],
+        *,
+        seed: int = 0,
+        num_replicas: int = 1,
+        rank: int = 0,
+    ) -> None:
+        self.seed = operator.index(seed)
+        self.epoch = 0
+        indices = {group: [] for group in batch_sizes}
+        if isinstance(groups, Tensor):
+            groups = groups.tolist()
+        for index, group in enumerate(groups):
+            if group in indices:
+                indices[group].append(index)
+
+        self._groups = []
+        n_batches = 0
+        for group, size in batch_sizes.items():
+            if not isinstance(size, Integral) or isinstance(size, bool) or size < 1:
+                raise ValueError(
+                    f"batch_sizes[{group!r}] must be a positive integer, got {size!r}"
+                )
+            size = int(size)
+            self._groups.append((indices[group], size))
+            n_batches += len(indices[group]) // size
+        self._batch_indices = DistributedSampler(
+            range(n_batches),
+            num_replicas=operator.index(num_replicas),
+            rank=operator.index(rank),
+            shuffle=False,
+            drop_last=True,
+        )
+
+    def __len__(self) -> int:
+        return len(self._batch_indices)
+
+    def set_epoch(self, epoch: int) -> None:
+        """Select the epoch to shuffle, including when resuming training."""
+        self.epoch = operator.index(epoch)
+
+    def __iter__(self) -> Iterator[list[int]]:
+        # Match the REVE recipe's independent random stream for each seed/epoch.
+        rng = random.Random(f"{self.seed}-{self.epoch}")  # nosec B311
+        batches = []
+        for indices, size in self._groups:
+            shuffled = indices.copy()
+            rng.shuffle(shuffled)
+            batches.extend(BatchSampler(shuffled, size, drop_last=True))
+        rng.shuffle(batches)
+        return (batches[i] for i in self._batch_indices)
 
 
 def _group_windows_by_recording(metadata, required_keys=None):

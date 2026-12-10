@@ -566,7 +566,6 @@ class TUHAbnormal(TUH):
             "No train or eval set information found."
         )
         return {
-            "version": tokens[-9],
             "train": "train" in tokens,
             "pathological": "abnormal" in tokens,
         }

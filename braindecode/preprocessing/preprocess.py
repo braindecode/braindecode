@@ -588,12 +588,14 @@ def exponential_moving_standardize(
     standardized = demeaned / np.maximum(eps, np.sqrt(square_ewmed))
 
     if init_block_size is not None:
-        init_mean = np.mean(data[:, :init_block_size], axis=1, keepdims=True)
-        init_std = np.std(data[:, :init_block_size], axis=1, keepdims=True)
-        init_block_standardized = (data[:, :init_block_size] - init_mean) / np.maximum(
+        block = data[:, :init_block_size]
+        present = ~np.isnan(block).all(axis=1)
+        block = block[present]
+        init_mean = np.nanmean(block, axis=1, keepdims=True)
+        init_std = np.nanstd(block, axis=1, keepdims=True)
+        standardized[present, :init_block_size] = (block - init_mean) / np.maximum(
             eps, init_std
         )
-        standardized[:, :init_block_size] = init_block_standardized
 
     return standardized
 
@@ -630,8 +632,12 @@ def exponential_moving_demean(
     demeaned = data - meaned
 
     if init_block_size is not None:
-        init_mean = np.mean(data[:, :init_block_size], axis=1, keepdims=True)
-        demeaned[:, :init_block_size] = data[:, :init_block_size] - init_mean
+        block = data[:, :init_block_size]
+        present = ~np.isnan(block).all(axis=1)
+        block = block[present]
+        demeaned[present, :init_block_size] = block - np.nanmean(
+            block, axis=1, keepdims=True
+        )
 
     return demeaned
 

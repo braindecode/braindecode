@@ -1,3 +1,4 @@
+# NeuralTrain reference: facebookresearch/neuroai (MIT), Meta Platforms, Inc. and affiliates.
 # Authors: Dulhan Jayalath and Oiwi Parker Jones (MEG-XL)
 #          Bruno Aristimunha <b.aristimunha@gmail.com> (braindecode adaptation)
 #
@@ -99,8 +100,8 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
       ``mask`` and caller-owned ``mask_value`` before metadata and context.
       They return actual temporal hidden states for native masked RVQ-code
       prediction. The mask sampler, learned mask vector and prediction head
-      belong to the caller, not the default encoder checkpoint. Channel padding
-      (``ch_mask``) is separate and remains unsupported.
+      belong to the caller, not the default encoder checkpoint. Per-example ``channel_positions``
+      on the encoder identify padded channels independently of this mask.
 
     .. important::
 
@@ -111,6 +112,10 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
 
             from braindecode.models import MEGXL
             model = MEGXL.from_pretrained("braindecode/megxl-pretrained", chs_info=raw.info["chs"], n_outputs=2)
+
+        Load the original paper checkpoint with the same montage and head arguments::
+
+            model = MEGXL.from_pretrained("braindecode/megxl-pretrained", revision="595cfd2be147156c414666464be38fdbbded8a4e", chs_info=raw.info["chs"], n_outputs=2)
 
         Input is expected at 50 Hz, preprocessed as in the authors' code
         (0.1-40 Hz band-pass, baseline correction and robust scaling per 3 s
@@ -271,9 +276,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         self.flatten_sensor_batch = Rearrange(
             "batch chans coords -> (batch chans) coords"
         )
-        self.restore_sensor_batch = Rearrange(
-            "(batch chans) features -> batch chans features", chans=self.n_chans
-        )
         self.final_layer = nn.Linear(self.n_chans * latent_dim, self.n_outputs)
         self._min_n_times = 1
 
@@ -303,11 +305,13 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         x: torch.Tensor,
         mask: Optional[torch.Tensor] = None,
         mask_value: Optional[torch.Tensor] = None,
+        channel_positions: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Contextual tokens ``(batch, n_chans, n_tokens, latent_dim)`` of ``x``.
 
         ``x`` is ``(batch, n_chans, n_times)``, with the same length for every
-        sample and the full ``chs_info`` montage: padding a shorter recording
+        sample and either the constructor montage or per-example
+        ``channel_positions`` as in :meth:`encode_codes`: padding a shorter recording
         would change its RMS scale, convolutions and LSTM state. ``n_tokens =
         ceil(n_times / prod(ratios))``: a partial final hop adds a boundary token,
         at index ``n_times // prod(ratios)``, which a loss on complete hops leaves
@@ -315,31 +319,38 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         :meth:`encode_codes`; neighbouring codes still carry that content in
         their receptive fields.
         """
-        check_n_chans(
-            x,
-            self.n_chans,
-            "MEGXL",
-            "build the model with the chs_info of this montage.",
-        )
+        if channel_positions is None:
+            check_n_chans(
+                x,
+                self.n_chans,
+                "MEGXL",
+                "build the model with the chs_info of this montage.",
+            )
         with torch.no_grad():
             codes = self.tokenize(x)  # (batch, n_chans, n_tokens, n_q)
-        return self.encode_codes(codes, mask, mask_value)
+        return self.encode_codes(codes, mask, mask_value, channel_positions)
 
     def encode_codes(
         self,
         codes: torch.Tensor,
         mask: Optional[torch.Tensor] = None,
         mask_value: Optional[torch.Tensor] = None,
+        channel_positions: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Contextual tokens ``(batch, n_chans, n_tokens, latent_dim)`` of BioCodec codes.
 
         Tokenizing once lets a self-supervised loss reuse the clean ``codes`` as
-        targets. There is no padding mask: batch recordings of equal length.
+        targets. Recordings in a batch must have equal duration.
 
         Parameters
         ----------
         codes : torch.Tensor
             Integer codes ``(batch, n_chans, n_tokens, n_q)`` from :meth:`tokenize`.
+        channel_positions : torch.Tensor, optional
+            Floating (batch, channels, 8) MEG sensor rows: xyz, orientation,
+            magnetometer and gradiometer indicators. A row of -0.1 denotes
+            padding. Positions are centered and scaled per recording. Padded
+            channels return zero tokens and never enter spatial attention.
         mask : torch.Tensor, optional
             Boolean ``(batch, n_chans, n_tokens)``: True replaces the projected
             code content of that token by ``mask_value``, before the sensor
@@ -371,29 +382,79 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
             h = torch.where(mask.unsqueeze(-1), mask_value, h)
         # Keep the original batched projections for bit-exact geometry gradients.
         # (n_chans, 3) -> (batch, n_chans, 3) -> (batch * n_chans, 3)
-        xyz = self.sensor_xyz.expand(codes.shape[0], -1, -1)
+        valid: Optional[torch.Tensor] = None
+        batch, chans = codes.shape[:2]
+        if channel_positions is None:
+            if chans != self.sensor_xyz.shape[0]:
+                raise ValueError(
+                    "codes must match the configured montage or provide channel_positions."
+                )
+            xyz = self.sensor_xyz.expand(batch, -1, -1)
+            abc = self.sensor_abc.expand(batch, -1, -1)
+            sensor_type = self.sensor_type.expand(batch, -1)
+        else:
+            if list(channel_positions.shape) != [batch, chans, 8]:
+                raise ValueError(
+                    "channel_positions must have shape (batch, channels, 8)."
+                )
+            if (
+                not channel_positions.is_floating_point()
+                or not torch.isfinite(channel_positions).all()
+            ):
+                raise ValueError(
+                    "channel_positions must contain finite floating-point values."
+                )
+            channel_positions = channel_positions.to(device=codes.device)
+            valid = (channel_positions != -0.1).any(dim=-1)
+            mag, grad = channel_positions[..., 6], channel_positions[..., 7]
+            one_hot = ((mag == 1) & (grad == 0)) | ((mag == 0) & (grad == 1))
+            if (valid & ~one_hot).any():
+                raise ValueError(
+                    "Sensor type indicators must be one-hot on valid channels."
+                )
+            count = valid.sum(dim=1, keepdim=True).unsqueeze(-1)
+            if (count == 0).any():
+                raise ValueError("Each recording needs at least one valid channel.")
+            xyz = channel_positions[..., :3].to(
+                torch.promote_types(channel_positions.dtype, torch.float32)
+            )
+            xyz = xyz - (xyz * valid.unsqueeze(-1)).sum(dim=1, keepdim=True) / count
+            xyz = xyz.masked_fill(~valid.unsqueeze(-1), 0)
+            scale_sq = 3 * xyz.square().sum(dim=(1, 2), keepdim=True) / count
+            xyz = xyz / scale_sq.masked_fill(scale_sq == 0, 1).sqrt()
+            xyz = xyz.to(self.position_freqs)
+            abc = channel_positions[..., 3:6].to(self.orientation_freqs)
+            sensor_type = (mag == 1).long()
         xyz = self.flatten_sensor_batch(xyz)
         # (n_chans, 3) -> (batch, n_chans, 3) -> (batch * n_chans, 3)
-        abc = self.sensor_abc.expand(codes.shape[0], -1, -1)
         abc = self.flatten_sensor_batch(abc)
         # (n_chans,) -> (batch, n_chans)
-        sensor_type = self.sensor_type.expand(codes.shape[0], -1)
         # (batch * n_chans, 3) -> (batch * n_chans, fourier_pos_dim)
         # -> (batch, n_chans, fourier_pos_dim)
         pos = _fourier_features(xyz, self.position_freqs)
-        pos = self.restore_sensor_batch(pos)
+        pos = pos.reshape(batch, chans, -1)
         # (batch * n_chans, 3) -> (batch * n_chans, fourier_pos_dim)
         # -> (batch, n_chans, fourier_pos_dim)
         ori = _fourier_features(abc, self.orientation_freqs)
-        ori = self.restore_sensor_batch(ori)
+        ori = ori.reshape(batch, chans, -1)
         # Each sensor embedding (batch, n_chans, latent_dim) -> (batch, n_chans, 1,
         # latent_dim) is added to every token; h stays (batch, n_chans, n_tokens,
         # latent_dim).
         h = h + self.position_projector(pos).unsqueeze(2)
         h = h + self.orientation_projector(ori).unsqueeze(2)
         h = h + self.sensor_type_layer(sensor_type).unsqueeze(2)
+        if valid is not None:
+            times = h.shape[2]
+            keep = (
+                valid[:, None, :]
+                .expand(batch, times, chans)
+                .reshape(batch * times, 1, 1, chans)
+            )
+            for block in self.blocks:
+                h = block._forward(h, keep)
+            return h.masked_fill(~valid[:, :, None, None], 0)
         for block in self.blocks:
-            h = block(h)  # (batch, n_chans, n_tokens, latent_dim)
+            h = block(h)
         return h
 
     def forward(

@@ -38,13 +38,19 @@ class _SELU(nn.SELU):
         return (F.elu(x, alpha * scale) * factor).to(x.dtype)
 
 
-def _attend(q, k, v, n_head: int, dropout_p: float) -> torch.Tensor:
+def _attend(
+    q, k, v, n_head: int, dropout_p: float, keep: Optional[torch.Tensor] = None
+) -> torch.Tensor:
     """SDPA over ``(batch, seq, n_head * head_dim)`` inputs."""
     q = q.unflatten(-1, (n_head, -1))
     k = k.unflatten(-1, (n_head, -1))
     v = v.unflatten(-1, (n_head, -1))
     out = F.scaled_dot_product_attention(
-        q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), dropout_p=dropout_p
+        q.transpose(1, 2),
+        k.transpose(1, 2),
+        v.transpose(1, 2),
+        attn_mask=keep,
+        dropout_p=dropout_p,
     )
     return out.transpose(1, 2).flatten(2)
 
@@ -88,12 +94,19 @@ class SpatialTemporalBlock(nn.Module):
         self.ff = FeedForwardBlock(n_dim, 4, 0.0, _SELU, output_drop_p=dropout)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self._forward(x, None)
+
+    def _forward(self, x: torch.Tensor, keep: Optional[torch.Tensor]) -> torch.Tensor:
         batch, chans, times, dim = x.shape
         h = self.pre_attn_norm(x)
         # (b, c, t, d) -> (b * t, c, d) and (b * c, t, d), and back
         xs = h[..., dim // 2 :].permute(0, 2, 1, 3).reshape(batch * times, chans, -1)
         xt = h[..., : dim // 2].reshape(batch * chans, times, -1)
-        xs = self.spatial_attn(xs).reshape(batch, times, chans, -1).permute(0, 2, 1, 3)
+        xs = (
+            self.spatial_attn(xs, keep)
+            .reshape(batch, times, chans, -1)
+            .permute(0, 2, 1, 3)
+        )
         xt = self.time_attn(xt).reshape(batch, chans, times, -1)
         # Spatial half first: the halves swap, as released.
         x = x + torch.cat([xs, xt], dim=-1)
@@ -174,7 +187,9 @@ class _MultiHeadAttentionRoPE(nn.Module):
             else None
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, x: torch.Tensor, keep: Optional[torch.Tensor] = None
+    ) -> torch.Tensor:
         q, k, v = torch.split(self.qkv(x), self.n_dim, dim=-1)
         dropout_p = self.dropout.p if self.training else 0.0
         if self.rope_embedding_layer is not None:  # on (batch, seq, heads, head_dim)
@@ -182,5 +197,5 @@ class _MultiHeadAttentionRoPE(nn.Module):
                 q.unflatten(-1, (self.n_head, -1)), k.unflatten(-1, (self.n_head, -1))
             )
             q, k = q.flatten(2), k.flatten(2)
-        out = _attend(q, k, v, self.n_head, dropout_p)
+        out = _attend(q, k, v, self.n_head, dropout_p, keep)
         return self.proj(out)
