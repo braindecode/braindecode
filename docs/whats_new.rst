@@ -85,6 +85,9 @@ Bug fixes
 - ``braindecode.datasets.sleep_physio_challe_18.fetch_pc18_data`` no longer documents ``update_path``
   or a ``%(verbose)s`` placeholder: it takes neither, and no ``fill_doc`` in the project expands the
   placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+- :func:`braindecode.preprocessing.exponential_moving_standardize` and :func:`~braindecode.preprocessing.exponential_moving_demean`
+  skip NaN samples in ``init_block_size`` too, as they already do after it: a single NaN no longer turns the whole init
+  block of its channel into NaN (:gh:`1904` by `Dylan Pulver <https://github.com/dylanpulver>`_).
 - :class:`braindecode.augmentation.SensorsXRotation`, :class:`~braindecode.augmentation.SensorsYRotation`, and
   :class:`~braindecode.augmentation.SensorsZRotation` accept mixed-case 10-20 names and raise ``ValueError`` at construction for an
   empty list or unknown or repeated names; unknown and repeated names used to fail during rotation (:gh:`1882` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
