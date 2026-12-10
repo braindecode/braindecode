@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from typing import Any, Callable, Literal
 
 import mne
@@ -1145,14 +1146,14 @@ def _create_fixed_length_windows(
 
 def create_windows_from_target_channels(
     concat_ds: BaseConcatDataset[RawDataset],
-    window_size_samples=None,
-    preload=False,
-    picks=None,
-    reject=None,
-    flat=None,
-    n_jobs=1,
-    last_target_only=True,
-    verbose="error",
+    window_size_samples: int | None = None,
+    preload: bool = False,
+    picks: str | Sequence[int] | Sequence[str] | None = None,
+    reject: dict | None = None,
+    flat: dict | None = None,
+    n_jobs: int = 1,
+    last_target_only: bool = True,
+    verbose: bool | str | int | None = "error",
 ) -> BaseConcatDataset[EEGWindowsDataset]:
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(

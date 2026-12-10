@@ -51,11 +51,11 @@ class SleepPhysionet(BaseConcatDataset):
         self,
         subject_ids: list[int] | int | None = None,
         recording_ids: list[int] | None = None,
-        preload=False,
-        load_eeg_only=True,
-        crop_wake_mins=30,
-        crop=None,
-    ):
+        preload: bool = False,
+        load_eeg_only: bool = True,
+        crop_wake_mins: int = 30,
+        crop: tuple[float, float] | None = None,
+    ) -> None:
         if subject_ids is None:
             subject_ids = list(range(83))
         if recording_ids is None:

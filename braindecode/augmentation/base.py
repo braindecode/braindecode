@@ -6,14 +6,15 @@
 #          Sarthak Tayal <sarthaktayal2@gmail.com>
 # License: BSD (3-clause)
 
+from collections.abc import Iterator, Sequence
 from numbers import Real
-from typing import Any, Callable, TypeGuard, Union
+from typing import TYPE_CHECKING, Any, Callable, TypeGuard, Union
 
 import numpy as np
 import torch
 from sklearn.utils import check_random_state
 from torch import Tensor, nn
-from torch.utils.data import DataLoader, get_worker_info
+from torch.utils.data import DataLoader, Dataset, get_worker_info
 from torch.utils.data._utils.collate import default_collate
 
 from .functional import identity
@@ -55,10 +56,20 @@ class Transform(torch.nn.Module):
         Set by each subclass.
     """
 
-    operation: Operation
+    if TYPE_CHECKING:
+
+        def operation(
+            self, *args: Any, **kwargs: Any
+        ) -> tuple[Tensor, Tensor | tuple[Tensor, ...]]: ...
+    else:
+        operation: Operation
     signal_only = False
 
-    def __init__(self, probability=1.0, random_state=None):
+    def __init__(
+        self,
+        probability: float = 1.0,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__()
         if self.forward.__func__ is Transform.forward:
             assert callable(self.operation), "operation should be a ``callable``. "
@@ -72,7 +83,7 @@ class Transform(torch.nn.Module):
         self._probability = probability
         self.rng = check_random_state(random_state)
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         return dict()
 
     def forward(
@@ -163,7 +174,7 @@ class Transform(torch.nn.Module):
         )
 
     @property
-    def probability(self):
+    def probability(self) -> float:
         return self._probability
 
 
@@ -197,11 +208,15 @@ class Compose(Transform):
         before mixing.
     """
 
-    def __init__(self, transforms):
+    def __init__(self, transforms: Sequence[Callable]) -> None:
         self.transforms = transforms
         super().__init__()
 
-    def forward(self, X, y=None):
+    def forward(
+        self,
+        X: torch.Tensor,
+        y: torch.Tensor | tuple[torch.Tensor, ...] | list[torch.Tensor] | None = None,
+    ) -> torch.Tensor | tuple[torch.Tensor, Any]:
         # like Transform.forward, return only X when no target is given (each
         # transform then returns a single tensor, not an (X, y) pair)
         if y is None:
@@ -396,8 +411,13 @@ class AugmentedDataLoader(DataLoader):
     """
 
     def __init__(
-        self, dataset, transforms=None, device=None, n_augmentation=0, **kwargs
-    ):
+        self,
+        dataset: Dataset,
+        transforms: Callable | Sequence[Callable] | None = None,
+        device: str | torch.device | None = None,
+        n_augmentation: int = 0,
+        **kwargs: Any,
+    ) -> None:
         if "collate_fn" in kwargs:
             raise ValueError(
                 "collate_fn cannot be used in this context because it is used "
@@ -424,7 +444,7 @@ class AugmentedDataLoader(DataLoader):
         )
         super().__init__(dataset, collate_fn=self.collated_tr, **kwargs)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator:
         # the workers get a copy of the transform; give them new seeds so that
         # seeded transforms differ across workers and epochs
         if self.num_workers > 0:

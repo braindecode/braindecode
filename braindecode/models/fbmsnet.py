@@ -110,12 +110,12 @@ class FBMSNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # models parameters
         n_bands: int = 9,
         n_filters_spat: int = 36,
@@ -130,7 +130,7 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         verbose: bool = False,
         filter_parameters: dict[Any, Any] | None = None,
         return_features: bool = False,
-    ):
+    ) -> None:
         super().__init__(
             n_chans=n_chans,
             n_outputs=n_outputs,
@@ -233,7 +233,9 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         ) * self.stride_factor
         self._check_declared_n_times()
 
-    def forward(self, x, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """
         Forward pass of the FBMSNet model.
 

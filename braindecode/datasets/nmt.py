@@ -21,6 +21,7 @@ from __future__ import annotations
 import glob
 import os
 import warnings
+from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -90,12 +91,12 @@ class NMT(BaseConcatDataset):
 
     def __init__(
         self,
-        path=None,
-        target_name="pathological",
-        recording_ids=None,
-        preload=False,
-        n_jobs=1,
-    ):
+        path: str | Path | None = None,
+        target_name: str | Sequence[str] = "pathological",
+        recording_ids: Sequence[int] | None = None,
+        preload: bool = False,
+        n_jobs: int = 1,
+    ) -> None:
         # Convert empty string to None for consistency
         if path == "":
             path = None

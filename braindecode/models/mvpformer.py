@@ -232,12 +232,12 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
     def __init__(
         self,
         # braindecode signal parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model-specific parameters
         *,
         segment_len: int = 2560,
@@ -255,7 +255,7 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         pooling: str = "mean",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         if not isinstance(segment_len, int) or segment_len < 1:
             raise ValueError(
                 f"segment_len must be a positive integer number of samples, "
@@ -333,7 +333,7 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         """Model-specific initialization (see ``reset_parameters``)."""
         self.apply(_init_weights)
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         head_in = (
@@ -345,7 +345,7 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     def forward(
         self,
-        x,
+        x: torch.Tensor,
         return_features: bool = False,
         ch_mask: Optional[torch.Tensor] = None,
     ) -> Union[torch.Tensor, Dict[str, Optional[torch.Tensor]]]:

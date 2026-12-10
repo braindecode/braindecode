@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
+  signatures are visible to static type checkers (:gh:`708`).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
@@ -78,6 +80,9 @@ Bug fixes
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.preprocessing.preprocess` with ``save_dir`` no longer adds the preprocessors to the
+  ``raw_preproc_kwargs`` or ``window_preproc_kwargs`` of the input datasets, so a retry after a failed run saves the right
+  history (:gh:`1912` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
   ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

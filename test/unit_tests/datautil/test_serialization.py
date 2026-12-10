@@ -437,18 +437,12 @@ def test_load_concat_raw_dataset_parallel(setup_concat_raw_dataset, tmpdir):
 def test_load_concat_windows_dataset_parallel(setup_concat_windows_dataset, tmpdir):
     concat_windows_dataset = setup_concat_windows_dataset
     n_windows_datasets = len(concat_windows_dataset.datasets)
-    # assert no warning raised with 'new' saving function
-    with pytest.warns() as raised_warnings:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         concat_windows_dataset.save(path=tmpdir, overwrite=False)
-        warnings.warn("", UserWarning)
-        assert len(raised_warnings) == 1
-    # assert no warning raised anymore as underlying data is raw now
-    with pytest.warns() as raised_warnings:
         loaded_concat_windows_dataset = load_concat_dataset(
             path=tmpdir, preload=False, n_jobs=2
         )
-        warnings.warn("", UserWarning)
-        assert len(raised_warnings) == 1
     assert len(concat_windows_dataset) == len(loaded_concat_windows_dataset)
     assert len(concat_windows_dataset.datasets) == len(
         loaded_concat_windows_dataset.datasets

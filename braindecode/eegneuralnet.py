@@ -9,7 +9,7 @@ import abc
 import inspect
 import logging
 import warnings
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 import mne
 import numpy as np
@@ -25,6 +25,7 @@ from skorch.utils import (
     train_loss_score,
     valid_loss_score,
 )
+from torch.utils.data import DataLoader, Dataset
 
 from braindecode.datautil import infer_signal_properties
 
@@ -58,10 +59,10 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
     _last_window_inds_: Any = None
 
     @property
-    def log(self):
+    def log(self) -> logging.Logger:
         return log.getChild(self.__class__.__name__)
 
-    def initialize_module(self):
+    def initialize_module(self) -> Self:
         """Initializes the module.
 
         A Braindecode model name can also be passed as module argument.
@@ -81,7 +82,7 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
         self.module_ = module
         return self
 
-    def torch_compile(self, module, name):
+    def torch_compile(self, module: torch.nn.Module, name: str) -> torch.nn.Module:
         """Compile in place with ``Module.compile``, unlike ``torch.compile(module)``.
 
         The module, its Parameters and its state-dict keys (no ``_orig_mod.``
@@ -101,7 +102,7 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
             module._compiled_call_impl = None
         return module
 
-    def __getstate__(self):
+    def __getstate__(self) -> dict:
         state = super().__getstate__()
         # Compiled calls do not pickle; Module.__getstate__ drops them as well.
         state.pop("_compile_ownership_", None)
@@ -150,7 +151,9 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
         ]
         return train_valid_callbacks
 
-    def get_split_datasets(self, X, y=None, **fit_params):
+    def get_split_datasets(
+        self, X: Any, y: Any = None, **fit_params: Any
+    ) -> tuple[Dataset, Dataset | None]:
         """Split the data, then fit the module's graph on the training windows.
 
         ``fit_loop`` calls this once per fit, and the training windows exist
@@ -167,7 +170,9 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
                 fit_graph(torch.as_tensor(windows))
         return dataset_train, dataset_valid
 
-    def on_batch_end(self, net, *batch, training=False, **kwargs):
+    def on_batch_end(
+        self, net: NeuralNet, *batch: Any, training: bool = False, **kwargs: Any
+    ) -> None:
         # If training is false, assume that our loader has indices for this
         # batch
         if not training:
@@ -188,7 +193,9 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
                     cb.window_inds_.append(self._last_window_inds_)
                 self._last_window_inds_ = None
 
-    def predict_with_window_inds_and_ys(self, dataset):
+    def predict_with_window_inds_and_ys(
+        self, dataset: Dataset
+    ) -> dict[str, np.ndarray | None]:
         """Predict windows, retaining their targets and optional trial indices.
 
         For datasets yielding only ``(X, y)``, each example is a standalone
@@ -317,7 +324,7 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
         )
         self._inferred_module_kwargs_ = module_kwargs
 
-    def get_dataset(self, X, y=None):
+    def get_dataset(self, X: Any, y: Any = None) -> Dataset:
         """Get a dataset that contains the input data and is passed to.
 
         the iterator.
@@ -356,7 +363,9 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
             X = X.get_data(units="uV")
         return super().get_dataset(X, y)
 
-    def get_iterator(self, dataset, training=False, drop_index=True):
+    def get_iterator(
+        self, dataset: Dataset, training: bool = False, drop_index: bool = True
+    ) -> DataLoader:
         iterator = super().get_iterator(dataset, training=training)
         # Warn (once per fit) if drop_last would discard every training batch,
         # e.g. a training set smaller than batch_size. This silently skips
@@ -394,7 +403,9 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
             UserWarning,
         )
 
-    def partial_fit(self, X, y=None, classes=None, **fit_params):
+    def partial_fit(
+        self, X: Any, y: Any = None, classes: Any = None, **fit_params: Any
+    ) -> Self:
         """Fit the module.
 
         If the module is initialized, it is not re-initialized, which
@@ -450,7 +461,7 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
             self.signal_args_set_ = True
         return super().partial_fit(X=X, y=y, classes=classes, **fit_params)
 
-    def fit(self, X, y=None, **fit_params):
+    def fit(self, X: Any, y: Any = None, **fit_params: Any) -> Self:
         """Initialize and fit the module.
 
         If the module was already initialized, by calling fit, the

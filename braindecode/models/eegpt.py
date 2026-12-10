@@ -246,12 +246,12 @@ class EEGPT(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model parameters
         patch_size: int = 64,
         patch_stride: int = 32,
@@ -278,7 +278,7 @@ class EEGPT(EEGModuleMixin, nn.Module):
         final_layer: type[nn.Module] | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -405,7 +405,7 @@ class EEGPT(EEGModuleMixin, nn.Module):
         """Number of temporal patches from encoder."""
         return self.target_encoder.num_patches[1]
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _LinearConstraintProbe(

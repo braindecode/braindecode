@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Mapping
 from functools import partial
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -201,12 +203,12 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         patch_size: int = 100,
@@ -225,7 +227,7 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: float = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -335,7 +337,9 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
         self.head_hidden.apply(linear_init)
         linear_init(self.final_layer)
 
-    def load_state_dict(self, state_dict, *args, **kwargs):
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
+    ) -> torch.nn.modules.module._IncompatibleKeys:
         """Also accept an upstream Du-IN checkpoint (``duin_mae``/``duin_cls``)
         and a checkpoint saved at another ``n_times``.
 
@@ -389,7 +393,9 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
         head = nn.Linear(self.final_layer.in_features, n_outputs)
         self.final_layer = head.to(self.final_layer.weight)
 
-    def forward(self, x: torch.Tensor, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Decode a batch of signals.
 
         Parameters

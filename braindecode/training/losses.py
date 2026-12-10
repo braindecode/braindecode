@@ -42,7 +42,7 @@ _DetectTargetsRequired = TypedDict(
 class _DetectTargets(_DetectTargetsRequired, total=False):
     """DETR targets; ``dense`` is optional and built from the spans when absent."""
 
-    dense: torch.Tensor
+    dense: torch.Tensor | None
 
 
 class CroppedLoss(nn.Module):
@@ -232,7 +232,7 @@ class HungarianMatcher(nn.Module):
     only the DETR IoU loss term in :class:`DanceLoss`.
     """
 
-    def __init__(self, weight_class: float = 1.0, weight_iou: float = 5.0):
+    def __init__(self, weight_class: float = 1.0, weight_iou: float = 5.0) -> None:
         super().__init__()
         self.weight_class = weight_class
         self.weight_iou = weight_iou
@@ -287,7 +287,7 @@ class DanceLoss(nn.Module):
         weight_dense: float = 1.0,
         weight_consistency: float = 0.5,
         num_latents: int = 256,
-    ):
+    ) -> None:
         super().__init__()
         self.matcher = HungarianMatcher(weight_class, weight_iou)
         self.weight_class = weight_class
@@ -355,7 +355,7 @@ class DanceLoss(nn.Module):
         self,
         detect_output: _DetectOutput,
         targets: _DetectTargets,
-        duration: float | None = None,
+        duration: float | torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, dict[str, float]]:
         # `duration` kept for API symmetry but UNUSED: the consistency KL is
         # built on the num_latents token grid directly (see _detr_to_dense_probs).

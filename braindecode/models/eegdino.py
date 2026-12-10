@@ -172,12 +172,12 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         patch_size: int = 200,
         n_layer: int = 12,
         nhead: int = 8,
@@ -199,7 +199,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -277,7 +277,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
     def _make_head(self):
         return _ClassificationHead(self.emb_dim, self.n_outputs, self.activation)
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         """Replace ``final_layer`` with a fresh classification head for ``n_outputs``."""
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)

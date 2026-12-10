@@ -418,7 +418,7 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self,
         n_outputs: int | None = None,
         n_chans: int | None = None,
-        chs_info=None,
+        chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
@@ -444,7 +444,7 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         statistic_code_usage: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         _check_channel_strategy(
             self, modality, channel_strategy, channel_strategy_kwargs
         )
@@ -669,7 +669,7 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         std = torch.sqrt(x.var(dim=(1, 2, 3), keepdim=True).clamp_min(1e-8))
         return (x - mean) / std, mean, std
 
-    def forward(self, x: Tensor):
+    def forward(self, x: Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Return the per-window z-scored target and reconstruction."""
         patches = self._patches(x)
         time, spatial = self._embedding_indices(x.device, patches.shape[2])

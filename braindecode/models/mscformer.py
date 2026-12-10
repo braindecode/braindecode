@@ -139,12 +139,12 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
     def __init__(
         self,
         # Base arguments
-        n_outputs=None,
-        n_chans=None,
-        sfreq=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        sfreq: float | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
         # Model specific arguments
         kernel_sizes: tuple[int, int, int] = (85, 65, 45),
         n_filters_time: int = 16,
@@ -159,7 +159,7 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         att_positional_drop_prob: float = 0.1,
         final_drop_prob: float = 0.25,
         attention_scale: float | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

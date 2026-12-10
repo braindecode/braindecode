@@ -181,12 +181,12 @@ class EEGNeX(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Signal related parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model parameters
         activation: type[nn.Module] = nn.ELU,
         depth_multiplier: int = 2,
@@ -202,7 +202,7 @@ class EEGNeX(EEGModuleMixin, nn.Module):
         avg_pool_block5: int = 8,
         max_norm_conv: float = 1.0,
         max_norm_linear: float = 0.25,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

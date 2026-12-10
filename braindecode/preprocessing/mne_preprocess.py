@@ -276,7 +276,7 @@ def _generate_init_method(func, force_copy_false=False):
         if param.default == inspect.Parameter.empty
     ]
 
-    def init_method(self, *args, **kwargs):
+    def init_method(self, *args: Any, **kwargs: Any) -> None:
         used = []
         mandatory = list(all_mandatory)
         init_kwargs = {}
@@ -320,7 +320,17 @@ def _generate_init_method(func, force_copy_false=False):
             fn = func_name
         Preprocessor.__init__(self, fn=fn, apply_on_array=False, **init_kwargs)
 
-    init_method.__signature__ = inspect.signature(func)
+    # MNE defines these parameters at runtime and only some releases annotate them.
+    signature = inspect.signature(func)
+    init_method.__signature__ = signature.replace(
+        parameters=[
+            p.replace(annotation=Any)
+            if p.annotation is inspect.Parameter.empty and p.name != "self"
+            else p
+            for p in parameters
+        ],
+        return_annotation=None,
+    )
     return init_method
 
 

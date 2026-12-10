@@ -173,12 +173,12 @@ class EEGSym(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # braidecode parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model parameters
         filters_per_branch: int = 8,
         scales_time: Tuple[int, int, int] = (500, 250, 125),
@@ -187,7 +187,7 @@ class EEGSym(EEGModuleMixin, nn.Module):
         spatial_resnet_repetitions: int = 1,
         left_right_chs: list[tuple[str, str]] | None = None,
         middle_chs: list[str] | None = None,
-    ):
+    ) -> None:
         if (left_right_chs is None) != (middle_chs is None):
             raise ValueError(
                 "Either both or none of left_right_chs and middle_chs must be provided."
@@ -383,7 +383,7 @@ class EEGSym(EEGModuleMixin, nn.Module):
         )
 
     @_disable_batch_norm_training_if_batch_size_one
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass.
 
         Parameters

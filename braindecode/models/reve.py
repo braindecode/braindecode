@@ -282,12 +282,12 @@ class REVE(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # REVE specific parameters
         embed_dim: int = 512,
         depth: int = 22,
@@ -304,7 +304,7 @@ class REVE(EEGModuleMixin, nn.Module):
         on_non_divisible: Optional[str] = None,
         montage: Optional[str] = None,
         on_missing: str = "error",
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -459,7 +459,7 @@ class REVE(EEGModuleMixin, nn.Module):
                 nn.Linear(final_dim, n_outputs),
             )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self._build_head(n_outputs)
@@ -686,7 +686,7 @@ class GEGLU(nn.Module):
 
 
 class FeedForward(nn.Module):
-    def __init__(self, dim: int, hidden_dim: int, geglu: bool):
+    def __init__(self, dim: int, hidden_dim: int, geglu: bool) -> None:
         super().__init__()
         self.geglu = geglu
         self.net = nn.Sequential(
@@ -718,7 +718,7 @@ class Attention(nn.Module):
     Multi-head self-attention layer with RMSNorm.
     """
 
-    def __init__(self, dim: int, heads: int = 8, head_dim: int = 64):
+    def __init__(self, dim: int, heads: int = 8, head_dim: int = 64) -> None:
         super().__init__()
         inner_dim = head_dim * heads
         self.heads = heads
@@ -726,7 +726,9 @@ class Attention(nn.Module):
         self.to_qkv = nn.Linear(dim, inner_dim * 3, bias=False)
         self.to_out = nn.Linear(inner_dim, dim, bias=False)
 
-    def forward(self, x, attn_mask: Optional[torch.Tensor] = None):
+    def forward(
+        self, x: torch.Tensor, attn_mask: Optional[torch.Tensor] = None
+    ) -> torch.Tensor:
         x = self.norm(x)
         q, k, v = self.to_qkv(x).chunk(3, dim=-1)
         # (batch, seq, heads * dim) -> (batch, heads, seq, dim), and back
@@ -747,7 +749,9 @@ class TransformerBackbone(nn.Module):
     Transformer backbone consisting of multiple layers of attention and feed-forward networks.
     """
 
-    def __init__(self, dim, depth, heads, head_dim, mlp_dim, geglu):
+    def __init__(
+        self, dim: int, depth: int, heads: int, head_dim: int, mlp_dim: int, geglu: bool
+    ) -> None:
         super().__init__()
         self.dim = dim
         self.layers = nn.ModuleList([])
@@ -767,7 +771,7 @@ class TransformerBackbone(nn.Module):
 
     def forward(
         self,
-        x,
+        x: torch.Tensor,
         return_out_layers: bool = False,
         attn_mask: Optional[torch.Tensor] = None,
     ) -> Union[torch.Tensor, List[torch.Tensor]]:
@@ -807,8 +811,12 @@ class FourierEmb4D(nn.Module):
     """
 
     def __init__(
-        self, dimension: int, freqs: int, increment_time=0.1, margin: float = 0.4
-    ):
+        self,
+        dimension: int,
+        freqs: int,
+        increment_time: float = 0.1,
+        margin: float = 0.4,
+    ) -> None:
         super().__init__()
         self.dimension = dimension
         self.freqs = freqs
@@ -934,7 +942,7 @@ class RevePositionBank(torch.nn.Module):
         url: Optional[str] = None,
         timeout: Optional[int] = None,
         cache_dir: Optional[str] = None,
-    ):
+    ) -> None:
         super().__init__()
         if url is not None or timeout is not None or cache_dir is not None:
             warnings.warn(
@@ -972,5 +980,5 @@ class RevePositionBank(torch.nn.Module):
         index = torch.tensor(indices, dtype=torch.long, device=self.embedding.device)
         return self.embedding[index]
 
-    def get_all_positions(self):
+    def get_all_positions(self) -> list[str]:
         return self.position_names

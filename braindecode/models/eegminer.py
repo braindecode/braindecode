@@ -8,6 +8,8 @@
 # Authors: Sarthak Tayal <sarthaktayal2@gmail.com>
 # License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
 
+from collections.abc import Sequence
+
 import torch
 from torch import nn
 
@@ -109,19 +111,19 @@ class EEGMiner(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     def __init__(
         self,  # Signal related parameters
         method: str = "plv",
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model related
-        filter_f_mean=(23.0, 23.0),
-        filter_bandwidth=(44.0, 44.0),
-        filter_shape=(2.0, 2.0),
-        group_delay=(20.0, 20.0),
-        clamp_f_mean=(1.0, 45.0),
-    ):
+        filter_f_mean: Sequence[float] = (23.0, 23.0),
+        filter_bandwidth: Sequence[float] = (44.0, 44.0),
+        filter_shape: Sequence[float] = (2.0, 2.0),
+        group_delay: Sequence[float] = (20.0, 20.0),
+        clamp_f_mean: Sequence[float] = (1.0, 45.0),
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -194,7 +196,7 @@ class EEGMiner(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         nn.init.zeros_(self.final_layer.bias)
 
     @_disable_batch_norm_training_if_batch_size_one
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """x: (batch, electrodes, time)"""
         # PLV applies one filter bank to every electrode: (batch, electrodes, 1, time)
         x = self.ensure_dim(x)

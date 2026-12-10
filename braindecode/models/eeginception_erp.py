@@ -3,7 +3,9 @@
 #
 # License: BSD (3-clause)
 import math
+from collections.abc import Sequence
 
+import torch
 from einops.layers.torch import Rearrange
 from torch import nn
 
@@ -175,20 +177,20 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        sfreq=None,
-        drop_prob=0.5,
-        scales_samples_s=(0.5, 0.25, 0.125),
-        n_filters=8,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        sfreq: float | None = None,
+        drop_prob: float = 0.5,
+        scales_samples_s: Sequence[float] = (0.5, 0.25, 0.125),
+        n_filters: int = 8,
         activation: type[nn.Module] = nn.ELU,
-        batch_norm_alpha=0.01,
-        depth_multiplier=2,
-        pooling_sizes=(4, 2, 2, 2),
-        chs_info=None,
-        input_window_seconds=None,
-    ):
+        batch_norm_alpha: float = 0.01,
+        depth_multiplier: int = 2,
+        pooling_sizes: Sequence[int] = (4, 2, 2, 2),
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+    ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 128
         if n_times is None and input_window_seconds is None:
@@ -339,7 +341,7 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
         self._init_parameters()
 
     @deprecated_forward_kwargs(input="x")
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:
             x = module(x)

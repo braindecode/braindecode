@@ -37,7 +37,7 @@ class RelativePositioningSampler(RecordingSampler):
         at most `tau_max` samples. Ignored if `same_rec_neg` is False.
     n_examples : int
         Number of pairs to extract.
-    tau_max : int | None
+    tau_max : float | None
         See `tau_neg`.
     same_rec_neg : bool
         If True, sample negative pairs from within the same recording. If
@@ -59,7 +59,7 @@ class RelativePositioningSampler(RecordingSampler):
         tau_pos: int,
         tau_neg: int,
         n_examples: int,
-        tau_max: int | None = None,
+        tau_max: float | None = None,
         same_rec_neg: bool = True,
         random_state: int | np.random.RandomState | None = None,
     ) -> None:
@@ -160,7 +160,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
         number of pairs. A remainder rounds the global count up to a multiple
         of the world size, or down with ``drop_last=True``. If dropping the last
         recordings leaves each rank empty, every rank yields zero pairs.
-    tau_max : int | None
+    tau_max : float | None
         See `tau_neg`.
     same_rec_neg : bool
         If True, sample negative pairs from within the same recording. If
@@ -185,7 +185,7 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
         tau_pos: int,
         tau_neg: int,
         n_examples: int,
-        tau_max: int | None = None,
+        tau_max: float | None = None,
         same_rec_neg: bool = True,
         random_state: int | np.random.RandomState | None = None,
         **kwargs: Any,

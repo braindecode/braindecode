@@ -13,13 +13,19 @@ Frequency-domain attribution lives in
 :mod:`braindecode.visualization.frequency`.
 """
 
+import numpy as np
 import torch
 from mne.utils import _soft_import
+from torch import nn
 
 captum = _soft_import("captum", purpose="attribution methods", strict=False)
 
 
-def saliency(model, x, target):
+def saliency(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+) -> torch.Tensor:
     """Vanilla saliency: ``|d y[target] / d x|``.
 
     Parameters
@@ -39,7 +45,11 @@ def saliency(model, x, target):
     return _captum_attribute(Saliency, model, x, target)
 
 
-def input_x_gradient(model, x, target):
+def input_x_gradient(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+) -> torch.Tensor:
     """Element-wise input × input-gradient."""
     _require_captum()
     from captum.attr import InputXGradient
@@ -47,7 +57,13 @@ def input_x_gradient(model, x, target):
     return _captum_attribute(InputXGradient, model, x, target)
 
 
-def integrated_gradients(model, x, target, baseline=None, steps=50):
+def integrated_gradients(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+    baseline: float | torch.Tensor | None = None,
+    steps: int = 50,
+) -> torch.Tensor:
     """Integrated Gradients (Sundararajan et al., 2017) via captum.
 
     Path integral of input gradients from ``baseline`` to ``x`` evaluated
@@ -69,7 +85,12 @@ def integrated_gradients(model, x, target, baseline=None, steps=50):
     )
 
 
-def layer_grad_cam(model, x, target, layer):
+def layer_grad_cam(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+    layer: nn.Module,
+) -> torch.Tensor:
     """Compute a class activation map at a convolutional layer with Captum.
 
     A layer with a three-dimensional output ``(batch, features, length)``,
@@ -117,7 +138,11 @@ def layer_grad_cam(model, x, target, layer):
     return cam.squeeze(1).detach()
 
 
-def guided_backprop(model, x, target):
+def guided_backprop(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+) -> torch.Tensor:
     """GuidedBackprop attribution (Springenberg et al., 2014) via captum.
 
     Backpropagates through ReLUs keeping only positive gradients with
@@ -130,7 +155,11 @@ def guided_backprop(model, x, target):
     return _captum_attribute(GuidedBackprop, model, x, target)
 
 
-def deconvolution(model, x, target):
+def deconvolution(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+) -> torch.Tensor:
     """DeconvNet-style attribution (Zeiler & Fergus, 2014) via captum."""
     _require_captum()
     from captum.attr import Deconvolution
@@ -138,7 +167,12 @@ def deconvolution(model, x, target):
     return _captum_attribute(Deconvolution, model, x, target)
 
 
-def deep_lift(model, x, target, baseline=None):
+def deep_lift(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+    baseline: float | torch.Tensor | None = None,
+) -> torch.Tensor:
     """DeepLIFT attribution (Shrikumar et al., 2017) via captum.
 
     ``baseline`` defaults to zeros. Pass a tensor with the same shape as
@@ -152,7 +186,11 @@ def deep_lift(model, x, target, baseline=None):
     return _captum_attribute(DeepLift, model, x, target, baselines=baseline)
 
 
-def lrp(model, x, target):
+def lrp(
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    target: int | torch.Tensor | np.ndarray,
+) -> torch.Tensor:
     """Layer-wise Relevance Propagation (Bach et al., 2015) via captum.
 
     Captum picks default propagation rules; pass a configured ``LRP``

@@ -257,31 +257,31 @@ class ATCNet(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        input_window_seconds=None,
-        sfreq=None,
-        conv_block_n_filters=16,
-        conv_block_kernel_length_1=64,
-        conv_block_kernel_length_2=16,
-        conv_block_pool_size_1=8,
-        conv_block_pool_size_2=7,
-        conv_block_depth_mult=2,
-        conv_block_dropout=0.3,
-        n_windows=5,
-        head_dim=8,
-        num_heads=2,
-        att_drop_prob=0.5,
-        tcn_depth=2,
-        tcn_kernel_size=4,
-        tcn_drop_prob=0.3,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        conv_block_n_filters: int = 16,
+        conv_block_kernel_length_1: int = 64,
+        conv_block_kernel_length_2: int = 16,
+        conv_block_pool_size_1: int = 8,
+        conv_block_pool_size_2: int = 7,
+        conv_block_depth_mult: int = 2,
+        conv_block_dropout: float = 0.3,
+        n_windows: int = 5,
+        head_dim: int = 8,
+        num_heads: int = 2,
+        att_drop_prob: float = 0.5,
+        tcn_depth: int = 2,
+        tcn_kernel_size: int = 4,
+        tcn_drop_prob: float = 0.3,
         tcn_activation: type[nn.Module] = nn.ELU,
-        concat=False,
-        max_norm_const=0.25,
+        concat: bool = False,
+        max_norm_const: float = 0.25,
         conv_max_norm_const: Optional[float] = None,
-        chs_info=None,
-        n_times=None,
-    ):
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+    ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 250.0
         super().__init__(
@@ -433,7 +433,9 @@ class ATCNet(EEGModuleMixin, nn.Module):
         )
 
     @deprecated_forward_kwargs(X="x")
-    def forward(self, x: torch.Tensor, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         # Dimension: (batch_size, C, T)
         x = self.ensuredims(x)
         # Dimension: (batch_size, C, T, 1)

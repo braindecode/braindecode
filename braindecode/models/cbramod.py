@@ -176,12 +176,12 @@ class CBraMod(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         patch_size: int = 200,
         dim_feedforward: int = 800,
         n_layer: int = 12,
@@ -200,7 +200,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -264,7 +264,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
     def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
         return bool(self._call_arg(args, kwargs, "return_features", False))
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._set_n_outputs(n_outputs)
         if self._knows_geometry():
             n_patch = self._n_patch()

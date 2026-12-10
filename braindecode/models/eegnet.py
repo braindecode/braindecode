@@ -3,8 +3,9 @@
 # License: BSD (3-clause)
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
+import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
 from torch import nn
@@ -157,10 +158,10 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
         norm_rate: float = 0.25,
         # Other ways to construct the signal related parameters
         chs_info: Optional[list[Dict]] = None,
-        input_window_seconds=None,
-        sfreq=None,
-        **kwargs,
-    ):
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -382,7 +383,7 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
         self._init_parameters()
 
     @deprecated_forward_kwargs(input="x")
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:
             x = module(x)

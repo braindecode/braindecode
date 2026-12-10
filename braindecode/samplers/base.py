@@ -229,7 +229,7 @@ class RecordingSampler(Sampler):
         """
         return _group_windows_by_recording(metadata, required_keys)
 
-    def sample_recording(self) -> int:
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index."""
         # XXX docstring missing
         return self.rng.choice(self.n_recordings)
@@ -322,7 +322,7 @@ class DistributedRecordingSampler(DistributedSampler):
         """
         return _group_windows_by_recording(metadata, required_keys)
 
-    def sample_recording(self) -> int:
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index.
         super().__iter__() contains indices of datasets specific to the current process
         determined by the DistributedSampler
@@ -503,7 +503,7 @@ class BalancedSequenceSampler(RecordingSampler):
             )
         return long_enough
 
-    def sample_recording(self) -> int:
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index among the ones long enough."""
         return self.rng.choice(self.long_enough_recordings)
 

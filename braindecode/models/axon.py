@@ -152,12 +152,12 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
     def __init__(
         self,
         # signal parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model parameters
         patch_size: int = 200,
         patch_stride: int = 180,
@@ -175,7 +175,7 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         att_drop_prob: float = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -275,7 +275,9 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         check_n_chans(x, self.n_chans, "AXON")
         return self.encoder(x)
 
-    def forward(self, x: torch.Tensor, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Classify a batch of EEG windows.
 
         Tokens are averaged over electrodes and patches, then passed to the

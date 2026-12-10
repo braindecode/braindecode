@@ -70,12 +70,12 @@ class TSception(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        input_window_seconds=None,
-        chs_info=None,
-        n_times=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        input_window_seconds: float | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        sfreq: float | None = None,
         # Model parameters
         number_filter_temp: int = 9,
         number_filter_spat: int = 6,
@@ -84,7 +84,7 @@ class TSception(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.LeakyReLU,
         pool_size: int = 8,
         inception_windows: tuple[float, float, float] = (0.5, 0.25, 0.125),
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

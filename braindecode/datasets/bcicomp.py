@@ -9,6 +9,7 @@ import glob
 import os
 import os.path as osp
 from os import remove
+from pathlib import Path
 from shutil import unpack_archive
 
 import mne
@@ -52,7 +53,7 @@ class BCICompetitionIVDataset4(BaseConcatDataset):
 
     possible_subjects = [1, 2, 3]
 
-    def __init__(self, subject_ids: list[int] | int | None = None):
+    def __init__(self, subject_ids: list[int] | int | None = None) -> None:
         data_path = self.download()
         if isinstance(subject_ids, int):
             subject_ids = [subject_ids]
@@ -78,7 +79,11 @@ class BCICompetitionIVDataset4(BaseConcatDataset):
         super().__init__(datasets)
 
     @staticmethod
-    def download(path=None, force_update=False, verbose=None):
+    def download(
+        path: str | Path | None = None,
+        force_update: bool = False,
+        verbose: bool | None = None,
+    ) -> str | Path:
         """Download the dataset.
 
         Parameters

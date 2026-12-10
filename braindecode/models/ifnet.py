@@ -112,12 +112,12 @@ class IFNet(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model-specific parameters
         bands: list[tuple[float, float]] | int | None = [(4.0, 16.0), (16, 40)],
         n_filters_spat: int = 64,
@@ -128,7 +128,7 @@ class IFNet(EEGModuleMixin, nn.Module, license="mit"):
         activation: type[nn.Module] = nn.GELU,
         verbose: bool = False,
         filter_parameters: Optional[dict] = None,
-    ):
+    ) -> None:
         super().__init__(
             n_chans=n_chans,
             n_outputs=n_outputs,

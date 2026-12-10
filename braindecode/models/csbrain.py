@@ -74,7 +74,7 @@ def region_of_electrode(ch_name: str, default: int = REGION_CENTRAL) -> int:
     return default
 
 
-def group_regions(regions: Sequence[int]):
+def group_regions(regions: Sequence[int]) -> tuple[list[int], list[int]]:
     """Group per-channel region ids into ``(ordered_regions, sorted_indices)``.
 
     Regions are made contiguous and ordered by id; the original relative
@@ -90,7 +90,9 @@ def group_regions(regions: Sequence[int]):
     return ordered_regions, sorted_indices
 
 
-def order_regions(regions: Sequence[int], channel_order: Sequence[int] | None = None):
+def order_regions(
+    regions: Sequence[int], channel_order: Sequence[int] | None = None
+) -> tuple[list[int], list[int]]:
     """Return ``(ordered_regions, sorted_indices)`` for an explicit order.
 
     ``channel_order`` is the reference's ``sorted_indices``: a permutation of
@@ -118,7 +120,7 @@ def order_regions(regions: Sequence[int], channel_order: Sequence[int] | None = 
 
 def derive_brain_regions(
     chs_info: Sequence[dict] | None, channel_order: Sequence[int] | None = None
-):
+) -> tuple[list[int], list[int]]:
     """Split channel names into regions and build the (regions, order) pair.
 
     Returns ``(brain_regions, sorted_indices)`` where ``brain_regions[i]`` is
@@ -307,12 +309,12 @@ class CSBrain(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         patch_size: int = 200,
         on_non_divisible: str = "pad",
         dim_feedforward: int = 800,
@@ -329,7 +331,7 @@ class CSBrain(EEGModuleMixin, nn.Module):
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -468,7 +470,7 @@ class CSBrain(EEGModuleMixin, nn.Module):
             nn.Linear(self._emb_dim, self.n_outputs),
         )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._set_n_outputs(n_outputs)
         self.final_layer = self._make_task_head()
 
