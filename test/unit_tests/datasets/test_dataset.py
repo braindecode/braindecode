@@ -588,6 +588,38 @@ def test_repr_of_windows_with_lazy_metadata(concat_ds_targets):
     assert repr(lazy_windows.datasets[0])
 
 
+@pytest.mark.parametrize("via_preprocess", [False, True])
+def test_save_and_load_windows_with_lazy_metadata(tmp_path, via_preprocess):
+    """``save`` called ``to_pickle`` on the lazy metadata, which has no such method."""
+    from braindecode.datautil import load_concat_dataset
+    from braindecode.preprocessing import preprocess
+
+    raw = mne.io.RawArray(
+        np.random.RandomState(0).randn(2, 1000),
+        mne.create_info(["C3", "C4"], 100.0, "eeg"),
+    )
+    windows = create_fixed_length_windows(
+        BaseConcatDataset([RawDataset(raw, {"subject": 0})]),
+        window_size_samples=100,
+        window_stride_samples=100,
+        on_last_window="drop",
+        lazy_metadata=True,
+    )
+    if via_preprocess:
+        with pytest.warns(UserWarning, match="Applying preprocessors"):
+            preprocess(windows, [], save_dir=tmp_path)
+    else:
+        windows.save(str(tmp_path))
+    reloaded = load_concat_dataset(str(tmp_path), preload=False)
+    assert len(reloaded) == len(windows)
+    for i in range(len(windows)):
+        X, y, crop_inds = windows[i]
+        X2, y2, crop_inds2 = reloaded[i]
+        np.testing.assert_array_equal(X, X2)
+        assert y == y2
+        assert list(crop_inds) == list(crop_inds2)
+
+
 def test_set_target_syncs_windows_metadata(set_up):
     """``ds.metadata`` and ``ds.windows.metadata`` start as the same object.
     ``set_target`` must keep them in sync so ``get_metadata()`` and repr

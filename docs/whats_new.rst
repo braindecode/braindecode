@@ -32,6 +32,8 @@ Enhancements
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901`).
 
+- Add type annotations to :class:`braindecode.EEGClassifier`, part of the type-checking
+  tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).
@@ -61,18 +63,25 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
+  ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
+  (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.SleepPhysionetChallenge2018` gives the last sleep stage the whole 30 s epochs left in the
   recording; it lasted 30 s, which dropped 188 hours of stage labels over the 994 training recordings. A partial last
   epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
+- :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` save windows built with ``lazy_metadata=True``;
+  they raised ``AttributeError`` and left a partial save (:gh:`1894` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
   metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.TUHAbnormal` with ``version="v3.0.1"`` (the default) reports ``version == "v3.0.1"`` in its description;
+  it was an empty string for absolute roots and raised ``IndexError`` for short ones (:gh:`1896` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.TUH` reads the v2.0.1 and v2.0.2 corpora, whose 26,846 session folders all hold only the year
   (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
   (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
@@ -82,6 +91,9 @@ Bug fixes
 - ``braindecode.datasets.sleep_physio_challe_18.fetch_pc18_data`` no longer documents ``update_path``
   or a ``%(verbose)s`` placeholder: it takes neither, and no ``fill_doc`` in the project expands the
   placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+- :func:`braindecode.preprocessing.exponential_moving_standardize` and :func:`~braindecode.preprocessing.exponential_moving_demean`
+  skip NaN samples in ``init_block_size`` too, as they already do after it: a single NaN no longer turns the whole init
+  block of its channel into NaN (:gh:`1904` by `Dylan Pulver <https://github.com/dylanpulver>`_).
 - :class:`braindecode.augmentation.SensorsXRotation`, :class:`~braindecode.augmentation.SensorsYRotation`, and
   :class:`~braindecode.augmentation.SensorsZRotation` accept mixed-case 10-20 names and raise ``ValueError`` at construction for an
   empty list or unknown or repeated names; unknown and repeated names used to fail during rotation (:gh:`1882` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

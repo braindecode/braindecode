@@ -146,6 +146,8 @@ class BIDSIterableDataset(IterableDataset):
         datatypes: str | list[str] | None = None,
         check: bool = False,
     ):
+        if pool_size <= 0:
+            raise ValueError("pool_size must be positive.")
         if bids_paths is None:
             bids_paths = mne_bids.find_matching_paths(
                 root=root,
@@ -211,6 +213,8 @@ class BIDSIterableDataset(IterableDataset):
                     pool.append((ds, idx))
                 except StopIteration:
                     end = True
+            if not pool:  # every remaining path was skipped or there were none
+                break
             i_pool = random.randint(0, len(pool) - 1)
             ds, idx = pool[i_pool]
             try:
