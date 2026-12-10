@@ -109,10 +109,14 @@ class _LazyDataFrame:
             )
         if row == slice(None):  # all rows (i.e., call to df[:] or df[:, col])
             return _LazyDataFrame(self.length, self.functions, col)
+        if isinstance(row, np.integer):  # samplers draw rows with rng.choice
+            row = int(row)
         if not isinstance(row, int):
             raise NotImplementedError(
                 "Row indexing only supports either a single integer or a null slice (i.e., df[:])."
             )
+        if -self.length <= row < 0:  # negative index counts from the end
+            row += self.length
         if not (0 <= row < self.length):
             raise IndexError(f"Row index {row} is out of bounds.")
         if self.series or one_col:

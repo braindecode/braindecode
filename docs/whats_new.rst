@@ -77,6 +77,9 @@ Requirements
 Bug fixes
 ==========
 
+- Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
+  eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
+  (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.preprocess` with ``save_dir`` no longer adds the preprocessors to the
   ``raw_preproc_kwargs`` or ``window_preproc_kwargs`` of the input datasets, so a retry after a failed run saves the right
   history (:gh:`1912` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

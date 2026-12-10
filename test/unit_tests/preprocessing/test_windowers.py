@@ -2210,6 +2210,24 @@ def test_overlap_remains_incompatible_with_lazy_metadata(lazy_loadable_dataset):
         )
 
 
+def test_lazy_metadata_numpy_and_negative_index(lazy_loadable_dataset):
+    kwargs = dict(
+        concat_ds=lazy_loadable_dataset,
+        window_size_samples=100,
+        window_stride_samples=100,
+        on_last_window="drop",
+    )
+    eager = create_fixed_length_windows(**kwargs, lazy_metadata=False).datasets[0]
+    lazy = create_fixed_length_windows(**kwargs, lazy_metadata=True).datasets[0]
+    for i in (np.int64(3), np.int32(1), -1, -len(eager)):
+        assert lazy[i][2] == eager[i][2]
+        assert (lazy[i][0] == eager[i][0]).all()
+    with pytest.raises(IndexError):
+        lazy[len(lazy)]
+    with pytest.raises(IndexError):
+        lazy[-len(lazy) - 1]
+
+
 @pytest.mark.parametrize(
     "on_last_window, lazy_metadata, use_mne_epochs",
     [
