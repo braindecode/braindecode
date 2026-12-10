@@ -75,6 +75,9 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.preprocess` with ``save_dir`` no longer adds the preprocessors to the
+  ``raw_preproc_kwargs`` or ``window_preproc_kwargs`` of the input datasets, so a retry after a failed run saves the right
+  history (:gh:`1912` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
   ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -1110,10 +1113,6 @@ Code health
 
 Bugs
 ====
-
-- :func:`braindecode.preprocessing.preprocess` with ``save_dir`` no longer adds the preprocessors to the
-  ``raw_preproc_kwargs`` or ``window_preproc_kwargs`` of the input datasets, so a retry after a failed run saves the right
-  history (:gh:`1912` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
   not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
