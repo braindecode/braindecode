@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from typing import Optional
 
-import numpy as np
 import torch
 from mne.filter import _check_coefficients, create_filter
 from mne.utils import warn
@@ -270,9 +269,6 @@ class FilterBankLayer(nn.Module):
             )
             if not self.method_iir:
                 # FIR filter
-                if phase == "zero-double":
-                    # MNE applies h forward then backward: response h * h.
-                    filt = np.convolve(filt, filt)
                 filt = from_numpy(filt).float()
                 self.fir_list.append(nn.Parameter(filt, requires_grad=False))
                 fir_a = torch.nn.functional.pad(
@@ -377,17 +373,29 @@ class FilterBankLayer(nn.Module):
         x_in = spectral_input(x)
         n_times = x.shape[-1]
         length = max([fir.shape[-1] for fir in self.fir_list])
-        start = max([self._fir_delay(fir) for fir in self.fir_list])
         n_fft = 2 * _next_fast_len((n_times + length) // 2)
-        bank = torch.stack(
-            [
-                torch.fft.rfft(
-                    nn.functional.pad(fir.to(x_in), [start - self._fir_delay(fir), 0]),
-                    n=n_fft,
-                )
-                for fir in self.fir_list
-            ]
-        )
+        if self.phase == "zero-double":
+            # The forward-backward response has zero phase and lags from
+            # -(length - 1) to length - 1. Zero-padding prevents wraparound
+            # over the n_times samples we keep.
+            start = 0
+            bank = torch.stack(
+                [torch.fft.rfft(fir.to(x_in), n=n_fft) for fir in self.fir_list]
+            )
+            bank = bank * bank.conj()
+        else:
+            start = max([self._fir_delay(fir) for fir in self.fir_list])
+            bank = torch.stack(
+                [
+                    torch.fft.rfft(
+                        nn.functional.pad(
+                            fir.to(x_in), [start - self._fir_delay(fir), 0]
+                        ),
+                        n=n_fft,
+                    )
+                    for fir in self.fir_list
+                ]
+            )
         # (batch, 1, n_chans, freq) * (n_bands, 1, freq) -> (batch, n_bands, n_chans, freq)
         spectra = torch.fft.rfft(x_in, n=n_fft).unsqueeze(1) * bank.unsqueeze(1)
         filtered = torch.fft.irfft(spectra, n=n_fft)[..., start : start + n_times]
@@ -402,17 +410,23 @@ class FilterBankLayer(nn.Module):
         ``conv1d`` is a cross-correlation.
         """
         x32 = x.to(torch.promote_types(x.dtype, torch.float32))
+        filters = []
+        for taps in self.fir_list:
+            fir = taps.to(x32)
+            if self.phase == "zero-double":
+                # Autocorrelation of the original taps is the two-pass kernel.
+                h = fir.reshape(1, 1, -1)
+                fir = nn.functional.conv1d(h, h, padding=fir.numel() - 1).flatten()
+            filters.append(fir)
         start, length = 0, 0
-        for fir in self.fir_list:
+        for fir in filters:
             start = max(start, self._fir_delay(fir))
-        for fir in self.fir_list:
+        for fir in filters:
             length = max(length, start - self._fir_delay(fir) + fir.shape[-1])
         kernels = []
-        for fir in self.fir_list:
+        for fir in filters:
             left = start - self._fir_delay(fir)
-            kernel = nn.functional.pad(
-                fir.to(x32), [left, length - left - fir.shape[-1]]
-            )
+            kernel = nn.functional.pad(fir, [left, length - left - fir.shape[-1]])
             kernels.append(kernel.flip(-1))
         batch, n_chans, n_times = x32.shape
         padded = nn.functional.pad(

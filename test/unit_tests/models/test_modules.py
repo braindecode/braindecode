@@ -1094,6 +1094,15 @@ def test_filter_bank_layer_zero_double_matches_mne():
     layer = FilterBankLayer(
         n_chans=2, sfreq=250.0, band_filters=bands, phase="zero-double", verbose=False
     ).double()
+    # Existing checkpoints store the single-pass taps and their denominators.
+    legacy_state = {}
+    for i, (low, high) in enumerate(bands):
+        taps = create_filter(None, 250.0, low, high, phase="zero-double", verbose=False)
+        legacy_state[f"fir_list.{i}"] = torch.from_numpy(taps).float()
+        denominator = torch.zeros(len(taps))
+        denominator[0] = 1
+        legacy_state[f"fir_a_list.{i}"] = denominator
+    layer.load_state_dict(legacy_state, strict=True)
     out = layer(torch.from_numpy(x)).numpy()
     middle = slice(1500, 3500)
     for band, (l_freq, h_freq) in enumerate(bands):
@@ -1167,7 +1176,7 @@ def test_filter_bank_layer_minimum_phase_is_causal(phase, direct):
         )
 
 
-@pytest.mark.parametrize("phase", ["zero", "minimum"])
+@pytest.mark.parametrize("phase", ["zero", "zero-double", "minimum"])
 def test_filter_bank_layer_direct_bank_matches_fft_bank(phase):
     """The direct-convolution bank (HPU path) equals the FFT bank, filters of different lengths."""
     x = torch.randn(
