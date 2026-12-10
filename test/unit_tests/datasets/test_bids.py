@@ -357,10 +357,10 @@ def test_plot_forwards_its_keyword_arguments(emg_bids_root):
 
 
 @pytest.mark.parametrize(
-    "paths, pool_size, n_items",
-    [(["a", "b"], 1, 4), (["a", "b", "c"], 2, 6), ([], 4, 0)],
+    "paths, pool_size",
+    [(["a", "b"], 1), (["a", "b", "c"], 2), ([], 4)],
 )
-def test_bids_iterable_dataset_small_pool_and_no_paths(paths, pool_size, n_items):
+def test_bids_iterable_dataset_small_pool_and_no_paths(paths, pool_size):
     from braindecode.datasets.bids import BIDSIterableDataset
 
     ds = BIDSIterableDataset(
@@ -368,7 +368,7 @@ def test_bids_iterable_dataset_small_pool_and_no_paths(paths, pool_size, n_items
         bids_paths=paths,
         pool_size=pool_size,
     )
-    assert len(list(ds)) == n_items
+    assert sorted(ds) == sorted(f"{path}-{i}" for path in paths for i in range(2))
 
 
 @pytest.mark.parametrize("pool_size", [0, -1])
