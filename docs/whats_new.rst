@@ -57,14 +57,14 @@ Requirements
 Bug fixes
 ==========
 
-- :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` save windows built with ``lazy_metadata=True``;
-  they raised ``AttributeError`` and left a partial save (:gh:`1894` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.SleepPhysionetChallenge2018` gives the last sleep stage the whole 30 s epochs left in the
   recording; it lasted 30 s, which dropped 188 hours of stage labels over the 994 training recordings. A partial last
   epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
+- :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` save windows built with ``lazy_metadata=True``;
+  they raised ``AttributeError`` and left a partial save (:gh:`1894` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
   metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
