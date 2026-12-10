@@ -111,7 +111,8 @@ def test_parse_from_tuh_abnormal_file_path():
 
 
 @pytest.mark.filterwarnings("ignore")
-def test_tuh_abnormal_v3_keeps_version(tmp_path):
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+def test_tuh_abnormal_v3_keeps_version(tmp_path, monkeypatch, relative):
     """v3.0.1 paths are one level deep: the version must not come from a path index."""
     hdr = b"0       aaaaaaav M 01-JAN-1978 aaaaaaav Age:37".ljust(88)
     edf_dir = tmp_path / "v3.0.1" / "edf" / "train" / "normal" / "01_tcp_ar"
@@ -122,7 +123,8 @@ def test_tuh_abnormal_v3_keeps_version(tmp_path):
         '{"year": 2015, "month": 1, "day": 2}'
     )
     with mock.patch("mne.io.read_raw_edf", new=_fake_raw):
-        ds = TUHAbnormal(str(tmp_path), on_missing_files="warn")
+        monkeypatch.chdir(tmp_path)
+        ds = TUHAbnormal("." if relative else str(tmp_path), on_missing_files="warn")
     assert ds.description["version"].tolist() == ["v3.0.1"]
     assert ds.description["train"].tolist() == [True]
 
