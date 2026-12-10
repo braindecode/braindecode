@@ -28,8 +28,6 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
-- :class:`braindecode.samplers.GroupedBatchSampler` groups windows by metadata, takes a batch size per group,
-  and shuffles and distributes complete batches across ranks (:gh:`1903` by `Bruno Aristimunha`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).
@@ -39,6 +37,8 @@ Enhancements
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
+- :class:`braindecode.samplers.GroupedBatchSampler` groups windows by metadata, takes a batch size per group,
+  and shuffles and distributes complete batches across ranks (:gh:`1903` by `Bruno Aristimunha`_).
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 API and behavior changes
