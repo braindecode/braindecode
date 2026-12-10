@@ -33,6 +33,9 @@ Enhancements
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).
+- :class:`braindecode.models.BrainModule` adds a 3-D sensor merger and learned temporal pooling.
+  :class:`braindecode.models.MEGXL` supports mixed sensor layouts during encoding and can load the
+  original paper weights from the Hub (:gh:`1900` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026) for EEG, MEG and fMRI windows of any channel count and length.
   The pretrained Base encoder is on the Hugging Face Hub at ``braindecode/brainof-base-pretrained``.
   :class:`braindecode.modules.ChannelScaler` provides robust and z-score scaling (:gh:`1881` by `Bruno Aristimunha`_).
