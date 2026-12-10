@@ -58,6 +58,9 @@ Enhancements
 - Add type annotations to :class:`braindecode.samplers.RelativePositioningSampler` and
   :class:`braindecode.samplers.DistributedRelativePositioningSampler`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add :class:`braindecode.models.ATMS`, the EEG/MEG encoder of the ATM-S image-decoding framework
+  (Li et al., NeurIPS 2024): a channel-token transformer with a subject token, followed by NICE's
+  TSConv and a projector into the CLIP image space (by `Dongyang Li`_).
 
 API and behavior changes
 ========================
@@ -3972,3 +3975,4 @@ Authors
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
 .. _Chen-Yang Su: https://github.com/chenyangsu
+.. _Dongyang Li: https://github.com/dongyangli-del
