@@ -431,6 +431,14 @@ def test_exponential_running_init_block_skips_nan(nan_positions):
         np.testing.assert_array_equal(np.isnan(out), np.isnan(data))
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("fn", [exponential_moving_demean, exponential_moving_standardize])
+def test_exponential_all_nan_init_block(fn):
+    data = np.array([[np.nan, np.nan, 1.0], [1.0, 2.0, 3.0]])
+    out = fn(data, init_block_size=2)
+    np.testing.assert_array_equal(np.isnan(out), np.isnan(data))
+
+
 def test_exponential_running_init_block_size(mock_data):
     mock_input, _, _ = mock_data
     init_block_size = 3
