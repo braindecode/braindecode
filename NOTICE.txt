@@ -74,6 +74,10 @@ Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
 Universal Brain Model weights separately under CC BY-NC 4.0.
 
+The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
+conversion follow the MIT-licensed NeuralTrain reference in
+`facebookresearch/neuroai`, copyright Meta Platforms, Inc. and affiliates.
+
 The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
 `seanet.py` module holds its SEANet codec, derived from Meta's
 `facebookresearch/encodec` (MIT). The `quantization.py` module holds the

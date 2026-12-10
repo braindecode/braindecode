@@ -912,6 +912,7 @@ of data, used on Self'Supervised Learning and other tasks.
 .. autosummary::
     :toctree: generated/
 
+     GroupedBatchSampler
      RecordingSampler
      DistributedRecordingSampler
      SequenceSampler
