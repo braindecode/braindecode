@@ -354,3 +354,26 @@ def test_plot_forwards_its_keyword_arguments(emg_bids_root):
     assert 'frame.src = "https://viewer.example.org/app/index.html?embed=1"' in html
     with pytest.raises(ValueError, match="max_bytes=0.0 MiB"):
         ds.plot(0, max_bytes=1)
+
+
+@pytest.mark.parametrize(
+    "paths, pool_size",
+    [(["a", "b"], 1), (["a", "b", "c"], 2), ([], 4)],
+)
+def test_bids_iterable_dataset_small_pool_and_no_paths(paths, pool_size):
+    from braindecode.datasets.bids import BIDSIterableDataset
+
+    ds = BIDSIterableDataset(
+        reader_fn=lambda p: [f"{p}-{i}" for i in range(2)],
+        bids_paths=paths,
+        pool_size=pool_size,
+    )
+    assert sorted(ds) == sorted(f"{path}-{i}" for path in paths for i in range(2))
+
+
+@pytest.mark.parametrize("pool_size", [0, -1])
+def test_bids_iterable_dataset_rejects_nonpositive_pool(pool_size):
+    from braindecode.datasets.bids import BIDSIterableDataset
+
+    with pytest.raises(ValueError, match="pool_size must be positive"):
+        BIDSIterableDataset(reader_fn=list, bids_paths=["a"], pool_size=pool_size)
