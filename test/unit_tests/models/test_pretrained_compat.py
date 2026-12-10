@@ -70,7 +70,7 @@ from braindecode.models import (
     SleepFMStager,
     STEEGFormer,
     TFMTokenizer,
-    UniversalBrainBase,
+    UniversalBrainModel,
 )
 from braindecode.models.bendr import BENDR_CHANNEL_ORDER
 from braindecode.models.biot import BIOT_CHANNEL_ORDER
@@ -413,8 +413,8 @@ COMPAT = {
         windows=(256, 1024),
         skip=("G2",),
     ),
-    "UniversalBrainBase": dict(
-        cls=UniversalBrainBase, sfreq=200, n_times=200, canon=TEN_TWENTY,
+    "UniversalBrainModel": dict(
+        cls=UniversalBrainModel, sfreq=200, n_times=200, canon=TEN_TWENTY,
         channels="coords", coords_checked=False, kwargs=dict(n_layers=1),
     ),
     # random_projection=64 exercises the projection head with a light buffer:

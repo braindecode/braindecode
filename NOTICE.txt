@@ -70,9 +70,9 @@ The following components are licensed under the MIT License:
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
 
-Universal Brain Base uses the MIT-licensed NeuralTrain reference implementation
+Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
-Universal Brain Base weights separately under CC BY-NC 4.0.
+Universal Brain Model weights separately under CC BY-NC 4.0.
 
 The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
 `seanet.py` module holds its SEANet codec, derived from Meta's

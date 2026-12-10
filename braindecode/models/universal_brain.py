@@ -1,6 +1,6 @@
 # Reference: facebookresearch/neuroai, NeuralTrain ConvStackPatchCnn (MIT).
 # Copyright Meta Platforms, Inc. and affiliates.
-"""Universal Brain Model Base encoders for five recording modalities."""
+"""Universal Brain Model encoders for five recording modalities."""
 
 import math
 from pathlib import Path
@@ -23,13 +23,13 @@ from braindecode.modules.layers import PreNormTransformerBlock, RMSNorm
 
 
 class _EEGPatchProjection(nn.Module):
-    """Project each half-second EEG, MEG or iEEG patch to 768 features.
+    """Project each half-second EEG, MEG or iEEG patch into the transformer embedding space.
 
     Each channel is right-padded to a whole half-second patch. Four convolution,
     GroupNorm and GELU stages encode each patch independently before projection.
     """
 
-    def __init__(self, samples_per_patch: int):
+    def __init__(self, samples_per_patch: int, width: int):
         super().__init__()
         self.samples_per_patch = samples_per_patch
         layers = []
@@ -44,7 +44,7 @@ class _EEGPatchProjection(nn.Module):
             )
             in_channels = 128
         self.layers = nn.Sequential(*layers)
-        self.proj = nn.Linear(128 * math.ceil(samples_per_patch / 80), 768)
+        self.proj = nn.Linear(128 * math.ceil(samples_per_patch / 80), width)
 
     def forward(self, x: Tensor) -> Tensor:
         batch, channels, samples = x.shape
@@ -58,35 +58,47 @@ class _EEGPatchProjection(nn.Module):
             (batch * channels * count, 1, width), (width, width, 1)
         )
         features = self.layers(patches).flatten(1)
-        return self.proj(features).reshape(batch, channels, count, 768)
+        return self.proj(features).reshape(batch, channels, count, -1)
 
 
-class _UniversalBrainEncoder(nn.Module):
-    """Shared Base transformer, position embeddings and register tokens."""
+class _UniversalBrainModelEncoder(nn.Module):
+    """Shared transformer, position embeddings and register tokens."""
 
     def __init__(
-        self, n_layers: int, activation: type[nn.Module], projection: nn.Module
+        self,
+        n_layers: int,
+        activation: type[nn.Module],
+        projection: nn.Module,
+        width: int,
     ):
         super().__init__()
         self.patch_projection = projection
-        self.modality = nn.Parameter(torch.randn(768) * 0.02)
-        self.unknown = nn.Parameter(torch.randn(768) * 0.02)
-        self.register_tokens = nn.Parameter(torch.randn(4, 768) * 0.02)
-        self.register_buffer("frequencies", torch.logspace(0, math.log10(32), 128))
+        self.modality = nn.Parameter(torch.randn(width) * 0.02)
+        self.unknown = nn.Parameter(torch.randn(width) * 0.02)
+        self.register_tokens = nn.Parameter(torch.randn(4, width) * 0.02)
         self.register_buffer(
-            "omega", 2 * math.pi * 10 / 640 ** (torch.arange(384) / 384)
+            "frequencies", torch.logspace(0, math.log10(32), math.ceil(width / 6))
+        )
+        self.register_buffer(
+            "omega", 2 * math.pi * 10 / 640 ** (torch.arange(width // 2) / (width // 2))
         )
         self.layers = nn.ModuleList()
         for _ in range(n_layers):
-            attention = MultiHeadAttention(768, 12, qkv_bias=False)
+            attention = MultiHeadAttention(width, width // 64, qkv_bias=False)
             attention.projection.bias = None
             ffn = FeedForwardBlock(
-                768, 1, 0.0, activation, hidden_features=2048, gated=True, bias=False
+                width,
+                1,
+                0.0,
+                activation,
+                hidden_features=256 * math.ceil(8 * width / (3 * 256)),
+                gated=True,
+                bias=False,
             )
             self.layers.append(
-                PreNormTransformerBlock(768, attention, ffn, 0.0, norm_layer=RMSNorm)
+                PreNormTransformerBlock(width, attention, ffn, 0.0, norm_layer=RMSNorm)
             )
-        self.norm = RMSNorm(768, eps=1e-5)
+        self.norm = RMSNorm(width, eps=1e-5)
 
     def spatial_embedding(
         self, positions: Tensor, valid_channels: Tensor, scale: float
@@ -94,6 +106,7 @@ class _UniversalBrainEncoder(nn.Module):
         positions = positions.to(dtype=self.frequencies.dtype)
         angles = 2 * math.pi * scale * positions.unsqueeze(-1) * self.frequencies
         spatial = torch.cat((angles.sin(), angles.cos()), dim=-1).flatten(2)
+        spatial = spatial[..., : self.unknown.numel()]
         spatial = torch.where(
             (positions == 0).all(-1, keepdim=True), self.unknown, spatial
         )
@@ -133,7 +146,7 @@ class _UniversalBrainEncoder(nn.Module):
         ), sequence[:, valid.size(1) :]
 
 
-class _EEGEncoder(_UniversalBrainEncoder):
+class _EEGEncoder(_UniversalBrainModelEncoder):
     def forward(
         self,
         x: Tensor,
@@ -164,8 +177,8 @@ class _EEGEncoder(_UniversalBrainEncoder):
         return self.contextualize(patches, spatial, valid_channels, centers)
 
 
-class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
-    """Universal Brain Base for EEG, MEG, iEEG, fNIRS and fMRI [banville2026]_.
+class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
+    """Universal Brain Model for EEG, MEG, iEEG, fNIRS and fMRI [banville2026]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
@@ -178,8 +191,10 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     ----------
     modality : {"eeg", "meg", "ieeg", "fnirs", "fmri"}, default="eeg"
         Recording modality and tokenizer for this instance.
-    n_layers : int, default=12
-        Number of transformer layers. The original Base checkpoint uses twelve.
+    size : {"xtiny", "tiny", "small", "base"}, default="base"
+        Release architecture with token widths 128, 192, 384 and 768 respectively.
+    n_layers : int or None, default=None
+        Override the release depth. XTiny has six layers; the other sizes have twelve.
     activation : type of nn.Module, default=nn.SiLU
         Gate activation for the transformer feed-forward layers.
     drop_prob : float, default=0
@@ -195,10 +210,10 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     .. rubric:: Pretrained weights
 
-    Load a converted Base checkpoint with :meth:`from_pretrained`. Each
+    Load a converted checkpoint with :meth:`from_pretrained`. Each
     checkpoint includes one tokenizer and the shared transformer. Set
     ``n_outputs`` to initialize a classification head. See
-    :doc:`/universal_brain_modalities` for the five checkpoint revisions.
+    :doc:`/universal_brain_modalities` for the size and modality revisions.
 
     References
     ----------
@@ -220,7 +235,8 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         sfreq: float | None = None,
         *,
         modality: str = "eeg",
-        n_layers: int = 12,
+        size: str = "base",
+        n_layers: int | None = None,
         activation: type[nn.Module] = nn.SiLU,
         drop_prob: float = 0.0,
         channel_strategy: str = "native",
@@ -238,6 +254,13 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         )
         if n_outputs is not None and n_outputs < 0:
             raise ValueError("n_outputs must be non-negative or None.")
+        widths = {"xtiny": 128, "tiny": 192, "small": 384, "base": 768}
+        if size not in widths:
+            raise ValueError(f"Unknown size {size!r}; choose one of {tuple(widths)}.")
+        width = widths[size]
+        self.size = size
+        if n_layers is None:
+            n_layers = 6 if size == "xtiny" else 12
         if n_layers < 1:
             raise ValueError("n_layers must be positive.")
         rates = {"eeg": 200, "meg": 200, "ieeg": 500, "fnirs": 5, "fmri": 1}
@@ -259,13 +282,15 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
                         Path(mne.__file__).parent / "data/fsaverage/fsaverage-trans.fif"
                     )
                     xyz[known] = mne.transforms.apply_trans(trans, loc[known])
-            self.encoder = _EEGEncoder(n_layers, activation, _EEGPatchProjection(100))
+            self.encoder = _EEGEncoder(
+                n_layers, activation, _EEGPatchProjection(100, width), width
+            )
         else:
             xyz = np.empty((0, 3), dtype=np.float32)
-            self.encoder = _DeviceEncoder(modality, n_layers, activation)
+            self.encoder = _DeviceEncoder(modality, n_layers, activation, width)
         self.register_buffer("positions", torch.as_tensor(xyz), persistent=False)
         self.dropout = nn.Dropout(drop_prob)
-        self.final_layer = nn.Linear(4 * 768, self.n_outputs)
+        self.final_layer = nn.Linear(4 * width, self.n_outputs)
         self._min_n_times = 1
 
     def set_atlas(self, atlas: dict[str, Tensor]) -> None:
@@ -291,20 +316,62 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             or self.modality == "fmri"
         )
 
+    @staticmethod
+    def _metadata_column(
+        positions: Tensor, codes: Optional[Tensor], width: int
+    ) -> Tensor:
+        result = positions.new_full((positions.size(0), positions.size(1), width), -0.1)
+        if codes is not None:
+            if width == 1 and codes.ndim == 2:
+                codes = codes.unsqueeze(-1)
+            if (
+                codes.ndim != 3
+                or codes.size(0) != positions.size(0)
+                or codes.size(1) > positions.size(1)
+                or codes.size(2) != width
+            ):
+                raise ValueError(
+                    "Expected one type or two region codes per supplied channel."
+                )
+            values = codes.to(positions)
+            result[:, : values.size(1)] = values.masked_fill(values == -1, -0.1)
+        return result
+
     def encode(
         self,
         x: Tensor,
         channel_positions: Optional[Tensor] = None,
         sample_times: Optional[Tensor] = None,
         ch_mask: Optional[Tensor] = None,
+        channel_regions: Optional[Tensor] = None,
+        channel_types: Optional[Tensor] = None,
     ) -> tuple[Tensor, Tensor]:
         """Return channel-major patch and register tokens for preprocessed windows.
 
         For EEG, pass per-example MNI305 positions shaped (batch, channels, 3)
-        for a different montage. Other sensor modalities take processor metadata. An all-zero row is unknown and an all-minus-0.1
-        row is padding. A boolean ch_mask may also identify padded channels.
+        for a different montage. Other sensor modalities take processor metadata.
+        iEEG and fNIRS accept packed metadata or xyz plus optional
+        channel_regions and channel_types. An all-minus-0.1 row is padding. A boolean ch_mask may also identify padded channels.
         """
         positions = channel_positions
+        if channel_regions is not None or channel_types is not None:
+            if (
+                self.modality not in ("ieeg", "fnirs")
+                or positions is None
+                or positions.ndim != 3
+                or positions.size(-1) != 3
+            ):
+                raise ValueError(
+                    "Separate channel_regions and channel_types require iEEG or fNIRS xyz positions."
+                )
+            positions = torch.cat(
+                (
+                    positions,
+                    self._metadata_column(positions, channel_regions, 2),
+                    self._metadata_column(positions, channel_types, 1),
+                ),
+                dim=-1,
+            )
         if self.modality == "eeg" and positions is None:
             if self.positions.size(0) == 0:
                 positions = x.new_zeros((x.size(0), x.size(1), 3))
@@ -312,7 +379,7 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
                 check_n_chans(
                     x,
                     self.positions.size(0),
-                    "UniversalBrainBase",
+                    "UniversalBrainModel",
                     "supply per-example MNI305 positions for another montage.",
                 )
                 positions = self.positions.expand(x.size(0), -1, -1)
@@ -344,27 +411,32 @@ class UniversalBrainBase(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         ch_mask: Optional[Tensor] = None,
         channel_positions: Optional[Tensor] = None,
         sample_times: Optional[Tensor] = None,
+        channel_regions: Optional[Tensor] = None,
+        channel_types: Optional[Tensor] = None,
     ) -> Tensor | dict[str, Optional[Tensor]]:
         """Return logits or the register features used by the classification head."""
-        _, registers = self.encode(x, channel_positions, sample_times, ch_mask)
-        features = registers.flatten(1)
+        # Encode each window into patch tokens and four (batch, 4, width) registers.
+        _, registers = self.encode(
+            x, channel_positions, sample_times, ch_mask, channel_regions, channel_types
+        )
+        features = registers.flatten(1)  # (batch, 4 * width)
         if return_features:
             result: dict[str, Optional[Tensor]] = {
                 "features": features,
                 "cls_token": None,
             }
             return result
-        return self.final_layer(self.dropout(features))
+        return self.final_layer(self.dropout(features))  # (batch, n_outputs)
 
 
 class _ParcelProjection(nn.Module):
-    """Base fMRI weights project each Glasser or subcortical parcel independently."""
+    """The fMRI tokenizer projects each Glasser or subcortical parcel independently."""
 
-    def __init__(self):
+    def __init__(self, width: int):
         super().__init__()
         self.weight = nn.Parameter(torch.empty(407, 1678, 64))
         self.bias = nn.Parameter(torch.zeros(407, 64))
-        self.up = nn.Linear(64, 768, bias=False)
+        self.up = nn.Linear(64, width, bias=False)
         nn.init.normal_(self.weight, std=1678**-0.5)
 
     def forward(self, parcels: Tensor) -> Tensor:
@@ -373,27 +445,33 @@ class _ParcelProjection(nn.Module):
         )
 
 
-class _DeviceEncoder(_UniversalBrainEncoder):
-    def __init__(self, modality: str, n_layers: int, activation: type[nn.Module]):
+class _DeviceEncoder(_UniversalBrainModelEncoder):
+    def __init__(
+        self,
+        modality: str,
+        n_layers: int,
+        activation: type[nn.Module],
+        embed_width: int,
+    ):
         widths = {"eeg": 100, "meg": 100, "ieeg": 250, "fnirs": 10, "fmri": 2}
         width = widths[modality]
         if modality == "fmri":
-            projection = _ParcelProjection()
+            projection = _ParcelProjection(embed_width)
         elif modality == "fnirs":
-            projection = nn.Linear(20, 768)
+            projection = nn.Linear(20, embed_width)
         else:
-            projection = _EEGPatchProjection(width)
-        super().__init__(n_layers, activation, projection)
+            projection = _EEGPatchProjection(width, embed_width)
+        super().__init__(n_layers, activation, projection, embed_width)
         self.device_name = modality
         self.width = width
         self.rate = {"eeg": 200, "meg": 200, "ieeg": 500, "fnirs": 5, "fmri": 1}[
             modality
         ]
         if modality == "meg":
-            self.sensor_proj = nn.Linear(5, 768, bias=False)
+            self.sensor_proj = nn.Linear(5, embed_width, bias=False)
         if modality in ("fnirs", "ieeg"):
-            self.region_embed = nn.Embedding(106, 768)
-            self.type_embed = nn.Embedding(11, 768)
+            self.region_embed = nn.Embedding(106, embed_width)
+            self.type_embed = nn.Embedding(11, embed_width)
         if modality == "ieeg":
             self.register_buffer("region_centroids", torch.zeros(105, 3))
         if modality == "fmri":
@@ -425,7 +503,7 @@ class _DeviceEncoder(_UniversalBrainEncoder):
                 or not centroids.isfinite().all()
             ):
                 raise ValueError(
-                    "Expected the Base 407-parcel fsLR index and centroid tables."
+                    "Expected the 407-parcel fsLR index and centroid tables."
                 )
             self.indices.copy_(indices)
             self.centroids.copy_(centroids)
@@ -450,6 +528,10 @@ class _DeviceEncoder(_UniversalBrainEncoder):
         missing = (xyz == -0.1).all(-1) | (xyz == 0).all(-1)
         xyz = xyz.masked_fill(missing.unsqueeze(-1), 0)
         if self.device_name == "ieeg":
+            if not self.atlas_ready and (missing & known.any(-1)).any():
+                raise ValueError(
+                    "Region-only contacts require DKT centroids from the checkpoint or set_atlas()."
+                )
             centers = self.region_centroids[regions.clamp_max(104)]
             located = known & centers.isfinite().all(-1)
             mean = (centers.nan_to_num() * located.unsqueeze(-1)).sum(-2) / located.sum(
@@ -574,7 +656,7 @@ class _DeviceEncoder(_UniversalBrainEncoder):
             raise ValueError(
                 "Expected floating windows (batch, channels, samples) with nonempty axes."
             )
-        if self.device_name in ("ieeg", "fmri") and not self.atlas_ready:
+        if self.device_name == "fmri" and not self.atlas_ready:
             raise ValueError(
                 "Load pretrained weights or supply anatomical tables with set_atlas() before encoding."
             )

@@ -1,4 +1,4 @@
-"""Decode sounds and checkerboards with Universal Brain Base EEG
+"""Decode sounds and checkerboards with Universal Brain Tiny EEG
 =============================================================
 
 Can a frozen brain encoder tell whether a tone was played on the left or
@@ -7,11 +7,11 @@ tones and saw lateralized checkerboards. We decode all four stimuli, then
 ask the harder left/right question within each sensory modality.
 
 This adapts the EEG experiment from the authors'
-`EEG and MEG notebook <https://github.com/facebookresearch/universal-brain/blob/5652d4f769e633065516af9a4b68b194e81c1f05/tutorials/eeg_meg_decoding.ipynb>`_,
+`EEG and MEG notebook <https://github.com/facebookresearch/universal-brain/blob/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed/tutorials/eeg_meg_decoding.ipynb>`_,
 linked through `Jean-Rémi King's release announcement <https://x.com/JeanRemiKing/status/2130621090518974743>`_.
-Here we use the Base checkpoint, Braindecode windows and three representations
+Here we use the Tiny checkpoint, Braindecode windows and three representations
 of the same trials. Running the example downloads about 128 MB of recording
-data and 342 MB of weights once. CPU inference works.
+data and 22 MB of weights once. CPU inference works.
 """
 
 # %%
@@ -35,7 +35,7 @@ from sklearn.preprocessing import RobustScaler, StandardScaler
 from torch.utils.data import DataLoader
 
 from braindecode.datasets import create_from_mne_epochs
-from braindecode.models import UniversalBrainBase
+from braindecode.models import UniversalBrainModel
 
 prefix = "sub-01_task-audiovisual_run-01"
 cache = pooch.os_cache("braindecode") / "universal-brain"
@@ -60,7 +60,7 @@ print(events.trial_type.value_counts())
 # %%
 # Prepare the recording and electrode positions
 # ---------------------------------------------
-# The Base EEG tokenizer expects 200 Hz data. Apply the release's notch and
+# The Tiny EEG tokenizer expects 200 Hz data. Apply the release's notch and
 # bandpass filters to the continuous signal. Estimate each electrode's median
 # and interquartile range on the first 40 seconds, reserved for calibration.
 # The probes only see later trials. The fsaverage transform maps digitized
@@ -112,9 +112,9 @@ print(f"{len(windows)} trials, {len(raw.ch_names)} EEG channels")
 # even when recordings have different channel counts.
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-encoder = UniversalBrainBase.from_pretrained(
+encoder = UniversalBrainModel.from_pretrained(
     "braindecode/universal-brain-base-eeg",
-    revision="46b7951d725c0ec5fdbd1011e0d34a1745942927",
+    revision="e23c1e066efd5303606abd9cbfd8bdf6a4922c45",
     chs_info=epochs.info["chs"],
     sfreq=200.0,
     n_outputs=4,
@@ -212,8 +212,8 @@ plt.show()
 # -------------------------
 # On this recording the patch-token probe scored 59% on the four-way task,
 # compared with 55% for the signal. The clearest gain came from decoding the
-# side of a checkerboard (71% versus 62%). For tone side, the signal had the
+# side of a checkerboard (70% versus 62%). For tone side, the signal had the
 # higher score (63% versus 59%). The compact register probe lost information
-# about stimulus side. These comparisons use the same 208 trials, temporal
+# about checkerboard side. These comparisons use the same 208 trials, temporal
 # gaps and classifier rule. They describe this experiment with a frozen
 # encoder and a linear probe; another pooling choice or task can change them.

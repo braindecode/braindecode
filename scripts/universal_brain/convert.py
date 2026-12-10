@@ -1,14 +1,36 @@
-"""Convert one tokenizer and the shared Base transformer to Braindecode names."""
+"""Convert a released Universal Brain tokenizer and transformer to Braindecode."""
 
 import argparse
+import hashlib
+import json
 import shutil
 from pathlib import Path
 
 import torch
 from safetensors import safe_open
+from safetensors.torch import save_model
 from torch import Tensor
 
-from braindecode.models import UniversalBrainBase
+from braindecode.models import UniversalBrainModel
+
+RELEASES = {
+    "xtiny": (
+        "7efc94d6b562e96b2ac4f0c1746153bc999e8488",
+        "57b0999d1c163b94de88ecc70562335cf16bbb06eb00045925e2d22d3e54a304",
+    ),
+    "tiny": (
+        "ff11aae548ba58e318f041e2aed581ee69f85383",
+        "742cbbc2204b4439769296f3aa5e1081d295b8fcfd74ca369e690f3f6d9f100b",
+    ),
+    "small": (
+        "06466d9424becca14997151837f888865ccfa0f7",
+        "ad0119b9829333d20a0f6679ffac7dc887fb1924359e020f0d91031762672351",
+    ),
+    "base": (
+        "dacd78fe5461a94a094c3fbba84858eff74de3a7",
+        "43ff00ec3aa96ea2756def8be94512de01d24df99c53ed02903253e7ef3aad83",
+    ),
+}
 
 
 def _release_atlas(modality: str) -> dict[str, Tensor]:
@@ -35,7 +57,13 @@ def _release_atlas(modality: str) -> dict[str, Tensor]:
 
 def convert(checkpoint, modality, atlas=None):
     """Build a headless native checkpoint and verify every copied tensor."""
-    model = UniversalBrainBase(modality=modality, n_outputs=None)
+    with safe_open(checkpoint, framework="pt") as release:
+        width = release.get_slice("register_tokens").get_shape()[-1]
+    size = {128: "xtiny", 192: "tiny", 384: "small", 768: "base"}[width]
+    with open(checkpoint, "rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != RELEASES[size][1]:
+            raise ValueError(f"Checkpoint differs from the pinned {size} release.")
+    model = UniversalBrainModel(modality=modality, size=size, n_outputs=None)
     if modality in ("ieeg", "fmri"):
         model.set_atlas(_release_atlas(modality) if atlas is None else atlas)
 
@@ -78,7 +106,7 @@ def convert(checkpoint, modality, atlas=None):
             for k in ("indices", "centroids", "region_centroids", "atlas_ready")
         }
         if set(state) - buffers != {"encoder." + k for k in names}:
-            raise ValueError("Native encoder keys differ from the Base mapping.")
+            raise ValueError("Native encoder keys differ from the release mapping.")
         for key, source in names.items():
             state["encoder." + key] = release.get_tensor(source)
         model.load_state_dict(state, strict=True)
@@ -92,6 +120,40 @@ def convert(checkpoint, modality, atlas=None):
     return model.eval()
 
 
+def write_release(model, output: Path) -> None:
+    """Write a headless safetensors release to a new directory."""
+    output.mkdir(parents=True)
+    save_model(model, output / "model.safetensors", metadata={"format": "pt"})
+    (output / "config.json").write_text(json.dumps(model.get_config(), indent=2) + "\n")
+    revision, digest = RELEASES[model.size]
+    card = f"""---
+base_model: facebook/universal-brain-{model.size}
+library_name: braindecode
+license: cc-by-nc-4.0
+---
+
+# Universal Brain Model ({model.size}, {model.modality})
+
+This headless Braindecode checkpoint contains the {model.modality} tokenizer,
+the shared {len(model.encoder.layers)}-layer transformer, and four register tokens.
+The converter checks every copied tensor against Meta's release. iEEG and fMRI
+also include the anatomical tables needed for inference.
+
+Load with `UniversalBrainModel.from_pretrained(directory, n_outputs=2)` in Braindecode.
+The classification head is initialized for your task. Use `model.encode(**inputs)`
+for contextual patch and register tokens.
+
+Original weights SHA-256: `{digest}`. Credit Banville et al. (2026),
+*Universal Brain Model: A unified architecture to scale with human brain activity*.
+The original weights and this conversion are licensed under CC BY-NC 4.0.
+
+[Source weights](https://huggingface.co/facebook/universal-brain-{model.size}/tree/{revision}) · [Authors' repository](https://github.com/facebookresearch/universal-brain)
+"""
+    (output / "README.md").write_text(card)
+    for name in ("convert.py", "LICENSE"):
+        shutil.copyfile(Path(__file__).with_name(name), output / name)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
@@ -99,7 +161,4 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     model = convert(args.checkpoint, args.modality)
-    model.save_pretrained(args.output)
-    (args.output / "pytorch_model.bin").unlink(missing_ok=True)
-    for name in ("README.md", "convert.py", "LICENSE"):
-        shutil.copyfile(Path(__file__).with_name(name), args.output / name)
+    write_release(model, args.output)

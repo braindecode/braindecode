@@ -1,17 +1,13 @@
----
-base_model: facebook/universal-brain-base
-library_name: braindecode
-license: cc-by-nc-4.0
----
+# Convert a Universal Brain Model release
 
-# Universal Brain Base in Braindecode
+The published XTiny, Tiny, Small and Base architectures each have a shared transformer and five modality-specific tokenizers. This converter writes a native Braindecode checkpoint for one combination. It validates the source safetensors SHA-256, copies the shared encoder and the selected tokenizer, and checks every copied tensor exactly. The iEEG and fMRI releases also store the anatomical buffers from the reference implementation.
 
-Each converted checkpoint contains one modality tokenizer, the shared twelve-layer transformer, and four registers from Meta’s Universal Brain Base. The config identifies the modality. The conversion renames weights and omits the other tokenizers. It checks every copied value against the original safetensors. For iEEG and fMRI it also stores the release’s DKT or fsLR anatomical tables. The encoder is saved without a task head.
+Run the converter from a checkout of this PR with Braindecode installed. Download the original safetensors at the size's pinned revision in `RELEASES`. For iEEG or fMRI conversion install the authors' processor and its atlas resources. The native checkpoints include those resources for inference.
 
-With the Braindecode version containing UniversalBrainBase installed, load a converted directory using `UniversalBrainBase.from_pretrained(directory, n_outputs=2)`. The new head needs labeled data. Pass the release processor’s tensor dictionary to `model.encode(**inputs)` to extract patch and register features.
+```bash
+python scripts/universal_brain/convert.py /path/to/model.safetensors eeg ./converted-eeg
+```
 
-To convert the original Base release, run `python convert.py /path/to/model.safetensors meg ./meg` with the desired modality. iEEG and fMRI conversion also needs the authors’ NeuralTrain package and atlas resources. These are included as tensors in the resulting checkpoint.
+The output directory contains the headless weights, architecture config, model card, converter and CC BY-NC 4.0 license. Load it with `UniversalBrainModel.from_pretrained("./converted-eeg")`. The tutorials link a verified native Hub revision for each size and modality.
 
-The original Base revision is `13bd400448a5805f33934b1a6b75c422bdb9c5ce`. CPU patch and register outputs on reference inputs agreed with NeuralTrain to within 1e-5 for all five modalities. The weights are distributed under CC BY-NC 4.0. Credit Meta Platforms, Inc. and the authors of *Universal Brain Model*. Consult the original card for the training data, intended uses and limitations.
-
-[Original checkpoint](https://huggingface.co/facebook/universal-brain-base/tree/13bd400448a5805f33934b1a6b75c422bdb9c5ce) · [Paper and reference implementation](https://github.com/facebookresearch/universal-brain)
+[Banville et al., Universal Brain Model (2026)](https://github.com/facebookresearch/universal-brain/tree/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed)

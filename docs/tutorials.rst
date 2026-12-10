@@ -27,7 +27,7 @@ these, or pick a topic below.
 **********************************
 
 Compare raw EEG, electrode-level patch tokens and four register tokens on three
-stimulus-decoding tasks. The tutorial runs Universal Brain Base on the MNE sample
+stimulus-decoding tasks. The tutorial runs Universal Brain Tiny on the MNE sample
 recording and evaluates linear probes on held-out time blocks.
 
 .. minigallery::
