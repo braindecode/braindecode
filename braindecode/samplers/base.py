@@ -9,6 +9,8 @@ Sampler classes.
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
 import operator
 import random
 from collections.abc import Hashable, Iterable, Iterator, Mapping
@@ -116,7 +118,9 @@ class GroupedBatchSampler(Sampler[list[int]]):
         return (batches[i] for i in self._batch_indices)
 
 
-def _group_windows_by_recording(metadata, required_keys=None):
+def _group_windows_by_recording(
+    metadata: pd.DataFrame, required_keys: list[str] | None = None
+) -> pd.DataFrame:
     """Return one row per recording, with the positions (``index``) and start
     samples (``i_start_in_trial``) of its windows, sorted by subject, session
     and run.
@@ -202,13 +206,15 @@ class RecordingSampler(Sampler):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: int | np.random.RandomState | None = None,
     ) -> None:
         self.metadata = metadata
         self.info = self._init_info(metadata)
         self.rng = check_random_state(random_state)
 
-    def _init_info(self, metadata, required_keys=None):
+    def _init_info(
+        self, metadata: pd.DataFrame, required_keys: list[str] | None = None
+    ) -> pd.DataFrame:
         """Initialize ``info`` DataFrame.
 
         Parameters
@@ -236,7 +242,9 @@ class RecordingSampler(Sampler):
         win_ind = self.rng.choice(self.info.iloc[rec_ind]["index"])
         return win_ind, rec_ind
 
-    def __iter__(self) -> Iterator:
+    def __iter__(self) -> Iterator[Any]:
+        # each subclass yields its own sample shape: the indices of a
+        # window, or of a sequence of windows
         raise NotImplementedError
 
     @property
@@ -280,7 +288,7 @@ class DistributedRecordingSampler(DistributedSampler):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: int | np.random.RandomState | None = None,
         **kwargs: Any,
     ) -> None:
         self.metadata = metadata
@@ -297,7 +305,9 @@ class DistributedRecordingSampler(DistributedSampler):
         # send information to DistributedSampler parent to handle data splitting among workers
         super().__init__(self.info, seed=seed, **kwargs)
 
-    def _init_info(self, metadata, required_keys=None):
+    def _init_info(
+        self, metadata: pd.DataFrame, required_keys: list[str] | None = None
+    ) -> pd.DataFrame:
         """Initialize ``info`` DataFrame.
 
         Parameters
@@ -368,7 +378,7 @@ class SequenceSampler(RecordingSampler):
         n_windows: int,
         n_windows_stride: int,
         randomize: bool = False,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: int | np.random.RandomState | None = None,
     ) -> None:
         super().__init__(metadata, random_state=random_state)
         self.randomize = randomize
@@ -376,7 +386,7 @@ class SequenceSampler(RecordingSampler):
         self.n_windows_stride = n_windows_stride
         self.start_inds, self.file_ids = self._compute_seq_start_inds()
 
-    def _compute_seq_start_inds(self):
+    def _compute_seq_start_inds(self) -> tuple[np.ndarray, np.ndarray]:
         """Compute sequence start indices.
 
         Returns
@@ -460,7 +470,7 @@ class BalancedSequenceSampler(RecordingSampler):
         metadata: pd.DataFrame,
         n_windows: int,
         n_sequences: int = 10,
-        random_state: np.random.RandomState | int | None = None,
+        random_state: int | np.random.RandomState | None = None,
     ) -> None:
         super().__init__(metadata, random_state=random_state)
 
@@ -469,7 +479,7 @@ class BalancedSequenceSampler(RecordingSampler):
         self.info_class = self._init_info(metadata, required_keys=["target"])
         self.long_enough_recordings = self._find_long_enough_recordings()
 
-    def _find_long_enough_recordings(self):
+    def _find_long_enough_recordings(self) -> np.ndarray:
         """Return the indices of the recordings that can hold a full sequence.
 
         Returns
@@ -518,7 +528,9 @@ class BalancedSequenceSampler(RecordingSampler):
         available_classes = self.info_class.loc[rec_ind].index
         return self.rng.choice(available_classes), rec_ind
 
-    def _sample_seq_start_ind(self, rec_ind=None, class_ind=None):
+    def _sample_seq_start_ind(
+        self, rec_ind: int | None = None, class_ind: int | None = None
+    ) -> tuple[int, int | None, int]:
         """Sample a sequence and return its start index.
 
         Sample a window associated with a random recording and a random class
