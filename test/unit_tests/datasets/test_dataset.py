@@ -588,9 +588,11 @@ def test_repr_of_windows_with_lazy_metadata(concat_ds_targets):
     assert repr(lazy_windows.datasets[0])
 
 
-def test_save_and_load_windows_with_lazy_metadata(tmp_path):
+@pytest.mark.parametrize("via_preprocess", [False, True])
+def test_save_and_load_windows_with_lazy_metadata(tmp_path, via_preprocess):
     """``save`` called ``to_pickle`` on the lazy metadata, which has no such method."""
     from braindecode.datautil import load_concat_dataset
+    from braindecode.preprocessing import preprocess
 
     raw = mne.io.RawArray(
         np.random.RandomState(0).randn(2, 1000),
@@ -603,7 +605,11 @@ def test_save_and_load_windows_with_lazy_metadata(tmp_path):
         on_last_window="drop",
         lazy_metadata=True,
     )
-    windows.save(str(tmp_path))
+    if via_preprocess:
+        with pytest.warns(UserWarning, match="Applying preprocessors"):
+            preprocess(windows, [], save_dir=tmp_path)
+    else:
+        windows.save(str(tmp_path))
     reloaded = load_concat_dataset(str(tmp_path), preload=False)
     assert len(reloaded) == len(windows)
     for i in range(len(windows)):
