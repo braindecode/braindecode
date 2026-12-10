@@ -369,6 +369,8 @@ class PreNormTransformerBlock(nn.Sequential):
         Dropout after each sub-layer.
     eps : float, default=1e-5
         Epsilon of the two layer norms.
+    norm_layer : type[nn.Module], default=nn.LayerNorm
+        Normalization applied before attention and feed-forward projections.
     drop_path : float, default=0.0
         Stochastic depth rate of each residual branch (:class:`DropPath`).
     """
@@ -382,14 +384,15 @@ class PreNormTransformerBlock(nn.Sequential):
         *,
         eps: float = 1e-5,
         drop_path: float = 0.0,
+        norm_layer: type[nn.Module] = nn.LayerNorm,
     ):
         super().__init__(
             Residual(
-                nn.Sequential(nn.LayerNorm(dim, eps=eps), attn, nn.Dropout(drop_prob)),
+                nn.Sequential(norm_layer(dim, eps=eps), attn, nn.Dropout(drop_prob)),
                 drop_path,
             ),
             Residual(
-                nn.Sequential(nn.LayerNorm(dim, eps=eps), ffn, nn.Dropout(drop_prob)),
+                nn.Sequential(norm_layer(dim, eps=eps), ffn, nn.Dropout(drop_prob)),
                 drop_path,
             ),
         )

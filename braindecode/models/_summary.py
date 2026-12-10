@@ -357,6 +357,12 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_times": 200,
         "sfreq": 200,
     },
+    "UniversalBrainModel": {
+        "n_chans": 60,
+        "n_times": 200,
+        "sfreq": 200.0,
+        "n_outputs": 4,
+    },
     "Guetschel2026": {
         "n_chans": 19,
         "chs_info": ("_chs", "eeg", 19),
