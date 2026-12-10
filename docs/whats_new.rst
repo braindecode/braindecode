@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.EEGX`, Emotiv's four-layer spectral transformer for EEG
+  classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).

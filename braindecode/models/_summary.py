@@ -191,6 +191,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "EEGITNet": {"n_chans": 22, "n_outputs": 4, "n_times": 500},
     "EEGNet": {"n_chans": 22, "n_outputs": 4, "n_times": 512},
     "EEGNeX": {"n_chans": 22, "n_outputs": 4, "n_times": 500},
+    "EEGX": {"n_chans": 14, "n_outputs": 2, "n_times": 256, "sfreq": 128},
     "EEGMiner": {"n_chans": 62, "n_outputs": 2, "n_times": 2560, "sfreq": 128},
     "EEGSimpleConv": {"n_chans": 22, "n_outputs": 4, "n_times": 320, "sfreq": 80},
     "EEGTCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "kern_length": 32},

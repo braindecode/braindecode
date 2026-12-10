@@ -7,6 +7,11 @@
 All files within the `braindecode/` package are licensed under the BSD-3-Clause
 License, except for those listed in the sections below.
 
+The EEG-X downstream architecture in `braindecode/models/eegx.py` is an independent
+implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
+Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
+The electrode geometry comes from MNE's spherical 10-05 montage.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:

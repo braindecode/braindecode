@@ -34,6 +34,7 @@ from braindecode.models import (
     AXON,
     CORTEG,
     DIVER1,
+    EEGX,
     LUNA,
     MAPA,
     REVE,
@@ -3897,3 +3898,45 @@ def test_luna_rotary_whole_model_checkpoint_and_output(scripted):
             )
         actual = model(x, pos=locations)
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("size, stride", [(15, 6), (128, 32)])
+def test_eegx_compiled_gradients_on_flat_channels(size, stride):
+    model = EEGX(n_outputs=2, n_layers=1, patch_size=size, patch_stride=stride).eval()
+    x = torch.randn(2, 14, 2 * size + 1)
+    x[:, ::2] = 0.1
+    x.requires_grad_()
+    expected = model(x)
+    (expected_grad,) = torch.autograd.grad(expected.sum(), x)
+    actual = torch.compile(model, backend="eager", fullgraph=True)(x)
+    (actual_grad,) = torch.autograd.grad(actual.sum(), x)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(actual_grad, expected_grad)
+    last_patch_end = size + (x.size(-1) - size) // stride * stride
+    assert actual_grad[..., last_patch_end:].count_nonzero() == 0
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"patch_size": 0}, "patch_size"),
+        ({"patch_stride": 0}, "patch_stride"),
+        ({"n_heads": 0}, "n_heads"),
+        ({"n_layers": 0}, "n_layers"),
+        ({"embed_dim": 0}, "embed_dim"),
+        ({"hidden_dim": 0}, "hidden_dim"),
+        ({"embed_dim": 6, "n_heads": 2}, "embed_dim"),
+        ({"n_heads": 3}, "n_heads"),
+        ({"drop_prob": 1.1}, "drop_prob"),
+        ({"activation": lambda: nn.ReLU()}, "activation"),
+        ({"residual_scale": float("nan")}, "residual_scale"),
+        ({"n_times": 127}, "at least 128"),
+        ({"montage": "unknown"}, "montage"),
+        ({"n_chans": 2}, "chs_info"),
+        ({"chs_info": [{"ch_name": "O1"}] * 14}, "distinct"),
+        ({"n_chans": 1, "chs_info": [{"ch_name": "F7-F3"}]}, "distinct"),
+    ],
+)
+def test_eegx_rejects_invalid_configuration(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        EEGX(**({"n_chans": 14, "n_outputs": 2} | kwargs))

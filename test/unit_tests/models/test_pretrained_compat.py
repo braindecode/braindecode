@@ -37,6 +37,7 @@ from braindecode.models import (
     DIVER1,
     EEGDINO,
     EEGPT,
+    EEGX,
     LUNA,
     MAPA,
     MEGGPT,
@@ -145,6 +146,16 @@ COMPAT = {
         canon=LABRAM_CHANNEL_ORDER,
         channels="names",
         names_required_at_forward=True,
+    ),
+    "EEGX": dict(
+        cls=EEGX,
+        sfreq=128,
+        n_times=256,
+        canon=EEGX.EPOC_CHANNELS,
+        channels="names",
+        vocab=[n.lower() for n in EEGX.EPOC_CHANNELS],
+        min_n_times=128,
+        kwargs={"montage": "epoc"},
     ),
     "EEGPT": dict(
         cls=EEGPT,
@@ -804,3 +815,21 @@ def test_forward_in_dtype(name, dtype):
         with torch.no_grad():
             y = model(x)
     assert y.dtype == dtype and torch.isfinite(y).all()
+
+
+def test_eegx_checkpoint_follows_input_names():
+    source = EEGX(n_chans=14, n_outputs=2)
+    names = ["T7", "P7", "P8", "T8"]
+    canonical = EEGX(
+        chs_info=[{"ch_name": n} for n in names], montage="tuh", n_outputs=2
+    ).eval()
+    canonical.load_state_dict(source.state_dict(), strict=True)
+    with torch.device("meta"):
+        reordered = EEGX(
+            chs_info=[{"ch_name": n} for n in ("T4", "T6", "T5", "T3")],
+            montage="tuh",
+            n_outputs=2,
+        ).eval()
+    reordered.to_empty(device="cpu").load_state_dict(source.state_dict(), strict=True)
+    x = torch.randn(2, len(names), 128)
+    torch.testing.assert_close(reordered(x.flip(1)), canonical(x))
