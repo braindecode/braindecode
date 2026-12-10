@@ -176,7 +176,7 @@ class Preprocessor(object):
         return out
 
     @classmethod
-    def deserialize(cls_parent: type["Preprocessor"], data: dict) -> "Preprocessor":
+    def deserialize(cls_parent: type[Preprocessor], data: dict) -> Preprocessor:
         """Create a Preprocessor from its serializable representation.
 
         Parameters

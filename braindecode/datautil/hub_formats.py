@@ -197,7 +197,7 @@ def load_from_zarr(
 # =============================================================================
 
 
-def get_format_info(dataset: "BaseConcatDataset") -> Dict:
+def get_format_info(dataset: BaseConcatDataset) -> Dict:
     """Get dataset information for Hub metadata.
 
     Validates that all datasets in the concat have uniform properties

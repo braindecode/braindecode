@@ -1426,7 +1426,7 @@ class _ConvFeatureEncoder(nn.Sequential):
         )
         self.conv_layers_spec = conv_layers_spec
 
-    def with_channels(self, channels: int) -> "_ConvFeatureEncoder":
+    def with_channels(self, channels: int) -> _ConvFeatureEncoder:
         """Copy of this encoder for ``channels`` EEG channels.
 
         The convolutions do not depend on the channel count, but the two

@@ -76,7 +76,7 @@ def _get_file_extension(filename: Union[str, Path]) -> str:
     return Path(filename).suffix.lower()
 
 
-def _infer_convert_fmt(raw: "mne.io.BaseRaw") -> Optional[str]:
+def _infer_convert_fmt(raw: mne.io.BaseRaw) -> Optional[str]:
     """
     Infer the convert format from a Raw object's filename.
 
@@ -135,9 +135,9 @@ def _validate_consistent_format(raws: list) -> str | None:
 
 
 def _raw_from_info(
-    info: "mne.Info",
+    info: mne.Info,
     bad_channels: Optional[list[str]] = None,
-) -> "mne.io.RawArray":
+) -> mne.io.RawArray:
     info = info.copy()
     if bad_channels is not None:
         info["bads"] = list(bad_channels)
@@ -470,7 +470,7 @@ def create_participants_tsv(
 
 
 def create_channels_tsv(
-    info: "mne.Info",
+    info: mne.Info,
     bad_channels: Optional[list[str]] = None,
     raws: Optional[list] = None,
 ) -> pd.DataFrame:
@@ -512,7 +512,7 @@ def create_channels_tsv(
 
 
 def create_eeg_json_sidecar(
-    info: "mne.Info",
+    info: mne.Info,
     task_name: str = "unknown",
     task_description: Optional[str] = None,
     instructions: Optional[str] = None,
@@ -593,7 +593,7 @@ def create_eeg_json_sidecar(
 
 def save_bids_sidecar_files(
     bids_path: mne_bids.BIDSPath,
-    info: "mne.Info",
+    info: mne.Info,
     metadata: Optional[pd.DataFrame] = None,
     sfreq: Optional[float] = None,
     task_name: str = "unknown",

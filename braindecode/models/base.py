@@ -863,7 +863,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         sfreq: float | None = None,
         channel_strategy: str | None = None,
         channel_strategy_kwargs: dict | None = None,
-    ) -> "EEGModuleMixin":
+    ) -> EEGModuleMixin:
         """Adapt the built model, in place, to another montage or sampling rate.
         The ``state_dict`` keys do not change.
 
@@ -1642,7 +1642,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         return build_model_config(self)
 
     @classmethod
-    def from_config(cls, config: dict) -> "EEGModuleMixin":
+    def from_config(cls, config: dict) -> EEGModuleMixin:
         """Create a model instance from a configuration dict.
 
         This is the inverse of :meth:`get_config`.  Weights are **not**

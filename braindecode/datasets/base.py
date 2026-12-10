@@ -1812,7 +1812,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             raise TypeError("target_transform must be a callable.")
         self._target_transform = fn
 
-    def set_target(self, column: Hashable) -> "BaseConcatDataset":
+    def set_target(self, column: Hashable) -> BaseConcatDataset:
         """Use ``column`` as the target ``y`` for every subdataset.
 
         Dispatches on the subdataset type:
@@ -1935,7 +1935,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             ds.target_name = column
         return self
 
-    def set_return_ch_pos(self, value: bool = True) -> "BaseConcatDataset":
+    def set_return_ch_pos(self, value: bool = True) -> BaseConcatDataset:
         """Toggle returning electrode positions from every subdataset.
 
         When enabled, each windowed subdataset's ``__getitem__`` appends a

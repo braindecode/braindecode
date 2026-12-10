@@ -110,6 +110,20 @@ def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
 
 
+def test_public_type_hints_resolve_classes():
+    from typing import get_type_hints
+
+    from pandas import DataFrame
+
+    from braindecode.datasets import BaseConcatDataset
+    from braindecode.datasets.bids import BIDSIterableDataset
+    from braindecode.models.util import get_summary_table
+
+    assert get_type_hints(get_summary_table)["return"] is DataFrame
+    assert get_type_hints(BIDSIterableDataset.__add__)["return"] is BIDSIterableDataset
+    assert get_type_hints(BaseConcatDataset.pull_from_hub)["return"] is BaseConcatDataset
+
+
 def test_public_signatures_have_annotations():
     """All source-defined public functions and methods expose their signature."""
     import ast

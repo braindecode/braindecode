@@ -15,9 +15,8 @@ from typing import Any, Literal
 import numpy as np
 import torch
 from skorch.regressor import NeuralNetRegressor
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset
 
-from .datasets import BaseConcatDataset
 from .eegneuralnet import _EEGNeuralNet
 from .training.scoring import predict_trials
 from .util import ThrowAwayIndexLoader, update_estimator_docstring
@@ -171,7 +170,7 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
 
     def predict_trials(
         self,
-        X: BaseConcatDataset,
+        X: Dataset,
         return_targets: bool = True,
         *,
         loader_kwargs: dict[str, Any] | None = None,
@@ -184,8 +183,9 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
 
         Parameters
         ----------
-        X : braindecode.datasets.BaseConcatDataset
-            A braindecode dataset to be predicted.
+        X : torch.utils.data.Dataset
+            In uncropped mode, returning targets reads the label of each item.
+            Cropped prediction requires windows with crop indices.
         return_targets : bool
             If True, additionally returns the trial targets.
         loader_kwargs : dict | None

@@ -69,7 +69,7 @@ class SimpleConv(nn.Module):
         initial_depth: int = 1,
         drop_prob: float = 0.2,
         activation: type[nn.Module] = nn.ReLU,
-        merger: "ChannelMerger | None" = None,
+        merger: ChannelMerger | None = None,
     ) -> None:
         super().__init__()
         if dilation_growth > 1 and kernel_size % 2 == 0:

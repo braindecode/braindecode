@@ -176,7 +176,7 @@ class BIDSIterableDataset(IterableDataset):
         self.reader_fn = reader_fn
         self.pool_size = pool_size
 
-    def __add__(self, other: "BIDSIterableDataset") -> "BIDSIterableDataset":
+    def __add__(self, other: BIDSIterableDataset) -> BIDSIterableDataset:
         assert isinstance(other, BIDSIterableDataset)
         return BIDSIterableDataset(
             reader_fn=self.reader_fn,
@@ -184,7 +184,7 @@ class BIDSIterableDataset(IterableDataset):
             pool_size=self.pool_size,
         )
 
-    def __iadd__(self, other: "BIDSIterableDataset") -> Self:
+    def __iadd__(self, other: BIDSIterableDataset) -> Self:
         assert isinstance(other, BIDSIterableDataset)
         self.bids_paths += other.bids_paths
         return self

@@ -10,8 +10,6 @@ import warnings
 from collections.abc import Callable as CallableABC
 from copy import deepcopy
 from functools import lru_cache, wraps
-from importlib.resources import files
-from pathlib import Path
 from types import SimpleNamespace
 from typing import (
     TYPE_CHECKING,
@@ -57,10 +55,13 @@ INTRACRANIAL_CH_TYPES = frozenset({"seeg", "dbs", "ecog"})
 _models_dict: dict[str, Any] = {}
 # Annotations only, for type checkers; the values come from ``__getattr__``.
 models_dict: dict[str, Any]
-_summary_table: "pd.DataFrame"
 
 if TYPE_CHECKING:
     import pandas as pd
+
+    from ._summary import get_summary_table as get_summary_table
+
+    _summary_table: pd.DataFrame
 else:  # hidden from checkers so misspelled names stay errors
 
     def __getattr__(name):
@@ -68,7 +69,12 @@ else:  # hidden from checkers so misspelled names stay errors
             if not _models_dict:
                 _init_models_dict()
             return _models_dict
-        if name == "_summary_table":  # read summary.csv once, on first access
+        if name in {"_summary_table", "get_summary_table"}:
+            from ._summary import get_summary_table
+
+            if name == "get_summary_table":
+                return get_summary_table
+
             table = globals()[name] = get_summary_table()
             return table
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -1022,15 +1028,6 @@ models_mandatory_parameters: list[
 def _modalities(cell: str) -> set[str]:
     """The modalities of a ``summary.csv`` Modality cell, such as ``"EEG, iEEG"``."""
     return {m.strip() for m in cell.split(",")}
-
-
-def get_summary_table(dir_name: str | Path | None = None) -> "pd.DataFrame":
-    import pandas as pd
-
-    # Package data rather than a file path, so a zip archive works too.
-    root = files(__package__) if dir_name is None else Path(dir_name)
-    with root.joinpath("summary.csv").open("rb") as table:
-        return pd.read_csv(table, index_col="Model", skipinitialspace=True)
 
 
 def _is_real_scalar(val: Any) -> bool:

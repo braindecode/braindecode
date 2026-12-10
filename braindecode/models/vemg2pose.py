@@ -614,7 +614,7 @@ class _LstmPoseDecoder(nn.Module):
         self.add_time_axis = Rearrange("batch features -> batch 1 features")
         self.remove_time_axis = Rearrange("batch 1 features -> batch features")
 
-    def rebuilt(self, in_features: int) -> "_LstmPoseDecoder":
+    def rebuilt(self, in_features: int) -> _LstmPoseDecoder:
         """A fresh decoder of the same shape for a new input width."""
         return _LstmPoseDecoder(
             in_features=in_features,
@@ -660,7 +660,7 @@ class _MlpPoseDecoder(nn.Module):
         self._hidden_sizes = tuple(hidden_sizes)
         self._activation_cls = activation
 
-    def rebuilt(self, in_features: int) -> "_MlpPoseDecoder":
+    def rebuilt(self, in_features: int) -> _MlpPoseDecoder:
         """A fresh decoder of the same shape for a new input width."""
         return _MlpPoseDecoder(
             in_features=in_features,

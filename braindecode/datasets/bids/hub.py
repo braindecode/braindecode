@@ -27,6 +27,8 @@ The format follows a BIDS-inspired sourcedata structure:
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
 import contextlib
 import copy
 import json
@@ -34,7 +36,7 @@ import logging
 import tempfile
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, List, Optional, Union
+from typing import Any, List, Optional, Union
 from uuid import uuid4
 
 import mne
@@ -43,12 +45,10 @@ import pandas as pd
 import scipy
 from mne.utils import _soft_import
 
-if TYPE_CHECKING:
-    from ..base import BaseConcatDataset, BaseDataset
-
 import braindecode
 
 # Import registry for dynamic class lookup (avoids circular imports)
+from .. import base
 from ..registry import get_dataset_class, get_dataset_type
 
 # Hub format and validation utilities
@@ -124,7 +124,7 @@ class HubDatasetMixin:
     >>> dataset = BaseConcatDataset.pull_from_hub("username/nmt-dataset")
     """
 
-    datasets: List["BaseDataset"]  # Attribute provided by inheriting class
+    datasets: List[base.BaseDataset]  # Attribute provided by inheriting class
 
     def push_to_hub(
         self,
@@ -412,7 +412,7 @@ class HubDatasetMixin:
             f.write(readme_content)
 
     def _save_bids_sidecar_files(
-        self, bids_layout: "hub_format.BIDSSourcedataLayout"
+        self, bids_layout: hub_format.BIDSSourcedataLayout
     ) -> None:
         """Save BIDS-compliant sidecar files for each recording.
 
@@ -506,7 +506,7 @@ class HubDatasetMixin:
         force_download: bool = False,
         revision: str | None = None,
         **kwargs: Any,
-    ) -> "BaseConcatDataset":
+    ) -> base.BaseConcatDataset:
         """
         Load a dataset from the Hugging Face Hub.
 
