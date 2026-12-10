@@ -454,6 +454,10 @@ def _preprocess(
         # preprocess() swaps in the reloaded saved copy, so work on copies: with
         # n_jobs=1 the caller's datasets otherwise stay loaded until the end.
         ds = copy(ds)
+        # copy() is shallow: _set_preproc_kwargs would extend the caller's lists.
+        for attr in ("raw_preproc_kwargs", "window_preproc_kwargs"):
+            if getattr(ds, attr, None) is not None:
+                setattr(ds, attr, list(getattr(ds, attr)))
         kind = "raw" if hasattr(ds, "raw") else "windows"
         if hasattr(ds, kind):
             setattr(ds, kind, getattr(ds, kind).copy())
