@@ -57,8 +57,6 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`braindecode.datasets.TUHAbnormal` with ``version="v3.0.1"`` (the default) reports ``version == "v3.0.1"`` in its description;
-  it was an empty string for absolute roots and raised ``IndexError`` for short ones (:gh:`1896` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
@@ -71,6 +69,8 @@ Bug fixes
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.TUHAbnormal` with ``version="v3.0.1"`` (the default) reports ``version == "v3.0.1"`` in its description;
+  it was an empty string for absolute roots and raised ``IndexError`` for short ones (:gh:`1896` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.TUH` reads the v2.0.1 and v2.0.2 corpora, whose 26,846 session folders all hold only the year
   (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
   (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
