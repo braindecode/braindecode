@@ -11,7 +11,9 @@ Sampler classes.
 
 import operator
 import random
+from collections.abc import Hashable, Iterable, Iterator, Mapping
 from numbers import Integral
+from typing import TypeVar
 
 import numpy as np
 import pandas as pd
@@ -20,6 +22,8 @@ from torch import Tensor
 from torch.utils.data import BatchSampler
 from torch.utils.data.distributed import DistributedSampler
 from torch.utils.data.sampler import Sampler
+
+_Group = TypeVar("_Group", bound=Hashable)
 
 
 class GroupedBatchSampler(Sampler[list[int]]):
@@ -57,7 +61,15 @@ class GroupedBatchSampler(Sampler[list[int]]):
     [75, 75, 75, 75, 252]
     """
 
-    def __init__(self, groups, batch_sizes, *, seed=0, num_replicas=1, rank=0):
+    def __init__(
+        self,
+        groups: Iterable[Hashable] | Tensor,
+        batch_sizes: Mapping[_Group, int | np.integer],
+        *,
+        seed: int = 0,
+        num_replicas: int = 1,
+        rank: int = 0,
+    ) -> None:
         self.seed = operator.index(seed)
         self.epoch = 0
         indices = {group: [] for group in batch_sizes}
@@ -85,14 +97,14 @@ class GroupedBatchSampler(Sampler[list[int]]):
             drop_last=True,
         )
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._batch_indices)
 
-    def set_epoch(self, epoch):
+    def set_epoch(self, epoch: int) -> None:
         """Select the epoch to shuffle, including when resuming training."""
         self.epoch = operator.index(epoch)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[list[int]]:
         # Match the REVE recipe's independent random stream for each seed/epoch.
         rng = random.Random(f"{self.seed}-{self.epoch}")  # nosec B311
         batches = []
