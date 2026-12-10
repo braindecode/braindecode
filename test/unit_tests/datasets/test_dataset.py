@@ -17,6 +17,7 @@ from braindecode.datasets import (
     EEGWindowsDataset,
     RawDataset,
     WindowsDataset,
+    create_from_X_y,
 )
 from braindecode.datasets.moabb import fetch_data_with_moabb
 from braindecode.preprocessing.windowers import (
@@ -819,6 +820,18 @@ def test_lazy_getitem_negative_index_out_of_range(concat_ds_targets):
     lazy_ds = BaseConcatDataset(concat_ds.datasets, lazy=True)
     with pytest.raises(ValueError, match="absolute value of index should not exceed"):
         lazy_ds[-len(lazy_ds) - 1]
+
+
+@pytest.mark.parametrize("make", [torch.tensor, np.array], ids=["tensor", "ndarray"])
+def test_getitem_zero_dim_index(make):
+    """A 0-d tensor or array indexes like an int (``Subset(ds, randperm(n))``)."""
+    X = np.random.RandomState(0).randn(4, 2, 50).astype("float32")
+    ds = create_from_X_y(X, [0, 1, 0, 1], drop_last_window=False, sfreq=10.0)
+    np.testing.assert_array_equal(ds[make(1)][0], ds[1][0])
+    loader = torch.utils.data.DataLoader(
+        torch.utils.data.Subset(ds, torch.randperm(len(ds))), batch_size=2
+    )
+    assert next(iter(loader))[0].shape[0] == 2
 
 
 @pytest.mark.parametrize("lazy", [True, False], ids=["lazy", "eager"])

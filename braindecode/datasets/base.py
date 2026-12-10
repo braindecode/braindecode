@@ -15,6 +15,7 @@ import bisect
 import html as _html
 import json
 import mmap
+import operator
 import os
 import shutil
 import warnings
@@ -1633,10 +1634,10 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             concatenated. The target output can be modified on the
             fly by the ``traget_transform`` parameter.
         """
-        if isinstance(idx, Iterable):  # Sample multiple windows
+        if isinstance(idx, Iterable) and np.ndim(idx) > 0:  # Sample multiple windows
             item = self._get_sequence(idx)
-        else:
-            item = self._get_single_item(idx)
+        else:  # 0-d tensors and arrays are scalars, e.g. from Subset(ds, randperm)
+            item = self._get_single_item(operator.index(idx))
         if self.target_transform is not None:
             item = item[:1] + (self.target_transform(item[1]),) + item[2:]
         return item
