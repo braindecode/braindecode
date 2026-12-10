@@ -432,7 +432,9 @@ def test_exponential_running_init_block_skips_nan(nan_positions):
 
 
 @pytest.mark.filterwarnings("error::RuntimeWarning")
-@pytest.mark.parametrize("fn", [exponential_moving_demean, exponential_moving_standardize])
+@pytest.mark.parametrize(
+    "fn", [exponential_moving_demean, exponential_moving_standardize]
+)
 def test_exponential_all_nan_init_block(fn):
     data = np.array([[np.nan, np.nan, 1.0], [1.0, 2.0, 3.0]])
     out = fn(data, init_block_size=2)
@@ -577,7 +579,8 @@ def _synthetic_filterbank_raw(sfreq=256.0, n_times=2560, seed=0):
     raw = mne.io.RawArray(data, info, verbose="ERROR")
     raw.set_annotations(
         mne.Annotations(
-            onset=[0.2, 2.0], duration=[0.1, 0.05],
+            onset=[0.2, 2.0],
+            duration=[0.1, 0.05],
             description=["bad_segment", "marker"],
         )
     )
@@ -778,7 +781,9 @@ def test_replace_inplace_updates_cumulative_sizes(base_concat_ds):
         try:
             _ = base_concat_ds[idx]
         except IndexError:
-            pytest.fail(f"IndexError when accessing valid index {idx} out of {len(base_concat_ds)}")
+            pytest.fail(
+                f"IndexError when accessing valid index {idx} out of {len(base_concat_ds)}"
+            )
 
 
 def test_set_raw_preproc_kwargs(base_concat_ds):
@@ -998,7 +1003,7 @@ PREPROCESSORS_DEFAULTS: list[tuple[str, list, dict]] = [
     ("OversampledTemporalProjection", [], {}),
     ("PickChannels", [[]], {}),
     ("PickTypes", [], {}),
-    ("RealignRaw", ["", "",""], {}),
+    ("RealignRaw", ["", "", ""], {}),
     ("RegressArtifact", [], {}),
     ("RenameChannels", [{}], {}),
     ("ReorderChannels", [[]], {}),
@@ -1061,9 +1066,7 @@ def test_preprocess_save_dir_leaves_lazy_inputs_unloaded(base_concat_ds, tmp_pat
 
 
 @pytest.mark.parametrize("fixture", ["base_concat_ds", "windows_concat_ds"])
-def test_preprocess_save_dir_leaves_input_history_untouched(
-    request, fixture, tmp_path
-):
+def test_preprocess_save_dir_leaves_input_history_untouched(request, fixture, tmp_path):
     """With save_dir, the caller's datasets do not record the preprocessors."""
     concat_ds = request.getfixturevalue(fixture)
     ds = concat_ds.datasets[0]
