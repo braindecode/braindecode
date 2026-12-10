@@ -75,6 +75,9 @@ Requirements
 Bug fixes
 ==========
 
+- Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
+  eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
+  (:gh:`1906` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
   ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
