@@ -51,9 +51,7 @@ def convert(state, model):
             weights[key] = torch.view_as_real(
                 torch.polar(torch.ones_like(angles), angles)
             )
-    missing, extra = model.load_state_dict(weights, strict=False)
-    if set(missing) != {"final_layer.weight", "final_layer.bias"} or extra:
-        raise ValueError(f"Checkpoint mismatch: {missing=}, {extra=}")
+    model.load_state_dict(weights, strict=True)
     return weights
 
 
@@ -64,9 +62,8 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
     raw = mne.io.read_raw_fif(args.fif, verbose=False).pick("meg")
-    model = MEGXL(chs_info=raw.info["chs"], n_outputs=2, n_times=7500, sfreq=50)
+    model = MEGXL(chs_info=raw.info["chs"], n_outputs=None, n_times=7500, sfreq=50)
     state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
     convert(state["state_dict"], model)
-    model.final_layer = torch.nn.Identity()
     args.destination.mkdir()
     model.save_pretrained(args.destination)

@@ -7819,7 +7819,7 @@ def test_megxl_padded_montages():
     assert model.position_projector.weight.grad.abs().sum() > 0
 
 
-def test_brainmodule_3d_linear_pool():
+def test_brainmodule_3d_linear_pool(tmp_path):
     model = BrainModule(
         chs_info=_make_chs_info(4),
         n_outputs=2,
@@ -7845,3 +7845,7 @@ def test_brainmodule_3d_linear_pool():
     hidden = model.encoder(model.input_projection(weights @ x))
     pooled = (hidden * model.final_layer[0].weight).sum(-1) + model.final_layer[0].bias
     torch.testing.assert_close(logits, model.final_layer[2](pooled))
+    model.save_pretrained(tmp_path)
+    restored = BrainModule.from_pretrained(tmp_path, n_outputs=3, strict=True).eval()
+    torch.testing.assert_close(restored(x), restored.final_layer[2](pooled))
+    assert restored(x).shape == (2, 3)

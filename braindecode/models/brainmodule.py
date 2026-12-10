@@ -538,6 +538,18 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         )
         self._min_n_times = 1
 
+    def reset_head(self, n_outputs: int) -> None:
+        """Resize the output projection while retaining learned temporal pooling."""
+        if isinstance(self.final_layer, nn.Sequential) and isinstance(
+            self.final_layer[0], nn.Linear
+        ):
+            self._set_n_outputs(n_outputs)
+            self.final_layer[-1] = nn.Linear(
+                self.final_layer[-1].in_features, n_outputs
+            )
+        else:
+            super().reset_head(n_outputs)
+
     def forward(
         self, x: torch.Tensor, subject_index: torch.Tensor | None = None
     ) -> torch.Tensor:
