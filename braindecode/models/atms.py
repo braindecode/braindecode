@@ -60,7 +60,8 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
     ``ATMS.subject_embedding`` and ``ATMS.shared_subject_token``
         **Operations.** A lookup table of one learned token per subject trained
         jointly (``n_subjects``), and one shared learned token used for
-        ``subject_ids=None`` and for ids outside ``[0, n_subjects)``.
+        ``subject_ids=None``, for ids outside ``[0, n_subjects)``, and for every
+        sample when ``n_subjects=0``.
         **Role.** The subject token prepended to the channel tokens, so that
         attention can adapt to the participant.
 
@@ -118,7 +119,9 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
       weights.
     - ``n_subjects`` is the number of subjects trained jointly: 1 for
       within-subject training (the default), 10 for joint training on all of
-      THINGS-EEG2. ``subject_ids`` is an optional ``(batch,)`` integer tensor
+      THINGS-EEG2, 0 for no learned subject tokens (every sample gets the
+      shared token, whatever its id; for example when test subjects are unseen
+      in training). ``subject_ids`` is an optional ``(batch,)`` integer tensor
       of 0-based ids. The reference gives the whole batch the shared token as
       soon as one id is out of range; here each sample out of range gets the
       shared token on its own.
@@ -144,7 +147,8 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         Hidden width of the transformer's feed-forward layers.
     n_subjects : int, default=1
         Number of subjects trained jointly, one learned token each
-        (``num_subjects``); 1 for within-subject training.
+        (``num_subjects``); 1 for within-subject training, 0 for none (every
+        sample uses the shared token).
     transformer_activation : type[nn.Module], default=nn.GELU
         Activation of the transformer's feed-forward layers.
     drop_prob_transformer : float, default=0.25
@@ -220,7 +224,6 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
             n_heads=n_heads,
             n_layers=n_layers,
             d_ff=d_ff,
-            n_subjects=n_subjects,
             n_filters=n_filters,
             filter_time_length=filter_time_length,
             pool_time_length=pool_time_length,
@@ -230,6 +233,8 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         for name, value in sizes.items():
             if value < 1:
                 raise ValueError(f"{name} must be at least 1, got {value}.")
+        if n_subjects < 0:
+            raise ValueError(f"n_subjects must be at least 0, got {n_subjects}.")
         if n_heads > d_model:
             raise ValueError(
                 f"n_heads ({n_heads}) must not exceed d_model ({d_model}): "
@@ -254,6 +259,7 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         self.value_embedding = nn.Linear(self.n_times, d_model)
         # (batch, n_chans, d_model) -> (batch, n_chans, d_model)
         self.position_embedding = SinusoidalPositionalEncoding(self.n_chans, d_model)
+        # n_subjects=0 gives an empty table: every sample uses the shared token.
         self.subject_embedding = nn.Embedding(n_subjects, d_model)
         self.shared_subject_token = nn.Parameter(torch.randn(1, d_model))
         self.embedding_dropout = nn.Dropout(drop_prob_transformer)
@@ -339,14 +345,14 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         transformer, without the subject token.
 
         ``subject_ids`` is an optional ``(batch,)`` integer tensor. Ids in
-        ``[0, n_subjects)`` select their learned token; ``None`` and other ids
-        use the shared token.
+        ``[0, n_subjects)`` select their learned token; ``None``, other ids, and
+        every id when ``n_subjects=0`` use the shared token.
         """
         # (batch, n_chans, n_times) -> (batch, n_chans, d_model)
         x = self.value_embedding(x)
         # (batch, n_chans, d_model) + channel-index encoding
         x = self.position_embedding(x)
-        if subject_ids is None:
+        if subject_ids is None or self.n_subjects == 0:
             # (1, d_model) -> (batch, 1, d_model)
             subject_token = self.shared_subject_token.expand(x.shape[0], 1, -1)
         else:

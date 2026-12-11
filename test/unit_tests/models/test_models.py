@@ -7105,6 +7105,18 @@ def test_atms_subject_token_per_sample(scripted):
     assert torch.equal(out[2:], shared[2:])
 
 
+@pytest.mark.parametrize("scripted", [False, True])
+def test_atms_without_subject_tokens_uses_the_shared_token(scripted):
+    """``n_subjects=0``: every sample gets the shared token, whatever its id,
+    so the output does not depend on ``subject_ids``."""
+    model = _atms(n_subjects=0).eval()
+    assert model.subject_embedding.weight.shape == (0, 80)
+    if scripted:
+        model = torch.jit.script(model)
+    x = torch.randn(4, 4, 50)
+    assert torch.equal(model(x, subject_ids=torch.tensor([0, 1, 7, -1])), model(x))
+
+
 def test_atms_return_features_feeds_the_head():
     """``tokens`` are the channel tokens without the subject token, and the head
     reads ``features``."""
@@ -7120,7 +7132,7 @@ def test_atms_return_features_feeds_the_head():
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        (dict(n_subjects=0), "n_subjects must be at least 1"),
+        (dict(n_subjects=-1), "n_subjects must be at least 0"),
         (dict(n_layers=0), "n_layers must be at least 1"),
         (dict(n_heads=81), "n_heads \\(81\\) must not exceed d_model \\(80\\)"),
         (dict(pool_time_length=57), "d_model \\(80\\) must be at least"),
