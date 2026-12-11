@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
+  :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
@@ -3972,3 +3974,4 @@ Authors
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
 .. _Chen-Yang Su: https://github.com/chenyangsu
+.. _Kuber Shahi: https://github.com/kubershahi

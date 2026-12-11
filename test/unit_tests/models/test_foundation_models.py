@@ -3,6 +3,7 @@
 # License: BSD-3
 
 import copy
+import hashlib
 import json
 import os
 import sys
@@ -51,7 +52,12 @@ from braindecode.models import (
 from braindecode.models.diver1 import _STCPE, channel_metadata_from_chs_info
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.luna import _RotarySelfAttentionBlock
-from braindecode.models.reve import Attention, FourierEmb4D, RevePositionBank
+from braindecode.models.reve import (
+    Attention,
+    FourierEmb4D,
+    RevePositionBank,
+    reve_block_masks,
+)
 from braindecode.models.steegformer import STEEGFORMER_CHANNEL_ORDER
 from braindecode.modules import resolve_channel_positions
 from braindecode.modules.channels import _reve_position_bank
@@ -1796,6 +1802,94 @@ def test_reve_drop_channel_index_follows_device_without_saving_state():
     assert model.channel_index.is_meta
     out = model(torch.empty(1, 3, 400, device="meta"))
     assert out.is_meta and out.shape == (1, 2)
+
+
+def _masker_pos(montage):
+    """Bank positions of the 19 10-20 electrodes or of EGI HydroCel-129."""
+    egi = [f"E{i}" for i in range(1, 129)] + ["Cz"]
+    return RevePositionBank()(_TEN_TWENTY if montage == "10-20" else egi).numpy()
+
+
+@pytest.mark.parametrize(
+    "montage, kwargs, sha256",
+    [
+        ("10-20", {}, "8083a2d66a026ae0f08d8b2a5b8b63553219b41132fb3d08cb7b7c2fdbc5b8d7"),
+        ("egi", {}, "3be4e70758acee8b4386bac1a277e549e17bfae96a9101975236c252f533700e"),
+        (
+            "egi",
+            dict(n_patches=7, mask_ratio=0.4, radius=0.05, block_patches=2, dropout_ratio=0.2, dropout_radius=0.05),
+            "bc070bb6d0570bc77f38b50ea1a8c27ccdecc46607a63aeeb5b76765b9cb2a1e",
+        ),
+    ],
+)
+def test_reve_block_masks_match_reve_eeg(montage, kwargs, sha256):
+    """sha256 of the sorted hidden tokens of reve_eeg 06a7059's create_block_masks
+    with the fixes of the docstring, after np.random.seed(0), at these positions
+    (the port gave the reference's tokens for seeds 0 to 299, 0 to 99 for the
+    third row)."""
+    kwargs = dict(n_patches=11) | kwargs
+    masked, _ = reve_block_masks(_masker_pos(montage), rng=np.random.RandomState(0), **kwargs)
+    assert hashlib.sha256(masked.numpy().astype("<i8").tobytes()).hexdigest() == sha256
+
+
+@pytest.mark.parametrize("montage, n_hidden", [("10-20", 110), ("egi", 770)])
+def test_reve_block_masks_hide_blocks_and_dropped_channels(montage, n_hidden):
+    pos = _masker_pos(montage)
+    n_chans = len(pos)
+    quota = int(0.55 * n_chans)
+
+    def grid(**kwargs):  # (channel, patch) hidden tokens, and the indices
+        masked, unmasked = reve_block_masks(pos, n_patches=11, **kwargs)
+        hidden = np.zeros(n_chans * 11, dtype=bool)
+        hidden[masked.numpy()] = True
+        return hidden.reshape(n_chans, 11), masked, unmasked
+
+    for seed in range(5):
+        hidden, masked, unmasked = grid(rng=np.random.default_rng(seed))
+        assert torch.equal(masked, grid(rng=np.random.default_rng(seed))[1])
+        assert len(masked) == n_hidden
+        tokens = torch.cat([masked, unmasked]).sort().values
+        assert torch.equal(tokens, torch.arange(n_chans * 11))
+        assert (hidden.sum(0) == quota).all()
+        for t in (0, 3, 6):  # three-patch blocks, then patches 9 and 10 alone
+            assert (hidden[:, t : t + 3] == hidden[:, [t]]).all()
+        assert hidden.all(1).sum() >= int(0.1 * n_chans)  # the dropped channels
+        # Dropping as many channels as a patch hides hides them in every patch.
+        hidden, _, _ = grid(dropout_ratio=0.55, rng=np.random.default_rng(seed))
+        assert hidden.all(1).sum() == quota
+
+
+@pytest.mark.parametrize("n_patches", [9, 12, 2, 1])
+def test_reve_block_masks_mask_windows_the_reference_rejects(n_patches):
+    """Whole blocks only, or fewer patches than a block: every patch is masked."""
+    masked, _ = reve_block_masks(
+        _masker_pos("10-20"), n_patches=n_patches, rng=np.random.default_rng(0)
+    )
+    hidden = np.zeros(19 * n_patches, dtype=bool)
+    hidden[masked.numpy()] = True
+    assert (hidden.reshape(19, n_patches).sum(0) == int(0.55 * 19)).all()
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        (dict(n_patches=0), "n_patches"),
+        (dict(block_patches=0), "block_patches"),
+        (dict(mask_ratio=0), "mask_ratio"),
+        (dict(mask_ratio=1), "mask_ratio"),
+        (dict(mask_ratio=0.05, dropout_ratio=0), "mask_ratio"),  # no channel of 19
+        (dict(dropout_ratio=-0.1), "dropout_ratio"),
+        (dict(dropout_ratio=0.6), "dropout_ratio"),
+        (dict(radius=-0.01), "radius"),
+        (dict(dropout_radius=-0.01), "dropout_radius"),
+        (dict(pos=np.zeros((19, 2))), "pos"),
+        (dict(pos=np.full((19, 3), np.nan)), "pos"),
+    ],
+)
+def test_reve_block_masks_reject_invalid_values(kwargs, match):
+    kwargs = dict(pos=_masker_pos("10-20"), n_patches=11) | kwargs
+    with pytest.raises(ValueError, match=match):
+        reve_block_masks(**kwargs)
 
 
 # ==============================================================================

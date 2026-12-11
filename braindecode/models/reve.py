@@ -2,6 +2,9 @@
 REVE (Representation for EEG with versatile embeddings) model.
 Authors: Jonathan Lys (jonathan.lys@imt-atlantique.org)
 License: BSD 3 clause
+
+reve_block_masks is derived from reve_eeg
+(https://github.com/elouayas/reve_eeg, MIT).
 """
 
 import contextlib
@@ -982,3 +985,131 @@ class RevePositionBank(torch.nn.Module):
 
     def get_all_positions(self) -> list[str]:
         return self.position_names
+
+
+##################################################################################
+#                                    Masking                                     #
+##################################################################################
+
+
+def reve_block_masks(
+    pos: np.ndarray | torch.Tensor,
+    *,
+    n_patches: int,
+    mask_ratio: float = 0.55,
+    radius: float = 0.03,
+    block_patches: int = 3,
+    dropout_ratio: float = 0.1,
+    dropout_radius: float = 0.04,
+    rng: np.random.Generator | np.random.RandomState | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Draw REVE's spatio-temporal block masks of one window.
+
+    .. versionadded:: 2.2
+
+    A port of ``create_block_masks`` and ``spatial_masking`` of reve_eeg
+    (https://github.com/elouayas/reve_eeg, ``src/utils/data_loading.py``, MIT),
+    the defaults from its ``src/configs/preprocessing/default.yaml``.
+
+    A draw hides the channels within ``radius`` of random visible channels until
+    at least ``int(mask_ratio * n_chans)`` are hidden, then keeps that many. One
+    draw hides ``block_patches`` consecutive patches, and each of the
+    ``n_patches % block_patches`` trailing patches gets a draw of its own. A
+    first draw, with ``dropout_ratio`` and ``dropout_radius``, picks
+    ``int(dropout_ratio * n_chans)`` channels hidden in every patch (channel dropout); every later draw keeps
+    them and fills the quota with its other channels in random order. Each
+    patch hides exactly ``int(mask_ratio * n_chans)`` channels: 110 of 209
+    tokens for 19 channels and 11 patches, 770 of 1,419 for 129.
+
+    Differences from reve_eeg 06a7059: the tokens are numbered channel-major, as
+    :class:`~braindecode.models.REVE` lays them out (the reference numbered them
+    patch-major); the quota is cut at random with the dropout channels kept in
+    every patch (the reference kept the lowest channel indices of each draw and
+    drew the trailing patches without the dropout channels); windows with
+    ``n_patches % block_patches == 0`` or ``n_patches < block_patches`` are
+    masked (the reference raises); the indices are sorted (the reference
+    shuffles them).
+
+    Parameters
+    ----------
+    pos : numpy.ndarray or torch.Tensor
+        Electrode positions ``(n_chans, 3)`` in meters.
+    n_patches : int
+        Patches per channel, as :class:`~braindecode.models.REVE` cuts the window.
+    mask_ratio : float, default=0.55
+        Fraction of the channels hidden in each patch (reference
+        ``masking.ratio``).
+    radius : float, default=0.03
+        Radius in meters of a hidden neighborhood (``radius_spat_mask``).
+    block_patches : int, default=3
+        Consecutive patches one draw hides (``radius_temp_mask``).
+    dropout_ratio : float, default=0.1
+        Fraction of the channels hidden in every patch, at most ``mask_ratio``;
+        0 drops none.
+    dropout_radius : float, default=0.04
+        Radius in meters of the dropout neighborhoods (``dropout_radius``).
+    rng : numpy.random.Generator or numpy.random.RandomState, optional
+        Source of the draws; ``numpy.random.default_rng()`` if ``None``.
+
+    Returns
+    -------
+    masked : torch.Tensor
+        Sorted ``int64`` indices of the hidden tokens; channel ``c``, patch ``t``
+        is token ``c * n_patches + t``.
+    unmasked : torch.Tensor
+        Sorted ``int64`` indices of the visible tokens, the rest.
+    """
+    pos = np.asarray(pos, dtype=np.float64)
+    if pos.ndim != 2 or pos.shape[1] != 3 or not np.isfinite(pos).all():
+        raise ValueError(f"pos must be finite, (n_chans, 3), got shape {pos.shape}.")
+    n_chans = len(pos)
+    quota = int(mask_ratio * n_chans)
+    for name, value, ok, bound in (
+        ("n_patches", n_patches, n_patches >= 1, "at least 1"),
+        ("block_patches", block_patches, block_patches >= 1, "at least 1"),
+        (
+            "mask_ratio",
+            mask_ratio,
+            0 < mask_ratio < 1 and quota >= 1,
+            f"in (0, 1) and hide one of the {n_chans} channels",
+        ),
+        (
+            "dropout_ratio",
+            dropout_ratio,
+            0 <= dropout_ratio <= mask_ratio,
+            f"in [0, mask_ratio={mask_ratio}]",
+        ),
+        ("radius", radius, radius >= 0, "non-negative"),
+        ("dropout_radius", dropout_radius, dropout_radius >= 0, "non-negative"),
+    ):
+        if not ok:
+            raise ValueError(f"{name} must be {bound}, got {value}.")
+    rng = np.random.default_rng() if rng is None else rng
+    # Squared distances of all pairs, O(n_chans ** 2): what the reference's
+    # KD-tree compares with the squared radius.
+    sq_dist = ((pos[:, None] - pos[None]) ** 2).sum(-1)
+
+    def draw(ratio, r, hidden):  # the reference's spatial_masking
+        hidden = hidden.copy()
+        while hidden.sum() < int(ratio * n_chans):
+            hidden |= sq_dist[rng.choice(np.flatnonzero(~hidden))] <= r**2
+        return np.flatnonzero(hidden)
+
+    none = np.zeros(n_chans, dtype=bool)
+    dropout_draw = draw(dropout_ratio, dropout_radius, none)  # none if ratio 0
+    dropped = rng.permutation(dropout_draw)[: int(dropout_ratio * n_chans)]
+    start = none.copy()
+    start[dropped] = True
+    # Blocks of block_patches patches, then the trailing patches one by one.
+    full = n_patches - n_patches % block_patches
+    spans = [(t, t + block_patches) for t in range(0, full, block_patches)]
+    spans += [(t, t + 1) for t in range(full, n_patches)]
+    hidden = np.zeros((n_chans, n_patches), dtype=bool)  # (channel, patch)
+    for t0, t1 in spans:
+        rest = rng.permutation(np.setdiff1d(draw(mask_ratio, radius, start), dropped))
+        hidden[np.concatenate([dropped, rest])[:quota], t0:t1] = True
+    # Channel-major flattening: channel c, patch t is token c * n_patches + t.
+    return (
+        torch.from_numpy(np.flatnonzero(hidden)),
+        torch.from_numpy(np.flatnonzero(~hidden)),
+    )
