@@ -55,7 +55,6 @@ from braindecode.models.luna import _RotarySelfAttentionBlock
 from braindecode.models.reve import (
     Attention,
     FourierEmb4D,
-    ReveMAE,
     RevePositionBank,
     reve_block_masks,
 )
@@ -1860,6 +1859,17 @@ def test_reve_block_masks_hide_blocks_and_dropped_channels(montage, n_hidden):
         assert hidden.all(1).sum() == quota
 
 
+@pytest.mark.parametrize("n_patches", [9, 12, 2, 1])
+def test_reve_block_masks_mask_windows_the_reference_rejects(n_patches):
+    """Whole blocks only, or fewer patches than a block: every patch is masked."""
+    masked, _ = reve_block_masks(
+        _masker_pos("10-20"), n_patches=n_patches, rng=np.random.default_rng(0)
+    )
+    hidden = np.zeros(19 * n_patches, dtype=bool)
+    hidden[masked.numpy()] = True
+    assert (hidden.reshape(19, n_patches).sum(0) == int(0.55 * 19)).all()
+
+
 @pytest.mark.parametrize(
     "kwargs, match",
     [
@@ -1880,146 +1890,6 @@ def test_reve_block_masks_reject_invalid_values(kwargs, match):
     kwargs = dict(pos=_masker_pos("10-20"), n_patches=11) | kwargs
     with pytest.raises(ValueError, match=match):
         reve_block_masks(**kwargs)
-
-
-def _reve_encoder(**kwargs):
-    kwargs = dict(n_chans=5, n_times=560, sfreq=200, depth=2) | kwargs
-    return REVE(n_outputs=None, embed_dim=32, heads=2, head_dim=16, **kwargs)
-
-
-def _reve_mae(encoder=None, **kwargs):
-    """A small ReveMAE; with fill, the weights of the reve_eeg MAE behind the
-    expected losses: every parameter, in name order, N(0, 1/16) from seed 0."""
-    kwargs = dict(decoder_depth=1, decoder_heads=2, decoder_head_dim=16) | kwargs
-    mae = ReveMAE(_reve_encoder() if encoder is None else encoder, **kwargs)
-    g = torch.Generator().manual_seed(0)
-    with torch.no_grad():
-        for _, p in sorted(mae.named_parameters()):
-            p.copy_(torch.randn(p.shape, generator=g) / 4)
-    g = torch.Generator().manual_seed(1)
-    x = torch.randn(2, 5, 560, generator=g)  # 3 patches: 15 tokens
-    pos = torch.rand(2, 5, 3, generator=g) / 10
-    perm = torch.stack([torch.randperm(15, generator=g) for _ in range(2)])
-    return mae, (x, pos, perm[:, :8], perm[:, 8:])
-
-
-@pytest.mark.parametrize(
-    "kwargs, eval_loss, train_loss, grad_norm",
-    [
-        ({}, 0.9696584343910217, 1.4082086086273193, 0.5546115636825562),
-        (
-            dict(decoder_embed_dim=16, secondary_loss_weight=0),
-            0.9536175727844238,
-            0.9536175727844238,
-            0.3370002210140228,
-        ),
-    ],
-)
-def test_reve_mae_loss_matches_reve_eeg(kwargs, eval_loss, train_loss, grad_norm):
-    """reve_eeg 06a7059's MAE (noise_ratio 0; token_avg with token_avg_lambda 0.1,
-    or token_avg=False with a 16-wide decoder) loaded with strict=True into the
-    same ReveMAE, same inputs: the train loss and gradient norm equal, the eval
-    losses equal or 6e-8 off."""
-    mae, inputs = _reve_mae(position_noise=0.0, **kwargs)
-    assert mae.eval()(*inputs).item() == pytest.approx(eval_loss, abs=1e-6)
-    loss = mae.train()(*inputs)
-    loss.backward()
-    grads = [p.grad.flatten() for _, p in sorted(mae.named_parameters())]
-    assert loss.item() == pytest.approx(train_loss, abs=1e-6)
-    assert torch.cat(grads).norm().item() == pytest.approx(grad_norm, abs=1e-6)
-    if not kwargs:  # two tokens in neither mask: zero decoder input, as reve_eeg
-        x, pos, masked, unmasked = inputs
-        loss = mae.eval()(x, pos, masked, unmasked[:, :5]).item()
-        assert loss == pytest.approx(0.9709963798522949, abs=1e-6)
-
-
-def test_reve_mae_jitters_positions_in_training_only():
-    """position_noise * randn(n_chans, 3), one draw shared by the batch."""
-    mae, (x, pos, masked, unmasked) = _reve_mae(position_noise=0.05, secondary_loss_weight=0)
-    torch.manual_seed(0)
-    jittered = pos + 0.05 * torch.randn(5, 3)
-    expected = mae.eval()(x, jittered, masked, unmasked)
-    torch.manual_seed(0)
-    assert torch.equal(mae.train()(x, pos, masked, unmasked), expected)
-    assert not torch.equal(mae.eval()(x, pos, masked, unmasked), expected)
-
-
-def test_reve_mae_pads_as_the_encoder():
-    """600 samples padded to 4 patches (740 samples), as REVE.forward pads."""
-    mae, (_, pos, _, _) = _reve_mae(_reve_encoder(n_times=600, on_non_divisible="pad"))
-    g = torch.Generator().manual_seed(0)
-    x = torch.randn(1, 5, 600, generator=g)
-    perm = torch.randperm(20, generator=g)[None]
-    masked, unmasked = perm[:, :11], perm[:, 11:]
-    loss = mae.eval()(x, pos[:1], masked, unmasked)
-    padded = F.pad(x, (0, 140))
-    assert torch.equal(loss, mae(padded, pos[:1], masked, unmasked))
-
-
-def test_reve_mae_trains_every_parameter_and_exports_the_encoder(tmp_path):
-    mae, inputs = _reve_mae()
-    mae.train()(*inputs).backward()
-    for name, p in mae.named_parameters():
-        assert p.grad is not None and p.grad.abs().sum() > 0, name
-    torch.optim.SGD(mae.parameters(), lr=0.1).step()
-    mae.encoder.save_pretrained(tmp_path)
-    loaded = REVE.from_pretrained(tmp_path)
-    assert loaded.state_dict().keys() == mae.encoder.state_dict().keys()
-    for key, value in loaded.state_dict().items():
-        assert torch.equal(value, mae.encoder.state_dict()[key]), key
-
-
-def test_reve_mae_builds_the_configured_widths_and_initialization():
-    torch.manual_seed(0)
-    kwargs = dict(decoder_mlp_dim_ratio=1.5, secondary_mlp_ratio=2, init_std=0.01, init_cutoff_factor=2.0)
-    mae = ReveMAE(_reve_encoder(), decoder_depth=1, decoder_heads=2, decoder_head_dim=16, **kwargs)
-    assert mae.decoder.layers[0][1].net[3].in_features == 48  # int(32 * 1.5)
-    assert mae.cls_to_pixels[0].out_features == 64  # 2 * 32
-    narrow = ReveMAE(_reve_encoder(), decoder_embed_dim=16, secondary_loss_weight=0)
-    assert narrow.enc_to_dec.out_features == narrow.pos_enc_to_dec.out_features == 16
-    assert not hasattr(narrow, "cls_to_pixels")
-
-    def initialized(model):  # what the truncated normal draws
-        transformers = (model.encoder.transformer, model.decoder)
-        linears = [m.weight for t in transformers for m in t.modules() if isinstance(m, nn.Linear)]
-        return [*linears, model.mask_token, model.cls_query_token]
-
-    # Drawn (none left at 0), within init_cutoff_factor * init_std = 0.02.
-    for weight in initialized(mae):
-        assert weight.abs().min() > 0 and weight.abs().max() <= 0.02
-    # With a far cutoff the values follow init_std: none beyond 10 std (seeded).
-    small = dict(decoder_depth=1, decoder_heads=2, decoder_head_dim=16)
-    far = ReveMAE(_reve_encoder(), init_std=0.001, init_cutoff_factor=100.0, **small)
-    for weight in initialized(far):
-        assert weight.abs().max() <= 0.01
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        dict(decoder_embed_dim=0, secondary_loss_weight=0),
-        dict(decoder_depth=0),
-        dict(decoder_heads=0),
-        dict(decoder_head_dim=0),
-        dict(decoder_mlp_dim_ratio=0),
-        dict(secondary_mlp_ratio=0),
-        dict(init_std=0),
-        dict(init_cutoff_factor=0),
-        dict(secondary_loss_weight=-0.1),
-        dict(position_noise=-0.1),
-        dict(decoder_embed_dim=16),  # the secondary loss needs the encoder's width
-    ],
-)
-def test_reve_mae_rejects_invalid_values(kwargs):
-    with pytest.raises(ValueError, match=next(iter(kwargs))):
-        ReveMAE(_reve_encoder(depth=1), **kwargs)
-
-
-@pytest.mark.parametrize("kwargs", [dict(n_outputs=2), dict(n_outputs=None, attention_pooling=True)])
-def test_reve_mae_rejects_an_encoder_with_a_head_or_pooling(kwargs):
-    encoder = REVE(n_chans=5, n_times=560, embed_dim=32, depth=1, heads=2, head_dim=16, **kwargs)
-    with pytest.raises(ValueError, match="n_outputs=None and attention_pooling=False"):
-        ReveMAE(encoder)
 
 
 # ==============================================================================

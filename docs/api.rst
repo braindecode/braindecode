@@ -295,10 +295,8 @@ DIVER-1 recording metadata
 
 .. autofunction:: braindecode.models.diver1.channel_metadata_from_chs_info
 
-REVE pretraining
-================
-
-.. autoclass:: braindecode.models.reve.ReveMAE
+REVE masking
+============
 
 .. autofunction:: braindecode.models.reve.reve_block_masks
 
