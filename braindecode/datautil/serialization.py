@@ -9,6 +9,7 @@ import json
 import os
 import pickle
 import re
+import tempfile
 import warnings
 from collections.abc import Sequence
 from glob import glob
@@ -147,18 +148,23 @@ def _load_signals(fif_file, preload, is_raw):
     # The pickle file only contain the raw object without the data.
     pkl_file = fif_file.with_suffix(".pkl")
     if pkl_file.exists():
-        with open(pkl_file, "rb") as f:
-            signals = pickle.load(f)
-
+        try:
+            with open(pkl_file, "rb") as f:
+                signals = pickle.load(f)
+        except (OSError, EOFError, pickle.UnpicklingError):
+            signals = None
         # The pickle stores absolute paths: check that they exist and point to
         # this fif file, not to the folder the dataset was copied from.
-        if all(Path(f).exists() for f in signals.filenames) and (
-            Path(signals.filenames[0]).resolve() == fif_file.resolve()
+        if (
+            signals is not None
+            and all(Path(f).exists() for f in signals.filenames)
+            and (Path(signals.filenames[0]).resolve() == fif_file.resolve())
         ):
             if preload:
                 signals.load_data()
             return _compact_fif_tags(signals)
-        else:  # This may happen if the file has been moved together with the pickle file.
+        elif signals is not None:
+            # This may happen if the file has been moved together with the pickle file.
             warnings.warn(
                 f"Pickle file {pkl_file} exists, but the referenced fif "
                 "file(s) do not exist or are not next to it. Will read the "
@@ -179,11 +185,18 @@ def _load_signals(fif_file, preload, is_raw):
     if is_raw:
         # Saving the raw file without data into a pickle file, so it can be
         # retrieved faster on the next use of this dataset.
-        with open(pkl_file, "wb") as f:
-            if preload:
-                data = signals._data
-                signals._data, signals.preload = None, False
-            pickle.dump(signals, f)
+        if preload:
+            data = signals._data
+            signals._data, signals.preload = None, False
+        try:
+            with tempfile.TemporaryDirectory(dir=pkl_file.parent) as tmp_dir:
+                tmp_file = Path(tmp_dir) / pkl_file.name
+                with open(tmp_file, "wb") as f:
+                    pickle.dump(signals, f)
+                os.replace(tmp_file, pkl_file)
+        except OSError:
+            pass  # The pickle is optional, including on read-only datasets.
+        finally:
             if preload:
                 signals._data, signals.preload = data, True
 
