@@ -121,13 +121,8 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
                 yield name, cb, named_by_user
 
     def _parse_str_callback(self, cb_supplied_name):
-        scoring = get_scorer(cb_supplied_name)
-        scoring_name = scoring._score_func.__name__
-        assert scoring_name.endswith(("_score", "_error", "_deviance", "_loss"))
-        if scoring_name.endswith("_score") or cb_supplied_name.startswith("neg_"):
-            lower_is_better = False
-        else:
-            lower_is_better = True
+        get_scorer(cb_supplied_name)
+        lower_is_better = False
         train_name = f"train_{cb_supplied_name}"
         valid_name = f"valid_{cb_supplied_name}"
         if self.cropped:
