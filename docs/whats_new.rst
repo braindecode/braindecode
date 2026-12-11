@@ -79,7 +79,7 @@ Bug fixes
 
 - String scoring callbacks now accept every registered scikit-learn scorer and maximize its signed score;
   ``matthews_corrcoef`` no longer raises ``AssertionError``, and error metrics no longer select the worst epoch
-  (by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  (:gh:`1918` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
