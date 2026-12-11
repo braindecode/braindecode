@@ -30,7 +30,7 @@ Enhancements
 
 - Add REVE's pretraining objective: :class:`braindecode.models.reve.ReveMAE`, the masked autoencoder around a headless
   :class:`braindecode.models.REVE`, and :func:`braindecode.models.reve.reve_block_masks`, its block masks, ported from
-  reve_eeg (:gh:`XXXX` by `Kuber Shahi`_).
+  reve_eeg (:gh:`1915` by `Kuber Shahi`_).
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
