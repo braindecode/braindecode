@@ -77,6 +77,10 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.datautil.load_concat_dataset` loads read-only datasets and recovers from
+  incomplete pickle caches; concurrent first loads no longer write partial caches
+  (:gh:`1916` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
