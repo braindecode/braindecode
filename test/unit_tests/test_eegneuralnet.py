@@ -13,7 +13,7 @@ import pytest
 import torch
 from scipy.special import softmax
 from sklearn.base import clone
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, get_scorer_names
 from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
@@ -791,6 +791,12 @@ def test_cropped_trial_epoch_scoring(net):
 
     assert valid_scoring.on_train is False
     assert valid_scoring.name == "valid_accuracy"
+
+
+@pytest.mark.parametrize("scorer_name", get_scorer_names())
+def test_string_scorers_always_maximize_signed_scores(net, scorer_name):
+    callbacks = net._parse_str_callback(scorer_name)
+    assert all(not callback.lower_is_better for _, callback, _ in callbacks)
 
 
 def test_concrete_eegneuralnet_get_iterator_accepts_drop_index():
