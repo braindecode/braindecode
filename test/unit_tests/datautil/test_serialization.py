@@ -696,6 +696,35 @@ def test_load_copied_dataset_reads_the_copy(setup_concat_raw_dataset, tmp_path):
         load_concat_dataset(path=dst, preload=False)
 
 
+def test_load_copied_read_only_dataset(setup_concat_raw_dataset, tmp_path):
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    setup_concat_raw_dataset.save(src)
+    load_concat_dataset(src, preload=False)
+    shutil.copytree(src, dst)
+    for path in dst.rglob("*"):
+        path.chmod(0o555 if path.is_dir() else 0o444)
+    dst.chmod(0o555)
+
+    try:
+        with pytest.warns(UserWarning, match="not next to it"):
+            loaded = load_concat_dataset(dst, preload=False)
+        assert len(loaded.datasets) == len(setup_concat_raw_dataset.datasets)
+    finally:
+        for path in dst.rglob("*"):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        dst.chmod(0o755)
+
+
+def test_load_dataset_with_truncated_pickle(tmp_path):
+    raw = mne.io.RawArray(np.zeros((2, 100)), mne.create_info(["C3", "C4"], 100, "eeg"))
+    BaseConcatDataset([RawDataset(raw, {"subject": 0})]).save(tmp_path)
+    (tmp_path / "0" / "0-raw.pkl").write_bytes(b"")
+
+    loaded = load_concat_dataset(tmp_path, preload=False)
+
+    np.testing.assert_array_equal(loaded.datasets[0].raw.get_data(), raw.get_data())
+
+
 def test_load_concat_dataset_ignores_stray_entries(setup_concat_raw_dataset, tmp_path):
     setup_concat_raw_dataset.save(path=tmp_path, overwrite=False)
     (tmp_path / ".DS_Store").write_text("")
