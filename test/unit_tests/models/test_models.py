@@ -30,6 +30,7 @@ from scipy.signal import stft
 from torch import nn
 
 from braindecode.models import (
+    ATMS,
     BBL,
     BDTCN,
     BENDR,
@@ -7069,6 +7070,77 @@ def test_nice_hidden_samples_get_no_gradient(training):
     assert torch.equal(x.grad[mask], torch.zeros_like(x.grad[mask]))
     assert x.grad[~mask].isfinite().all()
     assert x.grad[~mask].abs().sum() > 0
+
+
+def _atms(**kwargs):
+    small = dict(d_model=80, n_heads=2, d_ff=16, n_filters=4, embed_dim=8)
+    return ATMS(n_chans=4, n_times=50, n_outputs=3, **{**small, **kwargs})
+
+
+@pytest.mark.parametrize(
+    "n_chans, n_times",
+    [(63, 250), (271, 200)],  # THINGS-EEG2, THINGS-MEG
+)
+def test_atms_projector_width_matches_the_reference(n_chans, n_times):
+    """``Proj_eeg(embedding_dim=1440, proj_dim=1024)``: the TSConv reads the
+    ``d_model=250`` axis, whatever ``n_times``."""
+    model = ATMS(n_chans=n_chans, n_times=n_times, n_outputs=2)
+    assert model.projector[0].in_features == 1440
+    assert model.projector[0].out_features == 1024
+
+
+@pytest.mark.parametrize("scripted", [False, True])
+def test_atms_subject_token_per_sample(scripted):
+    """Ids in ``[0, n_subjects)`` select their own token; ``None`` and ids out
+    of range use the shared token, each sample on its own."""
+    model = _atms(n_subjects=2).eval()
+    if scripted:
+        model = torch.jit.script(model)
+    x = torch.randn(4, 4, 50)
+    shared = model(x)
+    out = model(x, subject_ids=torch.tensor([0, 1, 2, -1]))
+    assert not torch.allclose(out[0], shared[0])
+    assert not torch.allclose(out[1], shared[1])
+    assert not torch.allclose(out[0], model(x, subject_ids=torch.tensor([1] * 4))[0])
+    assert torch.equal(out[2:], shared[2:])
+
+
+@pytest.mark.parametrize("scripted", [False, True])
+def test_atms_without_subject_tokens_uses_the_shared_token(scripted):
+    """``n_subjects=0``: every sample gets the shared token, whatever its id,
+    so the output does not depend on ``subject_ids``."""
+    model = _atms(n_subjects=0).eval()
+    assert model.subject_embedding.weight.shape == (0, 80)
+    if scripted:
+        model = torch.jit.script(model)
+    x = torch.randn(4, 4, 50)
+    assert torch.equal(model(x, subject_ids=torch.tensor([0, 1, 7, -1])), model(x))
+
+
+def test_atms_return_features_feeds_the_head():
+    """``tokens`` are the channel tokens without the subject token, and the head
+    reads ``features``."""
+    model = _atms().eval()
+    x = torch.randn(2, 4, 50)
+    out = model(x, return_features=True)
+    assert out["cls_token"] is None
+    assert out["tokens"].shape == (2, 4, 80)
+    assert out["features"].shape == (2, 8)
+    assert torch.equal(model.final_layer(out["features"]), model(x))
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        (dict(n_subjects=-1), "n_subjects must be at least 0"),
+        (dict(n_layers=0), "n_layers must be at least 1"),
+        (dict(n_heads=81), "n_heads \\(81\\) must not exceed d_model \\(80\\)"),
+        (dict(pool_time_length=57), "d_model \\(80\\) must be at least"),
+    ],
+)
+def test_atms_rejects_invalid_sizes(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        _atms(**kwargs)
 
 
 @pytest.mark.parametrize(
