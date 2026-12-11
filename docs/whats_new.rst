@@ -77,6 +77,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
+  unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
+  ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
