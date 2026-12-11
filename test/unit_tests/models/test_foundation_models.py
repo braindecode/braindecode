@@ -3,6 +3,7 @@
 # License: BSD-3
 
 import copy
+import hashlib
 import json
 import os
 import sys
@@ -51,7 +52,13 @@ from braindecode.models import (
 from braindecode.models.diver1 import _STCPE, channel_metadata_from_chs_info
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.luna import _RotarySelfAttentionBlock
-from braindecode.models.reve import Attention, FourierEmb4D, RevePositionBank
+from braindecode.models.reve import (
+    Attention,
+    FourierEmb4D,
+    ReveMAE,
+    RevePositionBank,
+    reve_block_masks,
+)
 from braindecode.models.steegformer import STEEGFORMER_CHANNEL_ORDER
 from braindecode.modules import resolve_channel_positions
 from braindecode.modules.channels import _reve_position_bank
@@ -1796,6 +1803,223 @@ def test_reve_drop_channel_index_follows_device_without_saving_state():
     assert model.channel_index.is_meta
     out = model(torch.empty(1, 3, 400, device="meta"))
     assert out.is_meta and out.shape == (1, 2)
+
+
+def _masker_pos(montage):
+    """Bank positions of the 19 10-20 electrodes or of EGI HydroCel-129."""
+    egi = [f"E{i}" for i in range(1, 129)] + ["Cz"]
+    return RevePositionBank()(_TEN_TWENTY if montage == "10-20" else egi).numpy()
+
+
+@pytest.mark.parametrize(
+    "montage, kwargs, sha256",
+    [
+        ("10-20", {}, "8083a2d66a026ae0f08d8b2a5b8b63553219b41132fb3d08cb7b7c2fdbc5b8d7"),
+        ("egi", {}, "3be4e70758acee8b4386bac1a277e549e17bfae96a9101975236c252f533700e"),
+        (
+            "egi",
+            dict(n_patches=7, mask_ratio=0.4, radius=0.05, block_patches=2, dropout_ratio=0.2, dropout_radius=0.05),
+            "bc070bb6d0570bc77f38b50ea1a8c27ccdecc46607a63aeeb5b76765b9cb2a1e",
+        ),
+    ],
+)
+def test_reve_block_masks_match_reve_eeg(montage, kwargs, sha256):
+    """sha256 of the sorted hidden tokens of reve_eeg 06a7059's create_block_masks
+    with the fixes of the docstring, after np.random.seed(0), at these positions
+    (the port gave the reference's tokens for seeds 0 to 299, 0 to 99 for the
+    third row)."""
+    kwargs = dict(n_patches=11) | kwargs
+    masked, _ = reve_block_masks(_masker_pos(montage), rng=np.random.RandomState(0), **kwargs)
+    assert hashlib.sha256(masked.numpy().astype("<i8").tobytes()).hexdigest() == sha256
+
+
+@pytest.mark.parametrize("montage, n_hidden", [("10-20", 110), ("egi", 770)])
+def test_reve_block_masks_hide_blocks_and_dropped_channels(montage, n_hidden):
+    pos = _masker_pos(montage)
+    n_chans = len(pos)
+    quota = int(0.55 * n_chans)
+
+    def grid(**kwargs):  # (channel, patch) hidden tokens, and the indices
+        masked, unmasked = reve_block_masks(pos, n_patches=11, **kwargs)
+        hidden = np.zeros(n_chans * 11, dtype=bool)
+        hidden[masked.numpy()] = True
+        return hidden.reshape(n_chans, 11), masked, unmasked
+
+    for seed in range(5):
+        hidden, masked, unmasked = grid(rng=np.random.default_rng(seed))
+        assert torch.equal(masked, grid(rng=np.random.default_rng(seed))[1])
+        assert len(masked) == n_hidden
+        tokens = torch.cat([masked, unmasked]).sort().values
+        assert torch.equal(tokens, torch.arange(n_chans * 11))
+        assert (hidden.sum(0) == quota).all()
+        for t in (0, 3, 6):  # three-patch blocks, then patches 9 and 10 alone
+            assert (hidden[:, t : t + 3] == hidden[:, [t]]).all()
+        assert hidden.all(1).sum() >= int(0.1 * n_chans)  # the dropped channels
+        # Dropping as many channels as a patch hides hides them in every patch.
+        hidden, _, _ = grid(dropout_ratio=0.55, rng=np.random.default_rng(seed))
+        assert hidden.all(1).sum() == quota
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        (dict(n_patches=0), "n_patches"),
+        (dict(block_patches=0), "block_patches"),
+        (dict(mask_ratio=0), "mask_ratio"),
+        (dict(mask_ratio=1), "mask_ratio"),
+        (dict(mask_ratio=0.05, dropout_ratio=0), "mask_ratio"),  # no channel of 19
+        (dict(dropout_ratio=-0.1), "dropout_ratio"),
+        (dict(dropout_ratio=0.6), "dropout_ratio"),
+        (dict(radius=-0.01), "radius"),
+        (dict(dropout_radius=-0.01), "dropout_radius"),
+        (dict(pos=np.zeros((19, 2))), "pos"),
+        (dict(pos=np.full((19, 3), np.nan)), "pos"),
+    ],
+)
+def test_reve_block_masks_reject_invalid_values(kwargs, match):
+    kwargs = dict(pos=_masker_pos("10-20"), n_patches=11) | kwargs
+    with pytest.raises(ValueError, match=match):
+        reve_block_masks(**kwargs)
+
+
+def _reve_encoder(**kwargs):
+    kwargs = dict(n_chans=5, n_times=560, sfreq=200, depth=2) | kwargs
+    return REVE(n_outputs=None, embed_dim=32, heads=2, head_dim=16, **kwargs)
+
+
+def _reve_mae(encoder=None, **kwargs):
+    """A small ReveMAE; with fill, the weights of the reve_eeg MAE behind the
+    expected losses: every parameter, in name order, N(0, 1/16) from seed 0."""
+    kwargs = dict(decoder_depth=1, decoder_heads=2, decoder_head_dim=16) | kwargs
+    mae = ReveMAE(_reve_encoder() if encoder is None else encoder, **kwargs)
+    g = torch.Generator().manual_seed(0)
+    with torch.no_grad():
+        for _, p in sorted(mae.named_parameters()):
+            p.copy_(torch.randn(p.shape, generator=g) / 4)
+    g = torch.Generator().manual_seed(1)
+    x = torch.randn(2, 5, 560, generator=g)  # 3 patches: 15 tokens
+    pos = torch.rand(2, 5, 3, generator=g) / 10
+    perm = torch.stack([torch.randperm(15, generator=g) for _ in range(2)])
+    return mae, (x, pos, perm[:, :8], perm[:, 8:])
+
+
+@pytest.mark.parametrize(
+    "kwargs, eval_loss, train_loss, grad_norm",
+    [
+        ({}, 0.9696584343910217, 1.4082086086273193, 0.5546115636825562),
+        (
+            dict(decoder_embed_dim=16, secondary_loss_weight=0),
+            0.9536175727844238,
+            0.9536175727844238,
+            0.3370002210140228,
+        ),
+    ],
+)
+def test_reve_mae_loss_matches_reve_eeg(kwargs, eval_loss, train_loss, grad_norm):
+    """reve_eeg 06a7059's MAE (noise_ratio 0; token_avg with token_avg_lambda 0.1,
+    or token_avg=False with a 16-wide decoder) loaded with strict=True into the
+    same ReveMAE, same inputs: the train loss and gradient norm equal, the eval
+    losses equal or 6e-8 off."""
+    mae, inputs = _reve_mae(position_noise=0.0, **kwargs)
+    assert mae.eval()(*inputs).item() == pytest.approx(eval_loss, abs=1e-6)
+    loss = mae.train()(*inputs)
+    loss.backward()
+    grads = [p.grad.flatten() for _, p in sorted(mae.named_parameters())]
+    assert loss.item() == pytest.approx(train_loss, abs=1e-6)
+    assert torch.cat(grads).norm().item() == pytest.approx(grad_norm, abs=1e-6)
+    if not kwargs:  # two tokens in neither mask: zero decoder input, as reve_eeg
+        x, pos, masked, unmasked = inputs
+        loss = mae.eval()(x, pos, masked, unmasked[:, :5]).item()
+        assert loss == pytest.approx(0.9709963798522949, abs=1e-6)
+
+
+def test_reve_mae_jitters_positions_in_training_only():
+    """position_noise * randn(n_chans, 3), one draw shared by the batch."""
+    mae, (x, pos, masked, unmasked) = _reve_mae(position_noise=0.05, secondary_loss_weight=0)
+    torch.manual_seed(0)
+    jittered = pos + 0.05 * torch.randn(5, 3)
+    expected = mae.eval()(x, jittered, masked, unmasked)
+    torch.manual_seed(0)
+    assert torch.equal(mae.train()(x, pos, masked, unmasked), expected)
+    assert not torch.equal(mae.eval()(x, pos, masked, unmasked), expected)
+
+
+def test_reve_mae_pads_as_the_encoder():
+    """600 samples padded to 4 patches (740 samples), as REVE.forward pads."""
+    mae, (_, pos, _, _) = _reve_mae(_reve_encoder(n_times=600, on_non_divisible="pad"))
+    g = torch.Generator().manual_seed(0)
+    x = torch.randn(1, 5, 600, generator=g)
+    perm = torch.randperm(20, generator=g)[None]
+    masked, unmasked = perm[:, :11], perm[:, 11:]
+    loss = mae.eval()(x, pos[:1], masked, unmasked)
+    padded = F.pad(x, (0, 140))
+    assert torch.equal(loss, mae(padded, pos[:1], masked, unmasked))
+
+
+def test_reve_mae_trains_every_parameter_and_exports_the_encoder(tmp_path):
+    mae, inputs = _reve_mae()
+    mae.train()(*inputs).backward()
+    for name, p in mae.named_parameters():
+        assert p.grad is not None and p.grad.abs().sum() > 0, name
+    torch.optim.SGD(mae.parameters(), lr=0.1).step()
+    mae.encoder.save_pretrained(tmp_path)
+    loaded = REVE.from_pretrained(tmp_path)
+    assert loaded.state_dict().keys() == mae.encoder.state_dict().keys()
+    for key, value in loaded.state_dict().items():
+        assert torch.equal(value, mae.encoder.state_dict()[key]), key
+
+
+def test_reve_mae_builds_the_configured_widths_and_initialization():
+    torch.manual_seed(0)
+    kwargs = dict(decoder_mlp_dim_ratio=1.5, secondary_mlp_ratio=2, init_std=0.01, init_cutoff_factor=2.0)
+    mae = ReveMAE(_reve_encoder(), decoder_depth=1, decoder_heads=2, decoder_head_dim=16, **kwargs)
+    assert mae.decoder.layers[0][1].net[3].in_features == 48  # int(32 * 1.5)
+    assert mae.cls_to_pixels[0].out_features == 64  # 2 * 32
+    narrow = ReveMAE(_reve_encoder(), decoder_embed_dim=16, secondary_loss_weight=0)
+    assert narrow.enc_to_dec.out_features == narrow.pos_enc_to_dec.out_features == 16
+    assert not hasattr(narrow, "cls_to_pixels")
+
+    def initialized(model):  # what the truncated normal draws
+        transformers = (model.encoder.transformer, model.decoder)
+        linears = [m.weight for t in transformers for m in t.modules() if isinstance(m, nn.Linear)]
+        return [*linears, model.mask_token, model.cls_query_token]
+
+    # Drawn (none left at 0), within init_cutoff_factor * init_std = 0.02.
+    for weight in initialized(mae):
+        assert weight.abs().min() > 0 and weight.abs().max() <= 0.02
+    # With a far cutoff the values follow init_std: none beyond 10 std (seeded).
+    small = dict(decoder_depth=1, decoder_heads=2, decoder_head_dim=16)
+    far = ReveMAE(_reve_encoder(), init_std=0.001, init_cutoff_factor=100.0, **small)
+    for weight in initialized(far):
+        assert weight.abs().max() <= 0.01
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(decoder_embed_dim=0, secondary_loss_weight=0),
+        dict(decoder_depth=0),
+        dict(decoder_heads=0),
+        dict(decoder_head_dim=0),
+        dict(decoder_mlp_dim_ratio=0),
+        dict(secondary_mlp_ratio=0),
+        dict(init_std=0),
+        dict(init_cutoff_factor=0),
+        dict(secondary_loss_weight=-0.1),
+        dict(position_noise=-0.1),
+        dict(decoder_embed_dim=16),  # the secondary loss needs the encoder's width
+    ],
+)
+def test_reve_mae_rejects_invalid_values(kwargs):
+    with pytest.raises(ValueError, match=next(iter(kwargs))):
+        ReveMAE(_reve_encoder(depth=1), **kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [dict(n_outputs=2), dict(n_outputs=None, attention_pooling=True)])
+def test_reve_mae_rejects_an_encoder_with_a_head_or_pooling(kwargs):
+    encoder = REVE(n_chans=5, n_times=560, embed_dim=32, depth=1, heads=2, head_dim=16, **kwargs)
+    with pytest.raises(ValueError, match="n_outputs=None and attention_pooling=False"):
+        ReveMAE(encoder)
 
 
 # ==============================================================================
