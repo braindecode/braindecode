@@ -105,7 +105,7 @@ Bug fixes
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` accepts event names (the keys of ``epochs.event_id``) as
   ``mapping`` keys, as :func:`~braindecode.datasets.create_from_mne_raw` does; they were ignored, and the windows kept
-  the raw event codes as targets (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  the raw event codes as targets (:gh:`1923` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
