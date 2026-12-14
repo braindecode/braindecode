@@ -64,3 +64,18 @@ def test_list_of_trials_without_ch_names():
 
     assert dataset.datasets[0].raw.ch_names == ["0", "1", "2"]
     assert len(dataset) == 2
+
+
+def test_ch_names_as_array():
+    """``ch_names`` is array-like: a NumPy array works as a list does."""
+    X = np.zeros((2, 3, 20))
+
+    dataset = create_from_X_y(
+        X,
+        [0, 1],
+        sfreq=100,
+        drop_last_window=False,
+        ch_names=np.array(["C3", "Cz", "C4"]),
+    )
+
+    assert dataset.datasets[0].raw.ch_names == ["C3", "Cz", "C4"]
