@@ -79,6 +79,8 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.DropPath` built with the default ``drop_prob`` no longer raises ``TypeError`` in
+  training mode: the default is ``0.0``, which keeps every path (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
