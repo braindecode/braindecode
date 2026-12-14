@@ -292,6 +292,13 @@ Code health
   constructor argument, and a test fails when a model adds one without documenting it
   (:gh:`1829` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
+Bugs
+====
+
+- :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
+  (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
+  (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
+
 
 Current 2.1.0 (2026-11-23)
 ===============================
@@ -1122,10 +1129,6 @@ Code health
 
 Bugs
 ====
-
-- :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
-  (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
-  (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
   not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
