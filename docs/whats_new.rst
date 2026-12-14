@@ -112,7 +112,7 @@ Bug fixes
   (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
   (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - :func:`braindecode.datasets.create_from_X_y` raises ``ValueError`` when ``X`` and ``y`` have different lengths; it silently
-  dropped the trials (or targets) past the shorter one (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  dropped the trials (or targets) past the shorter one (:gh:`1925` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).
