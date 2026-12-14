@@ -121,7 +121,7 @@ Bug fixes
   skip NaN samples in ``init_block_size`` too, as they already do after it: a single NaN no longer turns the whole init
   block of its channel into NaN (:gh:`1904` by `Dylan Pulver <https://github.com/dylanpulver>`_).
 - ``braindecode.preprocessing.util.mne_store_metadata`` stores NumPy scalars such as ``np.int64`` or ``np.bool_`` as
-  Python numbers; it raised ``TypeError: Object of type int64 is not JSON serializable`` (:gh:`0000` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  Python numbers; it raised ``TypeError: Object of type int64 is not JSON serializable`` (:gh:`1926` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.augmentation.SensorsXRotation`, :class:`~braindecode.augmentation.SensorsYRotation`, and
   :class:`~braindecode.augmentation.SensorsZRotation` accept mixed-case 10-20 names and raise ``ValueError`` at construction for an
   empty list or unknown or repeated names; unknown and repeated names used to fail during rotation (:gh:`1882` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
