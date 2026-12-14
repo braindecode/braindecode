@@ -46,6 +46,7 @@ from braindecode.augmentation.transforms import (
     MaskEncoding,
     Mixup,
     SegmentationReconstruction,
+    SensorsRotation,
     SensorsXRotation,
     SensorsYRotation,
     SensorsZRotation,
@@ -650,6 +651,22 @@ def test_sensors_rotation_functional():
         [torch.ones(signal_length), torch.zeros(signal_length)]
     ).repeat(batch_size, 1, 1)
     assert torch.all(torch.abs(expected_X - transformed_X) < 0.02)
+
+
+def test_sensors_rotation_float32_positions():
+    """Float32 positions work with the float64 angles the transform samples."""
+    positions = torch.as_tensor(
+        _get_standard_10_20_positions(ordered_ch_names=["C4", "C3"]),
+        dtype=torch.float32,
+    )
+    transform = SensorsRotation(
+        probability=1.0, sensors_positions_matrix=positions, random_state=0
+    )
+    X = torch.randn(3, 2, 50)
+
+    transformed_X, _ = transform(X, torch.zeros(3))
+
+    assert transformed_X.shape == X.shape
 
 
 @pytest.mark.parametrize(
