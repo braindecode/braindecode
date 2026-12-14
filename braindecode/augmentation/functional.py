@@ -939,6 +939,10 @@ def _rotate_signals(
         rotations = [rotation.cpu().double() for rotation in rotations]
     else:
         sensors_positions_matrix = sensors_positions_matrix.to(X.device)
+    if rotations:
+        # The rotations are float64 when the angles are (SensorsRotation samples
+        # them with numpy), and float32 positions would not multiply with them
+        sensors_positions_matrix = sensors_positions_matrix.to(rotations[0].dtype)
     rot_sensors_matrices = [
         rotation.matmul(sensors_positions_matrix) for rotation in rotations
     ]
