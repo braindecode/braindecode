@@ -880,6 +880,17 @@ def _create_windows_from_events(
         )
         i_trials = [good_event_indices[i_trial] for i_trial in i_trials]
 
+    # If every trial was shorter than the requested window, the accepted
+    # bad-trial ratio may have allowed _compute_window_inds to drop them all.
+    # Fail here with the relevant windowing parameters instead of building a
+    # malformed one-dimensional empty events array below.
+    if len(events) and not len(starts):
+        raise ValueError(
+            "No windows could be created because all trials were dropped: "
+            f"window_size_samples={window_size_samples} exceeds every trial's "
+            f"effective duration and accepted_bads_ratio={accepted_bads_ratio}."
+        )
+
     # A window starting before the recording would be empty; mne.Epochs
     # instead drops such windows (``NO_DATA`` in its drop log), as before.
     if not use_mne_epochs and len(starts) and np.min(starts) < 0:
