@@ -236,6 +236,31 @@ def test_windows_from_events_preload_false(lazy_loadable_dataset):
     assert all([not ds.raw.preload for ds in windows.datasets])
 
 
+@pytest.mark.parametrize("use_mne_epochs", [False, True])
+def test_windows_from_events_all_trials_dropped(use_mne_epochs):
+    raw = _make_annotated_raw(
+        onsets=[1.0, 3.0, 5.0, 7.0],
+        durations=[0.2, 0.3, 0.2, 0.3],
+        descriptions=["T0", "T1", "T0", "T1"],
+        trial_uids=[10, 20, 30, 40],
+        phases=["a", "b", "c", "d"],
+    )
+
+    with pytest.warns(UserWarning, match="are being dropped"):
+        with pytest.raises(
+            ValueError,
+            match=r"all trials.*window_size_samples=50.*accepted_bads_ratio=1.0",
+        ):
+            _event_windows(
+                [raw],
+                use_mne_epochs=use_mne_epochs,
+                window_size_samples=50,
+                window_stride_samples=50,
+                on_last_window="drop",
+                accepted_bads_ratio=1.0,
+            )
+
+
 # Skip if OS is Windows
 @pytest.mark.skipif(
     platform.system() == "Windows", reason="Not supported on Windows"
