@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from typing import Any
 
 import mne
@@ -168,7 +169,7 @@ class MOABBDataset(BaseConcatDataset):
         subject_ids: list[int] | int | None = None,
         dataset_kwargs: dict[str, Any] | None = None,
         dataset_load_kwargs: dict[str, Any] | None = None,
-    ):
+    ) -> None:
         # soft dependency on moabb
         from moabb import __version__ as moabb_version  # type: ignore
 
@@ -207,7 +208,7 @@ class BNCI2014_001(MOABBDataset):
     except ModuleNotFoundError:
         __doc__ = doc  # keep moabb soft dependency, otherwise crash on loading of datasets.__init__.py
 
-    def __init__(self, subject_ids):
+    def __init__(self, subject_ids: Sequence[int]) -> None:
         super().__init__("BNCI2014_001", subject_ids=subject_ids)
 
 
@@ -228,5 +229,5 @@ class HGD(MOABBDataset):
     except ModuleNotFoundError:
         __doc__ = doc  # keep moabb soft dependency, otherwise crash on loading of datasets.__init__.py
 
-    def __init__(self, subject_ids):
+    def __init__(self, subject_ids: Sequence[int]) -> None:
         super().__init__("Schirrmeister2017", subject_ids=subject_ids)

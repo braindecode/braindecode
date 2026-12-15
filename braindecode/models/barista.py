@@ -215,12 +215,12 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
     def __init__(
         self,
         # --- signal-related (handled by EEGModuleMixin) ---
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # --- model hyperparameters (defaults: the published BaRISTA) ---
         *,
         spatial_scale: str = "coords",
@@ -240,7 +240,7 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -440,7 +440,7 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
         spatial_indices: Optional[torch.Tensor] = None,
         return_features: bool = False,
         ch_mask: Optional[torch.Tensor] = None,
-    ):
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Encode an iEEG batch into class logits.
 
         Parameters

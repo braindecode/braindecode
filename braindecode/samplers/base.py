@@ -9,14 +9,118 @@ Sampler classes.
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
+import operator
+import random
+from collections.abc import Hashable, Iterable, Iterator, Mapping
+from numbers import Integral
+from typing import Any, TypeVar
+
 import numpy as np
 import pandas as pd
 from sklearn.utils import check_random_state
+from torch import Tensor
+from torch.utils.data import BatchSampler
 from torch.utils.data.distributed import DistributedSampler
 from torch.utils.data.sampler import Sampler
 
+_Group = TypeVar("_Group", bound=Hashable)
 
-def _group_windows_by_recording(metadata, required_keys=None):
+
+class GroupedBatchSampler(Sampler[list[int]]):
+    """Yield shuffled batches of dataset indices sharing a metadata value.
+
+    Parameters
+    ----------
+    groups : iterable of hashable
+        One group label per sample, in dataset order. For a windowed dataset,
+        this can be a metadata column such as the channel count.
+    batch_sizes : mapping
+        Number of samples per batch for each included group. A group omitted
+        from the mapping is skipped. Incomplete batches are dropped per group.
+    seed : int, default=0
+        Seed shared across ranks. Use the same mapping order on every rank
+        and call ``set_epoch(epoch)`` before iterating each epoch to reshuffle.
+    num_replicas : int, default=1
+        Number of processes sharing the batches. Up to ``num_replicas - 1``
+        complete batches are dropped after shuffling for equal step counts.
+    rank : int, default=0
+        Zero-based process index. Each retained batch goes to one rank.
+
+    Examples
+    --------
+    For fixed-length REVE windows, budget 4800 channel-windows per batch and
+    include recordings with more than six channels:
+
+    >>> from torch.utils.data import DataLoader
+    >>> counts = [6, 19, 64] * 300
+    >>> sizes = {c: max(1, 4800 // c) for c in sorted(set(counts)) if c > 6}
+    >>> sampler = GroupedBatchSampler(counts, sizes, seed=42)
+    >>> loader = DataLoader(counts, batch_sampler=sampler)
+    >>> sampler.set_epoch(1)
+    >>> sorted(len(batch) for batch in loader)
+    [75, 75, 75, 75, 252]
+    """
+
+    def __init__(
+        self,
+        groups: Iterable[Hashable] | Tensor,
+        batch_sizes: Mapping[_Group, int | np.integer],
+        *,
+        seed: int = 0,
+        num_replicas: int = 1,
+        rank: int = 0,
+    ) -> None:
+        self.seed = operator.index(seed)
+        self.epoch = 0
+        indices = {group: [] for group in batch_sizes}
+        if isinstance(groups, Tensor):
+            groups = groups.tolist()
+        for index, group in enumerate(groups):
+            if group in indices:
+                indices[group].append(index)
+
+        self._groups = []
+        n_batches = 0
+        for group, size in batch_sizes.items():
+            if not isinstance(size, Integral) or isinstance(size, bool) or size < 1:
+                raise ValueError(
+                    f"batch_sizes[{group!r}] must be a positive integer, got {size!r}"
+                )
+            size = int(size)
+            self._groups.append((indices[group], size))
+            n_batches += len(indices[group]) // size
+        self._batch_indices = DistributedSampler(
+            range(n_batches),
+            num_replicas=operator.index(num_replicas),
+            rank=operator.index(rank),
+            shuffle=False,
+            drop_last=True,
+        )
+
+    def __len__(self) -> int:
+        return len(self._batch_indices)
+
+    def set_epoch(self, epoch: int) -> None:
+        """Select the epoch to shuffle, including when resuming training."""
+        self.epoch = operator.index(epoch)
+
+    def __iter__(self) -> Iterator[list[int]]:
+        # Match the REVE recipe's independent random stream for each seed/epoch.
+        rng = random.Random(f"{self.seed}-{self.epoch}")  # nosec B311
+        batches = []
+        for indices, size in self._groups:
+            shuffled = indices.copy()
+            rng.shuffle(shuffled)
+            batches.extend(BatchSampler(shuffled, size, drop_last=True))
+        rng.shuffle(batches)
+        return (batches[i] for i in self._batch_indices)
+
+
+def _group_windows_by_recording(
+    metadata: pd.DataFrame, required_keys: list[str] | None = None
+) -> pd.DataFrame:
     """Return one row per recording, with the positions (``index``) and start
     samples (``i_start_in_trial``) of its windows, sorted by subject, session
     and run.
@@ -99,12 +203,18 @@ class RecordingSampler(Sampler):
         Number of recordings available.
     """
 
-    def __init__(self, metadata, random_state=None):
+    def __init__(
+        self,
+        metadata: pd.DataFrame,
+        random_state: int | np.random.RandomState | None = None,
+    ) -> None:
         self.metadata = metadata
         self.info = self._init_info(metadata)
         self.rng = check_random_state(random_state)
 
-    def _init_info(self, metadata, required_keys=None):
+    def _init_info(
+        self, metadata: pd.DataFrame, required_keys: list[str] | None = None
+    ) -> pd.DataFrame:
         """Initialize ``info`` DataFrame.
 
         Parameters
@@ -119,12 +229,12 @@ class RecordingSampler(Sampler):
         """
         return _group_windows_by_recording(metadata, required_keys)
 
-    def sample_recording(self):
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index."""
         # XXX docstring missing
         return self.rng.choice(self.n_recordings)
 
-    def sample_window(self, rec_ind=None):
+    def sample_window(self, rec_ind: int | None = None) -> tuple[int, int]:
         """Return a specific window."""
         # XXX docstring missing
         if rec_ind is None:
@@ -132,11 +242,13 @@ class RecordingSampler(Sampler):
         win_ind = self.rng.choice(self.info.iloc[rec_ind]["index"])
         return win_ind, rec_ind
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Any]:
+        # each subclass yields its own sample shape: the indices of a
+        # window, or of a sequence of windows
         raise NotImplementedError
 
     @property
-    def n_recordings(self):
+    def n_recordings(self) -> int:
         return self.info.shape[0]
 
 
@@ -175,10 +287,10 @@ class DistributedRecordingSampler(DistributedSampler):
 
     def __init__(
         self,
-        metadata,
-        random_state=None,
-        **kwargs,
-    ):
+        metadata: pd.DataFrame,
+        random_state: int | np.random.RandomState | None = None,
+        **kwargs: Any,
+    ) -> None:
         self.metadata = metadata
         self.info = self._init_info(metadata)
         self.rng = check_random_state(random_state)
@@ -193,7 +305,9 @@ class DistributedRecordingSampler(DistributedSampler):
         # send information to DistributedSampler parent to handle data splitting among workers
         super().__init__(self.info, seed=seed, **kwargs)
 
-    def _init_info(self, metadata, required_keys=None):
+    def _init_info(
+        self, metadata: pd.DataFrame, required_keys: list[str] | None = None
+    ) -> pd.DataFrame:
         """Initialize ``info`` DataFrame.
 
         Parameters
@@ -208,7 +322,7 @@ class DistributedRecordingSampler(DistributedSampler):
         """
         return _group_windows_by_recording(metadata, required_keys)
 
-    def sample_recording(self):
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index.
         super().__iter__() contains indices of datasets specific to the current process
         determined by the DistributedSampler
@@ -216,7 +330,7 @@ class DistributedRecordingSampler(DistributedSampler):
         # XXX docstring missing
         return self.rng.choice(list(super().__iter__()))
 
-    def sample_window(self, rec_ind=None):
+    def sample_window(self, rec_ind: int | None = None) -> tuple[int, int]:
         """Return a specific window."""
         # XXX docstring missing
         if rec_ind is None:
@@ -225,7 +339,7 @@ class DistributedRecordingSampler(DistributedSampler):
         return win_ind, rec_ind
 
     @property
-    def n_recordings(self):
+    def n_recordings(self) -> int:
         return super().__len__()
 
 
@@ -259,15 +373,20 @@ class SequenceSampler(RecordingSampler):
     """
 
     def __init__(
-        self, metadata, n_windows, n_windows_stride, randomize=False, random_state=None
-    ):
+        self,
+        metadata: pd.DataFrame,
+        n_windows: int,
+        n_windows_stride: int,
+        randomize: bool = False,
+        random_state: int | np.random.RandomState | None = None,
+    ) -> None:
         super().__init__(metadata, random_state=random_state)
         self.randomize = randomize
         self.n_windows = n_windows
         self.n_windows_stride = n_windows_stride
         self.start_inds, self.file_ids = self._compute_seq_start_inds()
 
-    def _compute_seq_start_inds(self):
+    def _compute_seq_start_inds(self) -> tuple[np.ndarray, np.ndarray]:
         """Compute sequence start indices.
 
         Returns
@@ -299,10 +418,10 @@ class SequenceSampler(RecordingSampler):
         )
         return start_inds, file_ids
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.start_inds)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, ...]]:
         order = np.arange(len(self.start_inds))
         if self.randomize:
             self.rng.shuffle(order)
@@ -346,7 +465,13 @@ class BalancedSequenceSampler(RecordingSampler):
            https://github.com/perslev/U-Time/blob/master/utime/models/usleep.py
     """
 
-    def __init__(self, metadata, n_windows, n_sequences=10, random_state=None):
+    def __init__(
+        self,
+        metadata: pd.DataFrame,
+        n_windows: int,
+        n_sequences: int = 10,
+        random_state: int | np.random.RandomState | None = None,
+    ) -> None:
         super().__init__(metadata, random_state=random_state)
 
         self.n_windows = n_windows
@@ -354,7 +479,7 @@ class BalancedSequenceSampler(RecordingSampler):
         self.info_class = self._init_info(metadata, required_keys=["target"])
         self.long_enough_recordings = self._find_long_enough_recordings()
 
-    def _find_long_enough_recordings(self):
+    def _find_long_enough_recordings(self) -> np.ndarray:
         """Return the indices of the recordings that can hold a full sequence.
 
         Returns
@@ -378,11 +503,11 @@ class BalancedSequenceSampler(RecordingSampler):
             )
         return long_enough
 
-    def sample_recording(self):
+    def sample_recording(self) -> int | np.integer:
         """Return a random recording index among the ones long enough."""
         return self.rng.choice(self.long_enough_recordings)
 
-    def sample_class(self, rec_ind=None):
+    def sample_class(self, rec_ind: int | None = None) -> tuple[int, int]:
         """Return a random class.
 
         Parameters
@@ -403,7 +528,9 @@ class BalancedSequenceSampler(RecordingSampler):
         available_classes = self.info_class.loc[rec_ind].index
         return self.rng.choice(available_classes), rec_ind
 
-    def _sample_seq_start_ind(self, rec_ind=None, class_ind=None):
+    def _sample_seq_start_ind(
+        self, rec_ind: int | None = None, class_ind: int | None = None
+    ) -> tuple[int, int | None, int]:
         """Sample a sequence and return its start index.
 
         Sample a window associated with a random recording and a random class
@@ -445,10 +572,10 @@ class BalancedSequenceSampler(RecordingSampler):
 
         return start_ind, rec_ind, class_ind
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.n_sequences
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, ...]]:
         for _ in range(self.n_sequences):
             start_ind, rec_ind, _ = self._sample_seq_start_ind()
             # the windows of a recording need not be contiguous in the metadata

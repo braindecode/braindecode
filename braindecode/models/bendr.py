@@ -5,6 +5,7 @@
 # License: BSD (3-clause)
 
 import copy
+from collections.abc import Sequence
 from typing import Dict, Optional, Union
 
 import numpy as np
@@ -264,31 +265,31 @@ class BENDR(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Signal related parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model parameters
-        encoder_h=512,  # Hidden size of the encoder convolutional layers
-        contextualizer_hidden=3076,  # Feedforward hidden size in transformer
-        projection_head=False,  # Whether encoder should project back to input feature size (unused in original fine-tuning)
-        drop_prob=0.1,  # General dropout probability (paper: 0.15 for pretraining, 0.0 for fine-tuning)
-        layer_drop=0.0,  # Probability of dropping transformer layers during training (paper: 0.01 for pretraining)
+        encoder_h: int = 512,  # Hidden size of the encoder convolutional layers
+        contextualizer_hidden: int = 3076,  # Feedforward hidden size in transformer
+        projection_head: bool = False,  # Whether encoder should project back to input feature size (unused in original fine-tuning)
+        drop_prob: float = 0.1,  # General dropout probability (paper: 0.15 for pretraining, 0.0 for fine-tuning)
+        layer_drop: float = 0.0,  # Probability of dropping transformer layers during training (paper: 0.01 for pretraining)
         activation: type[nn.Module] = nn.GELU,  # Activation function
         # Transformer specific parameters
-        transformer_layers=8,
-        transformer_heads=8,
-        position_encoder_length=25,  # Kernel size for positional encoding conv
-        enc_width=(3, 2, 2, 2, 2, 2),
-        enc_downsample=(3, 2, 2, 2, 2, 2),
-        start_token=-5,  # Value for start token embedding
-        final_layer=True,  # Whether to include the final linear layer
-        encoder_only=False,  # If True, bypass contextualizer and use 4-chunk pooling
+        transformer_layers: int = 8,
+        transformer_heads: int = 8,
+        position_encoder_length: int = 25,  # Kernel size for positional encoding conv
+        enc_width: Sequence[int] = (3, 2, 2, 2, 2, 2),
+        enc_downsample: Sequence[int] = (3, 2, 2, 2, 2, 2),
+        start_token: float = -5,  # Value for start token embedding
+        final_layer: bool = True,  # Whether to include the final linear layer
+        encoder_only: bool = False,  # If True, bypass contextualizer and use 4-chunk pooling
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -363,7 +364,7 @@ class BENDR(EEGModuleMixin, nn.Module):
             linear, name="weight", dim=1
         )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.include_final_layer = True

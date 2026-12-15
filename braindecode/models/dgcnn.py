@@ -377,7 +377,7 @@ class DGCNN(EEGModuleMixin, nn.Module):
         mlp_dims: tuple[int, ...] = (256,),
         activation: type[nn.Module] = nn.ReLU,
         drop_prob: float = 0.5,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

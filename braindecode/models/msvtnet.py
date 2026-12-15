@@ -78,12 +78,12 @@ class MSVTNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
-        chs_info=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        chs_info: list[dict] | None = None,
         # Model's parameters
         n_filters_list: tuple[int, ...] = (9, 9, 9, 9),
         conv1_kernels_size: tuple[int, ...] = (15, 31, 63, 125),
@@ -98,7 +98,7 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         num_layers: int = 2,
         activation: Type[nn.Module] = nn.ELU,
         return_features: bool = False,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

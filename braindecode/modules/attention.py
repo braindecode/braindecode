@@ -60,7 +60,9 @@ class SqueezeAndExcitation(nn.Module):
         Squeeze-and-Excitation Networks. CVPR 2018.
     """
 
-    def __init__(self, in_channels: int, reduction_rate: int, bias: bool = False):
+    def __init__(
+        self, in_channels: int, reduction_rate: int, bias: bool = False
+    ) -> None:
         super(SqueezeAndExcitation, self).__init__()
         sq_channels = int(in_channels // reduction_rate)
         self.gap = nn.AdaptiveAvgPool2d(1)
@@ -76,7 +78,7 @@ class SqueezeAndExcitation(nn.Module):
         )
         self.sigmoid = nn.Sigmoid()
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Squeeze-and-Excitation block to the input tensor.
 
@@ -125,7 +127,9 @@ class GSoP(nn.Module):
         Global Second-order Pooling Convolutional Networks. CVPR 2018.
     """
 
-    def __init__(self, in_channels: int, reduction_rate: int, bias: bool = True):
+    def __init__(
+        self, in_channels: int, reduction_rate: int, bias: bool = True
+    ) -> None:
         super(GSoP, self).__init__()
         sq_channels = int(in_channels // reduction_rate)
         self.pw_conv1 = nn.Conv2d(in_channels, sq_channels, 1, bias=bias)
@@ -139,7 +143,7 @@ class GSoP(nn.Module):
         )
         self.pw_conv2 = nn.Conv2d(sq_channels * 4, in_channels, 1, bias=bias)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Global Second-order Pooling Convolutional Networks block.
 
@@ -192,8 +196,12 @@ class FCA(nn.Module):
     """
 
     def __init__(
-        self, in_channels, seq_len: int = 62, reduction_rate: int = 4, freq_idx: int = 0
-    ):
+        self,
+        in_channels: int,
+        seq_len: int = 62,
+        reduction_rate: int = 4,
+        freq_idx: int = 0,
+    ) -> None:
         super(FCA, self).__init__()
         mapper_y = [freq_idx]
         if in_channels % len(mapper_y) != 0:
@@ -209,7 +217,7 @@ class FCA(nn.Module):
             nn.Sigmoid(),
         )
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Frequency Channel Attention Networks block to the input.
 
@@ -227,7 +235,7 @@ class FCA(nn.Module):
         return x * scale.expand_as(x)
 
     @staticmethod
-    def get_dct_filter(seq_len: int, mapper_y: list, in_channels: int):
+    def get_dct_filter(seq_len: int, mapper_y: list, in_channels: int) -> torch.Tensor:
         """
         Util function to get the DCT filter.
 
@@ -285,7 +293,7 @@ class EncNet(nn.Module):
         Context Encoding for Semantic Segmentation. CVPR 2018.
     """
 
-    def __init__(self, in_channels: int, n_codewords: int):
+    def __init__(self, in_channels: int, n_codewords: int) -> None:
         super(EncNet, self).__init__()
         self.n_codewords = n_codewords
         self.codewords = nn.Parameter(torch.empty(n_codewords, in_channels))
@@ -296,7 +304,7 @@ class EncNet(nn.Module):
         self.bn = nn.BatchNorm1d(n_codewords)
         self.fc = nn.Linear(in_channels, in_channels)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply attention from the Context Encoding for Semantic Segmentation.
 
@@ -352,7 +360,7 @@ class ECA(nn.Module):
         for Deep Convolutional Neural Networks. CVPR 2021.
     """
 
-    def __init__(self, in_channels: int, kernel_size: int):
+    def __init__(self, in_channels: int, kernel_size: int) -> None:
         super(ECA, self).__init__()
         self.gap = nn.AdaptiveAvgPool2d(1)
         if kernel_size % 2 != 1:
@@ -361,7 +369,7 @@ class ECA(nn.Module):
             1, 1, kernel_size=kernel_size, padding=kernel_size // 2, bias=False
         )
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Efficient Channel Attention block to the input tensor.
 
@@ -421,7 +429,7 @@ class GatherExcite(nn.Module):
         extra_params: bool = False,
         use_mlp: bool = False,
         reduction_rate: int = 4,
-    ):
+    ) -> None:
         super(GatherExcite, self).__init__()
         if extra_params:
             self.gather = nn.Sequential(
@@ -450,7 +458,7 @@ class GatherExcite(nn.Module):
         else:
             self.mlp = nn.Identity()
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Gather-Excite Networks block to the input tensor.
 
@@ -492,13 +500,13 @@ class GCT(nn.Module):
         Gated Channel Transformation for Visual Recognition. CVPR 2020.
     """
 
-    def __init__(self, in_channels: int):
+    def __init__(self, in_channels: int) -> None:
         super(GCT, self).__init__()
         self.alpha = nn.Parameter(torch.ones(1, in_channels, 1, 1))
         self.beta = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
         self.gamma = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
 
-    def forward(self, x, eps: float = 1e-5):
+    def forward(self, x: torch.Tensor, eps: float = 1e-5) -> torch.Tensor:
         """
         Apply the Gated Channel Transformation block to the input tensor.
 
@@ -553,7 +561,7 @@ class SRM(nn.Module):
         use_mlp: bool = False,
         reduction_rate: int = 4,
         bias: bool = False,
-    ):
+    ) -> None:
         super(SRM, self).__init__()
         self.gap = nn.AdaptiveAvgPool2d(1)
         if use_mlp:
@@ -572,7 +580,7 @@ class SRM(nn.Module):
             )
         self.bn = nn.BatchNorm1d(in_channels)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Style-based Recalibration Module to the input tensor.
 
@@ -622,7 +630,7 @@ class CBAM(nn.Module):
         CBAM: Convolutional Block Attention Module. ECCV 2018.
     """
 
-    def __init__(self, in_channels: int, reduction_rate: int, kernel_size: int):
+    def __init__(self, in_channels: int, reduction_rate: int, kernel_size: int) -> None:
         super(CBAM, self).__init__()
         self.avg_pool = nn.AdaptiveAvgPool2d(1)
         self.max_pool = nn.AdaptiveMaxPool2d(1)
@@ -635,7 +643,7 @@ class CBAM(nn.Module):
             raise ValueError("kernel size must be odd for same padding")
         self.conv = nn.Conv2d(2, 1, (1, kernel_size), padding=(0, kernel_size // 2))
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the Convolutional Block Attention Module to the input tensor.
 
@@ -692,8 +700,12 @@ class CAT(nn.Module):
     """
 
     def __init__(
-        self, in_channels: int, reduction_rate: int, kernel_size: int, bias=False
-    ):
+        self,
+        in_channels: int,
+        reduction_rate: int,
+        kernel_size: int,
+        bias: bool = False,
+    ) -> None:
         super(CAT, self).__init__()
         self.gauss_filter = nn.Conv2d(1, 1, (1, 5), padding=(0, 2), bias=False)
         self.gauss_filter.weight = nn.Parameter(
@@ -721,7 +733,7 @@ class CAT(nn.Module):
         self.c_w = nn.Parameter(torch.zeros(1))
         self.s_w = nn.Parameter(torch.zeros(1))
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the CAT block to the input tensor.
 
@@ -796,7 +808,9 @@ class CATLite(nn.Module):
         Spatial Attention from Multi-Information Fusion. IET Computer Vision 2023.
     """
 
-    def __init__(self, in_channels: int, reduction_rate: int, bias: bool = True):
+    def __init__(
+        self, in_channels: int, reduction_rate: int, bias: bool = True
+    ) -> None:
         super(CATLite, self).__init__()
         self.gauss_filter = nn.Conv2d(1, 1, (1, 5), padding=(0, 2), bias=False)
         self.gauss_filter.weight = nn.Parameter(
@@ -812,7 +826,7 @@ class CATLite(nn.Module):
         self.c_beta = nn.Parameter(torch.zeros(1))
         self.c_gamma = nn.Parameter(torch.zeros(1))
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the CATLite block to the input tensor.
 
@@ -894,7 +908,7 @@ class TimmAttention(nn.Module):
         exact: bool = False,
         rotary_runs: Optional[int] = None,
         rotary_run_len: Optional[int] = None,
-    ):
+    ) -> None:
         super().__init__()
         if not 1 <= num_heads <= dim:
             raise ValueError(
@@ -1037,14 +1051,14 @@ class MultiHeadAttention(nn.Module):
 
     def __init__(
         self,
-        emb_size,
-        num_heads,
-        dropout=0.0,
+        emb_size: int,
+        num_heads: int,
+        dropout: float = 0.0,
         scale: float | None = None,
         head_dim: int | None = None,
         qk_norm: bool = False,
         qkv_bias: bool = True,
-    ):
+    ) -> None:
         super().__init__()
         if num_heads < 1 or (head_dim is not None and head_dim < 1):
             raise ValueError(

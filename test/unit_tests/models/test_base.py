@@ -22,10 +22,13 @@ import torch
 from torch import nn
 
 from braindecode.models import (
+    AXON,
     EEGCLIP,
     LUNA,
+    MAPA,
     PBT,
     AttnSleep,
+    BrainBERT,
     CBraMod,
     Deep4Net,
     EEGNet,
@@ -1128,21 +1131,27 @@ def test_load_state_dict_preserves_batch_norm_version():
 # ``v2_pickles.pth`` holds ``torch.save(model)`` after that forward pass, for the models
 # that can be pickled whole, and a bare ``tfm_tokenizer._GroupNorm(2, 4)`` with random
 # affine parameters. EEGNet, whose weights are parametrized, cannot be pickled: its
-# ``state_dict()`` is in ``v2_state_dicts.pth``.
+# ``state_dict()`` is in ``v2_state_dicts.pth``. AXON, BrainBERT and MAPA include
+# their JSON-round-tripped v2 configs and state dicts in the pickle archive. The
+# BrainBERT positional table contains only the test window's frames. MAPA's 12
+# blocks share the first block's weight storage to keep the fixture small.
 _V2_DATA = Path(__file__).parent / "data"
 _V2_MODELS = {
-    "EEGNet": lambda: EEGNet(
+    "AXON": AXON.from_config,
+    "BrainBERT": BrainBERT.from_config,
+    "MAPA": MAPA.from_config,
+    "EEGNet": lambda _: EEGNet(
         n_chans=3, n_outputs=2, n_times=64, F1=2, D=2, kernel_length=8,
         depthwise_kernel_length=4,
     ),
-    "CBraMod": lambda: CBraMod(
+    "CBraMod": lambda _: CBraMod(
         n_chans=3, n_outputs=2, n_times=32, patch_size=16, emb_dim=16, nhead=2,
         n_layer=1, dim_feedforward=16,
         channels_kernel_stride_padding_norm=(
             (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
         ),
     ),
-    "EEGCLIP": lambda: EEGCLIP(
+    "EEGCLIP": lambda _: EEGCLIP(
         n_chans=3, n_outputs=2, n_times=700, text_embedding_dim=8, eeg_embedding_dim=4,
         projection_layers=1,
         eeg_encoder=Deep4Net(
@@ -1151,11 +1160,11 @@ _V2_MODELS = {
             n_filters_2=2, n_filters_3=2, n_filters_4=2,
         ),
     ),
-    "LUNA": lambda: LUNA(
+    "LUNA": lambda _: LUNA(
         n_chans=3, n_times=40, n_outputs=2, patch_size=20, num_queries=1,
         embed_dim=16, depth=1, num_heads=1, mlp_ratio=1.0,
     ),
-    "PBT": lambda: PBT(
+    "PBT": lambda _: PBT(
         n_chans=3, n_times=32, n_outputs=2, d_input=8, embed_dim=16, num_heads=2,
         num_layers=1,
     ),
@@ -1172,11 +1181,12 @@ def _v2_pickle(name):
 def test_v2_checkpoints_load(name):
     if name == "EEGNet":
         saved = torch.load(_V2_DATA / "v2_state_dicts.pth", weights_only=True)[name]
-        state = saved["state_dict"]
     else:
         saved = _v2_pickle(name)
-        state = saved["model"].state_dict()
-    model = _V2_MODELS[name]().eval()
+    state = (
+        saved["state_dict"] if "state_dict" in saved else saved["model"].state_dict()
+    )
+    model = _V2_MODELS[name](saved.get("config")).eval()
     if name == "LUNA":
         # v2.0.0 omitted hidden LayerNorm in TimmMlp (#1588); verify those are the only
         # missing keys against the 2.0.0 snapshot and that Identity preserves outputs.
@@ -1196,7 +1206,8 @@ def test_v2_checkpoints_load(name):
 
 
 @pytest.mark.parametrize(
-    "name", ["CBraMod", "EEGCLIP", "LUNA", "PBT", "tfm_tokenizer._GroupNorm"]
+    "name",
+    [name for name in _V2_MODELS if name != "EEGNet"] + ["tfm_tokenizer._GroupNorm"],
 )
 def test_v2_pickles_run(name):
     saved = _v2_pickle(name)

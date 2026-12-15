@@ -109,14 +109,14 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # models parameters
-        n_bands=9,
+        n_bands: int = 9,
         n_filters_spat: int = 32,
         n_dim: int = 3,
         stride_factor: Optional[int] = None,
@@ -127,7 +127,7 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.ELU,
         verbose: bool = False,
         filter_parameters: Optional[dict] = None,
-    ):
+    ) -> None:
         super().__init__(
             n_chans=n_chans,
             n_outputs=n_outputs,

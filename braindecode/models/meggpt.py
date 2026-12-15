@@ -215,12 +215,12 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         n_tokens: int = 66,
@@ -238,7 +238,7 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: float = 0.2,
         embedding_init_bound: float = 0.05,
         on_non_divisible: str = "pad",
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

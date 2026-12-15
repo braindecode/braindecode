@@ -25,12 +25,18 @@ decoders by Sujatha Ravindran & Contreras-Vidal (Sci Rep 2023):
 """
 
 import copy
+from collections.abc import Iterator
 
 import numpy as np
 import torch
+from torch import nn
 
 
-def random_target(target, n_classes, generator=None):
+def random_target(
+    target: int | torch.Tensor | np.ndarray,
+    n_classes: int,
+    generator: np.random.Generator | None = None,
+) -> int | np.ndarray | torch.Tensor:
     """Return labels uniformly sampled from ``{0, ..., n_classes-1} \\ target``.
 
     For each entry of ``target`` pick a different class at random.
@@ -72,7 +78,9 @@ def random_target(target, n_classes, generator=None):
     return drawn.astype(true_classes.dtype, copy=False)
 
 
-def cascading_layer_reset(model, deepcopy_first=True):
+def cascading_layer_reset(
+    model: nn.Module, deepcopy_first: bool = True
+) -> Iterator[tuple[str, nn.Module]]:
     """Yield the working model after each successive layer reset.
 
     Walks the modules in *reverse* depth-first order (output → input)

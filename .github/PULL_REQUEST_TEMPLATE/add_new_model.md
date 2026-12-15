@@ -21,6 +21,7 @@ than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 
 ### Implementation (`braindecode/models/<name>.py`)
 
+- [ ] Link the public `forward` and trace the documented stages and tensor shapes under [the architecture review rule](https://github.com/braindecode/braindecode/blob/master/AGENTS.md#2-the-quality-bar).
 - [ ] Class inherits from `EEGModuleMixin` **before** `nn.Module` (or `nn.Sequential`); `license="<SPDX id>"`, attribution and any `NOTICE.txt` entry match the source license
 - [ ] Signal parameters (`n_outputs`, `n_chans`, `chs_info`, `n_times`, `input_window_seconds`, `sfreq`) forwarded to `super().__init__(...)`
 - [ ] Input/output shapes documented and tested: normally `(batch_size, n_chans, n_times)` → `(batch_size, n_outputs)`; explain temporal outputs or other task-specific shapes

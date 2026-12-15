@@ -181,6 +181,48 @@ def lazy_loadable_dataset(tmpdir_factory):
     return concat_ds
 
 
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"trial_start_offset_samples": "0"}, "trial_start_offset_samples"),
+        ({"trial_stop_offset_samples": 0.5}, "trial_stop_offset_samples"),
+        ({"window_size_samples": 2.0}, "window_size_samples must be an int"),
+        ({"window_stride_samples": "1"}, "window_stride_samples"),
+        ({"window_stride_samples": None}, "both be None or both be set"),
+        ({"window_size_samples": 0}, "window_size_samples must be > 0"),
+        ({"window_stride_samples": 0}, "window_stride_samples must be > 0"),
+        ({"window_stride_samples": {"a": -1}}, "window_stride_samples must be > 0"),
+        ({"window_size_samples": True}, "window_size_samples must be an int"),
+        ({"trial_start_offset_samples": {"a": 0.5}}, "trial_start_offset_samples must be an int or a dict"),
+        ({"trial_stop_offset_samples": None}, "trial_stop_offset_samples"),
+        ({"window_size_samples": None, "window_stride_samples": {"a": 1}}, "a dict stride"),
+    ],
+)
+def test_windows_from_events_rejects_invalid_arguments(concat_ds_targets, kwargs, match):
+    # ValueError rather than assert: python -O drops asserts.
+    kwargs = {
+        "trial_start_offset_samples": 0,
+        "trial_stop_offset_samples": 0,
+        "window_size_samples": 100,
+        "window_stride_samples": 100,
+        **kwargs,
+    }
+    with pytest.raises(ValueError, match=match):
+        create_windows_from_events(concat_ds_targets[0], **kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"start_offset_samples": {"a": 0}}, {"stop_offset_samples": {"a": 0}},
+     {"window_stride_samples": {"a": 10}}],
+)
+def test_fixed_length_windows_rejects_dict_arguments(concat_ds_targets, kwargs):
+    with pytest.raises(ValueError, match="must be an int for fixed-length windows"):
+        create_fixed_length_windows(
+            concat_ds_targets[0], window_size_samples=100, **kwargs
+        )
+
+
 def test_windows_from_events_preload_false(lazy_loadable_dataset):
     windows = create_windows_from_events(
         concat_ds=lazy_loadable_dataset,
@@ -427,7 +469,7 @@ def test_maximally_overlapping_windows(concat_ds_targets):
 
 
 def test_single_sample_size_windows(concat_ds_targets):
-    concat_ds, targets = concat_ds_targets
+    concat_ds, targets = copy.deepcopy(concat_ds_targets)
     # reduce dataset for faster test, only first 3 events
     targets = targets[:3]
     underlying_raw = concat_ds.datasets[0].raw
@@ -1240,7 +1282,7 @@ def test_window_sizes_from_events_with_verbose(caplog, concat_ds_targets):
 
 
 def test_window_sizes_too_large(concat_ds_targets):
-    concat_ds, targets = concat_ds_targets
+    concat_ds, targets = copy.deepcopy(concat_ds_targets)
     # Window size larger than all trials
     window_size = len(concat_ds.datasets[0]) + 1
     with pytest.raises(
@@ -2166,6 +2208,24 @@ def test_overlap_remains_incompatible_with_lazy_metadata(lazy_loadable_dataset):
             on_last_window="overlap",
             lazy_metadata=True,
         )
+
+
+def test_lazy_metadata_numpy_and_negative_index(lazy_loadable_dataset):
+    kwargs = dict(
+        concat_ds=lazy_loadable_dataset,
+        window_size_samples=100,
+        window_stride_samples=100,
+        on_last_window="drop",
+    )
+    eager = create_fixed_length_windows(**kwargs, lazy_metadata=False).datasets[0]
+    lazy = create_fixed_length_windows(**kwargs, lazy_metadata=True).datasets[0]
+    for i in (np.int64(3), np.int32(1), -1, -len(eager)):
+        assert lazy[i][2] == eager[i][2]
+        assert (lazy[i][0] == eager[i][0]).all()
+    with pytest.raises(IndexError):
+        lazy[len(lazy)]
+    with pytest.raises(IndexError):
+        lazy[-len(lazy) - 1]
 
 
 @pytest.mark.parametrize(
