@@ -197,12 +197,12 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         patch_size: int = 500,
         d_model: int = 256,
         n_layers: int = 12,
@@ -223,7 +223,7 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         cnn_out_size: int | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -366,7 +366,7 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         ret_feat = self._call_arg(args, kwargs, "return_features", False)
         return meta is not None and (self.pooling == "mean" or bool(ret_feat))
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         """Replace the linear classification head for a new ``n_outputs``."""
         self._n_outputs = n_outputs
         self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)

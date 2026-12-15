@@ -51,19 +51,19 @@ class BDTCN(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        chs_info=None,
-        n_times=None,
-        sfreq=None,
-        input_window_seconds=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        sfreq: float | None = None,
+        input_window_seconds: float | None = None,
         # Model's parameters
-        n_blocks=3,
-        n_filters=30,
-        kernel_size=5,
-        drop_prob=0.5,
+        n_blocks: int = 3,
+        n_filters: int = 30,
+        kernel_size: int = 5,
+        drop_prob: float = 0.5,
         activation: type[nn.Module] = nn.ReLU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -94,7 +94,9 @@ class BDTCN(EEGModuleMixin, nn.Module):
         )
         self._min_n_times = self.base_tcn.min_len
 
-    def forward(self, x, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         if not torch.jit.is_scripting() and return_features:
             features = self.base_tcn.temporal_blocks(
                 self.base_tcn.ensuredims(x).squeeze(3)
@@ -146,14 +148,14 @@ class TCN(nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        n_blocks=3,
-        n_filters=30,
-        kernel_size=5,
-        drop_prob=0.5,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_blocks: int = 3,
+        n_filters: int = 30,
+        kernel_size: int = 5,
+        drop_prob: float = 0.5,
         activation: type[nn.Module] = nn.ReLU,
-    ):
+    ) -> None:
         super().__init__()
         self.mapping = {
             "fc.weight": "final_layer.fc.weight",

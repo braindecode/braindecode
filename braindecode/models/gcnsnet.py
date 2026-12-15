@@ -85,7 +85,7 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
         pool_sizes: tuple[int, ...] = (2, 2, 2, 2, 2, 2),
         activation: type[nn.Module] = nn.Softplus,
         drop_prob: float = 0.0,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -247,7 +247,9 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
             )
         self.graph_initialized = True
 
-    def forward(self, x, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """
         Parameters
         ----------

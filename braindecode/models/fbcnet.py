@@ -88,14 +88,14 @@ class FBCNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode parameters
-        n_chans=None,
-        n_outputs=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # models parameters
-        n_bands=9,
+        n_bands: int = 9,
         n_filters_spat: int = 32,
         temporal_layer: str = "LogVarLayer",
         n_dim: int = 3,
@@ -104,7 +104,7 @@ class FBCNet(EEGModuleMixin, nn.Module):
         linear_max_norm: float = 0.5,
         cnn_max_norm: float = 2.0,
         filter_parameters: dict[Any, Any] | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_chans=n_chans,
             n_outputs=n_outputs,

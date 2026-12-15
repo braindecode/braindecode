@@ -7,11 +7,15 @@ import inspect
 import os
 import random
 import re
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from pathlib import Path
+from typing import Any
 from warnings import warn
 
 import h5py
 import mne
 import numpy as np
+import numpy.typing as npt
 import torch
 from mne.io.constants import FIFF
 from torch import Tensor
@@ -27,7 +31,9 @@ def _warn_orphaned_api(name):
     )
 
 
-def set_random_seeds(seed, cuda, cudnn_benchmark=None):
+def set_random_seeds(
+    seed: int, cuda: bool, cudnn_benchmark: bool | None = None
+) -> None:
     """Set seeds for python random module numpy.random and torch.
 
     For more details about reproducibility in pytorch see
@@ -75,7 +81,13 @@ def set_random_seeds(seed, cuda, cudnn_benchmark=None):
     np.random.seed(seed)
 
 
-def np_to_th(X, requires_grad=False, dtype=None, pin_memory=False, **tensor_kwargs):
+def np_to_th(
+    X: npt.ArrayLike | torch.Tensor,
+    requires_grad: bool = False,
+    dtype: npt.DTypeLike = None,
+    pin_memory: bool = False,
+    **tensor_kwargs: Any,
+) -> torch.Tensor:
     """
     Convenience function to transform numpy array to `torch.Tensor`.
 
@@ -106,7 +118,7 @@ def np_to_th(X, requires_grad=False, dtype=None, pin_memory=False, **tensor_kwar
     return X_tensor
 
 
-def th_to_np(var: Tensor):
+def th_to_np(var: Tensor) -> np.ndarray:
     """Convenience function to transform `torch.Tensor` to numpy.
 
     array.
@@ -115,7 +127,7 @@ def th_to_np(var: Tensor):
     return var.cpu().data.numpy()
 
 
-def corr(a, b):
+def corr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """
     Computes correlation only between terms of a and terms of b, not within.
 
@@ -140,7 +152,7 @@ def corr(a, b):
     return _cov_to_corr(this_cov, a, b)
 
 
-def cov(a, b):
+def cov(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """
     Computes covariance only between terms of a and terms of b, not within.
 
@@ -180,7 +192,13 @@ def _cov_and_var_to_corr(this_cov, var_a, var_b):
     return this_cov / divisor
 
 
-def wrap_reshape_apply_fn(stat_fn, a, b, axis_a, axis_b):
+def wrap_reshape_apply_fn(
+    stat_fn: Callable,
+    a: np.ndarray,
+    b: np.ndarray,
+    axis_a: int | Sequence[int],
+    axis_b: int | Sequence[int],
+) -> np.ndarray:
     """
     Reshape two nd-arrays into 2d-arrays, apply function and reshape.
 
@@ -226,7 +244,13 @@ def wrap_reshape_apply_fn(stat_fn, a, b, axis_a, axis_b):
     return topo_result
 
 
-def get_balanced_batches(n_trials, rng, shuffle, n_batches=None, batch_size=None):
+def get_balanced_batches(
+    n_trials: int,
+    rng: np.random.RandomState,
+    shuffle: bool,
+    n_batches: int | None = None,
+    batch_size: int | None = None,
+) -> list[np.ndarray]:
     """Create indices for batches balanced in size.
 
     (batches will have maximum size difference of 1).
@@ -283,16 +307,16 @@ def get_balanced_batches(n_trials, rng, shuffle, n_batches=None, batch_size=None
 
 
 def create_mne_dummy_raw(
-    n_channels,
-    n_times,
-    sfreq,
-    include_anns=True,
-    description=None,
-    savedir=None,
-    save_format="fif",
-    overwrite=True,
-    random_state=None,
-):
+    n_channels: int,
+    n_times: int,
+    sfreq: float,
+    include_anns: bool = True,
+    description: Sequence[str] | None = None,
+    savedir: str | Path | None = None,
+    save_format: str | list[str] = "fif",
+    overwrite: bool = True,
+    random_state: np.random.RandomState | int | None = None,
+) -> tuple[mne.io.RawArray, dict[str, str]]:
     """Create an mne.io.RawArray with fake data, and optionally save it.
 
     This will overwrite already existing files.
@@ -396,7 +420,7 @@ _FIFF_KIND_NAMES = {
 }
 
 
-def channel_type_of(ch):
+def channel_type_of(ch: dict) -> str | None:
     """Channel type of one ``chs_info`` dict, whichever dialect wrote it.
 
     braindecode meets three dialects: hand-written dicts with a string
@@ -428,7 +452,7 @@ def channel_type_of(ch):
     return _FIFF_KIND_NAMES.get(int(kind))
 
 
-def resolve_montage_name(name):
+def resolve_montage_name(name: str) -> str:
     """Return the current MNE name for a standard montage.
 
     Parameters
@@ -469,7 +493,7 @@ def _prepare_signal(x):
 
 
 class ThrowAwayIndexLoader(object):
-    def __init__(self, net, loader, is_regression):
+    def __init__(self, net: Any, loader: Iterable, is_regression: bool) -> None:
         self.net = net
         self.loader = loader
         self.last_i = None
@@ -519,7 +543,7 @@ class ThrowAwayIndexLoader(object):
 
     def __iter__(
         self,
-    ):
+    ) -> Iterator:
         normal_iter = self.loader.__iter__()
         for batch in normal_iter:
             extras = {}
@@ -554,7 +578,7 @@ class ThrowAwayIndexLoader(object):
             yield x, y
 
 
-def update_estimator_docstring(base_class, docstring):
+def update_estimator_docstring(base_class: type, docstring: str) -> str:
     filtered_doc = base_class.__doc__.replace(" : ", ": ")
     # remove the descriptions that the braindecode docstring gives instead
     for name in ("callbacks:", "compile:"):
@@ -614,7 +638,7 @@ def _update_moabb_docstring(base_class, docstring):
     return out_docstring
 
 
-def read_all_file_names(directory, extension):
+def read_all_file_names(directory: str, extension: str) -> list[str]:
     """Read all files with specified extension from given path and sorts them.
 
     based on a given sorting key.

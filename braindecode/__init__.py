@@ -4,8 +4,24 @@ from typing import TYPE_CHECKING
 from .version import __version__
 
 if TYPE_CHECKING:  # type checkers and IDEs see the classes; runtime uses __getattr__
-    from .classifier import EEGClassifier
-    from .regressor import EEGRegressor
+    from . import (
+        augmentation,
+        classifier,
+        datasets,
+        datautil,
+        eegneuralnet,
+        functional,
+        models,
+        modules,
+        preprocessing,
+        regressor,
+        samplers,
+        training,
+        util,
+        visualization,
+    )
+    from .classifier import EEGClassifier as EEGClassifier
+    from .regressor import EEGRegressor as EEGRegressor
 
 __all__ = [
     "__version__",

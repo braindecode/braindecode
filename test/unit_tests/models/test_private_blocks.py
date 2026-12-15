@@ -44,6 +44,8 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("barista", "_TransformerEncoderLayer"),
     ("barista", "_RotarySelfAttention"),
     ("bendr", "_TFixupEncoderLayer"),
+    ("brainof", "_DintAttention"),  # two attention maps per head
+    ("brainof", "_ARNESSBlock"),  # tokens and latents: two inputs
     ("caresleepnet", "_CrossModalBlock"),  # queries from the other signal
     ("cbramod", "_PatchEmbedding"),
     ("cbramod", "_TransformerEncoder"),

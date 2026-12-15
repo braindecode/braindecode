@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 from mne.datasets import fetch_dataset
 
@@ -79,7 +80,9 @@ class _ZenodoBIDSDataset(BIDSDataset):
     _archive_name: str  # the downloaded archive
     _unzipped_dir: str  # the folder the archive extracts to
 
-    def __init__(self, root=None, *args, **kwargs):
+    def __init__(
+        self, root: str | Path | None = None, *args: Any, **kwargs: Any
+    ) -> None:
         if root is None:
             path_root = fetch_dataset(
                 dataset_params=self._dataset_params,

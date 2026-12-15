@@ -186,12 +186,12 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         n_filters: tuple[int, ...] = (32, 64, 128, 256, 512),
@@ -205,7 +205,7 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: float = 0.1,
         activation: type[nn.Module] = nn.ELU,
         activation_res: type[nn.Module] = nn.ReLU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

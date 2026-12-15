@@ -9,7 +9,9 @@ from mne.utils import _check_sphere
 from scipy.interpolate import CloughTocher2DInterpolator
 
 
-def project_to_topomap(data, chs_info, res=64):
+def project_to_topomap(
+    data: np.ndarray, chs_info: list[dict], res: int = 64
+) -> np.ndarray:
     """Project per-channel attribution values onto a 2-D scalp topomap grid.
 
     Projects channel values onto a ``(res, res)`` grid using Clough-Tocher
