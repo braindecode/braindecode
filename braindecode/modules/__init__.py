@@ -71,6 +71,7 @@ from .seanet import (
 )
 from .spatial_temporal import SpatialTemporalBlock
 from .stats import (
+    ChannelScaler,
     LogPowerLayer,
     LogVarLayer,
     MaxLayer,
@@ -150,6 +151,7 @@ __all__ = [
     "SEANetLSTM",
     "SEANetResBlock",
     "SpatialTemporalBlock",
+    "ChannelScaler",
     "LogPowerLayer",
     "LogVarLayer",
     "MaxLayer",

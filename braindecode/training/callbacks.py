@@ -2,6 +2,8 @@
 #
 # License: BSD (3-clause)
 
+from typing import Any
+
 import torch
 from skorch.callbacks import Callback
 
@@ -15,11 +17,11 @@ class MaxNormConstraintCallback(Callback):
         It has no user in braindecode and will be removed in 2.2.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         _warn_orphaned_api("MaxNormConstraintCallback")
 
-    def on_batch_end(self, net, training, *args, **kwargs):
+    def on_batch_end(self, net: Any, training: bool, *args: Any, **kwargs: Any) -> None:
         if training:
             model = net.module_
             last_weight = None

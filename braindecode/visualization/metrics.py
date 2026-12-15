@@ -80,13 +80,13 @@ def _ssim_uniform(img_a, img_b, win_size, data_range):
 
 
 def compute_metrics(
-    explanations,
-    reference,
-    chs_info=None,
-    abs_reference=True,
-    abs_explanation=False,
-    prctile_val=95,
-):
+    explanations: torch.Tensor | np.ndarray,
+    reference: torch.Tensor | np.ndarray,
+    chs_info: list[dict] | None = None,
+    abs_reference: bool = True,
+    abs_explanation: bool = False,
+    prctile_val: float = 95,
+) -> tuple[np.ndarray, int]:
     """Compute attribution-quality metrics between explanations and reference.
 
     If ``chs_info`` is provided, attributions are first averaged over time
@@ -277,14 +277,14 @@ def _rank_acc(attr_topk, gt_bool):
 
 
 def compute_ssim_metrics(
-    explanations,
-    reference,
-    chs_info=None,
-    abs_reference=True,
-    abs_explanation=False,
-    prctile_val=95,
-    win_size=7,
-):
+    explanations: torch.Tensor | np.ndarray,
+    reference: torch.Tensor | np.ndarray,
+    chs_info: list[dict] | None = None,
+    abs_reference: bool = True,
+    abs_explanation: bool = False,
+    prctile_val: float = 95,
+    win_size: int = 7,
+) -> tuple[np.ndarray, int]:
     """Compute four SSIM-based attribution-quality metrics.
 
     Companion to :func:`compute_metrics`. Returned column order matches

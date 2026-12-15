@@ -6,10 +6,13 @@ particularly for hemisphere-aware processing.
 """
 
 import re
+from collections.abc import Sequence
 from re import search
 
 
-def match_hemisphere_chans(left_chs, right_chs):
+def match_hemisphere_chans(
+    left_chs: Sequence[str], right_chs: Sequence[str]
+) -> list[tuple[str, str]]:
     """
     Match channels of the left and right hemispheres based on their names.
 
@@ -69,7 +72,9 @@ def match_hemisphere_chans(left_chs, right_chs):
     return out
 
 
-def division_channels_idx(ch_names):
+def division_channels_idx(
+    ch_names: Sequence[str],
+) -> tuple[list[str], list[str], list[str]]:
     """
     Divide EEG channel names into left, right, and middle based on numbering.
 

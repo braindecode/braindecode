@@ -7,11 +7,15 @@
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
 import warnings
+from typing import Any, Literal
 
 import numpy as np
 import torch
 from skorch.regressor import NeuralNetRegressor
+from torch.utils.data import DataLoader, Dataset
 
 from .eegneuralnet import _EEGNeuralNet
 from .training.scoring import predict_trials
@@ -84,15 +88,15 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
 
     def __init__(
         self,
-        module,
-        *args,
-        cropped=False,
-        callbacks=None,
-        iterator_train__shuffle=True,
-        iterator_train__drop_last=True,
-        aggregate_predictions=True,
-        **kwargs,
-    ):
+        module: str | type[torch.nn.Module] | torch.nn.Module,
+        *args: Any,
+        cropped: bool = False,
+        callbacks: list[Any] | Literal["disable"] | None = None,
+        iterator_train__shuffle: bool = True,
+        iterator_train__drop_last: bool = True,
+        aggregate_predictions: bool = True,
+        **kwargs: Any,
+    ) -> None:
         self.cropped = cropped
         self.aggregate_predictions = aggregate_predictions
         self._last_window_inds_ = None
@@ -105,14 +109,16 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
             **kwargs,
         )
 
-    def get_iterator(self, dataset, training=False, drop_index=True):
+    def get_iterator(
+        self, dataset: Any, training: bool = False, drop_index: bool = True
+    ) -> DataLoader | ThrowAwayIndexLoader:
         iterator = super().get_iterator(dataset, training=training)
         if drop_index:
             return ThrowAwayIndexLoader(self, iterator, is_regression=True)
         else:
             return iterator
 
-    def predict_proba(self, X):
+    def predict_proba(self, X: Any) -> np.ndarray:
         """Return the output of the module's forward method as a numpy.
 
         array. In case of cropped decoding returns averaged values for
@@ -162,13 +168,24 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
         else:
             return y_pred
 
-    def predict_trials(self, X, return_targets=True, *, loader_kwargs=None):
+    def predict_trials(
+        self,
+        X: Dataset,
+        return_targets: bool = True,
+        *,
+        loader_kwargs: dict[str, Any] | None = None,
+    ) -> (
+        np.ndarray
+        | list[np.ndarray]
+        | tuple[np.ndarray | list[np.ndarray], np.ndarray | list[np.ndarray]]
+    ):
         """Create trialwise predictions from a cropped dataset.
 
         Parameters
         ----------
-        X : braindecode.datasets.BaseConcatDataset
-            A braindecode dataset to be predicted.
+        X : torch.utils.data.Dataset
+            In uncropped mode, returning targets reads the label of each item.
+            Cropped prediction requires windows with crop indices.
         return_targets : bool
             If True, additionally returns the trial targets.
         loader_kwargs : dict | None
@@ -225,7 +242,7 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
             loader_kwargs=loader_kwargs,
         )
 
-    def fit(self, X, y=None, **kwargs):
+    def fit(self, X: Any, y: Any = None, **kwargs: Any) -> EEGRegressor:
         """Initialize and fit the module.
 
         If the module was already initialized, by calling fit, the
@@ -274,7 +291,9 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
                 y = np.array(y).reshape(-1, 1)
         return super().fit(X=X, y=y, **kwargs)
 
-    def get_loss(self, y_pred, y_true, *args, **kwargs):
+    def get_loss(
+        self, y_pred: Any, y_true: Any, *args: Any, **kwargs: Any
+    ) -> torch.Tensor:
         """Return the loss for this batch.
 
         A one-dimensional target of shape ``(batch,)`` is reshaped to
@@ -313,5 +332,5 @@ class EEGRegressor(_EEGNeuralNet, NeuralNetRegressor):
         return super().get_loss(y_pred, y_true, *args, **kwargs)
 
     @property
-    def mode(self):
+    def mode(self) -> Literal["regression"]:
         return "regression"

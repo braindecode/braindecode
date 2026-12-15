@@ -90,12 +90,12 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode signal arguments
-        n_outputs=None,
-        n_chans=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model-specific arguments
         embed_dim: int = 19,
         pool_size: int = 50,
@@ -107,7 +107,7 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
         att_drop_prob: float = 0.5,
         fc_drop_prob: float = 0.5,
         activation: type[nn.Module] = nn.GELU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

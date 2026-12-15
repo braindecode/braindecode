@@ -157,26 +157,26 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        embed_dim=256,
-        num_heads=8,
-        num_layers=4,
-        sfreq=None,
-        hop_length=100,
-        return_feature=False,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
+        embed_dim: int = 256,
+        num_heads: int = 8,
+        num_layers: int = 4,
+        sfreq: float | None = None,
+        hop_length: int = 100,
+        return_feature: bool = False,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
         activation: type[nn.Module] = nn.ELU,
         drop_prob: float = 0.5,
         # Parameters for the encoder
         max_seq_len: int = 1024,
-        att_drop_prob=0.2,
-        att_layer_drop_prob=0.2,
+        att_drop_prob: float = 0.2,
+        att_layer_drop_prob: float = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 200
         super().__init__(
@@ -251,7 +251,7 @@ class BIOT(EEGModuleMixin, nn.Module):
         x = self._first_input(args, kwargs)
         return x is not None and x.ndim >= 2 and 1 <= x.shape[1] <= self.n_chans
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _ClassificationHead(

@@ -1,10 +1,79 @@
 from __future__ import annotations
 
+import math
 from functools import partial
 from typing import Callable, Optional
 
 import torch
 from torch import nn
+
+from braindecode.functional import robust_scale, zscore
+
+_SCALERS = (robust_scale, zscore)
+
+
+class ChannelScaler(nn.Module):
+    """Normalize each window with a function of :mod:`braindecode.functional`.
+
+    Like SPDlearn's ``CovLayer``, the layer takes the function itself and
+    calls it on every input. Before ``zscore``, it subtracts the first sample
+    along ``dim`` in at least float32, which leaves the z-score unchanged and
+    maps a flat window exactly to zero.
+
+    Parameters
+    ----------
+    method : callable, default=robust_scale
+        :func:`~braindecode.functional.robust_scale` (median and
+        interquartile range) or :func:`~braindecode.functional.zscore`.
+    dim : int, default=-1
+        Axis of the statistics.
+    eps : float, default=0.0
+        Passed to ``method``: the offset of the standard deviation for
+        ``zscore``, or the interquartile range below which ``robust_scale``
+        leaves the centered values unscaled.
+
+    Examples
+    --------
+    >>> from braindecode.functional import zscore
+    >>> from braindecode.modules import ChannelScaler
+    >>> x = torch.tensor([[0., 1., 2., 3., 100.]])
+    >>> ChannelScaler()(x)
+    tensor([[-1.0000, -0.5000,  0.0000,  0.5000, 49.0000]])
+    >>> ChannelScaler(zscore, eps=1e-8)(x).shape
+    torch.Size([1, 5])
+
+    For fitted, online and alignment methods, see :ref:`channel_scaling_preprocessing`.
+    """
+
+    def __init__(
+        self, method: Callable = robust_scale, *, dim: int = -1, eps: float = 0.0
+    ) -> None:
+        super().__init__()
+        if method not in _SCALERS:
+            raise ValueError(
+                f"method must be one of {[f.__name__ for f in _SCALERS]}, got {method}."
+            )
+        if not isinstance(dim, int):
+            raise ValueError(f"dim must be an int, got {dim!r}.")
+        if not (math.isfinite(eps) and eps >= 0):
+            raise ValueError(f"eps must be non-negative and finite, got {eps}.")
+        self.method = method
+        self.dim = dim
+        self.eps = float(eps)
+        # A bool, as TorchScript cannot compare functions in forward.
+        self.center_first = method is zscore
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if not x.is_floating_point():
+            raise TypeError("x must be a real floating-point tensor.")
+        if x.ndim == 0 or x.size(self.dim) == 0:
+            raise ValueError("x must have at least one sample along dim.")
+        if self.center_first:
+            dtype = x.dtype
+            x = x.to(torch.promote_types(dtype, torch.float32))
+            x = x - x.narrow(self.dim, 0, 1)
+            return self.method(x, self.dim, self.eps).to(dtype)
+        return self.method(x, self.dim, self.eps)
 
 
 class StatLayer(nn.Module):

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import warnings
 from collections import OrderedDict
+from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import torch
@@ -147,12 +149,12 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model-specific parameters
         *,
         hidden_dim: int = 512,
@@ -166,7 +168,7 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: float = 0.1,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -249,7 +251,9 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
                 )
         return coords.clamp(0, self.max_len - 1)
 
-    def load_state_dict(self, state_dict, *args, **kwargs):
+    def load_state_dict(
+        self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
+    ) -> torch.nn.modules.module._IncompatibleKeys:
         """Also accept the untrained ``final_layer.{norm,fc}`` head of the HF mirror."""
         remapped = OrderedDict()
         for key, value in state_dict.items():
@@ -281,7 +285,7 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
         seq_id: torch.Tensor | None = None,
         return_features: bool = False,
         ch_mask: torch.Tensor | None = None,
-    ):
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Aggregate a population of electrode features.
 
         Parameters

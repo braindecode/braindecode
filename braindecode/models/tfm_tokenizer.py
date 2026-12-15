@@ -181,7 +181,7 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         self,
         n_outputs: int | None = None,
         n_chans: int | None = None,
-        chs_info=None,
+        chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float = 200,
@@ -197,7 +197,7 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: float = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

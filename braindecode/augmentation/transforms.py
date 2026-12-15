@@ -8,12 +8,16 @@
 # License: BSD (3-clause)
 
 import warnings
+from collections.abc import Sequence
 from numbers import Real
+from typing import Any
 
 import numpy as np
 import torch
+from mne import pick_types
 from mne.channels import make_standard_montage
 
+from braindecode.functional.channels import channel_electrodes
 from braindecode.util import resolve_montage_name
 
 from .base import Transform, _SignalTransform
@@ -58,9 +62,9 @@ class TimeReverse(_SignalTransform):
 
     def __init__(
         self,
-        probability,
-        random_state=None,
-    ):
+        probability: float,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
@@ -82,7 +86,11 @@ class SignFlip(_SignalTransform):
 
     operation = staticmethod(sign_flip)  # type: ignore[assignment]
 
-    def __init__(self, probability, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
 
 
@@ -118,11 +126,11 @@ class FTSurrogate(_SignalTransform):
 
     def __init__(
         self,
-        probability,
-        phase_noise_magnitude=1,
-        channel_indep=False,
-        random_state=None,
-    ):
+        probability: float,
+        phase_noise_magnitude: float = 1,
+        channel_indep: bool = False,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         assert isinstance(phase_noise_magnitude, (float, int, torch.Tensor)), (
             "phase_noise_magnitude should be a float."
@@ -136,7 +144,7 @@ class FTSurrogate(_SignalTransform):
         self.phase_noise_magnitude = phase_noise_magnitude
         self.channel_indep = channel_indep
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -189,11 +197,16 @@ class ChannelsDropout(_SignalTransform):
 
     operation = staticmethod(channels_dropout)  # type: ignore[assignment]
 
-    def __init__(self, probability, p_drop=0.2, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        p_drop: float = 0.2,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         self.p_drop = p_drop
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -247,11 +260,16 @@ class ChannelsShuffle(_SignalTransform):
 
     operation = staticmethod(channels_shuffle)  # type: ignore[assignment]
 
-    def __init__(self, probability, p_shuffle=0.2, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        p_shuffle: float = 0.2,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         self.p_shuffle = p_shuffle
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -309,14 +327,19 @@ class GaussianNoise(_SignalTransform):
 
     operation = staticmethod(gaussian_noise)  # type: ignore[assignment]
 
-    def __init__(self, probability, std=0.1, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        std: float = 0.1,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
         )
         self.std = std
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -342,6 +365,14 @@ class GaussianNoise(_SignalTransform):
         }
 
 
+def _channels_mirror(
+    X: torch.Tensor, y: torch.Tensor, permutation: Sequence[int], sign: Sequence[int]
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Permute the channels and negate those whose mirror is stored reversed."""
+    X, y = channels_permute(X, y, permutation)
+    return X * X.new_tensor(sign).unsqueeze(-1), y
+
+
 class ChannelsSymmetry(_SignalTransform):
     """Permute EEG channels inverting left and right-side sensors.
 
@@ -355,7 +386,12 @@ class ChannelsSymmetry(_SignalTransform):
         Ordered list of strings containing the names (in 10-20
         nomenclature) of the EEG channels that will be transformed. The
         first name should correspond the data in the first row of X, the
-        second name in the second row and so on.
+        second name in the second row and so on. Names match regardless of
+        case, and a bipolar ``A-B`` channel is mirrored electrode by electrode;
+        a mirror stored reversed (``C4-T4`` for ``T3-C3``) is used negated. A
+        lateral channel without a mirror keeps its place, with a warning. Any
+        number is read as a 10-20 side, so other numbered labels (``E1``,
+        ``E2``) would be swapped.
     random_state : int | numpy.random.Generator, optional
         Seed to be used to instantiate numpy random number generator instance.
         Used to decide whether or not to transform given the probability
@@ -368,9 +404,14 @@ class ChannelsSymmetry(_SignalTransform):
        arXiv preprint arXiv:1803.09702.
     """
 
-    operation = staticmethod(channels_permute)  # type: ignore[assignment]
+    operation = staticmethod(_channels_mirror)  # type: ignore[assignment]
 
-    def __init__(self, probability, ordered_ch_names, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        ordered_ch_names: Sequence[str],
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
@@ -379,24 +420,41 @@ class ChannelsSymmetry(_SignalTransform):
             isinstance(ch, str) for ch in ordered_ch_names
         ), "ordered_ch_names should be a list of str."
 
-        permutation = list()
-        for idx, ch_name in enumerate(ordered_ch_names):
-            new_position = idx
-            # Find digits in channel name (assuming 10-20 system)
-            d = "".join(list(filter(str.isdigit, ch_name)))
-            if len(d) > 0:
-                d = int(d)
-                if d % 2 == 0:  # pair/right electrodes
-                    sym = d - 1
-                else:  # odd/left electrodes
-                    sym = d + 1
-                new_channel = ch_name.replace(str(d), str(sym))
-                if new_channel in ordered_ch_names:
-                    new_position = ordered_ch_names.index(new_channel)
-            permutation.append(new_position)
-        self.permutation = permutation
+        def mirror(electrode):
+            # Find digits in electrode name (assuming 10-20 system)
+            d = "".join(filter(str.isdecimal, electrode))
+            # A number alone (MNE's duplicate suffix in "C3-1") or 0 has no side.
+            if not d or d == electrode or int(d) == 0:
+                return electrode
+            d = int(d)
+            if d % 2 == 0:  # pair/right electrodes
+                sym = d - 1
+            else:  # odd/left electrodes
+                sym = d + 1
+            return electrode.replace(str(d), str(sym))
 
-    def get_augmentation_params(self, *batch):
+        index = {name.upper(): i for i, name in enumerate(ordered_ch_names)}
+        self.permutation, self.sign, unmatched = [], [], []
+        for idx, ch_name in enumerate(ordered_ch_names):
+            # A bipolar channel "T3-C3" is mirrored electrode by electrode; when the
+            # montage stores the mirror reversed ("C4-T4"), it is used negated.
+            ends = [mirror(e) for e in channel_electrodes(ch_name)]
+            new = index.get("-".join(ends).upper())
+            reverse = (
+                index.get("-".join(ends[::-1]).upper()) if len(ends) == 2 else None
+            )
+            match = new if new is not None else reverse
+            if match is None:
+                unmatched.append(ch_name)
+            self.permutation.append(idx if match is None else match)
+            self.sign.append(1.0 if new is not None or reverse is None else -1.0)
+        if unmatched:
+            warnings.warn(
+                f"ChannelsSymmetry keeps these channels in place, as ordered_ch_names "
+                f"has no mirror for them: {unmatched}"
+            )
+
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -413,8 +471,10 @@ class ChannelsSymmetry(_SignalTransform):
 
             * permutation : float
                 List of integers defining the new channels order.
+            * sign : list of float
+                1 for each channel, or -1 when its mirror is stored reversed.
         """
-        return {"permutation": self.permutation}
+        return {"permutation": self.permutation, "sign": self.sign}
 
 
 class SmoothTimeMask(_SignalTransform):
@@ -447,7 +507,12 @@ class SmoothTimeMask(_SignalTransform):
 
     operation = staticmethod(smooth_time_mask)  # type: ignore[assignment]
 
-    def __init__(self, probability, mask_len_samples=100, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        mask_len_samples: float = 100,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
@@ -458,7 +523,7 @@ class SmoothTimeMask(_SignalTransform):
         ), "mask_len_samples has to be a positive integer"
         self.mask_len_samples = mask_len_samples
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -542,8 +607,13 @@ class BandstopFilter(_SignalTransform):
     operation = staticmethod(bandstop_filter)  # type: ignore[assignment]
 
     def __init__(
-        self, probability, sfreq, bandwidth=1, max_freq=None, random_state=None
-    ):
+        self,
+        probability: float,
+        sfreq: float,
+        bandwidth: float = 1,
+        max_freq: float | None = None,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
@@ -576,7 +646,7 @@ class BandstopFilter(_SignalTransform):
         self.max_freq = max_freq
         self.bandwidth = bandwidth
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -642,7 +712,13 @@ class FrequencyShift(_SignalTransform):
 
     operation = staticmethod(frequency_shift)  # type: ignore[assignment]
 
-    def __init__(self, probability, sfreq, max_delta_freq=2, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        sfreq: float,
+        max_delta_freq: float = 2,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
@@ -654,7 +730,7 @@ class FrequencyShift(_SignalTransform):
 
         self.max_delta_freq = max_delta_freq
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -701,8 +777,9 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
     Parameters
     ----------
     raw_or_epoch : mne.io.Raw | mne.Epoch, optional
-        Example of raw or epoch to retrieve ordered channels list from. Need to
-        be named as in 10-20. By default None.
+        Example of raw or epoch to retrieve ordered channels list from. Its EEG
+        channels need to be named as in 10-20; other channel types are left out.
+        By default None.
     ordered_ch_names : list, optional
         List of strings representing the channels of the montage considered.
         The order has to be consistent with the order of channels in the input
@@ -713,13 +790,32 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         "At least one of raw_or_epoch and ordered_ch_names is needed."
     )
     if ordered_ch_names is None:
-        ordered_ch_names = raw_or_epoch.info["ch_names"]
+        # Only the EEG channels: stim, EOG or ECG channels have no 10-20 position.
+        info = raw_or_epoch.info
+        ordered_ch_names = [info["ch_names"][i] for i in pick_types(info, eeg=True)]
     ten_twenty_montage = make_standard_montage(resolve_montage_name("standard_1020"))
     positions_dict = ten_twenty_montage.get_positions()["ch_pos"]
-    positions_subdict = {
-        k: positions_dict[k] for k in ordered_ch_names if k in positions_dict
+    positions_by_name = {
+        name.upper(): position for name, position in positions_dict.items()
     }
-    return np.stack(list(positions_subdict.values())).T
+    # A list, so a generator survives the passes below.
+    ordered_ch_names = list(ordered_ch_names)
+    if not ordered_ch_names or not all(isinstance(n, str) for n in ordered_ch_names):
+        raise ValueError(
+            f"ordered_ch_names must be a non-empty list of str, got {ordered_ch_names}"
+        )
+    ordered_ch_names = [name.upper() for name in ordered_ch_names]
+    missing = [name for name in ordered_ch_names if name not in positions_by_name]
+    if missing:
+        raise ValueError(
+            f"ordered_ch_names has channels not in the standard 10-20 montage: {missing}"
+        )
+    # Two sensors at one position make the spline interpolation singular.
+    if len(set(ordered_ch_names)) < len(ordered_ch_names):
+        raise ValueError(
+            f"ordered_ch_names repeats a channel (case-insensitive): {ordered_ch_names}"
+        )
+    return np.stack([positions_by_name[name] for name in ordered_ch_names]).T
 
 
 class SensorsRotation(_SignalTransform):
@@ -768,13 +864,13 @@ class SensorsRotation(_SignalTransform):
 
     def __init__(
         self,
-        probability,
-        sensors_positions_matrix,
-        axis="z",
-        max_degrees=15,
-        spherical_splines=True,
-        random_state=None,
-    ):
+        probability: float,
+        sensors_positions_matrix: torch.Tensor | np.ndarray,
+        axis: str = "z",
+        max_degrees: float = 15,
+        spherical_splines: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         if isinstance(sensors_positions_matrix, (np.ndarray, list)):
             sensors_positions_matrix = torch.as_tensor(sensors_positions_matrix)
@@ -800,7 +896,7 @@ class SensorsRotation(_SignalTransform):
         self.spherical_splines = spherical_splines
         self.max_degrees = max_degrees
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -869,7 +965,9 @@ class SensorsZRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -891,12 +989,12 @@ class SensorsZRotation(SensorsRotation):
 
     def __init__(
         self,
-        probability,
-        ordered_ch_names,
-        max_degrees=15,
-        spherical_splines=True,
-        random_state=None,
-    ):
+        probability: float,
+        ordered_ch_names: Sequence[str],
+        max_degrees: float = 15,
+        spherical_splines: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         sensors_positions_matrix = torch.as_tensor(
             _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
         )
@@ -926,7 +1024,9 @@ class SensorsYRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -948,12 +1048,12 @@ class SensorsYRotation(SensorsRotation):
 
     def __init__(
         self,
-        probability,
-        ordered_ch_names,
-        max_degrees=15,
-        spherical_splines=True,
-        random_state=None,
-    ):
+        probability: float,
+        ordered_ch_names: Sequence[str],
+        max_degrees: float = 15,
+        spherical_splines: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         sensors_positions_matrix = torch.as_tensor(
             _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
         )
@@ -983,7 +1083,9 @@ class SensorsXRotation(SensorsRotation):
         Has to be in standard 10-20 style. The order has to be consistent with
         the order of channels in the input matrices that will be fed to the
         transform. This channel will be used to compute approximate sensors
-        positions from a standard 10-20 montage.
+        positions from a standard 10-20 montage. Names match regardless of
+        case; an empty list, a name outside the montage or a repeated name
+        raises ``ValueError``.
     max_degrees : float, optional
         Maximum rotation. Rotation angles will be sampled between
         ``-max_degrees`` and ``max_degrees``. Defaults to 15 degrees.
@@ -1005,12 +1107,12 @@ class SensorsXRotation(SensorsRotation):
 
     def __init__(
         self,
-        probability,
-        ordered_ch_names,
-        max_degrees=15,
-        spherical_splines=True,
-        random_state=None,
-    ):
+        probability: float,
+        ordered_ch_names: Sequence[str],
+        max_degrees: float = 15,
+        spherical_splines: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         sensors_positions_matrix = torch.as_tensor(
             _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
         )
@@ -1052,7 +1154,12 @@ class Mixup(Transform):
 
     operation = staticmethod(mixup)  # type: ignore[assignment]
 
-    def __init__(self, alpha, beta_per_sample=False, random_state=None):
+    def __init__(
+        self,
+        alpha: float,
+        beta_per_sample: bool = False,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=1.0,  # Mixup has to be applied to whole batches
             random_state=random_state,
@@ -1060,7 +1167,7 @@ class Mixup(Transform):
         self.alpha = alpha
         self.beta_per_sample = beta_per_sample
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -1143,7 +1250,7 @@ class CutMix(Mixup):
 
     operation = staticmethod(cutmix)  # type: ignore[assignment]
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return idx_perm and the cut_t_start, cut_t_len of each region."""
         params = super().get_augmentation_params(*batch)
         lam = params.pop("lam")
@@ -1203,7 +1310,12 @@ class LabelSmoothing(Transform):
 
     operation = staticmethod(label_smoothing)  # type: ignore[assignment]
 
-    def __init__(self, epsilon, num_classes=None, random_state=None):
+    def __init__(
+        self,
+        epsilon: float,
+        num_classes: int | None = None,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=1.0,  # LabelSmoothing has to be applied to whole batches
             random_state=random_state,
@@ -1223,7 +1335,7 @@ class LabelSmoothing(Transform):
         self.epsilon = epsilon
         self.num_classes = num_classes
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -1281,17 +1393,17 @@ class SegmentationReconstruction(Transform):
 
     def __init__(
         self,
-        probability,
-        n_segments=None,
-        random_state=None,
-    ):
+        probability: float,
+        n_segments: int | None = None,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
         )
         self.n_segments = n_segments
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -1386,11 +1498,11 @@ class MaskEncoding(_SignalTransform):
 
     def __init__(
         self,
-        probability,
-        max_mask_ratio=0.1,
-        n_segments=1,
-        random_state=None,
-    ):
+        probability: float,
+        max_mask_ratio: float = 0.1,
+        n_segments: int = 1,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(
             probability=probability,
             random_state=random_state,
@@ -1405,7 +1517,7 @@ class MaskEncoding(_SignalTransform):
         self.mask_ratio = max_mask_ratio
         self.n_segments = n_segments
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters.
 
         Parameters
@@ -1469,10 +1581,14 @@ class ChannelsReref(_SignalTransform):
 
     operation = staticmethod(channels_rereference)  # type: ignore[assignment]
 
-    def __init__(self, probability, random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters."""
         return {
             "random_state": self.rng,
@@ -1504,11 +1620,16 @@ class AmplitudeScale(_SignalTransform):
 
     operation = staticmethod(amplitude_scale)  # type: ignore[assignment]
 
-    def __init__(self, probability, interval=(0.5, 2), random_state=None):
+    def __init__(
+        self,
+        probability: float,
+        interval: Sequence[float] = (0.5, 2),
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         self.scale = interval
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         """Return transform parameters."""
         return {"random_state": self.rng, "scale": self.scale}
 
@@ -1562,14 +1683,14 @@ class BandRotation(_SignalTransform):
 
     def __init__(
         self,
-        probability,
-        num_bands=2,
-        electrodes_per_band=16,
-        band_offsets=(-1, 0, 1),
-        max_temporal_jitter=0,
-        circular_jitter=True,
-        random_state=None,
-    ):
+        probability: float,
+        num_bands: int = 2,
+        electrodes_per_band: int = 16,
+        band_offsets: Sequence[int] = (-1, 0, 1),
+        max_temporal_jitter: int = 0,
+        circular_jitter: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         # Up-front parameter validation; the underlying ``band_rotation``
         # also re-checks at call time, but raising here surfaces config
@@ -1598,7 +1719,7 @@ class BandRotation(_SignalTransform):
         self.max_temporal_jitter = max_temporal_jitter
         self.circular_jitter = circular_jitter
 
-    def get_augmentation_params(self, *batch):
+    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
         return {
             "num_bands": self.num_bands,
             "electrodes_per_band": self.electrodes_per_band,
@@ -1668,12 +1789,12 @@ class TrivialAugment(_SignalTransform):
 
     def __init__(
         self,
-        probability=1.0,
-        sfreq=None,
-        sensors_positions_matrix=None,
-        num_bins=10,
-        random_state=None,
-    ):
+        probability: float = 1.0,
+        sfreq: float | None = None,
+        sensors_positions_matrix: torch.Tensor | np.ndarray | None = None,
+        num_bins: int = 10,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         if not isinstance(num_bins, (int, np.integer)) or num_bins < 1:
             raise ValueError(f"num_bins must be a positive integer, got {num_bins}")
@@ -1763,7 +1884,11 @@ class TrivialAugment(_SignalTransform):
         )
         self.op_names = [name for name, _, _ in self._pool]
 
-    def operation(self, X, y):
+    def operation(
+        self,
+        X: torch.Tensor,
+        y: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor | tuple[torch.Tensor, ...]]:
         """Apply one sampled transform and strength to each example of X."""
         n_strengths = np.array([len(strengths) for _, strengths, _ in self._pool])
         op_ids = self.rng.randint(0, len(self._pool), size=X.shape[0])

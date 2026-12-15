@@ -150,19 +150,19 @@ class SCCNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Signal related parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model related parameters
         n_spatial_filters: int = 22,
         n_spatial_filters_smooth: int = 20,
         drop_prob: float = 0.5,
         activation: type[nn.Module] = LogActivation,
         batch_norm_momentum: float = 0.1,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
