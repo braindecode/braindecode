@@ -47,6 +47,7 @@ from braindecode.models import (
     ZUNA,
     BaRISTA,
     BrainBERT,
+    BrainOF,
     BrainOmni,
     BrainTokenizer,
     Brant,
@@ -170,6 +171,15 @@ COMPAT = {
         cls=CBraMod,
         sfreq=200,
         n_times=800,
+        canon=TEN_TWENTY,
+        channels="agnostic",
+    ),
+    # No channel name or position is read: tokens per channel and patch, read by
+    # a fixed set of latents (10 s at 200 Hz, the TUAB windows of the release).
+    "BrainOF": dict(
+        cls=BrainOF,
+        sfreq=200,
+        n_times=2000,
         canon=TEN_TWENTY,
         channels="agnostic",
     ),

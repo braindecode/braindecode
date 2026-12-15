@@ -168,12 +168,12 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         embed_dim: int = 256,
@@ -194,7 +194,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         return_features: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

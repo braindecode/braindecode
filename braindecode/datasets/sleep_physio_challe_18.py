@@ -9,6 +9,8 @@
 import os
 import os.path as op
 import urllib.request
+from collections.abc import Sequence
+from pathlib import Path
 
 import mne
 import numpy as np
@@ -44,7 +46,7 @@ def _download_if_missing(file_path, url):
         urllib.request.urlretrieve(url, file_path)
 
 
-def ensure_metafiles_exist():
+def ensure_metafiles_exist() -> None:
     files_to_check = {
         PC18_RECORDS: PC18_METAINFO_URL + "sleep_records.csv",
         PC18_INFO: PC18_METAINFO_URL + "age-sex.csv",
@@ -69,7 +71,12 @@ def _data_path(path=None):
         return op.join(path, "pc18-sleep-data")
 
 
-def fetch_pc18_data(subjects, path=None, force_update=False, base_url=PC18_URL):
+def fetch_pc18_data(
+    subjects: Sequence[int],
+    path: str | Path | None = None,
+    force_update: bool = False,
+    base_url: str = PC18_URL,
+) -> list[list[str | None]]:
     """Get paths to local copies of PhysioNet Challenge 2018 dataset files.
 
     This will fetch data from the publicly available PhysioNet Computing in
@@ -97,17 +104,14 @@ def fetch_pc18_data(subjects, path=None, force_update=False, base_url=PC18_URL):
         automatically downloaded to the specified folder.
     force_update : bool
         Force update of the dataset even if a local copy exists.
-    update_path : bool | None
-        If True, set the PC18_DATASET_PATH in mne-python config to the given
-        path. If None, the user is prompted.
     base_url : str
         The URL root.
-    %(verbose)s
 
     Returns
     -------
-    paths : list
-        List of local data paths of the given type.
+    paths : list of list
+        One ``[psg, header, arousal]`` list of local paths per recording;
+        ``arousal`` is None for the test recordings.
 
     References
     ----------
@@ -151,14 +155,23 @@ def fetch_pc18_data(subjects, path=None, force_update=False, base_url=PC18_URL):
     return fnames
 
 
-def _convert_wfdb_anns_to_mne_annotations(annots):
-    """Convert wfdb.io.Annotation format to MNE's.
+def _convert_wfdb_anns_to_mne_annotations(annots, recording_end):
+    """Convert the sleep stages of a wfdb.io.Annotation to MNE annotations.
+
+    A stage annotation marks a change: it lasts until the next stage, and the
+    last one for the whole 30 s epochs left in the recording, as in the
+    challenge's per-sample labels (``*-arousal.mat``). A stage with no whole
+    epoch left, or starting at or after the end, is dropped. Arousal and
+    respiratory events, the paired ``(event`` and ``event)`` labels, are not
+    kept.
 
     Parameters
     ----------
     annots : wfdb.io.Annotation
         Annotation object obtained by e.g. loading an annotation file with
         wfdb.rdann().
+    recording_end : float
+        Duration of the recording in seconds, from its first sample.
 
     Returns
     -------
@@ -177,9 +190,37 @@ def _convert_wfdb_anns_to_mne_annotations(annots):
         if all([(i.startswith("(") or i.endswith(")")) for i in ch_descs]):
             pass
         else:  # Sleep stage-like annotations
-            ch_durations = np.concatenate([np.diff(ch_onsets), [30]])
-            if all(ch_durations > 0):
-                ValueError("Negative duration")
+            # A stage at or after the end has no data; dropping it first keeps the
+            # stage before it from running past the recording.
+            inside = ch_onsets < recording_end
+            if not inside.all():
+                warn(
+                    f"Dropping the stages at {ch_onsets[~inside]} s, at or after the "
+                    f"recording end ({recording_end} s)."
+                )
+                ch_onsets, ch_descs = ch_onsets[inside], ch_descs[inside]
+                if not len(ch_onsets):
+                    continue
+            # The last stage gets the whole 30 s epochs left in the recording: a
+            # partial epoch is not scored, and for stages on the 30 s grid the stop
+            # stays off the last sample, which resampling can round past. The time
+            # left is counted in annotation samples, so float error cannot drop
+            # an epoch.
+            left = round((recording_end - ch_onsets[-1]) * annots.fs) / annots.fs
+            last = left // 30 * 30
+            ch_durations = np.diff(ch_onsets, append=ch_onsets[-1] + last)
+            if last == 0:
+                ch_onsets, ch_durations, ch_descs = (
+                    ch_onsets[:-1],
+                    ch_durations[:-1],
+                    ch_descs[:-1],
+                )
+            bad = ch_durations <= 0
+            if np.any(bad):
+                raise ValueError(
+                    "Stage annotations must have positive durations; got "
+                    f"{ch_durations[bad]} s at onsets {ch_onsets[bad]} s."
+                )
             new_onset.extend(ch_onsets)
             new_duration.extend(ch_durations)
             new_description.extend(ch_descs)
@@ -195,12 +236,16 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
     """Physionet Challenge 2018 polysomnography dataset.
 
     Sleep dataset from https://physionet.org/content/challenge-2018/1.0.0/.
-    Contains overnight recordings from 1983 healthy subjects.
+    Contains overnight recordings from 1983 subjects with (suspected) sleep apnea.
 
     The total size is 266 GB, so make sure you have enough space before
     downloading.
 
     See `fetch_pc18_data` for a more complete description.
+
+    The annotations are the sleep stages, each lasting until the next stage or,
+    for the last one, the last whole 30 s epoch of the recording. The arousal
+    and respiratory events of the challenge are not loaded.
 
     Parameters
     ----------
@@ -212,7 +257,7 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
         - Otherwise, expects an iterable of subject IDs.
     path : None | str
         Location of where to look for the PC18 data storing location. If None,
-        the environment variable or config parameter ``MNE_DATASETS_PC18_PATH``
+        the environment variable or config parameter ``PC18_DATASET_PATH``
         is used. If it doesn't exist, the "~/mne_data" directory is used. If
         the dataset is not found under the given path, the data will be
         automatically downloaded to the specified folder.
@@ -230,12 +275,12 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
 
     def __init__(
         self,
-        subject_ids="training",
-        path=None,
-        load_eeg_only=True,
-        preproc=None,
-        n_jobs=1,
-    ):
+        subject_ids: Sequence[int] | str = "training",
+        path: str | Path | None = None,
+        load_eeg_only: bool = True,
+        preproc: Sequence | None = None,
+        n_jobs: int = 1,
+    ) -> None:
         if subject_ids is None:
             subject_ids = range(1983)
             warn(
@@ -336,7 +381,9 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
                 return_label_elements=["symbol"],
                 summarize_labels=False,
             )
-            mne_annots = _convert_wfdb_anns_to_mne_annotations(annots)
+            mne_annots = _convert_wfdb_anns_to_mne_annotations(
+                annots, raw_file.n_times / raw_file.info["sfreq"]
+            )
             raw_file = raw_file.set_annotations(mne_annots)
 
         record_name = op.splitext(op.basename(raw_fname[0]))[0]

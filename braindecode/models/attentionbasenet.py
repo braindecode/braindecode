@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import math
+
 # Authors: Sarthak Tayal <sarthaktayal2@gmail.com>
 #
 # License: BSD (3-clause)
-import math
-
+import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
 from torch import nn
@@ -258,12 +259,12 @@ class AttentionBaseNet(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_times=None,
-        n_chans=None,
-        n_outputs=None,
-        chs_info=None,
-        sfreq=None,
-        input_window_seconds=None,
+        n_times: int | None = None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        sfreq: float | None = None,
+        input_window_seconds: float | None = None,
         # Module parameters
         n_temporal_filters: int = 40,
         temp_filter_length_inp: int = 25,
@@ -284,7 +285,7 @@ class AttentionBaseNet(EEGModuleMixin, nn.Module):
         kernel_size: int = 9,
         activation: type[nn.Module] = nn.ELU,
         extra_params: bool = False,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -371,7 +372,7 @@ class AttentionBaseNet(EEGModuleMixin, nn.Module):
             nn.Flatten(), nn.Linear(seq_lengths[-1] * ch_dim, self.n_outputs)
         )
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.input_block(x)
         x = self.channel_expansion(x)
         x = self.channel_attention_block(x)
@@ -652,7 +653,7 @@ def get_attention_block(
     n_codewords: int = 4,
     kernel_size: int = 9,
     extra_params: bool = False,
-):
+) -> nn.Module | None:
     """
     Util function to the attention block based on the attention mode.
 

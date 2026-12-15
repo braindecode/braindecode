@@ -2,6 +2,7 @@
 #
 # License: BSD (3-clause)
 import warnings
+from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F
@@ -181,11 +182,11 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
         If True, the forward method returns the features before the
         last classification layer. Defaults to False.
-    activation : nn.Module
+    activation : type[nn.Module]
         Activation function as parameter. Default is nn.ELU
-    activation_transfor : nn.Module
+    activation_transfor : type[nn.Module]
         Activation function as parameter, applied at the FeedForwardBlock module
-        inside the transformer. Default is nn.GeLU
+        inside the transformer. Default is nn.GELU
     activation_checkpointing : bool, default=False
         Recompute the transformer blocks during backward (non-reentrant, RNG
         preserved) to save training memory at the cost of extra compute.
@@ -215,26 +216,26 @@ class EEGConformer(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        n_filters_time=40,
-        filter_time_length=25,
-        pool_time_length=75,
-        pool_time_stride=15,
-        drop_prob=0.5,
-        num_layers=6,
-        num_heads=10,
-        att_drop_prob=0.5,
-        final_fc_length="auto",
-        return_features=False,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        n_filters_time: int = 40,
+        filter_time_length: int = 25,
+        pool_time_length: int = 75,
+        pool_time_stride: int = 15,
+        drop_prob: float = 0.5,
+        num_layers: int = 6,
+        num_heads: int = 10,
+        att_drop_prob: float = 0.5,
+        final_fc_length: Literal["auto"] | int = "auto",
+        return_features: bool = False,
         activation: type[nn.Module] = nn.ELU,
         activation_transfor: type[nn.Module] = nn.GELU,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
-        activation_checkpointing=False,
-    ):
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        activation_checkpointing: bool = False,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -294,14 +295,16 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         self.final_layer = nn.Linear(self.fc.hidden_channels, self.n_outputs)
         self._n_times_step = pool_time_stride
 
-    def compile(self, *args, **kwargs):
+    def compile(self, *args: Any, **kwargs: Any) -> None:
         # Reject before installing a native compiled call (including estimator
         # ownership). Explicit disable=True still selects ordinary eager math.
         if self.activation_checkpointing and not kwargs.get("disable", False):
             raise RuntimeError("activation_checkpointing requires eager execution")
         return super().compile(*args, **kwargs)
 
-    def forward(self, x: Tensor, return_features: bool = False):
+    def forward(
+        self, x: Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         if self.activation_checkpointing:
             if torch.jit.is_scripting():
                 raise RuntimeError("activation_checkpointing requires eager execution")
@@ -360,7 +363,7 @@ class EEGConformer(EEGModuleMixin, nn.Module):
             x = checkpoint(block, x, use_reentrant=False, preserve_rng_state=True)
         return x
 
-    def get_fc_size(self):
+    def get_fc_size(self) -> int:
         """Flattened size of the token sequence, ``n_tokens * n_filters_time``."""
         n_tokens = self.patch_embedding.n_tokens(self.n_times)
         if n_tokens < 1:
@@ -474,9 +477,7 @@ class _FullyConnected(nn.Module):
         Parameters
         ----------
         final_fc_length : int
-            Length of the final fully connected layer.
-        n_classes : int
-            Number of classes for classification.
+            Number of input features of the first linear layer.
         drop_prob_1 : float
             Dropout probability for the first dropout layer.
         drop_prob_2 : float
@@ -485,8 +486,8 @@ class _FullyConnected(nn.Module):
             Number of output channels for the first linear layer.
         hidden_channels : int
             Number of output channels for the second linear layer.
-        return_features : bool
-            Whether to return input features.
+        activation : type[nn.Module]
+            Activation function class to apply. Default is ``nn.ELU``.
         """
 
         super().__init__()

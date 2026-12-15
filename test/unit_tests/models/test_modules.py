@@ -1022,7 +1022,9 @@ def test_filter_bank_layer_fftconvolve_comparison_fir(
     n_chans = 22
     n_times = 1000
     sfreq = 256  # Sampling frequency in Hz
-    tolerance = 1e5
+    # causal minimum-phase outputs are not delay-compensated, so "same" mode
+    # does not apply; test_filter_bank_layer_bands_match_per_band_fftconvolve covers them.
+    tolerance = 1e5 if phase.startswith("minimum") else 1e-4
     # Generate random input tensor: Shape (batch_size, n_chans, n_times)
     x = torch.randn(batch_size, n_chans, n_times).float()
 
@@ -1040,6 +1042,9 @@ def test_filter_bank_layer_fftconvolve_comparison_fir(
 
     # Create FIR filter using MNE:
     filt = create_filter(data=None, l_freq=l_freq, h_freq=h_freq, **filter_parameters)
+    if phase == "zero-double":
+        # MNE applies h forward and backward, so the response is h * h.
+        filt = np.convolve(filt, filt)
 
     # Expand filter to match channels: Shape (1, n_chans, filter_length)
     filt_expanded = (
@@ -1080,6 +1085,33 @@ def test_filter_bank_layer_fftconvolve_comparison_fir(
     assert np.allclose(filtered_torch_np, filtered_scipy, atol=tolerance), (
         f"Filtered outputs differ beyond the tolerance of {tolerance}."
     )
+
+
+def test_filter_bank_layer_zero_double_matches_mne():
+    """phase="zero-double" equals MNE's forward-backward filtering away from the edges."""
+    x = np.random.default_rng(0).standard_normal((1, 2, 5000))
+    bands = [(8, 12), (20, 30)]
+    layer = FilterBankLayer(
+        n_chans=2, sfreq=250.0, band_filters=bands, phase="zero-double", verbose=False
+    ).double()
+    # Existing checkpoints store the single-pass taps and their denominators.
+    legacy_state = {}
+    for i, (low, high) in enumerate(bands):
+        taps = create_filter(None, 250.0, low, high, phase="zero-double", verbose=False)
+        legacy_state[f"fir_list.{i}"] = torch.from_numpy(taps).float()
+        denominator = torch.zeros(len(taps))
+        denominator[0] = 1
+        legacy_state[f"fir_a_list.{i}"] = denominator
+    layer.load_state_dict(legacy_state, strict=True)
+    out = layer(torch.from_numpy(x)).numpy()
+    middle = slice(1500, 3500)
+    for band, (l_freq, h_freq) in enumerate(bands):
+        ref = filter_data(
+            x[0], 250.0, l_freq, h_freq, phase="zero-double", verbose=False
+        )
+        np.testing.assert_allclose(
+            out[0, band][:, middle], ref[:, middle], rtol=1e-5, atol=1e-6
+        )
 
 
 @pytest.mark.parametrize("phase", ["zero", "minimum", "minimum-half"])
@@ -1144,7 +1176,7 @@ def test_filter_bank_layer_minimum_phase_is_causal(phase, direct):
         )
 
 
-@pytest.mark.parametrize("phase", ["zero", "minimum"])
+@pytest.mark.parametrize("phase", ["zero", "zero-double", "minimum"])
 def test_filter_bank_layer_direct_bank_matches_fft_bank(phase):
     """The direct-convolution bank (HPU path) equals the FFT bank, filters of different lengths."""
     x = torch.randn(

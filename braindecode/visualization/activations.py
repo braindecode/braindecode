@@ -4,10 +4,17 @@
 
 """Read and replace intermediate module outputs with temporary hooks."""
 
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+import torch
 from torch import nn
 
 
-def capture_activations(model: nn.Module, x, layer: nn.Module):
+def capture_activations(
+    model: nn.Module, x: torch.Tensor | np.ndarray, layer: nn.Module
+) -> object:
     """Return the output emitted by ``layer`` during ``model(x)``.
 
     Nested outputs are returned unchanged. If a layer runs more than once,
@@ -40,8 +47,11 @@ def capture_activations(model: nn.Module, x, layer: nn.Module):
 
 
 def run_with_activation_substitution(
-    model: nn.Module, x, layer: nn.Module, substitute_fn
-):
+    model: nn.Module,
+    x: torch.Tensor | np.ndarray,
+    layer: nn.Module,
+    substitute_fn: Callable,
+) -> Any:
     """Run ``model(x)`` after replacing ``layer``'s output.
 
     Parameters

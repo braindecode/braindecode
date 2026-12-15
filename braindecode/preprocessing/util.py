@@ -46,7 +46,7 @@ def _numpy_decoder(dct):
 class NumpyEncoder(json.JSONEncoder):
     """Custom JSON encoder hook to handle numpy arrays."""
 
-    def default(self, obj):
+    def default(self, obj: object) -> Any:
         if isinstance(obj, np.ndarray):
             # Reject complex-valued dtypes as they're not JSON serializable
             if np.issubdtype(obj.dtype, np.complexfloating):

@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Literal
 
+import torch
 from einops.layers.torch import Rearrange
 from torch import nn
 from torch.nn import init
@@ -83,26 +85,26 @@ class ShallowFBCSPNet(EEGModuleMixin, nn.Sequential):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        n_filters_time=40,
-        filter_time_length=25,
-        n_filters_spat=40,
-        pool_time_length=75,
-        pool_time_stride=15,
-        final_conv_length="auto",
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        n_filters_time: int = 40,
+        filter_time_length: int = 25,
+        n_filters_spat: int = 40,
+        pool_time_length: int = 75,
+        pool_time_stride: int = 15,
+        final_conv_length: Literal["auto"] | int = "auto",
         conv_nonlin: type[nn.Module] | Callable = Square,
-        pool_mode="mean",
+        pool_mode: str = "mean",
         activation_pool_nonlin: type[nn.Module] = SafeLog,
-        split_first_layer=True,
-        batch_norm=True,
-        batch_norm_alpha=0.1,
-        drop_prob=0.5,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
-    ):
+        split_first_layer: bool = True,
+        batch_norm: bool = True,
+        batch_norm_alpha: float = 0.1,
+        drop_prob: float = 0.5,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -233,7 +235,7 @@ class ShallowFBCSPNet(EEGModuleMixin, nn.Sequential):
         self.train()
 
     @deprecated_forward_kwargs(input="x")
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:
             x = module(x)

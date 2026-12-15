@@ -107,21 +107,21 @@ class EEGSimpleConv(EEGModuleMixin, torch.nn.Module):
     def __init__(
         self,
         # Base arguments
-        n_outputs=None,
-        n_chans=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        sfreq: float | None = None,
         # Model specific arguments
-        feature_maps=128,
-        n_convs=2,
-        resampling_freq=80,
-        kernel_size=8,
-        return_feature=False,
+        feature_maps: int = 128,
+        n_convs: int = 2,
+        resampling_freq: int = 80,
+        kernel_size: int = 8,
+        return_feature: bool = False,
         activation: type[nn.Module] = nn.ReLU,
         # Other ways to initialize the model
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-    ):
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

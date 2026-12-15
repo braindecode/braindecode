@@ -9,6 +9,7 @@ Port of Yang et al. (2026), https://github.com/LiuyinYang1101/STEEGFormer
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from functools import partial
 from typing import Dict, Union
 
@@ -241,12 +242,12 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # --- signal-related (handled by EEGModuleMixin) ---
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # --- model hyperparameters (defaults: "small" variant) ---
         patch_size: int = 16,
         embed_dim: int = 512,
@@ -258,11 +259,11 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.GELU,
         global_pool: str = "avg",
         n_chans_pos: int = 145,
-        chan_pos_idx=None,
+        chan_pos_idx: torch.Tensor | Sequence[int] | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
         on_non_divisible: str = "pad",
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -395,7 +396,7 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         self.apply(_init_weights)
         nn.init.normal_(self.cls_token, std=0.02)
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         """Replace the linear classification head for a new ``n_outputs``.
 
         Called by :meth:`from_pretrained` when the requested number of outputs
