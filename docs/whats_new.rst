@@ -79,6 +79,11 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.create_windows_from_events` raises an actionable
+  ``ValueError`` when ``accepted_bads_ratio=1.0`` allows every event trial to be dropped
+  because ``window_size_samples`` exceeds their durations, instead of failing later with
+  an ``IndexError`` (:gh:`1927` by `lindicaphxag-tech`_).
+
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
