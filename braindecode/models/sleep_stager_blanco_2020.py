@@ -4,6 +4,7 @@
 
 import math
 
+import torch
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
@@ -70,22 +71,22 @@ class SleepStagerBlanco2020(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        sfreq=None,
-        n_conv_chans=20,
-        input_window_seconds=None,
-        n_outputs=5,
-        n_groups=2,
-        max_pool_size=2,
-        drop_prob=0.5,
-        apply_batch_norm=False,
-        return_feats=False,
+        n_chans: int | None = None,
+        sfreq: float | None = None,
+        n_conv_chans: int = 20,
+        input_window_seconds: float | None = None,
+        n_outputs: int = 5,
+        n_groups: int = 2,
+        max_pool_size: int = 2,
+        drop_prob: float = 0.5,
+        apply_batch_norm: bool = False,
+        return_feats: bool = False,
         activation: type[nn.Module] = nn.ReLU,
-        chs_info=None,
-        n_times=None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
         *,
         depthwise: bool = True,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -162,7 +163,7 @@ class SleepStagerBlanco2020(EEGModuleMixin, nn.Module):
                 )
         return n_conv_chans * n_time
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass.
         Parameters
         ----------

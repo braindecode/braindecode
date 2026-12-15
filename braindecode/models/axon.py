@@ -15,6 +15,7 @@ from braindecode.functional import (
     check_n_chans,
     scaled_dot_product_attention,
     sinusoidal_positional_encoding,
+    zscore,
 )
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import warn_if_sfreq_differs
@@ -151,12 +152,12 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
     def __init__(
         self,
         # signal parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # model parameters
         patch_size: int = 200,
         patch_stride: int = 180,
@@ -174,7 +175,7 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         att_drop_prob: float = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -274,7 +275,9 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         check_n_chans(x, self.n_chans, "AXON")
         return self.encoder(x)
 
-    def forward(self, x: torch.Tensor, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Classify a batch of EEG windows.
 
         Tokens are averaged over electrodes and patches, then passed to the
@@ -367,10 +370,7 @@ class _AXONEncoder(nn.Module):
             # that a flat channel cannot become 0/0 in float16. Scale-free, so
             # volts (MNE) and microvolts give the same result; on microvolt data
             # this matches the reference evaluation's ``(x - mean) / (std + 1e-6)``.
-            x32 = x.to(torch.promote_types(x.dtype, torch.float32))
-            mean = x32.mean(dim=-1, keepdim=True)
-            std = x32.std(dim=-1, keepdim=True)
-            x = ((x32 - mean) / std.clamp_min(1e-12)).to(x.dtype)
+            x = zscore(x, min_std=1e-12, correction=1)
         patches = x.unfold(-1, self.patch_size, self.patch_stride)  # (B, C, P, S)
         tokens = self.patch_embed(patches)  # (B, C, P, D)
         n_patches = tokens.shape[2]

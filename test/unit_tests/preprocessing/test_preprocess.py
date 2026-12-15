@@ -406,6 +406,39 @@ def test_exponential_running_nan_matches_pandas(nan_positions):
     assert not np.isnan(standardized[1]).any()
 
 
+@pytest.mark.parametrize("nan_positions", [[0], [3, 4], [9]])
+def test_exponential_running_init_block_skips_nan(nan_positions):
+    # A NaN in the init block is skipped, as in the moving part, instead of
+    # turning the whole init block of its channel into NaN.
+    rng = np.random.RandomState(0)
+    data = rng.randn(2, 100) * 5 + 2
+    data[0, nan_positions] = np.nan
+    init_block_size = 10
+
+    block = data[:, :init_block_size]
+    mean = np.nanmean(block, axis=1, keepdims=True)
+    std = np.maximum(1e-4, np.nanstd(block, axis=1, keepdims=True))
+
+    standardized = exponential_moving_standardize(
+        data, factor_new=0.1, init_block_size=init_block_size
+    )
+    demeaned = exponential_moving_demean(
+        data, factor_new=0.1, init_block_size=init_block_size
+    )
+    np.testing.assert_allclose(standardized[:, :init_block_size], (block - mean) / std)
+    np.testing.assert_allclose(demeaned[:, :init_block_size], block - mean)
+    for out in (standardized, demeaned):
+        np.testing.assert_array_equal(np.isnan(out), np.isnan(data))
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("fn", [exponential_moving_demean, exponential_moving_standardize])
+def test_exponential_all_nan_init_block(fn):
+    data = np.array([[np.nan, np.nan, 1.0], [1.0, 2.0, 3.0]])
+    out = fn(data, init_block_size=2)
+    np.testing.assert_array_equal(np.isnan(out), np.isnan(data))
+
+
 def test_exponential_running_init_block_size(mock_data):
     mock_input, _, _ = mock_data
     init_block_size = 3
@@ -1025,6 +1058,23 @@ def test_preprocess_save_dir_leaves_lazy_inputs_unloaded(base_concat_ds, tmp_pat
     out = preprocess(lazy, preprocessors, save_dir=str(tmp_path / "out"), n_jobs=1)
     assert not any(raw.preload for raw in inputs)
     assert all(ds.raw.info["sfreq"] == 125 for ds in out.datasets)
+
+
+@pytest.mark.parametrize("fixture", ["base_concat_ds", "windows_concat_ds"])
+def test_preprocess_save_dir_leaves_input_history_untouched(request, fixture, tmp_path):
+    """With save_dir, the caller's datasets do not record the preprocessors."""
+    concat_ds = request.getfixturevalue(fixture)
+    ds = concat_ds.datasets[0]
+    before = (
+        list(getattr(ds, "raw_preproc_kwargs", [])),
+        list(getattr(ds, "window_preproc_kwargs", [])),
+    )
+    preprocess(concat_ds, [Preprocessor("pick", picks="eeg")], save_dir=str(tmp_path))
+    after = (
+        list(getattr(ds, "raw_preproc_kwargs", [])),
+        list(getattr(ds, "window_preproc_kwargs", [])),
+    )
+    assert after == before
 
 
 def _save_recordings(path, n_recordings):

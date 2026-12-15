@@ -15,6 +15,8 @@ positions, not by row index, which is exactly what position-aware models
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 import torch
 from torch.utils.data._utils.collate import default_collate
@@ -22,7 +24,9 @@ from torch.utils.data._utils.collate import default_collate
 __all__ = ["pad_channels_collate"]
 
 
-def pad_channels_collate(batch, pad_value: float = 0.0, pos_pad_value: float = 0.0):
+def pad_channels_collate(
+    batch: Sequence, pad_value: float = 0.0, pos_pad_value: float = 0.0
+) -> tuple:
     """Collate variable-channel windows by padding channels to the batch maximum.
 
     Each item of ``batch`` is the tuple returned by a windowed dataset's

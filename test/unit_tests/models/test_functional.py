@@ -1,8 +1,11 @@
 import numpy as np
 import pytest
 import torch
+import torch.nn.functional as F
 from scipy.fft import next_fast_len
 from scipy.signal import hilbert
+from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import robust_scale as sk_robust_scale
 
 from braindecode.functional import (
     _real_dft,
@@ -17,13 +20,16 @@ from braindecode.functional import (
     pack_channels,
     plv_time,
     prefer_fft_conv,
+    robust_scale,
     rotary_angles,
     rotary_frequencies,
     rotate_half,
     rotate_pairs,
     sinusoidal_positional_encoding,
     unpack_channels,
+    zscore,
 )
+from braindecode.modules import ChannelScaler
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +37,183 @@ def set_seed():
     """Set random seeds for reproducibility."""
     torch.manual_seed(0)
     np.random.seed(0)
+
+
+def _brainof_zscore(x, eps=1e-8):
+    return ChannelScaler(zscore, eps=eps)(x)
+
+
+@pytest.mark.parametrize("n_times", [4, 5])
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"eps": 1e-8}, {"eps": 0.5}, {"min_std": 0.5, "correction": 1}, {}, None],
+    ids=["brainof", "large_eps", "sample", "population", "robust"],
+)
+def test_scalers_match_sklearn(kwargs, n_times):
+    x = torch.tensor(
+        [
+            [[-1e-8, 1e-8, -1e-8, 1e-8, 0], [0, 0, 0, 0, 100]],
+            [[8, 5, -2, -3, 2], [3, 3, 3, 3, 3]],
+        ],
+        dtype=torch.float64,
+    )[..., :n_times]
+    # Each (window, channel) is a separate sklearn feature observed over time.
+    samples = x.flatten(0, 1).T.numpy()
+    if kwargs is None:
+        expected, scaled = sk_robust_scale(samples), ChannelScaler()(x)
+    else:
+        moments = StandardScaler().fit(samples)
+        std = np.sqrt(moments.var_ * n_times / (n_times - kwargs.get("correction", 0)))
+        std = np.maximum(std + kwargs.get("eps", 0), kwargs.get("min_std", 0))
+        expected = (samples - moments.mean_) / np.where(std == 0, 1, std)
+        scaled = zscore(x - x[..., :1], **kwargs)
+    torch.testing.assert_close(
+        scaled, torch.from_numpy(expected.T).reshape_as(x), rtol=1e-12, atol=1e-14
+    )
+
+
+def test_zscore_across_channels_matches_layer_norm():
+    x = torch.randn(2, 3, 50, dtype=torch.float64)
+    torch.testing.assert_close(
+        zscore(x, dim=(-2, -1)), F.layer_norm(x, x.shape[-2:], eps=0.0)
+    )
+
+
+@pytest.mark.parametrize(
+    "dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64]
+)
+@pytest.mark.parametrize("n_times", [1, 21])
+@pytest.mark.parametrize("scale", [robust_scale, _brainof_zscore])
+def test_scalers_flat(dtype, n_times, scale):
+    # The float32 mean of 21 copies of 123.456 rounds away from it.
+    x = torch.full((2, 3, n_times), 123.456, dtype=dtype)
+    torch.testing.assert_close(scale(x), torch.zeros_like(x), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_zscore_half_precision_runs_in_float32(dtype):
+    x = (torch.randn(2, 3, 64) * 300).to(dtype)
+    samples = x.flatten(0, 1).T.double().numpy()
+    expected = StandardScaler().fit_transform(samples).T.reshape(x.shape)
+    torch.testing.assert_close(zscore(x), torch.from_numpy(expected).to(dtype))
+    # The layer's first-sample shift would overflow in half precision.
+    x = torch.tensor([-6e4, 0.0, 6e4], dtype=dtype)
+    expected = torch.tensor([-1.2247, 0.0, 1.2247], dtype=dtype)
+    torch.testing.assert_close(ChannelScaler(zscore)(x), expected)
+
+
+def test_zscore_eps_below_float32_range():
+    x = torch.full((1, 21), 2.7)
+    torch.testing.assert_close(
+        _brainof_zscore(x, eps=1e-46), torch.zeros_like(x), rtol=0, atol=0
+    )
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_robust_scale_opposite_extremes(dtype):
+    limit = torch.finfo(dtype).max
+    x = torch.tensor([[-limit, limit]], dtype=dtype)
+    torch.testing.assert_close(robust_scale(x), torch.tensor([[-1, 1]], dtype=dtype))
+
+
+def test_zscore_single_sample():
+    x = torch.ones(1)
+    with pytest.warns(UserWarning, match="degrees of freedom"):
+        assert zscore(x, correction=1).isnan().all()
+    torch.testing.assert_close(zscore(x), torch.zeros_like(x))
+
+
+def test_robust_scale_preserves_small_variations_on_dc_offset():
+    base = torch.tensor(2.7)
+    step = torch.nextafter(base, torch.tensor(float("inf"))) - base
+    x = base + step * torch.arange(3)
+    torch.testing.assert_close(robust_scale(x), torch.tensor([-1.0, 0.0, 1.0]))
+
+
+def test_robust_scale_eps_and_dim():
+    x = torch.tensor([[0.0, 1.0, 2.0, 3.0, 100.0]])
+    torch.testing.assert_close(robust_scale(x, eps=2.0), x - 2.0)
+    expected = torch.tensor([[-1.0, -0.5, 0.0, 0.5, 49.0]])
+    torch.testing.assert_close(robust_scale(x.T, dim=0), expected.T)
+
+
+@pytest.mark.parametrize("scale", [robust_scale, zscore])
+def test_scalers_nan_is_local(scale):
+    nan = float("nan")
+    x = torch.tensor([[0, 1, 3, nan, 6, 2], [10.0] * 6, [nan] * 6], requires_grad=True)
+    first = [-1, -0.5, 0.5, nan, 2, 0] if scale is robust_scale else [nan] * 6
+    scaled = scale(x)
+    torch.testing.assert_close(
+        scaled, torch.tensor([first, [0.0] * 6, [nan] * 6]), equal_nan=True
+    )
+    if scale is robust_scale:
+        grad = torch.autograd.grad(scaled[0, 2], x)[0]
+        expected = [[0, 0.25, 0.25, 0, 0, -0.5], [0.0] * 6, [0.0] * 6]
+        torch.testing.assert_close(grad, torch.tensor(expected))
+
+
+@pytest.mark.parametrize("scale", [robust_scale, zscore])
+def test_scalers_gradient(scale):
+    values = [[0.0, 1.0, 3.0, -1.0, 9.0]]
+    if scale is zscore:
+        values.append([2.0] * 5)  # Sorting ties make the quartiles non-smooth.
+    x = torch.tensor(values, dtype=torch.float64, requires_grad=True)
+    assert torch.autograd.gradcheck(ChannelScaler(scale, eps=0.5), (x,))
+
+
+@pytest.mark.parametrize("scale", [robust_scale, zscore])
+def test_channel_scaler_script_and_dynamic_export(scale):
+    layer = ChannelScaler(scale, eps=1)
+    example = torch.randn(2, 3, 7)
+    scripted = torch.jit.script(layer)
+    exported = torch.export.export(
+        layer,
+        (example,),
+        strict=True,
+        dynamic_shapes=({2: torch.export.Dim("time", min=1, max=32)},),
+    ).module()
+    for n_times in (1, 4, 11):
+        x = torch.randn(2, 3, n_times)
+        torch.testing.assert_close(scripted(x), layer(x))
+        torch.testing.assert_close(exported(x), layer(x))
+
+
+@pytest.mark.parametrize(
+    "kwargs, error",
+    [
+        ({"method": torch.mean}, "method"),
+        ({"eps": -1}, "eps"),
+        ({"eps": float("inf")}, "eps"),
+        ({"dim": (-2, -1)}, "dim"),
+    ],
+)
+def test_channel_scaler_rejects_invalid_config(kwargs, error):
+    with pytest.raises(ValueError, match=error):
+        ChannelScaler(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "call, error",
+    [
+        (lambda x: zscore(x, eps=-1.0), "eps and min_std"),
+        (lambda x: zscore(x, min_std=float("inf")), "eps and min_std"),
+        (lambda x: zscore(x, correction=-1), "correction"),
+        (lambda x: robust_scale(x, eps=float("nan")), "eps"),
+        (lambda x: robust_scale(x[:, :0]), "at least one sample"),
+    ],
+)
+def test_scalers_reject_invalid_arguments(call, error):
+    with pytest.raises(ValueError, match=error):
+        call(torch.ones(2, 3))
+
+
+def test_channel_scaler_rejects_invalid_input():
+    for scale in (ChannelScaler(), ChannelScaler(zscore), zscore, robust_scale):
+        with pytest.raises(TypeError, match="real floating-point"):
+            scale(torch.tensor([1, 2]))
+    for x in (torch.tensor(1.0), torch.empty(2, 0)):
+        with pytest.raises(ValueError, match="at least one sample"):
+            ChannelScaler()(x)
 
 
 def test_hilbert_freq_shape_forward_fourier_true():

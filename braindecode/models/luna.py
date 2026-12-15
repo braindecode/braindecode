@@ -169,7 +169,7 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -507,7 +507,7 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         decoder_queries = channel_locations_emb + channel_emb
         return self.decoder_head(x_latent, decoder_queries)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict) -> None:
         super().__setstate__(state)
         if "_channel_location_cache" in self.__dict__:
             # Full models saved before the coordinates became a module buffer.
@@ -897,10 +897,9 @@ class _ClassificationHeadWithQueries(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Output shape:
-            [B, num_tokens, in_chans, input_dim]
+            [B, num_classes]
         Args:
-            x: [B, num_tokens+1, embed_dim]
-            channel_embeddings: [B, in_chans, embed_dim]
+            x: [B, num_patches, embed_dim * num_queries]
         """
         B, num_patches, embed_dim = x.shape
         decoder_queries = self.learned_agg.repeat(x.shape[0], 1, 1)

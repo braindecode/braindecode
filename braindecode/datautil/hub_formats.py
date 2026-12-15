@@ -147,7 +147,7 @@ def load_from_zarr(
     input_path: Union[str, Path],
     preload: bool = True,
     ids_to_load: Optional[List[int]] = None,
-):
+) -> BaseConcatDataset:
     """Load BaseConcatDataset from Zarr format.
 
     Zarr is the format used for braindecode Hub datasets, providing
@@ -197,7 +197,7 @@ def load_from_zarr(
 # =============================================================================
 
 
-def get_format_info(dataset: "BaseConcatDataset") -> Dict:
+def get_format_info(dataset: BaseConcatDataset) -> Dict:
     """Get dataset information for Hub metadata.
 
     Validates that all datasets in the concat have uniform properties

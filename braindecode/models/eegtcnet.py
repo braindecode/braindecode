@@ -83,12 +83,12 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Signal related parameters
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         # Model parameters
         activation: type[nn.Module] = nn.ELU,
         depth_multiplier: int = 2,
@@ -103,7 +103,7 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
         drop_prob_tcn: float | None = None,
         tcn_batch_norm: bool = True,
         act_after_temporal_bn: bool = False,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

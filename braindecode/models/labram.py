@@ -203,38 +203,38 @@ class Labram(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_times=None,
-        n_outputs=None,
-        chs_info=None,
-        n_chans=None,
-        sfreq=None,
-        input_window_seconds=None,
-        patch_size=200,
-        learned_patcher=False,
-        embed_dim=200,
-        conv_in_channels=1,
-        conv_out_channels=8,
-        num_layers=12,
-        num_heads=10,
-        mlp_ratio=4.0,
-        qkv_bias=False,
+        n_times: int | None = None,
+        n_outputs: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_chans: int | None = None,
+        sfreq: float | None = None,
+        input_window_seconds: float | None = None,
+        patch_size: int = 200,
+        learned_patcher: bool = False,
+        embed_dim: int = 200,
+        conv_in_channels: int = 1,
+        conv_out_channels: int = 8,
+        num_layers: int = 12,
+        num_heads: int = 10,
+        mlp_ratio: float = 4.0,
+        qkv_bias: bool = False,
         qk_norm: type[nn.Module] = nn.LayerNorm,
-        qk_scale=None,
-        drop_prob=0.0,
-        attn_drop_prob=0.0,
-        drop_path_prob=0.0,
+        qk_scale: float | None = None,
+        drop_prob: float = 0.0,
+        attn_drop_prob: float = 0.0,
+        drop_path_prob: float = 0.0,
         norm_layer: type[nn.Module] = nn.LayerNorm,
-        init_values=0.1,
-        use_abs_pos_emb=True,
-        use_mean_pooling=True,
-        init_scale=0.001,
-        neural_tokenizer=True,
-        attn_head_dim=None,
+        init_values: float = 0.1,
+        use_abs_pos_emb: bool = True,
+        use_mean_pooling: bool = True,
+        init_scale: float = 0.001,
+        neural_tokenizer: bool = True,
+        attn_head_dim: int | None = None,
         activation: type[nn.Module] = nn.GELU,
-        on_non_divisible="pad",
+        on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -455,7 +455,7 @@ class Labram(EEGModuleMixin, nn.Module):
         self.apply(init_weights_)
         self.fix_init_weight_and_init_embedding()
 
-    def fix_init_weight_and_init_embedding(self):
+    def fix_init_weight_and_init_embedding(self) -> None:
         """
         Fix the initial weight and the initial embedding.
         Initializing with truncated normal distribution.
@@ -477,7 +477,7 @@ class Labram(EEGModuleMixin, nn.Module):
             self.final_layer.weight.data.mul_(self.init_scale)
             self.final_layer.bias.data.mul_(self.init_scale)
 
-    def get_num_layers(self):
+    def get_num_layers(self) -> int:
         """
         Convenience method to get the number of layers in the model.
         """
@@ -485,12 +485,12 @@ class Labram(EEGModuleMixin, nn.Module):
 
     def forward_features(
         self,
-        x,
-        input_chans,
+        x: torch.Tensor,
+        input_chans: torch.Tensor,
         return_patch_tokens: bool = False,
         return_all_tokens: bool = False,
         ch_mask: Optional[torch.Tensor] = None,
-    ):
+    ) -> torch.Tensor:
         """
         Forward the features of the model.
 
@@ -726,7 +726,7 @@ class Labram(EEGModuleMixin, nn.Module):
         x = self.final_layer(x)
         return x
 
-    def get_classifier(self):
+    def get_classifier(self) -> nn.Module:
         """
         Get the classifier of the model.
 
@@ -737,7 +737,7 @@ class Labram(EEGModuleMixin, nn.Module):
         """
         return self.final_layer
 
-    def reset_classifier(self, n_outputs):
+    def reset_classifier(self, n_outputs: int) -> None:
         """
         Reset the classifier with the new number of classes.
 
@@ -755,7 +755,7 @@ class Labram(EEGModuleMixin, nn.Module):
                 {"final_layer.weight", "final_layer.bias"}
             )
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
         self.reset_classifier(n_outputs)
@@ -893,11 +893,11 @@ class _SegmentPatch(nn.Module):
     to learn the segmentation; the input shape is:
     (Batch, Number of Channels, number of times points).
 
-    We apply a 2D convolution with kernel size of (1, patch_size)
-    and a stride of (1, patch_size).
+    We apply a 1D convolution with kernel size ``patch_size``
+    and stride ``patch_size``.
 
     The results output shape will be:
-    (Batch, Number of Channels, Number of patches, patch size).
+    (Batch, Number of Channels, Number of patches, emb_dim).
 
     This way, we learned a convolution to segment the input shape.
 
@@ -908,13 +908,20 @@ class _SegmentPatch(nn.Module):
     ----------
     n_times: int (default=2000)
         Number of temporal components of the input tensor.
-    in_chans: int (default=1)
+    patch_size: int (default=200)
+        Size of the patch, default is 1-seconds with 200Hz.
+    n_chans: int (default=1)
         number of electrodes of the EEG signal
     emb_dim: int (default=200)
         Number of n_output to be used in the convolution, here,
         we used the same as patch_size.
-    patch_size: int (default=200)
-        Size of the patch, default is 1-seconds with 200Hz.
+    learned_patcher: bool (default=True)
+        If False, the patches are cut without the convolution and the last
+        dimension of the output is ``patch_size``.
+    on_non_divisible: str (default="pad")
+        What to do when ``n_times`` is not a multiple of ``patch_size``, see
+        :class:`~braindecode.modules.PatchTokenizer`.
+
     Returns
     -------
     x_patched: torch.Tensor
@@ -968,12 +975,12 @@ class _SegmentPatch(nn.Module):
 
         Parameters
         ----------
-        X: Tensor
+        x: Tensor
             [batch, n_chans, n_times]
 
         Returns
         -------
-        X_patch: Tensor
+        x: Tensor
             [batch, n_chans, n_patchs, emb_dim] if ``learned_patcher``, else
             [batch, n_chans, n_patchs, patch_size], where ``n_patchs`` is
             ``ceil(n_times / patch_size)`` for ``on_non_divisible="pad"`` and

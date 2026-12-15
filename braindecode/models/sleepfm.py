@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Hashable, Sequence
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Self
 
 import torch
 from torch import nn
@@ -129,12 +130,12 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         patch_size: int = 640,
         embed_dim: int = 128,
         num_heads: int = 8,
@@ -195,7 +196,7 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self._min_n_times = 1 if self.on_non_divisible == "pad" else self.patch_size
 
     @classmethod
-    def from_pretrained(cls, *args, **kwargs):
+    def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
         """Load the encoder; the repo defaults to ``"braindecode/SleepFM"``."""
         if not args and kwargs.get("pretrained_model_name_or_path") is None:
             kwargs["pretrained_model_name_or_path"] = "braindecode/SleepFM"
@@ -296,7 +297,7 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             return out
         return self.final_layer(pooled)
 
-    def reset_head(self, n_outputs: int):
+    def reset_head(self, n_outputs: int) -> Self:
         """Replace the trial-level output layer."""
         self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.embed_dim, n_outputs)
@@ -429,12 +430,12 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         channel_modalities: Sequence[Hashable] | None = None,
         patch_size: int = 640,
         embed_dim: int = 128,
@@ -524,11 +525,11 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     @classmethod
     def from_pretrained(
         cls,
-        *args,
-        encoder_model_name_or_path=None,
-        encoder_revision=None,
-        **kwargs,
-    ):
+        *args: Any,
+        encoder_model_name_or_path: str | Path | None = None,
+        encoder_revision: str | None = None,
+        **kwargs: Any,
+    ) -> Self:
         """Load the released stager; the repo defaults to ``"braindecode/SleepFMStager"``.
 
         Older revisions of that mirror hold only the tokenizer and the head;
@@ -676,7 +677,7 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             return out
         return self.final_layer(features).transpose(1, 2)  # (batch, cls, patch)
 
-    def reset_head(self, n_outputs: int):
+    def reset_head(self, n_outputs: int) -> Self:
         """Replace the patch-wise output layer."""
         self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.embed_dim, n_outputs)

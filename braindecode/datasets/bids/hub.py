@@ -27,6 +27,8 @@ The format follows a BIDS-inspired sourcedata structure:
 #
 # License: BSD (3-clause)
 
+from __future__ import annotations
+
 import contextlib
 import copy
 import json
@@ -34,7 +36,7 @@ import logging
 import tempfile
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Optional, Union
+from typing import Any, List, Optional, Union
 from uuid import uuid4
 
 import mne
@@ -43,12 +45,10 @@ import pandas as pd
 import scipy
 from mne.utils import _soft_import
 
-if TYPE_CHECKING:
-    from ..base import BaseDataset
-
 import braindecode
 
 # Import registry for dynamic class lookup (avoids circular imports)
+from .. import base
 from ..registry import get_dataset_class, get_dataset_type
 
 # Hub format and validation utilities
@@ -124,7 +124,7 @@ class HubDatasetMixin:
     >>> dataset = BaseConcatDataset.pull_from_hub("username/nmt-dataset")
     """
 
-    datasets: List["BaseDataset"]  # Attribute provided by inheriting class
+    datasets: List[base.BaseDataset]  # Attribute provided by inheriting class
 
     def push_to_hub(
         self,
@@ -136,7 +136,7 @@ class HubDatasetMixin:
         pipeline_name: str = "braindecode",
         chunk_size: int = 5_000_000,
         local_cache_dir: str | Path | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> str:
         """
         Upload the dataset to the Hugging Face Hub in BIDS-like Zarr format.
@@ -412,7 +412,7 @@ class HubDatasetMixin:
             f.write(readme_content)
 
     def _save_bids_sidecar_files(
-        self, bids_layout: "hub_format.BIDSSourcedataLayout"
+        self, bids_layout: hub_format.BIDSSourcedataLayout
     ) -> None:
         """Save BIDS-compliant sidecar files for each recording.
 
@@ -505,8 +505,8 @@ class HubDatasetMixin:
         cache_dir: Optional[Union[str, Path]] = None,
         force_download: bool = False,
         revision: str | None = None,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> base.BaseConcatDataset:
         """
         Load a dataset from the Hugging Face Hub.
 

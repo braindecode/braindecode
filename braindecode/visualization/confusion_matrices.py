@@ -2,27 +2,31 @@
 #
 # License: BSD (3-clause)
 
+from collections.abc import Sequence
+from typing import Any
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import cm
+from matplotlib.figure import Figure
 
 
 def plot_confusion_matrix(
-    confusion_mat,
-    class_names=None,
-    figsize=None,
-    colormap=cm.bwr,
-    textcolor="black",
-    vmin=None,
-    vmax=None,
-    fontweight="normal",
-    rotate_row_labels=90,
-    rotate_col_labels=0,
-    with_f1_score=False,
-    norm_axes=(0, 1),
-    rotate_precision=False,
-    class_names_fontsize=12,
-):
+    confusion_mat: np.ndarray,
+    class_names: Sequence[str] | None = None,
+    figsize: tuple[float, float] | None = None,
+    colormap: Any = cm.bwr,
+    textcolor: str = "black",
+    vmin: float | None = None,
+    vmax: float | None = None,
+    fontweight: str = "normal",
+    rotate_row_labels: int = 90,
+    rotate_col_labels: int = 0,
+    with_f1_score: bool = False,
+    norm_axes: Sequence[int] = (0, 1),
+    rotate_precision: bool = False,
+    class_names_fontsize: int = 12,
+) -> Figure:
     """
 
     Generates a confusion matrix with additional precision and sensitivity metrics as in [1]_.

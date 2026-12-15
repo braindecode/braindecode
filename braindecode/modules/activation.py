@@ -1,3 +1,5 @@
+from typing import Any
+
 import torch
 from torch import Tensor, nn
 
@@ -20,7 +22,7 @@ class Square(nn.Module):
     torch.Size([2, 3])
     """
 
-    def forward(self, x) -> Tensor:
+    def forward(self, x: torch.Tensor) -> Tensor:
         return x * x
 
 
@@ -48,11 +50,11 @@ class SafeLog(nn.Module):
 
     """
 
-    def __init__(self, epsilon: float = 1e-6):
+    def __init__(self, epsilon: float = 1e-6) -> None:
         super().__init__()
         self.epsilon = epsilon
 
-    def forward(self, x) -> Tensor:
+    def forward(self, x: torch.Tensor) -> Tensor:
         """
         Forward pass of the SafeLog module.
 
@@ -92,7 +94,7 @@ class LogActivation(nn.Module):
     torch.Size([2, 3])
     """
 
-    def __init__(self, epsilon: float = 1e-6, *args, **kwargs):
+    def __init__(self, epsilon: float = 1e-6, *args: Any, **kwargs: Any) -> None:
         """
         Parameters
         ----------
@@ -145,7 +147,7 @@ class GatedLinearUnit(nn.Module):
     torch.Size([2, 10, 8])
     """
 
-    def __init__(self, activation: type[nn.Module] = nn.GELU):
+    def __init__(self, activation: type[nn.Module] = nn.GELU) -> None:
         super().__init__()
         self.activation = activation()
 
