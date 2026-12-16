@@ -101,15 +101,25 @@ def _load_windows_from_file(
     path: Path, sfreq: float, window_samples: int
 ) -> np.ndarray | None:
     """Apply EEG-X native_signal_v1 preprocessing and return (N, 19, T) float32 windows."""
-    raw = mne.io.read_raw(path, preload=True, verbose="ERROR")
+    try:
+        raw = mne.io.read_raw(path, preload=True, verbose="ERROR")
+    except Exception as exc:
+        print(f"Skipping unreadable file {path.name}: {exc}")
+        return None
     name_map = {_clean_ch_name(ch): ch for ch in raw.ch_names}
     picks = [name_map[ch.upper()] for ch in TUH_19 if ch.upper() in name_map]
     if len(picks) != len(TUH_19):
         return None
-    raw.pick(picks)
+    # pick() keeps original order in MNE; reorder_channels() aligns to TUH_19.
+    raw.pick(picks).reorder_channels(picks)
+    if raw.info["sfreq"] > sfreq + 1e-3:
+        raw.resample(sfreq, verbose="ERROR")
+    nyq = raw.info["sfreq"] / 2.0
+    if nyq <= 1.0:
+        return None
     raw.filter(
         l_freq=0.5,
-        h_freq=45.0,
+        h_freq=min(45.0, nyq - 0.5),
         method="fir",
         fir_window="hamming",
         phase="zero",
@@ -120,7 +130,7 @@ def _load_windows_from_file(
     if not math.isclose(raw.info["sfreq"], sfreq, rel_tol=1e-4):
         raw.resample(sfreq, verbose="ERROR")
     data = raw.get_data().astype(np.float64, copy=False)  # (19, total_samples)
-    if data.shape[1] < window_samples:
+    if data.shape[1] < window_samples or not np.isfinite(data).all():
         return None
     mean = data.mean(axis=1, keepdims=True)
     std = np.maximum(data.std(axis=1, ddof=0, keepdims=True), 1e-6)
@@ -133,7 +143,7 @@ def _load_windows_from_file(
 
 
 class TUABWindowDataset(Dataset):
-    """In-memory or cached window dataset over a subject split."""
+    """Memmap-backed window dataset over a subject split (constant RAM at 3,714 subjects)."""
 
     def __init__(
         self,
@@ -141,8 +151,10 @@ class TUABWindowDataset(Dataset):
         sfreq: float,
         window_samples: int,
         max_windows_per_file: int = 0,
+        cache_prefix: Path | None = None,
     ) -> None:
-        xs, ys = [], []
+        x_chunks, y_chunks = [], []
+        n_total = 0
         for _, label, files in subjects:
             for path in files:
                 win = _load_windows_from_file(path, sfreq, window_samples)
@@ -150,18 +162,40 @@ class TUABWindowDataset(Dataset):
                     continue
                 if max_windows_per_file > 0:
                     win = win[:max_windows_per_file]
-                xs.append(win)
-                ys.append(np.full(len(win), label, dtype=np.int64))
-        if not xs:
+                x_chunks.append(win)
+                y_chunks.append(np.full(len(win), label, dtype=np.int64))
+                n_total += len(win)
+        if n_total == 0:
             raise RuntimeError("No valid 19-channel TUAB windows loaded for split.")
-        self.x = np.concatenate(xs, axis=0)
-        self.y = np.concatenate(ys, axis=0)
+        self.y = np.concatenate(y_chunks, axis=0)
+        if cache_prefix is not None:
+            cache_prefix.parent.mkdir(parents=True, exist_ok=True)
+            mm_path = cache_prefix.with_suffix(".dat")
+            mm = np.memmap(
+                mm_path,
+                dtype=np.float32,
+                mode="w+",
+                shape=(n_total, len(TUH_19), window_samples),
+            )
+            offset = 0
+            for chunk in x_chunks:
+                mm[offset : offset + len(chunk)] = chunk
+                offset += len(chunk)
+            mm.flush()
+            self.x: np.ndarray = np.memmap(
+                mm_path,
+                dtype=np.float32,
+                mode="r",
+                shape=(n_total, len(TUH_19), window_samples),
+            )
+        else:
+            self.x = np.concatenate(x_chunks, axis=0)
 
     def __len__(self) -> int:
         return len(self.y)
 
     def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
-        return torch.from_numpy(self.x[idx]), int(self.y[idx])
+        return torch.from_numpy(np.array(self.x[idx], copy=True)), int(self.y[idx])
 
 
 class SoftDiCTLoss(nn.Module):
@@ -410,21 +444,34 @@ def pretrain(args: argparse.Namespace) -> Path:
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     window_samples = int(round(args.window_seconds * args.sfreq))
 
-    records = _discover_subjects(args.abnormal_root, 1) + _discover_subjects(
-        args.healthy_root, 0
-    )
+    abnormal = _discover_subjects(args.abnormal_root, 1)
+    healthy = _discover_subjects(args.healthy_root, 0)
     if args.max_subjects > 0:
-        records = records[: args.max_subjects]
+        half = args.max_subjects // 2
+        abnormal = abnormal[:half]
+        healthy = healthy[: args.max_subjects - half]
+    records = abnormal + healthy
     train_subs, val_subs, test_subs = _split_subjects(records, args.seed)
     print(
         f"Subjects: train={len(train_subs)} val={len(val_subs)} test={len(test_subs)}"
     )
 
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = out_dir / "window_cache"
     train_ds = TUABWindowDataset(
-        train_subs, args.sfreq, window_samples, args.max_windows_per_file
+        train_subs,
+        args.sfreq,
+        window_samples,
+        args.max_windows_per_file,
+        cache_prefix=cache_dir / "train",
     )
     val_ds = TUABWindowDataset(
-        val_subs, args.sfreq, window_samples, args.max_windows_per_file
+        val_subs,
+        args.sfreq,
+        window_samples,
+        args.max_windows_per_file,
+        cache_prefix=cache_dir / "val",
     )
     print(f"Windows: train={len(train_ds)} val={len(val_ds)}")
 
