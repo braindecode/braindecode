@@ -35,14 +35,12 @@ from torch.utils.data import DataLoader, Dataset
 from braindecode.functional import (
     scaled_dot_product_attention,
     sinusoidal_positional_encoding,
-    spectral_input,
 )
 from braindecode.models import EEGX
 from braindecode.models.eegx import _MONTAGES, _ContextLayer, _standard_1005_bank
 from braindecode.modules import FeedForwardBlock
 from braindecode.modules.channels import _ALIASES
 from braindecode.modules.layers import RMSNorm
-from braindecode.util import resolve_montage_name
 
 TUH_19 = list(_MONTAGES["tuh"])
 EEG_EXTS = (".edf", ".bdf", ".vhdr", ".set", ".fif")
@@ -533,67 +531,40 @@ EEGX_NEURALBENCH_OVERRIDES: dict[str, object] = {
 
 
 class EEGXNeuralBenchAdapter(nn.Module):
-    """Wrap a pretrained ``braindecode.models.EEGX`` backbone for NeuralBench.
+    """Slim NeuralBench wrapper around ``braindecode.models.EEGX``.
 
-    Accepts arbitrary channel counts, window lengths (right-padded to a multiple
-    of ``patch_size``), ``channel_positions`` ``(B, C, 3)`` in MNI meters, and
-    optional ``ch_names``. Returns ``(B, n_patches * n_chans, embed_dim)``.
+    Delegates directly to ``encoder(x, return_features=True)["features"]``
+    after right-padding time to ``patch_size`` and mapping arbitrary montages
+    onto ``standard_1005`` indices (by ``ch_names`` or nearest 3D coordinate).
     """
 
-    def __init__(self, encoder: EEGX, spatial_freq_base: float = 5.0) -> None:
+    def __init__(self, encoder: EEGX) -> None:
         super().__init__()
         self.encoder = encoder
-        self.spatial_freq_base = spatial_freq_base
-        bank_names, _ = _standard_1005_bank()
-        self._bank_index = {name.upper(): idx for idx, name in enumerate(bank_names)}
-        ch_pos = mne.channels.make_standard_montage(
-            resolve_montage_name("standard_1005")
-        ).get_positions()["ch_pos"]
-        raw_pos = np.asarray([ch_pos[name] for name in bank_names], dtype=np.float64)
-        center = raw_pos.mean(axis=0)
-        radius = float(np.linalg.norm(raw_pos - center, axis=-1).max())
+        bank_names, bank_xyz = _standard_1005_bank()
+        self._bank_index = {name.upper(): i for i, name in enumerate(bank_names)}
         self.register_buffer(
-            "_coord_center", torch.as_tensor(center, dtype=torch.float32)
+            "_bank_xyz", torch.as_tensor(bank_xyz, dtype=torch.float32)
         )
-        self.register_buffer("_coord_radius", torch.tensor(radius, dtype=torch.float32))
 
-    def _encode_xyz(self, coords: torch.Tensor, dim: int) -> torch.Tensor:
-        """Encode unit-sphere-normalized 3D coordinates ``(..., 3)`` to ``(..., dim)``."""
-        k = dim // 6
-        freqs = self.spatial_freq_base ** (
-            -torch.linspace(0.0, 1.0, k, device=coords.device, dtype=torch.float64)
-        )
-        phases = coords.to(torch.float64).unsqueeze(-2) * freqs[:, None]
-        feats = torch.stack((phases.sin(), phases.cos()), dim=-1).flatten(-3)
-        return F.pad(feats / math.sqrt(3 * k), (0, dim - 6 * k)).to(coords.dtype)
-
-    def _spatial_tokens(
+    def _resolve_indices(
         self,
         n_chans: int,
-        batch: int,
-        device: torch.device,
-        dtype: torch.dtype,
         channel_positions: torch.Tensor | None,
         ch_names: list[str] | None,
-    ) -> torch.Tensor:
-        tok = self.encoder.tokenizer
-        bank = tok.spatial_encoding.to(device=device, dtype=dtype)
-        # Fallback encoding from continuous 3D coordinates when provided.
+    ) -> tuple[int, ...]:
+        fallback: list[int] = [0] * n_chans
         if channel_positions is not None:
-            pos = channel_positions.to(device=device, dtype=torch.float32)
-            norm_pos = (pos - self._coord_center) / self._coord_radius
-            spatial = self._encode_xyz(norm_pos, tok.embed_dim).to(dtype)  # (B, C, D)
-        else:
-            spatial = torch.zeros(
-                batch, n_chans, tok.embed_dim, device=device, dtype=dtype
-            )
-        if ch_names is not None:
-            for c, raw_name in enumerate(ch_names[:n_chans]):
-                key = _clean_ch_name(raw_name.split("-")[0])
-                idx = self._bank_index.get(key)
-                if idx is not None:
-                    spatial[:, c] = bank[idx]
-        return spatial
+            pos = channel_positions[0].to(self._bank_xyz)
+            pos = pos - pos.mean(dim=0, keepdim=True)
+            pos = pos / pos.norm(dim=-1).max().clamp(min=1e-6)
+            fallback = torch.cdist(pos, self._bank_xyz).argmin(dim=-1).tolist()
+        if ch_names is None:
+            return tuple(fallback)
+        return tuple(
+            self._bank_index.get(_clean_ch_name(n.split("-")[0]), fallback[i])
+            for i, n in enumerate(ch_names[:n_chans])
+        )
 
     def forward(
         self,
@@ -602,52 +573,24 @@ class EEGXNeuralBenchAdapter(nn.Module):
         ch_names: list[str] | None = None,
     ) -> torch.Tensor:
         tok = self.encoder.tokenizer
-        pad = (-x.shape[-1]) % tok.patch_size
-        if x.shape[-1] < tok.patch_size:
-            pad = tok.patch_size - x.shape[-1]
+        pad = max(tok.patch_size - x.shape[-1], (-x.shape[-1]) % tok.patch_size)
         if pad:
             x = F.pad(x, (0, pad))
-        patches = x.unfold(-1, tok.patch_size, tok.stride).permute(0, 2, 1, 3)
-        batch, n_patches, n_chans, _ = patches.shape
-        raw_tokens = tok.raw_projection(patches)
-        spec_in = spectral_input(patches)
-        window = tok.stft_window.to(device=spec_in.device, dtype=spec_in.dtype)
-        rows = (spec_in * window).contiguous().flatten().view(-1, tok.patch_size)
-        spectrum = torch.fft.fft(
-            rows.to(torch.promote_types(rows.dtype, torch.complex64)), norm="ortho"
+        prev = tok.channel_indices
+        tok.channel_indices = self._resolve_indices(
+            x.shape[1], channel_positions, ch_names
         )
-        mag = (
-            spectrum[:, : tok.patch_size // 2 + 1]
-            .abs()
-            .to(x)
-            .view(batch, n_patches, n_chans, tok.patch_size // 2 + 1)
-        )
-        spec_tokens = tok.spectral_projection(mag)
-        spatial = self._spatial_tokens(
-            n_chans, batch, x.device, x.dtype, channel_positions, ch_names
-        )
-        temporal = sinusoidal_positional_encoding(
-            n_patches,
-            tok.embed_dim,
-            base=tok.temporal_freq_base,
-            device=x.device,
-            dtype=x.dtype,
-        )
-        tokens = (
-            raw_tokens
-            + spec_tokens
-            + spatial.unsqueeze(1)
-            + temporal.unsqueeze(0).unsqueeze(2)
-        ).reshape(batch, n_patches * n_chans, tok.embed_dim)
-        return self.encoder.encoder(tok.norm(tokens))
+        try:
+            return self.encoder.encoder(tok(x))
+        finally:
+            tok.channel_indices = prev
 
 
 def evaluate_with_neuralbench(enc_dir: Path, args: argparse.Namespace) -> None:
-    """Run NeuralBench shape check and (unless check-only) benchmark evaluation."""
+    """Shape-check and evaluate a saved EEGX checkpoint with NeuralBench."""
     from neuralbench import check_model, evaluate_model
 
-    encoder = EEGX.from_pretrained(enc_dir, strict=True)
-    adapter = EEGXNeuralBenchAdapter(encoder)
+    adapter = EEGXNeuralBenchAdapter(EEGX.from_pretrained(enc_dir, strict=True))
     tasks: str | list[str] = (
         args.neuralbench_task[0]
         if len(args.neuralbench_task) == 1
@@ -655,9 +598,8 @@ def evaluate_with_neuralbench(enc_dir: Path, args: argparse.Namespace) -> None:
     )
     check_df = check_model(adapter, "eeg", tasks, overrides=EEGX_NEURALBENCH_OVERRIDES)
     print(check_df.to_string(index=False))
-    bad = check_df[check_df["status"] != "ok"]
-    if not bad.empty:
-        raise RuntimeError(f"NeuralBench check_model failed on {len(bad)} probe(s).")
+    if (check_df["status"] != "ok").any():
+        raise RuntimeError("NeuralBench check_model failed.")
     if args.neuralbench_check_only:
         return
     scores = evaluate_model(
@@ -667,8 +609,6 @@ def evaluate_with_neuralbench(enc_dir: Path, args: argparse.Namespace) -> None:
         name=args.neuralbench_name,
         overrides=EEGX_NEURALBENCH_OVERRIDES,
         downstream_wrapper=args.neuralbench_wrapper,
-        download=not args.no_neuralbench_download,
-        prepare=not args.no_neuralbench_prepare,
         cluster=args.neuralbench_cluster,
         debug=args.neuralbench_debug,
     )
@@ -676,8 +616,6 @@ def evaluate_with_neuralbench(enc_dir: Path, args: argparse.Namespace) -> None:
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     scores.to_csv(out_csv, index=False)
     print(f"Saved NeuralBench scores ({len(scores)} rows) to {out_csv}")
-    if not scores.empty:
-        print(scores.to_string(index=False))
 
 
 def parse_args() -> argparse.Namespace:
@@ -685,12 +623,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--abnormal-root", type=Path, default=DEFAULT_ABNORMAL)
     p.add_argument("--healthy-root", type=Path, default=DEFAULT_HEALTHY)
     p.add_argument("--output-dir", type=Path, default=Path("eegx_tuab_release"))
-    p.add_argument(
-        "--eval-only",
-        type=Path,
-        default=None,
-        help="Skip pretraining and evaluate this saved EEGX dir.",
-    )
+    p.add_argument("--eval-only", type=Path, default=None)
     p.add_argument("--embed-dim", type=int, default=64)
     p.add_argument("--n-layers", type=int, default=8)
     p.add_argument("--n-heads", type=int, default=8)
@@ -710,26 +643,14 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--num-workers", type=int, default=0)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--cpu", action="store_true")
-    # NeuralBench evaluation harness options
-    p.add_argument(
-        "--neuralbench-task",
-        nargs="+",
-        default=[],
-        help="NeuralBench EEG task(s) or suite (e.g. lite, pathology, motor_imagery, all).",
-    )
+    p.add_argument("--neuralbench-task", nargs="+", default=[])
     p.add_argument("--neuralbench-name", default="eegx-v2-tuab")
-    p.add_argument(
-        "--neuralbench-wrapper",
-        default="ft_mean_linear",
-        help="NeuralBench downstream preset (e.g. frozen_mean_linear, ft_mean_linear, lpft_no-agg_attentive).",
-    )
+    p.add_argument("--neuralbench-wrapper", default="ft_mean_linear")
     p.add_argument(
         "--neuralbench-cluster", default=None, choices=[None, "auto", "slurm"]
     )
     p.add_argument("--neuralbench-check-only", action="store_true")
     p.add_argument("--neuralbench-debug", action="store_true")
-    p.add_argument("--no-neuralbench-download", action="store_true")
-    p.add_argument("--no-neuralbench-prepare", action="store_true")
     return p.parse_args()
 
 
