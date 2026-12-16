@@ -235,6 +235,26 @@ def test_create_from_mne_epochs_mapping(epochs_for_params, mapping, expected_tar
     assert set(targets) == set(expected_targets)
 
 
+def test_create_from_mne_epochs_mapping_by_event_name(epochs_for_params):
+    """Mapping keys can be event names, as in create_from_mne_raw."""
+    epochs = mne.EpochsArray(
+        epochs_for_params.get_data(),
+        epochs_for_params.info,
+        events=epochs_for_params.events,
+        event_id={"left": 1, "right": 2},
+        baseline=None,
+    )
+    windows_ds = create_from_mne_epochs(
+        [epochs],
+        window_size_samples=50,
+        window_stride_samples=50,
+        drop_last_window=True,
+        mapping={"left": 0, "right": 1},
+    )
+    targets = [ds.windows.metadata["target"].iloc[0] for ds in windows_ds.datasets]
+    assert targets == [0, 1]
+
+
 def test_create_from_mne_epochs_descriptions_length_mismatch(epochs_for_params):
     """Test that mismatched descriptions length raises ValueError."""
     with pytest.raises(ValueError, match="has to match"):
