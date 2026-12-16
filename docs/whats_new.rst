@@ -79,6 +79,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
+  (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
+  (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
@@ -303,13 +306,6 @@ Code health
 - Twelve model docstrings (BIOT, CBraMod, CodeBrain, EEGPT, SPARCNet and others) now document every
   constructor argument, and a test fails when a model adds one without documenting it
   (:gh:`1829` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
-
-Bugs
-====
-
-- :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
-  (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
-  (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
 
 
 Current 2.1.0 (2026-11-23)

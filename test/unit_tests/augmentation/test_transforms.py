@@ -654,19 +654,23 @@ def test_sensors_rotation_functional():
 
 
 def test_sensors_rotation_float32_positions():
-    """Float32 positions work with the float64 angles the transform samples."""
+    """Float32 positions work and match float64 positions under the same seed."""
     positions = torch.as_tensor(
         _get_standard_10_20_positions(ordered_ch_names=["C4", "C3"]),
         dtype=torch.float32,
     )
-    transform = SensorsRotation(
-        probability=1.0, sensors_positions_matrix=positions, random_state=0
-    )
     X = torch.randn(3, 2, 50)
+    y = torch.zeros(3)
 
-    transformed_X, _ = transform(X, torch.zeros(3))
+    transformed_X, _ = SensorsRotation(
+        probability=1.0, sensors_positions_matrix=positions, random_state=0
+    )(X, y)
+    expected_X, _ = SensorsRotation(
+        probability=1.0, sensors_positions_matrix=positions.double(), random_state=0
+    )(X, y)
 
     assert transformed_X.shape == X.shape
+    torch.testing.assert_close(transformed_X, expected_X)
 
 
 @pytest.mark.parametrize(
