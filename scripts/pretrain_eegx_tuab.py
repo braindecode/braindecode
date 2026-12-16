@@ -37,7 +37,7 @@ from braindecode.functional import (
     sinusoidal_positional_encoding,
 )
 from braindecode.models import EEGX
-from braindecode.models.eegx import _MONTAGES, _ContextLayer, _standard_1005_bank
+from braindecode.models.eegx import _MONTAGES, _ContextLayer
 from braindecode.modules import FeedForwardBlock
 from braindecode.modules.channels import _ALIASES
 from braindecode.modules.layers import RMSNorm
@@ -530,67 +530,12 @@ EEGX_NEURALBENCH_OVERRIDES: dict[str, object] = {
 }
 
 
-class EEGXNeuralBenchAdapter(nn.Module):
-    """Slim NeuralBench wrapper around ``braindecode.models.EEGX``.
-
-    Delegates directly to ``encoder(x, return_features=True)["features"]``
-    after right-padding time to ``patch_size`` and mapping arbitrary montages
-    onto ``standard_1005`` indices (by ``ch_names`` or nearest 3D coordinate).
-    """
-
-    def __init__(self, encoder: EEGX) -> None:
-        super().__init__()
-        self.encoder = encoder
-        bank_names, bank_xyz = _standard_1005_bank()
-        self._bank_index = {name.upper(): i for i, name in enumerate(bank_names)}
-        self.register_buffer(
-            "_bank_xyz", torch.as_tensor(bank_xyz, dtype=torch.float32)
-        )
-
-    def _resolve_indices(
-        self,
-        n_chans: int,
-        channel_positions: torch.Tensor | None,
-        ch_names: list[str] | None,
-    ) -> tuple[int, ...]:
-        fallback: list[int] = [0] * n_chans
-        if channel_positions is not None:
-            pos = channel_positions[0].to(self._bank_xyz)
-            pos = pos - pos.mean(dim=0, keepdim=True)
-            pos = pos / pos.norm(dim=-1).max().clamp(min=1e-6)
-            fallback = torch.cdist(pos, self._bank_xyz).argmin(dim=-1).tolist()
-        if ch_names is None:
-            return tuple(fallback)
-        return tuple(
-            self._bank_index.get(_clean_ch_name(n.split("-")[0]), fallback[i])
-            for i, n in enumerate(ch_names[:n_chans])
-        )
-
-    def forward(
-        self,
-        x: torch.Tensor,
-        channel_positions: torch.Tensor | None = None,
-        ch_names: list[str] | None = None,
-    ) -> torch.Tensor:
-        tok = self.encoder.tokenizer
-        pad = max(tok.patch_size - x.shape[-1], (-x.shape[-1]) % tok.patch_size)
-        if pad:
-            x = F.pad(x, (0, pad))
-        prev = tok.channel_indices
-        tok.channel_indices = self._resolve_indices(
-            x.shape[1], channel_positions, ch_names
-        )
-        try:
-            return self.encoder.encoder(tok(x))
-        finally:
-            tok.channel_indices = prev
-
-
 def evaluate_with_neuralbench(enc_dir: Path, args: argparse.Namespace) -> None:
     """Shape-check and evaluate a saved EEGX checkpoint with NeuralBench."""
     from neuralbench import check_model, evaluate_model
+    from neuraltrain.models import BrainDecodeAdapter
 
-    adapter = EEGXNeuralBenchAdapter(EEGX.from_pretrained(enc_dir, strict=True))
+    adapter = BrainDecodeAdapter(EEGX.from_pretrained(enc_dir, strict=True))
     tasks: str | list[str] = (
         args.neuralbench_task[0]
         if len(args.neuralbench_task) == 1
