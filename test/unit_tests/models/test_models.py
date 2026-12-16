@@ -7105,6 +7105,18 @@ def test_atms_subject_token_per_sample(scripted):
     assert torch.equal(out[2:], shared[2:])
 
 
+def test_atms_subject_embedding_gradients():
+    """Gradients flow only to referenced subject_embedding rows and shared_subject_token."""
+    model = _atms(n_subjects=2)
+    x = torch.randn(3, 4, 50)
+    model(x, subject_ids=torch.tensor([0, 2, -1])).sum().backward()
+    assert model.subject_embedding.weight.grad is not None
+    assert model.subject_embedding.weight.grad[0].abs().sum() > 0
+    assert model.subject_embedding.weight.grad[1].abs().sum() == 0
+    assert model.shared_subject_token.grad is not None
+    assert model.shared_subject_token.grad.abs().sum() > 0
+
+
 @pytest.mark.parametrize("scripted", [False, True])
 def test_atms_without_subject_tokens_uses_the_shared_token(scripted):
     """``n_subjects=0``: every sample gets the shared token, whatever its id,

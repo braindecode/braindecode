@@ -64,3 +64,12 @@ def test_list_of_trials_without_ch_names():
 
     assert dataset.datasets[0].raw.ch_names == ["0", "1", "2"]
     assert len(dataset) == 2
+
+
+@pytest.mark.parametrize("n_targets", [1, 3])
+def test_mismatched_number_of_trials_and_targets(n_targets):
+    """Each trial needs one target: no trial or target is dropped silently."""
+    with pytest.raises(ValueError, match="2 trials and .* targets"):
+        create_from_X_y(
+            np.zeros((2, 3, 20)), [0] * n_targets, sfreq=100, drop_last_window=False
+        )
