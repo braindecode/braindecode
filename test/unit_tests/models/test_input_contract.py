@@ -1105,6 +1105,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "EEGDINO": "Constraints violated (time)",
     "EEGInceptionMI": "Constraints violated (time)",
     "EEGSimpleConv": "Constraints violated (time)",
+    "EEGX": "Constraints violated (time)",
     "EMG2QwertyNet": "Constraints violated (time)",
     "FBCNet": "Cannot create Dim with inconsistent min and max",
     "FBMSNet": "Cannot create Dim with inconsistent min and max",

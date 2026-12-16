@@ -153,8 +153,13 @@ COMPAT = {
         n_times=256,
         canon=EEGX.EPOC_CHANNELS,
         channels="names",
-        vocab=[n.lower() for n in EEGX.EPOC_CHANNELS],
-        min_n_times=128,
+        vocab=[
+            n.lower()
+            for n in mne.channels.make_standard_montage(
+                resolve_montage_name("standard_1005")
+            ).ch_names
+        ],
+        min_n_times=32,
         kwargs={"montage": "epoc"},
     ),
     "EEGPT": dict(
