@@ -696,7 +696,8 @@ def test_load_copied_dataset_reads_the_copy(setup_concat_raw_dataset, tmp_path):
         load_concat_dataset(path=dst, preload=False)
 
 
-def test_load_copied_read_only_dataset(setup_concat_raw_dataset, tmp_path):
+@pytest.mark.parametrize("preload", [False, True])
+def test_load_copied_read_only_dataset(setup_concat_raw_dataset, tmp_path, preload):
     src, dst = tmp_path / "src", tmp_path / "dst"
     setup_concat_raw_dataset.save(src)
     load_concat_dataset(src, preload=False)
@@ -707,8 +708,9 @@ def test_load_copied_read_only_dataset(setup_concat_raw_dataset, tmp_path):
 
     try:
         with pytest.warns(UserWarning, match="not next to it"):
-            loaded = load_concat_dataset(dst, preload=False)
+            loaded = load_concat_dataset(dst, preload=preload)
         assert len(loaded.datasets) == len(setup_concat_raw_dataset.datasets)
+        assert loaded.datasets[0].raw.preload is preload
     finally:
         for path in dst.rglob("*"):
             path.chmod(0o755 if path.is_dir() else 0o644)
