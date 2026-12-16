@@ -486,6 +486,14 @@ def test_drop_path_prob_0(x_metainfo):
         assert torch.allclose(X_original, x_metainfo["X"])
 
 
+def test_drop_path_default_keeps_input_in_training():
+    """The default DropPath drops nothing, also in training mode."""
+    x = torch.randn(4, 3, 10)
+    module = DropPath().train()
+
+    torch.testing.assert_close(module(x), x)
+
+
 def test_drop_path_representation():
     drop_prob = 0.5
     module = DropPath(drop_prob=0.5)
