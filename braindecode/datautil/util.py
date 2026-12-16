@@ -20,7 +20,7 @@ from braindecode.models.util import SigArgName
 log = logging.getLogger(__name__)
 
 
-def ms_to_samples(ms, fs):
+def ms_to_samples(ms: float, fs: float) -> float:
     """
     Compute milliseconds to number of samples.
 
@@ -33,15 +33,15 @@ def ms_to_samples(ms, fs):
 
     Returns
     -------
-    n_samples : int
+    n_samples : float
         Number of samples
     """
     return ms * fs / 1000.0
 
 
-def samples_to_ms(n_samples, fs):
+def samples_to_ms(n_samples: float, fs: float) -> float:
     """
-    Compute milliseconds to number of samples.
+    Convert a sample count to milliseconds.
 
     Parameters
     ----------
@@ -52,7 +52,7 @@ def samples_to_ms(n_samples, fs):
 
     Returns
     -------
-    milliseconds : int
+    milliseconds : float
     """
     return n_samples * 1000.0 / fs
 
@@ -88,8 +88,8 @@ def _get_n_outputs(y, classes, mode, stored=None):
 
 
 def infer_signal_properties(
-    X,
-    y=None,
+    X: Any,
+    y: Any = None,
     mode: Literal["classification", "regression"] = "classification",
     classes: list | None = None,
     n_outputs: int | None = None,

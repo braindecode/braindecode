@@ -148,7 +148,7 @@ class BIDSDataset(BaseConcatDataset):
     def _filter_out_epochs(self):
         return True
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         bids_paths = mne_bids.find_matching_paths(
             root=self.root,
             subjects=self.subjects,
@@ -214,7 +214,7 @@ class BIDSEpochsDataset(BIDSDataset):
     def _filter_out_epochs(self):
         return False
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(
             *args,
             extensions=".fif",

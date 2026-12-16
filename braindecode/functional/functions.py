@@ -16,16 +16,16 @@ import torch.nn.functional as F
 from . import _real_dft
 
 
-def square(x):
+def square(x: torch.Tensor) -> torch.Tensor:
     return x * x
 
 
-def safe_log(x, eps: float = 1e-6) -> torch.Tensor:
+def safe_log(x: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     """Prevents :math:`log(0)` by using :math:`log(max(x, eps))`."""
     return torch.log(torch.clamp(x, min=eps))
 
 
-def identity(x):
+def identity(x: torch.Tensor) -> torch.Tensor:
     return x
 
 
@@ -190,8 +190,11 @@ def _next_fast_len(n: int) -> int:
 
 
 def drop_path(
-    x, drop_prob: float = 0.0, training: bool = False, scale_by_keep: bool = True
-):
+    x: torch.Tensor,
+    drop_prob: float = 0.0,
+    training: bool = False,
+    scale_by_keep: bool = True,
+) -> torch.Tensor:
     """Drop paths (Stochastic Depth) per sample.
 
     Notes: This implementation is taken from timm library.
@@ -484,7 +487,13 @@ def plv_time(
 # -----------------------------------------------------------------------------
 
 
-def iou_1d(s1, e1, s2, e2, eps: float = 1e-7):
+def iou_1d(
+    s1: torch.Tensor,
+    e1: torch.Tensor,
+    s2: torch.Tensor,
+    e2: torch.Tensor,
+    eps: float = 1e-7,
+) -> torch.Tensor:
     """ELEMENTWISE 1-D temporal IoU. All four inputs share the same shape S
     (e.g. ``(B, Q)``); returns IoU of shape S. Used by ``DanceLoss`` on the
     matched ``(B, Q)`` spans. For (Q,)x(T,) pairwise IoU use ``pairwise_iou_1d``.
@@ -494,7 +503,13 @@ def iou_1d(s1, e1, s2, e2, eps: float = 1e-7):
     return inter / (union + eps)
 
 
-def pairwise_iou_1d(s1, e1, s2, e2, eps: float = 1e-7):
+def pairwise_iou_1d(
+    s1: torch.Tensor,
+    e1: torch.Tensor,
+    s2: torch.Tensor,
+    e2: torch.Tensor,
+    eps: float = 1e-7,
+) -> torch.Tensor:
     """PAIRWISE 1-D temporal IoU. ``s1,e1`` shape ``(Q,)``, ``s2,e2`` shape
     ``(T,)``; returns ``(Q, T)`` (broadcast ``[:, None]`` x ``[None, :]``).
     Transcribed from ``dance/matcher.py:33-39`` (``_pairwise_iou``). Used by

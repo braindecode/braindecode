@@ -169,7 +169,7 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -507,7 +507,7 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         decoder_queries = channel_locations_emb + channel_emb
         return self.decoder_head(x_latent, decoder_queries)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict) -> None:
         super().__setstate__(state)
         if "_channel_location_cache" in self.__dict__:
             # Full models saved before the coordinates became a module buffer.

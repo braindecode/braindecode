@@ -199,12 +199,12 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         patch_size: int = 256,
@@ -214,7 +214,7 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
         drop_prob: float = 0.25,
         on_non_divisible: str = "pad",
         activation: type[nn.Module] = nn.ReLU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -272,7 +272,9 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
             old_head.weight
         )
 
-    def forward(self, x: torch.Tensor, return_soz: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_soz: bool = False
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """Predict seizure logits for every segment of ``patch_size`` samples.
 
         Parameters

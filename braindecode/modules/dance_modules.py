@@ -69,8 +69,8 @@ class SimpleConv(nn.Module):
         initial_depth: int = 1,
         drop_prob: float = 0.2,
         activation: type[nn.Module] = nn.ReLU,
-        merger: "ChannelMerger | None" = None,
-    ):
+        merger: ChannelMerger | None = None,
+    ) -> None:
         super().__init__()
         if dilation_growth > 1 and kernel_size % 2 == 0:
             raise ValueError("Odd kernel required with dilation.")
@@ -196,7 +196,7 @@ class Perceiver(nn.Module):
         max_freq: float = 10.0,
         num_freq_bands: int = 6,
         self_per_cross_attn: int = 1,
-    ):
+    ) -> None:
         super().__init__()
         self.max_freq = max_freq
         self.num_freq_bands = num_freq_bands
@@ -310,7 +310,7 @@ class DanceDetrDecoder(nn.Module):
         n_outputs: int = 4,
         drop_prob: float = 0.1,
         activation: type[nn.Module] = nn.GELU,
-    ):
+    ) -> None:
         super().__init__()
         self.input_proj = nn.Linear(input_dim, dim)
         self.query_embed = nn.Parameter(torch.randn(1, n_queries, dim))

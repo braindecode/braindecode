@@ -463,3 +463,25 @@ def test_mne_store_complex_dtype_rejected(dummy_raw):
     payload_complex64 = {"complex_array": np.array([1 + 2j], dtype=np.complex64)}
     with pytest.raises(TypeError, match="Cannot serialize numpy array with complex dtype"):
         mne_store_metadata(raw, payload_complex64, key="test")
+
+    # Test with a complex scalar
+    with pytest.raises(TypeError, match="Cannot serialize numpy scalar with complex dtype"):
+        mne_store_metadata(raw, {"complex_scalar": np.complex64(1 + 2j)}, key="test")
+
+
+def test_mne_store_numpy_scalars(dummy_raw):
+    # NumPy scalars (e.g. from array reductions) are stored as Python numbers
+    raw = copy.deepcopy(dummy_raw)
+    payload = {
+        "count": np.int64(3),
+        "mean": np.float32(0.5),
+        "flag": np.bool_(True),
+        "in_object_array": np.array([np.uint8(7)], dtype=object),
+    }
+    mne_store_metadata(raw, payload, key="scalars")
+    loaded = mne_load_metadata(raw, key="scalars")
+
+    assert loaded["count"] == 3
+    assert loaded["mean"] == 0.5
+    assert loaded["flag"] is True
+    assert loaded["in_object_array"].tolist() == [7]

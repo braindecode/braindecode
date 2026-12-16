@@ -4,6 +4,7 @@
 # Upstream checkpoints: Emotiv/EEG-X at be72d069, research and academic use.
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 
 import numpy as np
@@ -24,22 +25,28 @@ from braindecode.modules.channels import _ALIASES
 
 
 class EEGX(EEGModuleMixin, nn.Module, license="other"):
-    r"""EEG-X from Mohammadi Foumani et al. (2026) [eegx]_.
+    r"""EEG-X from Mohammadi Foumani et al. (2025/2026) [eegx]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
     .. versionadded:: 2.2
 
     The downstream encoder and classifier from Emotiv's four-layer checkpoint
-    release [eegx_code]_. For its STEW classifier, apply Emotiv's
-    ``emotiv_clean`` filter [eegx_filter]_ to each continuous 128 Hz recording
-    in microvolts, then take 256-sample windows every 64 samples.
+    release (v1, commit ``be72d069``) [eegx_code]_. For its STEW classifier,
+    apply Emotiv's ``emotiv_clean`` filter [eegx_filter]_ to each continuous
+    128 Hz recording in microvolts, then take 256-sample windows every 64
+    samples. The subsequent NeurIPS 2026 paper and v2 repository
+    (``eegx_hybrid_v2``) [eegx_v2]_ standardize preprocessing at 128 Hz with a
+    0.5–45 Hz zero-phase Hamming FIR bandpass filter, per-recording per-channel
+    z-score normalization clipped to ``[-15, 15]``, and no notch/ICA/rASR
+    filtering in the released training code.
 
     .. rubric:: Architecture Overview
 
     With ``C`` electrodes, ``T`` samples, patch length ``L``, hop ``S``
-    and embedding width ``D``, the number of full patches per electrode is
-    ``P = 1 + (T - L) // S``.
+    and embedding width ``D``, each channel is segmented into
+    ``P = 1 + (T - L) // S`` sliding patches
+    :math:`t_{c,i} = x_c[(i-1)S : (i-1)S + L]`:
 
     .. code-block:: text
 
@@ -52,45 +59,109 @@ class EEGX(EEGModuleMixin, nn.Module, license="other"):
     - ``EEGX.tokenizer`` **Spectral and positional embedding**
 
       *Operations.* A linear projection and layer normalization map each
-      one-sided magnitude spectrum to a token. Add scalp and time embeddings
-      and normalize the sum. *Role.* The same spectral filters serve every
-      electrode and patch, whose positions distinguish them.
+      one-sided magnitude spectrum :math:`|\mathrm{rFFT}(t_{c,i})|` to a token,
+      add spatial and temporal embeddings, and apply a second layer
+      normalization:
+
+      .. math::
+
+         e_{c,i} = \mathrm{LN}\!\left(
+             \mathrm{LN}\!\left(W_{\mathrm{freq}}\,|\mathrm{rFFT}(t_{c,i})|\right)
+             + p^{\mathrm{spatial}}_c + p^{\mathrm{temp}}_i
+         \right).
+
+      *Role.* Shared spectral filters serve every electrode and patch, while
+      positional embeddings distinguish scalp location and patch index.
 
     - ``EEGX.encoder`` **Context encoder**
 
-      *Operations.* Apply self-attention and a feed-forward network, each
-      with a learned scalar, dropout and post-residual normalization. *Role.* A token
-      can draw on any electrode at any patch position in the window.
+      *Operations.* Stacks ``n_layers`` post-residual transformer blocks
+      applying multi-head self-attention and a GELU feed-forward network, each
+      modulated by a learned scalar :math:`a` initialized to ``residual_scale``
+      (:math:`10^{-8}`):
+
+      .. math::
+
+         h \leftarrow \mathrm{LN}\!\left(h + \mathrm{Dropout}\!\left(a \cdot f(h)\right)\right).
+
+      *Role.* Contextualizes every token across all electrodes and time patches
+      in the window.
 
     - ``EEGX.final_layer`` **Classification head**
 
-      *Operations.* Average the contextualized tokens and apply a linear
-      layer. *Role.* Predict one set of class logits per EEG window.
+      *Operations.* Mean-pools contextualized tokens over ``C * P`` and applies
+      a linear projection to ``n_outputs``. *Role.* Predicts class logits per
+      EEG window.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
-    - **Temporal.** Positions count patches from zero within each electrode.
-    - **Spatial.** The release pairs coordinate rows with electrodes in acquisition
-      order. For TUH the table includes the P5 and P6 sites. Named inputs keep
-      the trained pairing when electrodes are reordered or selected.
+    - **Temporal.** Vaswani sinusoidal positional encoding (base ``10000``)
+      counting patches from zero within each electrode.
+    - **Spatial.** Projects 42 fixed ``spherical_1005`` 3D scalp sites via
+      stereographic projection :math:`(x, y) = (X, Y) / (1 + Z)`, shifts and
+      scales :math:`(x, y) \mapsto ((x, y) + (0.8, 1.0)) \times 5`, and encodes
+      each coordinate with sinusoidal frequencies :math:`5^{-4k / D}`. The v1
+      release pairs coordinate rows with electrodes in acquisition order (for
+      TUH the table includes P5 and P6); named ``chs_info`` inputs preserve the
+      trained pairing under channel reordering or subsetting.
     - **Spectral.** Inputs are unnormalized one-sided Fourier magnitudes of
-      rectangular patches. Trailing samples outside a full patch are unused.
+      rectangular patches (``L // 2 + 1`` bins). Trailing samples outside a
+      full patch are unused.
 
     .. rubric:: Additional Mechanisms
 
-    ``model(x, return_features=True)`` exposes the contextualized tokens in
-    ``features`` and their mean in ``embedding`` for a downstream probe.
-    Build with ``n_outputs=None`` to use the encoder alone. Attach a classifier
-    with ``reset_head(n_outputs)``.
+    - **Feature extraction.** ``model(x, return_features=True)`` exposes the
+      contextualized tokens in ``features`` and their mean in ``embedding`` for
+      a downstream linear probe. Build with ``n_outputs=None`` to use the
+      encoder alone, and attach a classifier with ``reset_head(n_outputs)``.
+    - **Pretraining objective (paper / v2).** In [eegx]_ and [eegx_v2]_, EEG-X
+      is pretrained without an EMA teacher via asymmetric masked autoencoding
+      (75% token masking, visible-only encoder, 1-layer cross-attention
+      predictor, and 4-layer decoder) using a combined masked-patch MSE and
+      SoftDiCT random dilated-convolution dictionary loss
+      (kernel sizes ``{9, 15}``, dilations ``{1, 2, 4, 8, 16}``,
+      ``G = 8`` groups, ``K = 32`` unit-L2 zero-mean kernels per group,
+      temperature :math:`\tau = 1.0`):
+
+      .. math::
+
+         \mathcal{L} = \mathcal{L}_{\mathrm{raw\_mse}} + \mathcal{L}_{\mathrm{SoftDiCT}},
+         \qquad
+         \mathcal{L}_{\mathrm{SoftDiCT}} = \mathrm{MSE}\!\left(
+             \mathbf{F}(\hat{\mathbf{X}}),\, \mathrm{stopgrad}(\mathbf{F}(\mathbf{X}_{\mathrm{target}}))
+         \right),
+
+      where the paper describes rASR-cleaned reconstruction targets while the
+      released v2 code reconstructs the processed input directly. This class
+      implements the downstream encoder and classifier only (not the
+      pretraining predictor, decoder, or SoftDiCT loss).
+    - **Differences from the v2 / NeurIPS 2026 architecture.** This class
+      matches the v1 4-layer release (``n_layers=4``, ``embed_dim=16``,
+      ``patch_size=128``, ``patch_stride=32``, spectral-only unwindowed FFT,
+      ``LayerNorm``, no Q/K norm, 2D 42-site stereographic encoding, bare
+      ``Linear`` head). The v2 ``eegx_hybrid_v2`` release [eegx_v2]_ uses 8
+      layers, ``embed_dim=64`` (scaling study up to 512), non-overlapping
+      ``patch_size=patch_stride=32`` hybrid raw + Hann-windowed ``ortho`` rFFT
+      tokens, FP32 ``RMSNorm`` with parameter-free Q/K RMSNorm, 3D normalized
+      XYZ encoding over 400 ``senloc.json`` sites, and an
+      ``RMSNorm -> Dropout -> Linear`` classifier head, evaluated across TUAB,
+      TUEV, DREAMER, STEW, Crowdsourced, BCI IV-2a, PhysioNetMI, and SSVEP.
 
     .. rubric:: Pretrained Weights
 
-    Emotiv releases trained classifiers for STEW, DREAMER and TUEV, and a
-    TUAB encoder for transfer learning [eegx_code]_. The Braindecode converter
-    is on the Hugging Face Hub [eegx_hub]_. Emotiv specifies research and
-    academic use for the weights.
-    This implementation covers supervised fine-tuning and feature extraction.
-    The subsequent eight-layer release has a different tokenizer and encoder.
+    .. warning::
+
+       **Retraining in progress:** Emotiv's upstream checkpoints [eegx_code]_
+       are released for **research and academic use only** and cannot be
+       redistributed freely under Braindecode's license. Braindecode is
+       re-training and re-hosting open pretrained weights on the Hugging Face
+       Hub [eegx_hub]_; retrained weights are not yet finalized and may change
+       architecture defaults (v1 vs v2) once retraining completes.
+
+    Emotiv releases trained v1 classifiers for STEW, DREAMER and TUEV, and a
+    TUAB encoder for transfer learning [eegx_code]_. The Braindecode Hub
+    repository [eegx_hub]_ hosts the converter and will host the retrained open
+    weights once available.
 
     Parameters
     ----------
@@ -129,12 +200,14 @@ class EEGX(EEGModuleMixin, nn.Module, license="other"):
     .. [eegx] N. Mohammadi Foumani, S. Ghane, N. Nguyen, M. Salehi, G. I. Webb
        and G. Mackellar. EEG-X: Toward Device-Agnostic and Noise-Robust
        Foundation Models for EEG. https://arxiv.org/abs/2511.08861
-    .. [eegx_hub] Braindecode. EEG-X checkpoint converter.
+    .. [eegx_hub] Braindecode. EEG-X Hugging Face Hub repository.
        https://huggingface.co/braindecode/EEGX
     .. [eegx_filter] Emotiv. Preprocessing used in the STEW replay.
        https://github.com/Emotiv/EEG-X/blob/7d00629/datasets/data_preparation/filtering.py
-    .. [eegx_code] Emotiv. EEG-X reference implementation and checkpoints.
+    .. [eegx_code] Emotiv. EEG-X v1 reference implementation and checkpoints.
        https://github.com/Emotiv/EEG-X/tree/be72d069
+    .. [eegx_v2] Emotiv. EEG-X v2 hybrid reference implementation (NeurIPS 2026).
+       https://github.com/Emotiv/EEG-X
     """
 
     #: Acquisition order of the 14-channel Emotiv EPOC headset.
@@ -149,12 +222,12 @@ class EEGX(EEGModuleMixin, nn.Module, license="other"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # Model-specific parameters
         patch_size: int = 128,
@@ -169,7 +242,7 @@ class EEGX(EEGModuleMixin, nn.Module, license="other"):
         montage: str | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         count = len(chs_info) if chs_info is not None else n_chans
         if montage is None:
             montage = {19: "tuh", 22: "bci"}.get(count, "epoc")
@@ -373,15 +446,21 @@ def _calibration_indices(montage, chs_info, n_chans):
     return tuple(rows[i] for i in indices)
 
 
-def _spatial_encoding(dim):
-    """Encode the stereographic (x, y) of each site in the checkpoint table."""
+@lru_cache(maxsize=1)
+def _projected_coordinates():
+    """Load and stereographically project the 42 checkpoint sites once."""
     xyz_by_name = make_standard_montage(
         "spherical_1005", head_size=None
     ).get_positions()["ch_pos"]
     xyz = np.asarray([xyz_by_name[name] for name in _COORDINATE_ORDER])
     xy = xyz[:, :2] / (1 + xyz[:, 2:])
     # The release offsets and scales the projected coordinates before encoding them.
-    xy = (xy + [0.8, 1.0]) * 5
+    return (xy + [0.8, 1.0]) * 5
+
+
+def _spatial_encoding(dim):
+    """Encode the stereographic (x, y) of each site in the checkpoint table."""
+    xy = _projected_coordinates()
     phase = xy[:, None, :] / (5 ** (np.arange(0, dim, 4) / dim))[:, None]
     pairs = np.stack((np.sin(phase), np.cos(phase)), axis=-1)
     return torch.as_tensor(pairs.reshape(len(xy), dim), dtype=torch.float32)

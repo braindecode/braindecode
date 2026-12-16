@@ -30,16 +30,38 @@ Enhancements
 
 - Add :class:`braindecode.models.EEGX`, Emotiv's four-layer spectral transformer for EEG
   classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
+- Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
+  :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
+- Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
+  signatures are visible to static type checkers (:gh:`708`).
+- Add type annotations to the samplers in :mod:`braindecode.samplers`, from
+  :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
+  part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add type annotations to :class:`braindecode.EEGClassifier`, part of the type-checking
+  tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).
+- :class:`braindecode.models.BrainModule` adds a 3-D sensor merger and learned temporal pooling.
+  :class:`braindecode.models.MEGXL` supports mixed sensor layouts during encoding and can load the
+  original paper weights from the Hub (:gh:`1900` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026) for EEG, MEG and fMRI windows of any channel count and length.
   The pretrained Base encoder is on the Hugging Face Hub at ``braindecode/brainof-base-pretrained``.
   :class:`braindecode.modules.ChannelScaler` provides robust and z-score scaling (:gh:`1881` by `Bruno Aristimunha`_).
+- Add type annotations to :class:`braindecode.training.CroppedLoss`, :class:`braindecode.training.TimeSeriesLoss`,
+  :class:`braindecode.training.DanceLoss` and :func:`braindecode.training.mixup_criterion`, part of the type-checking
+  tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
+  tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
+- :class:`braindecode.samplers.GroupedBatchSampler` groups windows by metadata, takes a batch size per group,
+  and shuffles and distributes complete batches across ranks (:gh:`1903` by `Bruno Aristimunha`_).
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- Add type annotations to :class:`braindecode.samplers.RelativePositioningSampler` and
+  :class:`braindecode.samplers.DistributedRelativePositioningSampler`, part of the type-checking
+  tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 
 API and behavior changes
 ========================
@@ -59,27 +81,59 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
+  ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
+  eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
+  (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.preprocessing.preprocess` with ``save_dir`` no longer adds the preprocessors to the
+  ``raw_preproc_kwargs`` or ``window_preproc_kwargs`` of the input datasets, so a retry after a failed run saves the right
+  history (:gh:`1912` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
+  ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
+  (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.modules.FilterBankLayer` with ``method="fir"`` and ``phase="zero-double"`` now applies the filter forward and backward
+  like MNE, so the response is squared. Outputs of existing ``zero-double`` FIR users change (:gh:`1905` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.datasets.BaseConcatDataset` accepts a 0-d tensor or array as an index, so ``DataLoader(Subset(ds, torch.randperm(len(ds))))`` no longer raises
+  ``TypeError: iteration over a 0-d tensor`` (:gh:`1913` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.SleepPhysionetChallenge2018` gives the last sleep stage the whole 30 s epochs left in the
   recording; it lasted 30 s, which dropped 188 hours of stage labels over the 994 training recordings. A partial last
   epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
+- :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` save windows built with ``lazy_metadata=True``;
+  they raised ``AttributeError`` and left a partial save (:gh:`1894` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- ``convert_to_zarr`` and :meth:`~braindecode.datasets.BaseConcatDataset.push_to_hub` export windows built with
+  ``lazy_metadata=True``; they raised ``AttributeError`` (Zarr store) or ``NotImplementedError`` (BIDS sidecars)
+  (:gh:`1922` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
   metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
+- :func:`braindecode.datasets.create_from_mne_epochs` accepts event names (the keys of ``epochs.event_id``) as
+  ``mapping`` keys, as :func:`~braindecode.datasets.create_from_mne_raw` does; they were ignored, and the windows kept
+  the raw event codes as targets (:gh:`1923` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.TUHAbnormal` with ``version="v3.0.1"`` (the default) reports ``version == "v3.0.1"`` in its description;
+  it was an empty string for absolute roots and raised ``IndexError`` for short ones (:gh:`1896` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.TUH` reads the v2.0.1 and v2.0.2 corpora, whose 26,846 session folders all hold only the year
   (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
   (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- :func:`braindecode.datasets.create_from_X_y` raises ``ValueError`` when ``X`` and ``y`` have different lengths; it silently
+  dropped the trials (or targets) past the shorter one (:gh:`1925` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).
 - ``braindecode.datasets.sleep_physio_challe_18.fetch_pc18_data`` no longer documents ``update_path``
   or a ``%(verbose)s`` placeholder: it takes neither, and no ``fill_doc`` in the project expands the
   placeholder (:gh:`1872` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+- :func:`braindecode.preprocessing.exponential_moving_standardize` and :func:`~braindecode.preprocessing.exponential_moving_demean`
+  skip NaN samples in ``init_block_size`` too, as they already do after it: a single NaN no longer turns the whole init
+  block of its channel into NaN (:gh:`1904` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+- ``braindecode.preprocessing.util.mne_store_metadata`` stores NumPy scalars such as ``np.int64`` or ``np.bool_`` as
+  Python numbers; it raised ``TypeError: Object of type int64 is not JSON serializable`` (:gh:`1926` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.augmentation.SensorsXRotation`, :class:`~braindecode.augmentation.SensorsYRotation`, and
   :class:`~braindecode.augmentation.SensorsZRotation` accept mixed-case 10-20 names and raise ``ValueError`` at construction for an
   empty list or unknown or repeated names; unknown and repeated names used to fail during rotation (:gh:`1882` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -3934,3 +3988,4 @@ Authors
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
 .. _Chen-Yang Su: https://github.com/chenyangsu
+.. _Kuber Shahi: https://github.com/kubershahi

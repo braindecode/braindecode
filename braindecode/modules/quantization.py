@@ -90,7 +90,7 @@ class EMACodebook(nn.Module):
         threshold_ema_dead_code: int = 2,
         kmeans_init: bool = True,
         kmeans_iters: int = 10,
-    ):
+    ) -> None:
         super().__init__()
         if dim <= 0:
             raise ValueError(f"dim must be positive, got {dim}.")
@@ -317,7 +317,7 @@ class VectorQuantizer(nn.Module):
         rotation_trick: bool = True,
         kmeans_init: bool = True,
         kmeans_iters: int = 10,
-    ):
+    ) -> None:
         super().__init__()
         _codebook_dim: int = codebook_dim if codebook_dim is not None else dim
         if dim <= 0:
@@ -389,7 +389,7 @@ class ResidualVectorQuantizer(nn.Module):
         codebook_size: int,
         num_quantizers: int,
         rotation_trick: bool = True,
-    ):
+    ) -> None:
         super().__init__()
         for name, value in (
             ("dim", dim),

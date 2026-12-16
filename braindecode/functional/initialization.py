@@ -5,7 +5,7 @@ from torch import nn
 from torch.nn.utils import parametrize
 
 
-def glorot_weight_zero_bias(model):
+def glorot_weight_zero_bias(model: nn.Module) -> None:
     """Set the weights of BatchNorm layers to one and all biases to zero.
 
     Despite its name, this function does not apply the Glorot (Xavier)
@@ -28,7 +28,7 @@ def glorot_weight_zero_bias(model):
             nn.init.constant_(bias, 0)
 
 
-def rescale_parameter(param, layer_id):
+def rescale_parameter(param: torch.Tensor, layer_id: int) -> None:
     r"""Recaling the l-th transformer layer.
 
     Rescales the parameter tensor by the inverse square root of the layer id.
@@ -54,11 +54,11 @@ def rescale_parameter(param, layer_id):
 
 
 def init_weights_(
-    module,
-    weights=None,
-    norms=(nn.LayerNorm,),
-    init_parametrized_original=False,
-):
+    module: nn.Module,
+    weights: dict | None = None,
+    norms: tuple[type, ...] = (nn.LayerNorm,),
+    init_parametrized_original: bool = False,
+) -> None:
     """Initialize one module by layer type; apply to a model with ``model.apply``.
 
     The first entry of ``weights`` whose type matches ``module`` gives its rule,

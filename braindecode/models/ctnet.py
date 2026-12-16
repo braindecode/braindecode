@@ -111,12 +111,12 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Base arguments
-        n_outputs=None,
-        n_chans=None,
-        sfreq=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        sfreq: float | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
         # Model specific arguments
         activation_patch: type[nn.Module] = nn.ELU,
         activation_transformer: type[nn.Module] = nn.GELU,
@@ -132,7 +132,7 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         depth_multiplier: Optional[int] = 2,
         pool_size_1: int = 8,
         pool_size_2: int = 8,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

@@ -10,6 +10,7 @@ import os
 import pickle
 import re
 import warnings
+from collections.abc import Sequence
 from glob import glob
 from pathlib import Path
 
@@ -32,7 +33,9 @@ _PANDAS_VERSION = tuple(int(part) for part in re.findall(r"\d+", pd.__version__)
 _NO_DATE_CONVERSION = {} if _PANDAS_VERSION >= (3, 1) else {"convert_dates": False}
 
 
-def save_concat_dataset(path, concat_dataset, overwrite=False):
+def save_concat_dataset(
+    path: str | Path, concat_dataset: BaseConcatDataset, overwrite: bool = False
+) -> None:
     warnings.warn(
         '"save_concat_dataset()" is deprecated and will be removed in'
         " the future. Use dataset.save() instead.",
@@ -188,7 +191,13 @@ def _load_signals(fif_file, preload, is_raw):
     return _compact_fif_tags(signals)
 
 
-def load_concat_dataset(path, preload, ids_to_load=None, target_name=None, n_jobs=1):
+def load_concat_dataset(
+    path: str | Path,
+    preload: bool,
+    ids_to_load: Sequence[int] | None = None,
+    target_name: str | Sequence[str] | None = None,
+    n_jobs: int = 1,
+) -> BaseConcatDataset:
     """Load a stored BaseConcatDataset from.
 
     files.

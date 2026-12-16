@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from typing import Any, Callable, Literal
 
 import mne
@@ -108,10 +109,14 @@ class _LazyDataFrame:
             )
         if row == slice(None):  # all rows (i.e., call to df[:] or df[:, col])
             return _LazyDataFrame(self.length, self.functions, col)
+        if isinstance(row, np.integer):  # samplers draw rows with rng.choice
+            row = int(row)
         if not isinstance(row, int):
             raise NotImplementedError(
                 "Row indexing only supports either a single integer or a null slice (i.e., df[:])."
             )
+        if -self.length <= row < 0:  # negative index counts from the end
+            row += self.length
         if not (0 <= row < self.length):
             raise IndexError(f"Row index {row} is out of bounds.")
         if self.series or one_col:
@@ -1141,14 +1146,14 @@ def _create_fixed_length_windows(
 
 def create_windows_from_target_channels(
     concat_ds: BaseConcatDataset[RawDataset],
-    window_size_samples=None,
-    preload=False,
-    picks=None,
-    reject=None,
-    flat=None,
-    n_jobs=1,
-    last_target_only=True,
-    verbose="error",
+    window_size_samples: int | None = None,
+    preload: bool = False,
+    picks: str | Sequence[int] | Sequence[str] | None = None,
+    reject: dict | None = None,
+    flat: dict | None = None,
+    n_jobs: int = 1,
+    last_target_only: bool = True,
+    verbose: bool | str | int | None = "error",
 ) -> BaseConcatDataset[EEGWindowsDataset]:
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(

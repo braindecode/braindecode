@@ -73,14 +73,14 @@ class PatchTokenizer(nn.Module):
 
     def __init__(
         self,
-        patch_size,
-        n_times,
-        emb_dim=None,
-        learnable=False,
-        on_non_divisible="pad",
-        projection="conv",
-        output_order="channel_patch",
-    ):
+        patch_size: int,
+        n_times: int,
+        emb_dim: int | None = None,
+        learnable: bool = False,
+        on_non_divisible: str = "pad",
+        projection: str = "conv",
+        output_order: str = "channel_patch",
+    ) -> None:
         super().__init__()
         # A crop tokenizer may receive a longer signal than its nominal length.
         nominal_policy = "pad" if on_non_divisible == "crop" else on_non_divisible
@@ -129,7 +129,7 @@ class PatchTokenizer(nn.Module):
         """Number of patches ``forward`` returns for ``n_times`` samples."""
         return patch_count(n_times, self.patch_size, self.on_non_divisible)
 
-    def prepare_input(self, x):
+    def prepare_input(self, x: torch.Tensor) -> torch.Tensor:
         """Pad, crop or reject a time axis not divisible by ``patch_size``.
 
         Parameters
@@ -145,7 +145,7 @@ class PatchTokenizer(nn.Module):
         """
         return pad_or_crop_to_patches(x, self.patch_size, self.on_non_divisible)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.prepare_input(x)
         batch_size, n_chans, _ = x.shape
         if self.patcher is not None:  # learnable, projection="conv"
@@ -193,11 +193,11 @@ class InceptionBlock(nn.Module):
     torch.Size([2, 8, 100])
     """
 
-    def __init__(self, branches):
+    def __init__(self, branches: Sequence[nn.Module]) -> None:
         super().__init__()
         self.branches = nn.ModuleList(branches)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         return torch.cat([branch(x) for branch in self.branches], 1)
 
 
@@ -246,12 +246,12 @@ class MLP(nn.Sequential):
     def __init__(
         self,
         in_features: int,
-        hidden_features=None,
-        out_features=None,
-        activation=nn.GELU,
-        drop=0.0,
-        normalize=False,
-    ):
+        hidden_features: int | None = None,
+        out_features: int | None = None,
+        activation: type[nn.Module] = nn.GELU,
+        drop: float = 0.0,
+        normalize: bool = False,
+    ) -> None:
         def normalization(n_features):
             # LayerNorm over the output features of the preceding Linear
             return nn.LayerNorm(n_features) if normalize else None
@@ -380,16 +380,16 @@ class FeedForwardBlock(nn.Sequential):
 
     def __init__(
         self,
-        emb_size,
-        expansion,
-        drop_p,
+        emb_size: int,
+        expansion: int,
+        drop_p: float,
         activation: type[nn.Module] = nn.GELU,
         *,
         hidden_features: int | None = None,
         gated: bool = False,
         bias: bool = True,
         output_drop_p: float = 0.0,
-    ):
+    ) -> None:
         super().__init__()
         self.gated = gated
         hidden_features = (

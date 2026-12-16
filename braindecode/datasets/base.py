@@ -15,6 +15,7 @@ import bisect
 import html as _html
 import json
 import mmap
+import operator
 import os
 import shutil
 import warnings
@@ -35,6 +36,7 @@ import pandas as pd
 from mne.io.constants import FIFF
 from mne.utils import _soft_import
 from mne.utils.docs import deprecated
+from numpy.typing import NDArray
 from torch.utils.data import ConcatDataset, Dataset, IterableDataset
 from typing_extensions import TypeVar
 
@@ -415,6 +417,19 @@ def _window_info(crop_inds, sfreq):
     return win_samples, win_secs
 
 
+def _metadata_frame(metadata):
+    """Window metadata as a DataFrame, built row by row if it is lazy."""
+    if isinstance(metadata, pd.DataFrame):
+        return metadata
+    # lazy_metadata=True windows hold a _LazyDataFrame
+    return pd.DataFrame(
+        {
+            col: [metadata.loc[i, col] for i in range(len(metadata))]
+            for col in metadata.columns
+        }
+    )
+
+
 class _ReprBuilder:
     """Lightweight builder that renders both text and HTML from the same data."""
 
@@ -656,12 +671,12 @@ class _ZarrMixin:
         obj._mne_state = mne_state
         return obj
 
-    def __getstate__(self):
+    def __getstate__(self) -> dict:
         state = self.__dict__.copy()
         state.pop("_zarr_data", None)
         return state
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
         if (
             "_zarr_path" in state
@@ -676,7 +691,7 @@ class RecordDataset(Dataset[tuple[np.ndarray, int | str, tuple[int, int, int]]])
         self,
         description: dict | pd.Series | None = None,
         transform: Callable | None = None,
-    ):
+    ) -> None:
         self._description = _create_description(description)
         self.transform = transform
         # Opt-in: when True, ``__getitem__`` appends channel positions (n_ch, 3).
@@ -692,7 +707,9 @@ class RecordDataset(Dataset[tuple[np.ndarray, int | str, tuple[int, int, int]]])
     def description(self) -> pd.Series:
         return self._description
 
-    def set_description(self, description: dict | pd.Series, overwrite: bool = False):
+    def set_description(
+        self, description: dict | pd.Series, overwrite: bool = False
+    ) -> None:
         """Update (add or overwrite) the dataset description.
 
         Parameters
@@ -724,7 +741,7 @@ class RecordDataset(Dataset[tuple[np.ndarray, int | str, tuple[int, int, int]]])
         return self._transform
 
     @transform.setter
-    def transform(self, value: Callable | None):
+    def transform(self, value: Callable | None) -> None:
         if value is not None and not callable(value):
             raise ValueError("Transform needs to be a callable.")
         self._transform = value
@@ -732,7 +749,7 @@ class RecordDataset(Dataset[tuple[np.ndarray, int | str, tuple[int, int, int]]])
     def _build_repr(self):
         return _ReprBuilder(type(self).__name__)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self._build_repr().to_repr()
 
     def _repr_html_(self):
@@ -772,7 +789,7 @@ class RawDataset(_ZarrMixin, RecordDataset):
         description: dict | pd.Series | None = None,
         target_name: str | tuple[str, ...] | None = None,
         transform: Callable | None = None,
-    ):
+    ) -> None:
         super().__init__(description, transform)
         self.raw = raw
 
@@ -801,7 +818,7 @@ class RawDataset(_ZarrMixin, RecordDataset):
         return obj
 
     @property
-    def raw(self):
+    def raw(self) -> mne.io.BaseRaw | None:
         if self._raw is None and self._zarr_data is not None:
             self.raw = _raw_from_zarr(
                 self._zarr_data, self._make_mne_info(), self._mne_state or {}
@@ -809,11 +826,11 @@ class RawDataset(_ZarrMixin, RecordDataset):
         return self._raw
 
     @raw.setter
-    def raw(self, value):
+    def raw(self, value: mne.io.BaseRaw) -> None:
         self._raw = value
         self._zarr_data = None
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> tuple:
         if self._zarr_data is not None:
             X = self._zarr_data[:, index]
             if X.ndim == 1:
@@ -831,7 +848,7 @@ class RawDataset(_ZarrMixin, RecordDataset):
             X = self.transform(X)
         return X, y
 
-    def __len__(self):
+    def __len__(self) -> int:
         if self._raw is not None:
             return len(self._raw)
         return self._zarr_data.shape[1]
@@ -940,7 +957,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         transform: Callable | None = None,
         targets_from: str = "metadata",
         last_target_only: bool = True,
-    ):
+    ) -> None:
         super().__init__(description, transform)
         self.raw = raw
         self.metadata = metadata
@@ -984,7 +1001,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         return obj
 
     @property
-    def raw(self):
+    def raw(self) -> mne.io.BaseRaw | None:
         if self._raw is None and self._zarr_data is not None:
             self.raw = _raw_from_zarr(
                 self._zarr_data, self._make_mne_info(), self._mne_state or {}
@@ -992,13 +1009,13 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         return self._raw
 
     @raw.setter
-    def raw(self, value):
+    def raw(self, value: mne.io.BaseRaw) -> None:
         self._raw = value
         self._zarr_data = None
         self._ch_pos = None  # invalidate cached positions
 
     @property
-    def ch_pos(self):
+    def ch_pos(self) -> NDArray[np.float32]:
         """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
 
         Cached MNE head-frame coordinates in meters. Rows match the channels
@@ -1010,7 +1027,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
             self._ch_pos = _compute_ch_pos(info, self.targets_from)
         return self._ch_pos
 
-    def __getitem__(self, index: int):
+    def __getitem__(self, index: int) -> tuple:
         """Get a window and its target.
 
         Parameters
@@ -1061,7 +1078,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
             return X, y, crop_inds, self.ch_pos
         return X, y, crop_inds
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.crop_inds)
 
     def _build_repr(self):
@@ -1197,7 +1214,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         transform: Callable | None = None,
         targets_from: str = "metadata",
         last_target_only: bool = True,
-    ):
+    ) -> None:
         super().__init__(description, transform)
         self._fast_disk = self._can_use_fast_get_epoch_from_raw(windows)
         if not (self._fast_disk or windows.preload):
@@ -1264,7 +1281,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         return obj
 
     @property
-    def windows(self):
+    def windows(self) -> mne.BaseEpochs | None:
         if self._windows is None and self._zarr_data is not None:
             self.windows = _epochs_from_zarr(
                 self._zarr_data,
@@ -1275,7 +1292,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         return self._windows
 
     @windows.setter
-    def windows(self, value):
+    def windows(self, value: mne.BaseEpochs) -> None:
         self._windows = value
         self._zarr_data = None
         self._ch_pos = None  # invalidate cached positions
@@ -1285,7 +1302,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
             self._sync_with_windows()
 
     @property
-    def ch_pos(self):
+    def ch_pos(self) -> NDArray[np.float32]:
         """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
 
         Cached MNE head-frame coordinates in meters. Rows match the channels
@@ -1311,7 +1328,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
             and epochs._projector is None
         )
 
-    def __getitem__(self, index: int):
+    def __getitem__(self, index: int) -> tuple:
         """Get a window and its target.
 
         Parameters
@@ -1462,7 +1479,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         *,
         lazy: bool = False,
         coalesce_reads: bool = False,
-    ):
+    ) -> None:
         # Adapted from torch.utils.data.ConcatDataset:
         # added lazy init to defer cumulative size computation until access,
         # plus _ensure_cumulative_sizes/_get_single_item helpers and __len__ changes.
@@ -1527,7 +1544,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
         return X, y
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self._ensure_cumulative_sizes()[-1]
 
     def _locate(self, idx: int):
@@ -1551,7 +1568,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         ds, i = self._locate(idx)
         return ds[i]
 
-    def __getitems__(self, indices):
+    def __getitems__(self, indices: Sequence[int]) -> list:
         """Items ``indices``, as ``[self[i] for i in indices]``.
 
         A :class:`~torch.utils.data.DataLoader` fetches each batch through
@@ -1623,7 +1640,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             items.append(item)
         return items
 
-    def __getitem__(self, idx: int | list):
+    def __getitem__(self, idx: int | list) -> tuple:
         """
         ---
 
@@ -1633,10 +1650,10 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             concatenated. The target output can be modified on the
             fly by the ``traget_transform`` parameter.
         """
-        if isinstance(idx, Iterable):  # Sample multiple windows
+        if isinstance(idx, Iterable) and getattr(idx, "ndim", None) != 0:
             item = self._get_sequence(idx)
-        else:
-            item = self._get_single_item(idx)
+        else:  # 0-d tensors and arrays are scalars, e.g. from Subset(ds, randperm)
+            item = self._get_single_item(operator.index(idx))
         if self.target_transform is not None:
             item = item[:1] + (self.target_transform(item[1]),) + item[2:]
         return item
@@ -1775,13 +1792,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             if isinstance(df, pd.DataFrame):
                 df = df.copy()
             else:
-                # Only this public accessor materializes fixed-window lazy metadata.
-                df = pd.DataFrame(
-                    {
-                        col: [df.loc[i, col] for i in range(len(df))]
-                        for col in df.columns
-                    }
-                )
+                df = _metadata_frame(df)
             for k, v in description.items():
                 if k not in df.columns:
                     df[k] = v
@@ -1791,25 +1802,25 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         return pd.concat(all_dfs)
 
     @property
-    def transform(self):
+    def transform(self) -> list[Callable | None]:
         return [ds.transform for ds in self.datasets]
 
     @transform.setter
-    def transform(self, fn):
+    def transform(self, fn: Callable | None) -> None:
         for i in range(len(self.datasets)):
             self.datasets[i].transform = fn
 
     @property
-    def target_transform(self):
+    def target_transform(self) -> Callable | None:
         return self._target_transform
 
     @target_transform.setter
-    def target_transform(self, fn):
+    def target_transform(self, fn: Callable | None) -> None:
         if not (callable(fn) or fn is None):
             raise TypeError("target_transform must be a callable.")
         self._target_transform = fn
 
-    def set_target(self, column: Hashable) -> "BaseConcatDataset":
+    def set_target(self, column: Hashable) -> BaseConcatDataset:
         """Use ``column`` as the target ``y`` for every subdataset.
 
         Dispatches on the subdataset type:
@@ -1932,7 +1943,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             ds.target_name = column
         return self
 
-    def set_return_ch_pos(self, value: bool = True) -> "BaseConcatDataset":
+    def set_return_ch_pos(self, value: bool = True) -> BaseConcatDataset:
         """Toggle returning electrode positions from every subdataset.
 
         When enabled, each windowed subdataset's ``__getitem__`` appends a
@@ -1957,7 +1968,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         return self
 
     @property
-    def ch_pos(self):
+    def ch_pos(self) -> NDArray[np.float32]:
         """Electrode positions ``(n_ch, 3)`` from the first recording.
 
         Convenience accessor mirroring how the repr reports channel info "from
@@ -2069,7 +2080,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
     def set_description(
         self, description: dict | pd.DataFrame, overwrite: bool = False
-    ):
+    ) -> None:
         """Update (add or overwrite) the dataset description.
 
         Parameters
@@ -2097,7 +2108,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         overwrite: bool = False,
         offset: int = 0,
         _check_subdirs: bool = True,
-    ):
+    ) -> None:
         """Save datasets to files by creating one subdirectory for each dataset::
 
             path/
@@ -2224,7 +2235,8 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     def _save_metadata(sub_dir, ds):
         if hasattr(ds, "metadata"):
             metadata_file_path = os.path.join(sub_dir, "metadata_df.pkl")
-            ds.metadata.to_pickle(metadata_file_path)
+            # lazy metadata is not a DataFrame and has no ``to_pickle`` method
+            pd.to_pickle(ds.metadata, metadata_file_path)
 
     @staticmethod
     def _save_description(sub_dir, description):
@@ -2376,7 +2388,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
         return b
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self._build_repr().to_repr()
 
     def _repr_html_(self):

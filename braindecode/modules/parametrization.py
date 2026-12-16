@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import torch
 from torch import nn
 from torch.nn.utils import parametrize
@@ -40,7 +42,7 @@ class MaxNorm(nn.Module):
     ``(out_features, in_features)``.
     """
 
-    def __init__(self, max_norm_val=2.0, eps=1e-5):
+    def __init__(self, max_norm_val: float = 2.0, eps: float = 1e-5) -> None:
         super().__init__()
         self.max_norm_val = max_norm_val
         self.eps = eps
@@ -66,7 +68,7 @@ class MaxNormParametrize(nn.Module):
     Enforce a max‑norm constraint on the rows of a weight tensor via parametrization.
     """
 
-    def __init__(self, max_norm: float = 1.0):
+    def __init__(self, max_norm: float = 1.0) -> None:
         super().__init__()
         if max_norm < 0:
             raise ValueError(f"max_norm must be >= 0, got {max_norm}.")
@@ -99,7 +101,7 @@ class MaxNormParametrize(nn.Module):
         return (rows * scale.to(X.dtype)).reshape_as(X)
 
 
-def reset_parametrized_weight(module: nn.Module, reset) -> None:
+def reset_parametrized_weight(module: nn.Module, reset: Callable) -> None:
     """Run ``reset`` (a ``torch.nn`` ``reset_parameters``) and keep the new weight.
 
     Once ``weight`` is parametrized, ``reset`` re-initializes a computed copy of it.
