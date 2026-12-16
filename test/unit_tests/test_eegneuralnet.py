@@ -799,6 +799,11 @@ def test_string_scorers_always_maximize_signed_scores(net, scorer_name):
     assert all(not callback.lower_is_better for _, callback, _ in callbacks)
 
 
+def test_string_scorer_rejects_unknown_name(net):
+    with pytest.raises(ValueError):
+        net._parse_str_callback("unknown_score")
+
+
 def test_concrete_eegneuralnet_get_iterator_accepts_drop_index():
     sub_net = ConcreteEEGNeuralNet(
         module=MockModuleFinalLayer(

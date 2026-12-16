@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from braindecode.datasets import BNCI2014_001, BaseConcatDataset, RawDataset
+from braindecode.datasets.bids.hub_format import BIDSSourcedataLayout
 from braindecode.datasets.registry import get_dataset_type
 from braindecode.datautil import hub_formats
 from braindecode.datautil.hub_formats import (
@@ -298,6 +299,33 @@ def test_overwrite_refuses_a_file_destination(tmp_path):
     with pytest.raises(NotADirectoryError, match="not a Zarr directory"):
         convert_to_zarr(_windows(1), destination, overwrite=True)
     assert destination.read_text() == "user data"
+
+
+def test_export_windows_with_lazy_metadata(tmp_path):
+    """Windows with lazy_metadata=True export to Zarr and BIDS like eager ones."""
+    pytest.importorskip("zarr")
+    raw = mne.io.RawArray(
+        np.arange(60.0).reshape(2, 30), mne.create_info(["C3", "C4"], 10, "eeg")
+    )
+    source = BaseConcatDataset(
+        [RawDataset(raw, {"subject": "01", "label": 2}, target_name="label")]
+    )
+    eager, lazy = (
+        create_fixed_length_windows(source, window_size_samples=5, lazy_metadata=flag)
+        for flag in (False, True)
+    )
+    loaded = load_from_zarr(convert_to_zarr(lazy, tmp_path / "windows.zarr"))
+    assert len(loaded) == len(eager) == 6
+    for (X, y, crop), (X_eager, y_eager, crop_eager) in zip(loaded, eager):
+        np.testing.assert_array_equal(X, X_eager)
+        assert (y, crop) == (y_eager, crop_eager)
+
+    # push_to_hub writes the BIDS sidecars, with one events.tsv row per window
+    layout = BIDSSourcedataLayout(tmp_path / "bids")
+    layout.create_structure()
+    lazy._save_bids_sidecar_files(layout)
+    (events,) = (tmp_path / "bids").rglob("*_events.tsv")
+    assert len(pd.read_csv(events, sep="\t")) == 6
 
 
 def test_no_lazy_imports_in_hub_formats():
