@@ -79,6 +79,8 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
+  ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -102,9 +104,15 @@ Bug fixes
   epoch is not a stage (36 recordings). Arousal and respiratory events are not loaded (:gh:`1891` by `Bruno Aristimunha`_).
 - :meth:`braindecode.datasets.BaseConcatDataset.save` and ``preprocess(..., save_dir=...)`` save windows built with ``lazy_metadata=True``;
   they raised ``AttributeError`` and left a partial save (:gh:`1894` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- ``convert_to_zarr`` and :meth:`~braindecode.datasets.BaseConcatDataset.push_to_hub` export windows built with
+  ``lazy_metadata=True``; they raised ``AttributeError`` (Zarr store) or ``NotImplementedError`` (BIDS sidecars)
+  (:gh:`1922` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
   metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
+- :func:`braindecode.datasets.create_from_mne_epochs` accepts event names (the keys of ``epochs.event_id``) as
+  ``mapping`` keys, as :func:`~braindecode.datasets.create_from_mne_raw` does; they were ignored, and the windows kept
+  the raw event codes as targets (:gh:`1923` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.TUHEvents` with ``channel_events=True`` attaches each event to the two electrodes of
   its TCP derivation (``.rec`` channel 0 is FP1-F7); it used the EDF channel at that position, so annotations made
   with ``channel_events=True`` named the wrong channels (:gh:`1888` by `Bruno Aristimunha`_).
@@ -113,6 +121,8 @@ Bug fixes
 - :class:`braindecode.datasets.TUH` reads the v2.0.1 and v2.0.2 corpora, whose 26,846 session folders all hold only the year
   (``s001_2015``); the default ``version`` raised ``ValueError`` on every file. ``version="v2.0.2"`` is accepted
   (:gh:`1886` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- :func:`braindecode.datasets.create_from_X_y` raises ``ValueError`` when ``X`` and ``y`` have different lengths; it silently
+  dropped the trials (or targets) past the shorter one (:gh:`1925` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.modules.MLP` documented its activation argument under timm's name
   ``act_layer``, which it does not accept; the argument is ``activation`` (:gh:`1874` by
   `Dylan Pulver <https://github.com/dylanpulver>`_).
@@ -122,6 +132,8 @@ Bug fixes
 - :func:`braindecode.preprocessing.exponential_moving_standardize` and :func:`~braindecode.preprocessing.exponential_moving_demean`
   skip NaN samples in ``init_block_size`` too, as they already do after it: a single NaN no longer turns the whole init
   block of its channel into NaN (:gh:`1904` by `Dylan Pulver <https://github.com/dylanpulver>`_).
+- ``braindecode.preprocessing.util.mne_store_metadata`` stores NumPy scalars such as ``np.int64`` or ``np.bool_`` as
+  Python numbers; it raised ``TypeError: Object of type int64 is not JSON serializable`` (:gh:`1926` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.augmentation.SensorsXRotation`, :class:`~braindecode.augmentation.SensorsYRotation`, and
   :class:`~braindecode.augmentation.SensorsZRotation` accept mixed-case 10-20 names and raise ``ValueError`` at construction for an
   empty list or unknown or repeated names; unknown and repeated names used to fail during rotation (:gh:`1882` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

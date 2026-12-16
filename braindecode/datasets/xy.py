@@ -61,16 +61,25 @@ def create_from_X_y(
         create_fixed_length_windows,
     )
 
+    # zip() below would silently drop the trials or targets without a partner
+    if len(X) != len(y):
+        raise ValueError(
+            f"X and y must have the same length, got {len(X)} trials and "
+            f"{len(y)} targets."
+        )
+
     n_samples_per_x = []
     base_datasets = []
     if ch_names is None:
         n_chans = len(X[0])
         ch_names = [str(i) for i in range(n_chans)]
         log.info(f"No channel names given, set to 0-{n_chans}).")
+    elif not isinstance(ch_names, (list, tuple, int, str, bytes)):
+        ch_names = list(ch_names)
 
     for x, target in zip(X, y):
         n_samples_per_x.append(x.shape[1])
-        info = mne.create_info(ch_names=list(ch_names), sfreq=sfreq)
+        info = mne.create_info(ch_names=ch_names, sfreq=sfreq)
         raw = mne.io.RawArray(x, info)
         base_dataset = RawDataset(
             raw, pd.Series({"target": target}), target_name="target"

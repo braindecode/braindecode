@@ -133,11 +133,12 @@ def create_from_mne_epochs(
         ``list_of_epochs``. Each description is applied to all windows
         generated from the corresponding Epochs object.
     mapping : dict(str | int: int) | None
-        Mapping from event description to target value. Keys can be
-        integers (matching ``epochs.events[:, 2]``) or their string
-        representations. If None, targets are set to the raw integer
-        event codes. If a mapping is provided and an event code is not
-        found in the mapping, the original event code is kept as-is.
+        Mapping from event description to target value. Keys can be integer
+        event codes (matching ``epochs.events[:, 2]``), their string
+        representations, or event names (the keys of ``epochs.event_id``),
+        looked up in that order. If None, targets are set to the raw integer
+        event codes. If a mapping is provided and an event is not found in the
+        mapping, the original event code is kept as-is.
     preload : bool
         if True, preload the data of the Epochs objects.
     picks : str | list | slice | None
@@ -199,6 +200,7 @@ def create_from_mne_epochs(
         if not epochs.preload:
             epochs = epochs.copy().drop_bad()
         event_descriptions = epochs.events[:, 2]
+        event_names = {code: name for name, code in epochs.event_id.items()}
         # An epoch's data starts tmin after its event, at the sample MNE rounds to.
         original_trial_starts = epochs.events[:, 0] + round(
             epochs.times[0] * epochs.info["sfreq"]
@@ -219,7 +221,11 @@ def create_from_mne_epochs(
             event_code = event_descriptions[trial_i]
             if mapping is not None:
                 target = mapping.get(
-                    event_code, mapping.get(str(event_code), event_code)
+                    event_code,
+                    mapping.get(
+                        str(event_code),
+                        mapping.get(event_names.get(event_code), event_code),
+                    ),
                 )
             else:
                 target = event_code

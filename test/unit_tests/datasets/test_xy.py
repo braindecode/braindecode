@@ -67,7 +67,7 @@ def test_list_of_trials_without_ch_names():
 
 
 def test_ch_names_as_array():
-    """``ch_names`` is array-like: a NumPy array works as a list does."""
+    """``ch_names`` accepts NumPy arrays, iterators, and ints, while rejecting str."""
     X = np.zeros((2, 3, 20))
 
     dataset = create_from_X_y(
@@ -77,5 +77,32 @@ def test_ch_names_as_array():
         drop_last_window=False,
         ch_names=np.array(["C3", "Cz", "C4"]),
     )
-
     assert dataset.datasets[0].raw.ch_names == ["C3", "Cz", "C4"]
+
+    dataset_gen = create_from_X_y(
+        X,
+        [0, 1],
+        sfreq=100,
+        drop_last_window=False,
+        ch_names=(f"C{i}" for i in range(3)),
+    )
+    assert dataset_gen.datasets[1].raw.ch_names == ["C0", "C1", "C2"]
+
+    dataset_int = create_from_X_y(
+        X, [0, 1], sfreq=100, drop_last_window=False, ch_names=3
+    )
+    assert len(dataset_int.datasets[0].raw.ch_names) == 3
+
+    with pytest.raises(TypeError):
+        create_from_X_y(
+            X, [0, 1], sfreq=100, drop_last_window=False, ch_names="EEG"
+        )
+
+
+@pytest.mark.parametrize("n_targets", [1, 3])
+def test_mismatched_number_of_trials_and_targets(n_targets):
+    """Each trial needs one target: no trial or target is dropped silently."""
+    with pytest.raises(ValueError, match="2 trials and .* targets"):
+        create_from_X_y(
+            np.zeros((2, 3, 20)), [0] * n_targets, sfreq=100, drop_last_window=False
+        )

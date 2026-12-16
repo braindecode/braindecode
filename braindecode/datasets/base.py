@@ -417,6 +417,19 @@ def _window_info(crop_inds, sfreq):
     return win_samples, win_secs
 
 
+def _metadata_frame(metadata):
+    """Window metadata as a DataFrame, built row by row if it is lazy."""
+    if isinstance(metadata, pd.DataFrame):
+        return metadata
+    # lazy_metadata=True windows hold a _LazyDataFrame
+    return pd.DataFrame(
+        {
+            col: [metadata.loc[i, col] for i in range(len(metadata))]
+            for col in metadata.columns
+        }
+    )
+
+
 class _ReprBuilder:
     """Lightweight builder that renders both text and HTML from the same data."""
 
@@ -1779,13 +1792,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             if isinstance(df, pd.DataFrame):
                 df = df.copy()
             else:
-                # Only this public accessor materializes fixed-window lazy metadata.
-                df = pd.DataFrame(
-                    {
-                        col: [df.loc[i, col] for i in range(len(df))]
-                        for col in df.columns
-                    }
-                )
+                df = _metadata_frame(df)
             for k, v in description.items():
                 if k not in df.columns:
                     df[k] = v
