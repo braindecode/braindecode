@@ -84,6 +84,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.EEGClassifier` now returns probabilities for cropped
+  cross-entropy classifiers instead of logits; probability-based scores also use probabilities
+  (:gh:`1936` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
