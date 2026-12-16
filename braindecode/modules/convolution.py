@@ -259,7 +259,8 @@ class CausalConv1d(nn.Conv1d):
         Default to 1.
     **kwargs :
         Other keyword arguments to pass to torch.nn.Conv1d, except for
-        `padding`!!
+        `padding`!! The input is always left-padded with zeros, so
+        `padding_mode` can only be ``"zeros"``.
 
     References
     ----------
@@ -290,6 +291,13 @@ class CausalConv1d(nn.Conv1d):
                 "The padding parameter is controlled internally by "
                 f"{type(self).__name__} class. You should not try to override this"
                 " parameter."
+            )
+        padding_mode = kwargs.get("padding_mode", "zeros")
+        if padding_mode != "zeros":
+            # forward pads with zeros; reflect and circular would also read future samples
+            raise ValueError(
+                f"{type(self).__name__} left-pads its input with zeros, so "
+                f"padding_mode must be 'zeros', got {padding_mode!r}."
             )
 
         super().__init__(

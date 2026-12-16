@@ -486,6 +486,14 @@ def test_drop_path_prob_0(x_metainfo):
         assert torch.allclose(X_original, x_metainfo["X"])
 
 
+def test_drop_path_default_keeps_input_in_training():
+    """The default DropPath drops nothing, also in training mode."""
+    x = torch.randn(4, 3, 10)
+    module = DropPath().train()
+
+    torch.testing.assert_close(module(x), x)
+
+
 def test_drop_path_representation():
     drop_prob = 0.5
     module = DropPath(drop_prob=0.5)
@@ -1591,6 +1599,13 @@ def test_causalconv1d_disallows_padding():
     """Padding argument is managed internally by CausalConv1d."""
     with pytest.raises(ValueError):
         CausalConv1d(1, 1, kernel_size=3, padding=0)
+
+
+@pytest.mark.parametrize("padding_mode", ["reflect", "replicate", "circular"])
+def test_causalconv1d_rejects_non_zero_padding_mode(padding_mode):
+    """CausalConv1d always left-pads with zeros, so it refuses other modes."""
+    with pytest.raises(ValueError, match="padding_mode"):
+        CausalConv1d(1, 1, kernel_size=3, padding_mode=padding_mode)
 
 
 @pytest.fixture

@@ -35,6 +35,7 @@ from braindecode.models import (
     AXON,
     CORTEG,
     DIVER1,
+    EEGX,
     LUNA,
     MAPA,
     REVE,
@@ -1028,7 +1029,6 @@ def test_zuna_crop_drops_trailing_samples():
     torch.testing.assert_close(cropped(x), reference(x[..., :992]), rtol=0, atol=0)
 
 
-
 def test_zuna_names_without_locations_take_their_montage_position():
     chs = _zuna_chs_info()
     names_only = [{"ch_name": ch["ch_name"], "loc": [0.0] * 12} for ch in chs]
@@ -1106,9 +1106,7 @@ def test_zuna_without_registers_runs_on_the_patch_tokens():
     encoder = with_registers.encoder
     hidden = encoder.tok_embeddings(with_registers.patch_embedding(x))
     for layer in encoder.layers:
-        hidden = layer(
-            hidden, encoder.rotary_cosine[1::2], encoder.rotary_sine[1::2]
-        )
+        hidden = layer(hidden, encoder.rotary_cosine[1::2], encoder.rotary_sine[1::2])
     latents = encoder.output(encoder.norm(hidden)).reshape(2, 6, -1, 32).mean(dim=2)
     expected = with_registers.final_layer(latents)
     torch.testing.assert_close(without(x), expected)
@@ -1122,10 +1120,9 @@ def test_zuna_without_registers_trains_without_the_register_parameter():
     assert not without.encoder.registers.requires_grad
     without(torch.randn(2, 6, 1024)).sum().backward()
     assert without.encoder.registers.grad is None
-    grads = [
-        p.grad for n, p in without.named_parameters() if n != "encoder.registers"
-    ]
+    grads = [p.grad for n, p in without.named_parameters() if n != "encoder.registers"]
     assert all(g is not None and torch.isfinite(g).all() for g in grads)
+
 
 def test_reve_attention_matches_explicit_attention():
     attention = Attention(dim=16, heads=2, head_dim=8)
@@ -1395,7 +1392,9 @@ def test_luna_phase_ignores_fft_noise_on_real_bins(patch_size, monkeypatch):
 
 
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires Apple MPS")
-@pytest.mark.parametrize("patch_size, dtype", [(12, torch.float32), (11, torch.float16)])
+@pytest.mark.parametrize(
+    "patch_size, dtype", [(12, torch.float32), (11, torch.float16)]
+)
 def test_luna_mps_phase_and_input_gradient(patch_size, dtype):
     generator = torch.Generator().manual_seed(12)
     signal = torch.randn(1, 2, patch_size, generator=generator).to(dtype)
@@ -1434,16 +1433,20 @@ def test_luna_mps_phase_and_input_gradient(patch_size, dtype):
 def test_luna_impulse_patch_has_real_spectrum(device, n_times):
     # The last 40-sample patch holds one sample, an impulse at t=0 of the patch:
     # LUNA's own pad policy (81 samples) and padding added before it (120) agree.
-    model = LUNA(
-        n_chans=3,
-        n_times=n_times,
-        n_outputs=2,
-        patch_size=40,
-        embed_dim=16,
-        num_queries=2,
-        depth=1,
-        num_heads=2,
-    ).to(device).eval()
+    model = (
+        LUNA(
+            n_chans=3,
+            n_times=n_times,
+            n_outputs=2,
+            patch_size=40,
+            embed_dim=16,
+            num_queries=2,
+            depth=1,
+            num_heads=2,
+        )
+        .to(device)
+        .eval()
+    )
     signal = torch.randn(1, 3, n_times, device=device)
     signal[0, :, 80:] = 0
     signal[0, :, 80] = torch.tensor([-2.0, 2.0, 0.0], device=device)
@@ -1457,8 +1460,12 @@ def test_luna_impulse_patch_has_real_spectrum(device, n_times):
     magnitude, phase = captured[0][0, :, -1].chunk(2, dim=-1)
     expected = torch.tensor([torch.pi, 0, 0], device=device)[:, None]
     torch.testing.assert_close(phase, expected.expand_as(phase))
-    torch.testing.assert_close(magnitude, signal[0, :, 80:81].abs().expand_as(magnitude))
-    if n_times == 81:  # padded by LUNA: its zeros are no inputs, so the phase is constant
+    torch.testing.assert_close(
+        magnitude, signal[0, :, 80:81].abs().expand_as(magnitude)
+    )
+    if (
+        n_times == 81
+    ):  # padded by LUNA: its zeros are no inputs, so the phase is constant
         (gradient,) = torch.autograd.grad(phase.sum(), signal)
         torch.testing.assert_close(gradient, torch.zeros_like(signal))
 
@@ -1836,11 +1843,22 @@ def _masker_pos(montage):
 @pytest.mark.parametrize(
     "montage, kwargs, sha256",
     [
-        ("10-20", {}, "8083a2d66a026ae0f08d8b2a5b8b63553219b41132fb3d08cb7b7c2fdbc5b8d7"),
+        (
+            "10-20",
+            {},
+            "8083a2d66a026ae0f08d8b2a5b8b63553219b41132fb3d08cb7b7c2fdbc5b8d7",
+        ),
         ("egi", {}, "3be4e70758acee8b4386bac1a277e549e17bfae96a9101975236c252f533700e"),
         (
             "egi",
-            dict(n_patches=7, mask_ratio=0.4, radius=0.05, block_patches=2, dropout_ratio=0.2, dropout_radius=0.05),
+            dict(
+                n_patches=7,
+                mask_ratio=0.4,
+                radius=0.05,
+                block_patches=2,
+                dropout_ratio=0.2,
+                dropout_radius=0.05,
+            ),
             "bc070bb6d0570bc77f38b50ea1a8c27ccdecc46607a63aeeb5b76765b9cb2a1e",
         ),
     ],
@@ -1851,7 +1869,9 @@ def test_reve_block_masks_match_reve_eeg(montage, kwargs, sha256):
     (the port gave the reference's tokens for seeds 0 to 299, 0 to 99 for the
     third row)."""
     kwargs = dict(n_patches=11) | kwargs
-    masked, _ = reve_block_masks(_masker_pos(montage), rng=np.random.RandomState(0), **kwargs)
+    masked, _ = reve_block_masks(
+        _masker_pos(montage), rng=np.random.RandomState(0), **kwargs
+    )
     assert hashlib.sha256(masked.numpy().astype("<i8").tobytes()).hexdigest() == sha256
 
 
@@ -1987,8 +2007,14 @@ def test_codebrain_residual_group_skip_sum_equivalence_fp64():
 
     torch.manual_seed(0)
     group = _ResidualGroup(
-        8, 8, 4, s4_lmax=64, s4_d_state=8, s4_dropout=0.0,
-        s4_bidirectional=True, s4_layernorm=False,
+        8,
+        8,
+        4,
+        s4_lmax=64,
+        s4_d_state=8,
+        s4_dropout=0.0,
+        s4_bidirectional=True,
+        s4_layernorm=False,
     ).double()
     x = torch.randn(2, 8, 32, dtype=torch.float64, requires_grad=True)
     out_seq = group(x)
@@ -2315,7 +2341,9 @@ def _axon_chs(names=_AXON_NAMES):
 
 def _axon_model(chs_info, **kw):
     torch.manual_seed(0)
-    return AXON(chs_info=chs_info, n_outputs=3, sfreq=200.0, **{**_AXON_SMALL, **kw}).eval()
+    return AXON(
+        chs_info=chs_info, n_outputs=3, sfreq=200.0, **{**_AXON_SMALL, **kw}
+    ).eval()
 
 
 def test_axon_channel_order_does_not_matter():
@@ -2343,7 +2371,10 @@ def test_axon_positions_from_channel_names():
 
 
 def test_axon_unknown_channel_without_position_raises():
-    chs = [{"ch_name": "Fp1", "kind": "eeg"}, {"ch_name": "NOT_A_CHANNEL", "kind": "eeg"}]
+    chs = [
+        {"ch_name": "Fp1", "kind": "eeg"},
+        {"ch_name": "NOT_A_CHANNEL", "kind": "eeg"},
+    ]
     with pytest.raises(ValueError, match="NOT_A_CHANNEL"):
         _axon_model(chs)
 
@@ -2361,7 +2392,9 @@ def test_axon_input_unit_does_not_matter():
     model = _axon_model(_axon_chs())
     x_uv = 20.0 * torch.randn(2, len(_AXON_NAMES), 600) + 5.0
     with torch.no_grad():
-        torch.testing.assert_close(model(x_uv), model(x_uv * 1e-6), atol=1e-4, rtol=1e-4)
+        torch.testing.assert_close(
+            model(x_uv), model(x_uv * 1e-6), atol=1e-4, rtol=1e-4
+        )
 
 
 def test_axon_block_without_band_equals_all_true_band():
@@ -2867,7 +2900,10 @@ def test_steegformer_channel_mapping(names, explicit, expected, warning, n_chans
             depth=1,
             num_heads=2,
         )
-    slots = [STEEGFORMER_CHANNEL_ORDER.index(e) if isinstance(e, str) else e for e in expected]
+    slots = [
+        STEEGFORMER_CHANNEL_ORDER.index(e) if isinstance(e, str) else e
+        for e in expected
+    ]
     assert model.channel_indices.tolist() == slots
 
 
@@ -2899,8 +2935,14 @@ def test_steegformer_encoder_keeps_the_keys_of_v2_0_0_checkpoints():
     )  # fmt: skip
     attention = ["keys", "queries", "values", "projection"]
     expected = [f"encoder.0.0.fn.0.{p}" for p in ("weight", "bias")]
-    expected += [f"encoder.0.0.fn.1.{a}.{p}" for a in attention for p in ("weight", "bias")]
-    expected += [f"encoder.0.1.fn.{n}.{p}" for n in ("0", "1.0", "1.3") for p in ("weight", "bias")]
+    expected += [
+        f"encoder.0.0.fn.1.{a}.{p}" for a in attention for p in ("weight", "bias")
+    ]
+    expected += [
+        f"encoder.0.1.fn.{n}.{p}"
+        for n in ("0", "1.0", "1.3")
+        for p in ("weight", "bias")
+    ]
     assert [k for k in model.state_dict() if k.startswith("encoder.")] == expected
 
 
@@ -2944,7 +2986,12 @@ def test_steegformer_montage_fallback(n_chans, fallback, n_chans_pos):
         if fallback == "hydrocel":
             slots = model.channel_indices
             assert slots.shape == (256,)
-            assert 0 <= int(slots.min()) <= int(slots.max()) < len(STEEGFORMER_CHANNEL_ORDER)
+            assert (
+                0
+                <= int(slots.min())
+                <= int(slots.max())
+                < len(STEEGFORMER_CHANNEL_ORDER)
+            )
         else:
             assert model.channel_indices.tolist() == list(range(n_chans))
 
@@ -2963,7 +3010,9 @@ def _corteg_chs_info(positions):
     return info["chs"]
 
 
-_CORTEG_CHS = _corteg_chs_info([[-0.04, -0.02, 0.06], [-0.03, 0.0, 0.07], [0.05, 0.01, 0.05]])
+_CORTEG_CHS = _corteg_chs_info(
+    [[-0.04, -0.02, 0.06], [-0.03, 0.0, 0.07], [0.05, 0.01, 0.05]]
+)
 
 
 def test_corteg_high_gamma_embedding_starts_from_the_low_frequency_one():
@@ -3001,7 +3050,9 @@ def test_corteg_reset_parameters_in_float64():
     model = CORTEG(chs_info=_CORTEG_CHS, n_outputs=2, n_times=64, **_CORTEG_SMALL)
     model = model.double()
     model.reset_parameters()
-    assert model.eval()(torch.randn(2, 3, 64, dtype=torch.float64)).dtype == torch.float64
+    assert (
+        model.eval()(torch.randn(2, 3, 64, dtype=torch.float64)).dtype == torch.float64
+    )
 
 
 def test_corteg_norm_eps_reaches_the_layer_norms():
@@ -3027,7 +3078,10 @@ def test_corteg_channel_codebook_is_frozen():
 def test_corteg_gate_starts_closed(merge_strategy):
     torch.manual_seed(0)
     model = CORTEG(
-        chs_info=_CORTEG_CHS, n_outputs=2, n_times=64, merge_strategy=merge_strategy,
+        chs_info=_CORTEG_CHS,
+        n_outputs=2,
+        n_times=64,
+        merge_strategy=merge_strategy,
         **_CORTEG_SMALL,
     ).eval()
     x, x_hi = torch.randn(2, 3, 64), torch.randn(2, 3, 100)
@@ -3043,11 +3097,16 @@ def test_corteg_soft_branch_starts_at_the_nearest_scalp_slots():
     # MNE's 10-05 montage gives the reference's table (first and last slots).
     torch.testing.assert_close(
         vocab[[0, -1]],
-        torch.tensor([[-0.036158, -0.009984, 0.089752], [0.013923, -0.092694, 0.066958]]),
-        rtol=0, atol=1e-6,
+        torch.tensor(
+            [[-0.036158, -0.009984, 0.089752], [0.013923, -0.092694, 0.066958]]
+        ),
+        rtol=0,
+        atol=1e-6,
     )
     model = CORTEG(
-        chs_info=_corteg_chs_info([vocab[0].tolist()]), n_outputs=2, n_times=64,
+        chs_info=_corteg_chs_info([vocab[0].tolist()]),
+        n_outputs=2,
+        n_times=64,
         **_CORTEG_SMALL,
     )
     logits = model.channel_adapter.soft.net[-1].bias
@@ -3079,8 +3138,9 @@ def test_corteg_released_adapter_reproduces_the_reference_outputs():
     g = torch.Generator().manual_seed(0)
     x = torch.randn(2, 8, 128, generator=g)
     x_hi = torch.randn(2, 8, 200, generator=g)
-    pos = torch.tensor([[-0.04 + 0.004 * i, -0.02 + 0.003 * i, 0.06 - 0.002 * i]
-                        for i in range(8)])
+    pos = torch.tensor(
+        [[-0.04 + 0.004 * i, -0.02 + 0.003 * i, 0.06 - 0.002 * i] for i in range(8)]
+    )
     with torch.no_grad():
         out = model(x, x_hi, pos=pos)
     expected = torch.tensor(
@@ -3268,7 +3328,10 @@ def test_mapa_flatten_pooling_stays_tied_to_its_montage():
         pooling="flatten",
     ).eval()
     with pytest.raises(ValueError, match="built for n_chans=5 and got 8 channels"):
-        mapa_model(torch.randn(1, len(MAPA_SUBJECT_B), 2048), MAPA.sensor_indices(MAPA_SUBJECT_B))
+        mapa_model(
+            torch.randn(1, len(MAPA_SUBJECT_B), 2048),
+            MAPA.sensor_indices(MAPA_SUBJECT_B),
+        )
 
 
 @pytest.mark.parametrize(
@@ -3330,7 +3393,9 @@ def _mapa_session_model(**kwargs):
     ).eval()
 
 
-def test_mapa_session_normalization_matches_window_normalization_on_its_bands(mapa_model):
+def test_mapa_session_normalization_matches_window_normalization_on_its_bands(
+    mapa_model,
+):
     """Handed the bands window normalization computes, session mode is identical."""
     session = _mapa_session_model()
     session.load_state_dict(mapa_model.state_dict())
@@ -3660,13 +3725,17 @@ def test_duin_loads_upstream_checkpoint_keys():
 def test_duin_patch_tokens_are_time_major():
     """Patch embeddings flatten the last convolution as (frames, filters)."""
     model = DuIN(n_chans=3, n_outputs=2, n_times=60, **_DUIN_SMALL)
-    conv_out = torch.randn(2 * model.n_patches, 4, 4)  # (batch*patches, filters, frames)
+    conv_out = torch.randn(
+        2 * model.n_patches, 4, 4
+    )  # (batch*patches, filters, frames)
     expected = conv_out.transpose(1, 2).reshape(2, model.n_patches, -1)
     torch.testing.assert_close(model.to_tokens(conv_out), expected)
 
 
 def test_duin_linear_head():
-    model = DuIN(n_chans=3, n_outputs=2, n_times=60, **{**_DUIN_SMALL, "head_hidden_dim": 0})
+    model = DuIN(
+        n_chans=3, n_outputs=2, n_times=60, **{**_DUIN_SMALL, "head_hidden_dim": 0}
+    )
     assert isinstance(model.head_hidden, nn.Identity)
     assert model.final_layer.in_features == model.n_patches * model.embed_dim
 
@@ -3829,7 +3898,9 @@ class _LunaRotaryBeforeReuse(_RotarySelfAttentionBlock):
         q = self._rotate_queries_or_keys(q)
         k = self._rotate_queries_or_keys(k)
         attn = torch.nn.functional.scaled_dot_product_attention(
-            q, k, v,
+            q,
+            k,
+            v,
             dropout_p=self.attn_drop.p if self.training else 0.0,
             scale=self.scale,
         )
@@ -3878,9 +3949,9 @@ def test_luna_rotary_frequency_gradient_parity(training, dtype):
 @pytest.mark.parametrize("training", [False, True])
 def test_luna_rotary_seeded_dropout_and_next_rng(training):
     """Sharing deterministic setup must not change dropout or RNG advancement."""
-    old = _LunaRotaryBeforeReuse(
-        32, num_heads=4, attn_drop=0.2, proj_drop=0.3
-    ).train(training)
+    old = _LunaRotaryBeforeReuse(32, num_heads=4, attn_drop=0.2, proj_drop=0.3).train(
+        training
+    )
     block = _RotarySelfAttentionBlock(
         32, num_heads=4, attn_drop=0.2, proj_drop=0.3
     ).train(training)
@@ -3893,10 +3964,16 @@ def test_luna_rotary_seeded_dropout_and_next_rng(training):
         torch.manual_seed(714)
         out = model(xi)
         out.square().sum().backward()
-        results.append((
-            out, xi.grad, model.qkv_proj.weight.grad,
-            model.proj.weight.grad, model.rotary_emb.freqs.grad, torch.rand(5),
-        ))
+        results.append(
+            (
+                out,
+                xi.grad,
+                model.qkv_proj.weight.grad,
+                model.proj.weight.grad,
+                model.rotary_emb.freqs.grad,
+                torch.rand(5),
+            )
+        )
     for actual, expected in zip(results[1], results[0]):
         torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(results[1][-1], results[0][-1], rtol=0, atol=0)
@@ -3981,21 +4058,29 @@ def test_luna_rotary_script_output():
         torch.testing.assert_close(scripted(x), scripted_old(x), rtol=0, atol=0)
 
 
-
 @pytest.mark.parametrize("scripted", [False, True])
 def test_luna_rotary_whole_model_checkpoint_and_output(scripted):
     """Load original whole-model keys strictly and exercise every encoder block."""
     kwargs = {
-        "n_chans": 4, "n_times": 80, "n_outputs": 2, "patch_size": 20,
-        "embed_dim": 64, "num_queries": 2, "depth": 2,
+        "n_chans": 4,
+        "n_times": 80,
+        "n_outputs": 2,
+        "patch_size": 20,
+        "embed_dim": 64,
+        "num_queries": 2,
+        "depth": 2,
     }
     model = LUNA(**kwargs).eval()
     old = copy.deepcopy(model)
     for layer in old.blocks:
         current = layer.attn
         replacement = _LunaRotaryBeforeReuse(
-            current.dim, current.num_heads, current.qkv_proj.bias is not None,
-            current.scale, current.attn_drop.p, current.proj_drop.p,
+            current.dim,
+            current.num_heads,
+            current.qkv_proj.bias is not None,
+            current.scale,
+            current.attn_drop.p,
+            current.proj_drop.p,
         )
         replacement.load_state_dict(current.state_dict(), strict=True)
         layer.attn = replacement.eval()
@@ -4009,8 +4094,75 @@ def test_luna_rotary_whole_model_checkpoint_and_output(scripted):
         if scripted:
             old_script = torch.jit.script(old)
             model = torch.jit.script(model)
-            torch.testing.assert_close(
-                old_script(x, pos=locations), expected
-            )
+            torch.testing.assert_close(old_script(x, pos=locations), expected)
         actual = model(x, pos=locations)
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("size, stride", [(15, 6), (32, 32)])
+def test_eegx_compiled_gradients_on_flat_channels(size, stride):
+    model = EEGX(
+        n_outputs=2,
+        n_layers=1,
+        embed_dim=16,
+        n_heads=4,
+        patch_size=size,
+        patch_stride=stride,
+    ).eval()
+    x = torch.randn(2, 14, 2 * size + 1)
+    x[:, ::2] = 0.1
+    x.requires_grad_()
+    expected = model(x)
+    (expected_grad,) = torch.autograd.grad(expected.sum(), x)
+    actual = torch.compile(model, backend="eager", fullgraph=True)(x)
+    (actual_grad,) = torch.autograd.grad(actual.sum(), x)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(actual_grad, expected_grad)
+    last_patch_end = size + (x.size(-1) - size) // stride * stride
+    assert actual_grad[..., last_patch_end:].count_nonzero() == 0
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"patch_size": 0}, "patch_size"),
+        ({"patch_stride": 0}, "patch_stride"),
+        ({"n_heads": 0}, "n_heads"),
+        ({"n_layers": 0}, "n_layers"),
+        ({"embed_dim": 0}, "embed_dim"),
+        ({"hidden_dim": 0}, "hidden_dim"),
+        ({"embed_dim": 4, "n_heads": 2}, "embed_dim"),
+        ({"n_heads": 3}, "n_heads"),
+        ({"drop_prob": 1.1}, "drop_prob"),
+        ({"activation": lambda: nn.ReLU()}, "activation"),
+        ({"residual_scale": float("nan")}, "residual_scale"),
+        ({"rms_norm_eps": 0.0}, "rms_norm_eps"),
+        ({"spatial_freq_base": 0.0}, "spatial_freq_base"),
+        ({"temporal_freq_base": -1.0}, "temporal_freq_base"),
+        ({"n_times": 31}, "at least 32"),
+        ({"montage": "unknown"}, "montage"),
+        ({"n_chans": 2}, "chs_info"),
+        ({"chs_info": [{"ch_name": "O1"}] * 14}, "distinct"),
+        ({"n_chans": 1, "chs_info": [{"ch_name": "F7-F3"}]}, "distinct"),
+    ],
+)
+def test_eegx_rejects_invalid_configuration(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        EEGX(**({"n_chans": 14, "n_outputs": 2} | kwargs))
+
+
+def test_eegx_v2_default_param_count_and_arbitrary_1005_channels():
+    """Default d8w64 matches upstream 402,386 params and accepts arbitrary 10-05 caps."""
+    model = EEGX(n_chans=14, n_outputs=2, n_times=256)
+    assert sum(p.numel() for p in model.parameters()) == 402_386
+    custom = EEGX(
+        chs_info=[
+            {"ch_name": n}
+            for n in ("POz", "Oz", "O1", "O2", "PO3", "PO4", "PO7", "PO8")
+        ],
+        n_outputs=4,
+        n_times=256,
+        n_layers=1,
+    ).eval()
+    out = custom(torch.randn(2, 8, 256))
+    assert out.shape == (2, 4)

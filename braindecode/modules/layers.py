@@ -124,7 +124,7 @@ class DropPath(nn.Module):
 
     Parameters
     ----------
-    drop_prob: float (default=None)
+    drop_prob: float (default=0.0)
         Drop path probability (should be in range 0-1).
 
     Notes
@@ -154,7 +154,7 @@ class DropPath(nn.Module):
     torch.Size([2, 3, 10])
     """
 
-    def __init__(self, drop_prob: float | None = None) -> None:
+    def __init__(self, drop_prob: float = 0.0) -> None:
         super(DropPath, self).__init__()
         self.drop_prob = drop_prob
 

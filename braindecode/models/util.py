@@ -704,6 +704,18 @@ models_mandatory_parameters: list[
     ("SPARCNet", ["n_chans", "n_outputs", "n_times"], None),
     ("ContraWR", ["n_chans", "n_outputs", "sfreq", "n_times"], {"sfreq": 200.0}),
     ("EEGNeX", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "EEGX",
+        ["n_outputs"],
+        lambda: {
+            "chs_info": [
+                {"ch_name": name, "kind": "eeg"}
+                for name in _get_model_class("EEGX").EPOC_CHANNELS
+            ],
+            "n_times": 256,
+            "sfreq": 128.0,
+        },
+    ),
     ("EEGSym", ["chs_info", "n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("TSception", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("EEGTCNet", ["n_chans", "n_outputs", "n_times"], None),
@@ -724,6 +736,7 @@ models_mandatory_parameters: list[
     ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),
+    ("ATMS", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("CTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSCFormer", ["n_chans", "n_outputs", "n_times"], None),
