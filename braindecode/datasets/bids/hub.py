@@ -455,7 +455,7 @@ class HubDatasetMixin:
                 recording_duration = n_epochs * epoch_length
             elif dataset_type == "EEGWindowsDataset":
                 info = ds.raw.info
-                metadata = ds.metadata
+                metadata = base._metadata_frame(ds.metadata)
                 sfreq = info["sfreq"]
                 # EEGWindowsDataset has continuous raw with window metadata
                 recording_type = "epoched"
@@ -811,7 +811,7 @@ class HubDatasetMixin:
                 _save_eegwindows_to_zarr(
                     grp,
                     ds.raw,
-                    ds.metadata,
+                    base._metadata_frame(ds.metadata),
                     ds.targets_from,
                     ds.last_target_only,
                     compressor,
