@@ -62,6 +62,9 @@ Enhancements
 - Add type annotations to :class:`braindecode.samplers.RelativePositioningSampler` and
   :class:`braindecode.samplers.DistributedRelativePositioningSampler`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add :class:`braindecode.models.ATMS`, the EEG/MEG encoder of the ATM-S image-decoding framework
+  (Li et al., NeurIPS 2024): a channel-token transformer with a subject token, followed by NICE's
+  TSConv and a projector into the CLIP image space (:gh:`1914` by `Dongyang Li`_).
 
 API and behavior changes
 ========================
@@ -81,21 +84,39 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
+  when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
+  (:gh:`1927` by `lindicaphxag-tech`_).
+- :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
+  unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
+  ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
+  (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
+  (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.preprocess` with ``save_dir`` no longer adds the preprocessors to the
   ``raw_preproc_kwargs`` or ``window_preproc_kwargs`` of the input datasets, so a retry after a failed run saves the right
   history (:gh:`1912` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.datautil.load_concat_dataset` loads read-only datasets and recovers from
+  incomplete pickle caches; concurrent first loads no longer write partial caches
+  (:gh:`1916` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
   ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.FilterBankLayer` with ``method="fir"`` and ``phase="zero-double"`` now applies the filter forward and backward
   like MNE, so the response is squared. Outputs of existing ``zero-double`` FIR users change (:gh:`1905` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.modules.DropPath` built with the default ``drop_prob`` no longer raises ``TypeError`` in
+  training mode: the default is ``0.0``, which keeps every path (:gh:`1920` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.BaseConcatDataset` accepts a 0-d tensor or array as an index, so ``DataLoader(Subset(ds, torch.randperm(len(ds))))`` no longer raises
   ``TypeError: iteration over a 0-d tensor`` (:gh:`1913` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.datasets.create_from_X_y` accepts ``ch_names`` as a NumPy array, as its docstring (array-like) says;
+  it raised ``TypeError: ch_names must be an instance of list, tuple, or int`` (:gh:`1924` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- String scoring callbacks now accept every registered scikit-learn scorer (including ``matthews_corrcoef``)
+  and maximize its signed score (:gh:`1918` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
@@ -3988,4 +4009,5 @@ Authors
 .. _Axel Coiffard-Donaty: https://github.com/AxelNoun
 .. _Jiazhen Hong: https://github.com/Jiazhen-Hong
 .. _Chen-Yang Su: https://github.com/chenyangsu
+.. _Dongyang Li: https://github.com/dongyangli-del
 .. _Kuber Shahi: https://github.com/kubershahi
