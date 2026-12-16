@@ -84,6 +84,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
+  alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
+  (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
