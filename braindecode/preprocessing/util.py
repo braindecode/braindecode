@@ -44,7 +44,7 @@ def _numpy_decoder(dct):
 
 
 class NumpyEncoder(json.JSONEncoder):
-    """Custom JSON encoder hook to handle numpy arrays."""
+    """Custom JSON encoder hook to handle numpy arrays and scalars."""
 
     def default(self, obj: object) -> Any:
         if isinstance(obj, np.ndarray):
@@ -60,6 +60,12 @@ class NumpyEncoder(json.JSONEncoder):
                 "shape": obj.shape,
                 "data": obj.flatten().tolist(),
             }
+        if isinstance(obj, np.generic):  # numpy scalars, e.g. np.int64 or np.bool_
+            if np.iscomplexobj(obj):
+                raise TypeError(
+                    f"Cannot serialize numpy scalar with complex dtype {obj.dtype}."
+                )
+            return obj.item()
         return super().default(obj)
 
 
