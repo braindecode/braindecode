@@ -938,7 +938,10 @@ def _rotate_signals(
         sensors_positions_matrix = sensors_positions_matrix.cpu().double()
         rotations = [rotation.cpu().double() for rotation in rotations]
     else:
-        sensors_positions_matrix = sensors_positions_matrix.to(X.device)
+        dtype = rotations[0].dtype if rotations else sensors_positions_matrix.dtype
+        sensors_positions_matrix = sensors_positions_matrix.to(
+            device=X.device, dtype=dtype
+        )
     rot_sensors_matrices = [
         rotation.matmul(sensors_positions_matrix) for rotation in rotations
     ]

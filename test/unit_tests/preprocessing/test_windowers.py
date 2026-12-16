@@ -1981,7 +1981,7 @@ def test_event_source_index_is_internal_in_representations(use_mne_epochs):
 
 @pytest.mark.parametrize("parameter_style", ["scalar", "per_event"])
 @pytest.mark.parametrize("use_mne_epochs", [False, True])
-def test_event_all_short_preserves_post_1058_error(parameter_style, use_mne_epochs):
+def test_event_all_short_raises_actionable_error(parameter_style, use_mne_epochs):
     raw = _make_annotated_raw(
         [1, 4], [0.2, 0.2], ["A", "B"], [10, 20], ["a", "b"]
     )
@@ -2000,7 +2000,10 @@ def test_event_all_short_preserves_post_1058_error(parameter_style, use_mne_epoc
             window_stride_samples={"A": 100, "B": 100},
         )
     with pytest.warns(UserWarning, match="are being dropped"):
-        with pytest.raises(IndexError, match="too many indices"):
+        with pytest.raises(
+            ValueError,
+            match=r"all trials.*window_size_samples=100.*accepted_bads_ratio=1.0",
+        ):
             _event_windows([raw], use_mne_epochs=use_mne_epochs, **kwargs)
 
 

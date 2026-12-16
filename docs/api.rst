@@ -184,6 +184,7 @@ interface for all EEG models and can derive variable names when needed.
     :toctree: generated/
 
      ATCNet
+     ATMS
      AXON
      AttentionBaseNet
      AttnSleep
@@ -225,6 +226,7 @@ interface for all EEG models and can derive variable names when needed.
      EEGSimpleConv
      EEGSym
      EEGTCNet
+     EEGX
      EMG2QwertyNet
      EpiNT
      FBCNet
