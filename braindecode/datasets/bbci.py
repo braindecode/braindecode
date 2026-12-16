@@ -202,12 +202,6 @@ class BBCIDataset(object):
         )
         stim_cnt = mne.io.RawArray(stim_chan[None], info, verbose="WARNING")
         cnt = cnt.add_channels([stim_cnt])
-        event_arr = [
-            event_times_in_samples,
-            [0] * len(event_times_in_samples),
-            event_classes,
-        ]
-        cnt.info["events"] = np.array(event_arr).T
 
         # Generate Annotations
         event_times_in_sec = event_times_in_ms / 1000.0
@@ -316,9 +310,7 @@ def _check_class_names(all_class_names, event_times_in_ms, event_classes):
         event_classes[rest_mask] = 3
         event_classes[feet_mask] = 4
         log.warning(
-            "Swapped  class names {:s}... might cause problems...".format(
-                all_class_names
-            )
+            "Swapped  class names {}... might cause problems...".format(all_class_names)
         )
     elif all_class_names == [
         "Right Hand Start",
@@ -658,7 +650,7 @@ def _check_class_names(all_class_names, event_times_in_ms, event_classes):
         pass
     else:
         # remove this whole if else stuffs?
-        log.warning("Unknown class names {:s}".format(all_class_names))
+        log.warning("Unknown class names {}".format(all_class_names))
 
 
 def load_bbci_sets_from_folder(

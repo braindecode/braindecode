@@ -74,6 +74,8 @@ def create_from_X_y(
         n_chans = len(X[0])
         ch_names = [str(i) for i in range(n_chans)]
         log.info(f"No channel names given, set to 0-{n_chans}).")
+    elif not isinstance(ch_names, (list, tuple, int, str, bytes)):
+        ch_names = list(ch_names)
 
     for x, target in zip(X, y):
         n_samples_per_x.append(x.shape[1])
