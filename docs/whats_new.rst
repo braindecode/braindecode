@@ -79,6 +79,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
+  unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
+  ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
