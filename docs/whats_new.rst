@@ -79,8 +79,9 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`braindecode.modules.DropPath` built with the default ``drop_prob`` no longer raises ``TypeError`` in
-  training mode: the default is ``0.0``, which keeps every path (:gh:`1920` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
+  unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
+  ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
@@ -94,8 +95,12 @@ Bug fixes
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.FilterBankLayer` with ``method="fir"`` and ``phase="zero-double"`` now applies the filter forward and backward
   like MNE, so the response is squared. Outputs of existing ``zero-double`` FIR users change (:gh:`1905` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.modules.DropPath` built with the default ``drop_prob`` no longer raises ``TypeError`` in
+  training mode: the default is ``0.0``, which keeps every path (:gh:`1920` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.datasets.BaseConcatDataset` accepts a 0-d tensor or array as an index, so ``DataLoader(Subset(ds, torch.randperm(len(ds))))`` no longer raises
   ``TypeError: iteration over a 0-d tensor`` (:gh:`1913` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.datasets.create_from_X_y` accepts ``ch_names`` as a NumPy array, as its docstring (array-like) says;
+  it raised ``TypeError: ch_names must be an instance of list, tuple, or int`` (:gh:`1924` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
