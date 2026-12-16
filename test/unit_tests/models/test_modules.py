@@ -1593,6 +1593,13 @@ def test_causalconv1d_disallows_padding():
         CausalConv1d(1, 1, kernel_size=3, padding=0)
 
 
+@pytest.mark.parametrize("padding_mode", ["reflect", "replicate", "circular"])
+def test_causalconv1d_rejects_non_zero_padding_mode(padding_mode):
+    """CausalConv1d always left-pads with zeros, so it refuses other modes."""
+    with pytest.raises(ValueError, match="padding_mode"):
+        CausalConv1d(1, 1, kernel_size=3, padding_mode=padding_mode)
+
+
 @pytest.fixture
 def input_linear_constraint():
     torch.manual_seed(0)
