@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.EEGX`, the hybrid time-spectral EEG transformer
+  (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
   :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
