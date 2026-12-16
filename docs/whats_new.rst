@@ -87,6 +87,9 @@ Bug fixes
   ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
+  (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
+  (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
