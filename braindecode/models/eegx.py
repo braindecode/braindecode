@@ -4,8 +4,8 @@
 # Upstream checkpoints: Emotiv/EEG-X at be72d069, research and academic use.
 from __future__ import annotations
 
-from functools import lru_cache
 import math
+from functools import lru_cache
 
 import numpy as np
 import torch
