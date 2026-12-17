@@ -86,7 +86,7 @@ Bug fixes
 
 - :class:`braindecode.models.PBT` with ``learnable_cls=False`` keeps its zero class token in a buffer outside the state dict, so
   ``.to(device)`` and ``.double()`` move it; ``forward`` after ``.to("meta")`` raised, and after ``.double()`` the token stayed
-  float32 (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  float32 (:gh:`1933` by `Axel Coiffard-Donaty`_).
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
