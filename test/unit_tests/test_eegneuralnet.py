@@ -13,7 +13,7 @@ import pytest
 import torch
 from scipy.special import softmax
 from sklearn.base import clone
-from sklearn.metrics import accuracy_score, get_scorer_names
+from sklearn.metrics import accuracy_score, get_scorer_names, roc_auc_score
 from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
@@ -27,7 +27,12 @@ from torch.nn.functional import nll_loss
 
 from braindecode import EEGClassifier, EEGRegressor
 from braindecode.augmentation import AugmentedDataLoader, LabelSmoothing, Mixup
-from braindecode.datasets import BaseConcatDataset, RawDataset, WindowsDataset
+from braindecode.datasets import (
+    BaseConcatDataset,
+    RawDataset,
+    WindowsDataset,
+    create_from_X_y,
+)
 from braindecode.eegneuralnet import _EEGNeuralNet
 from braindecode.models.base import EEGModuleMixin
 
@@ -263,6 +268,72 @@ def test_cross_entropy_predict_proba_normalizes_classes_at_each_position(spatial
     np.testing.assert_array_equal(net.predict(MockDataset()), logits.argmax(axis=1))
     net.set_params(predict_nonlinearity=None)
     np.testing.assert_array_equal(net.predict_proba(MockDataset()), logits)
+
+
+@pytest.mark.parametrize(
+    "loss_function", [torch.nn.functional.cross_entropy, torch.nn.CrossEntropyLoss()]
+)
+def test_cropped_cross_entropy_predict_proba_uses_softmax(loss_function):
+    logits = np.array([[[2.0, -1.0], [0.0, 1.0]]], dtype=np.float32)
+    net = EEGClassifier(
+        MockModuleReturnMockedPreds,
+        module__preds=logits,
+        module__n_outputs=2,
+        module__n_chans=3,
+        module__n_times=10,
+        criterion=CroppedLoss,
+        criterion__loss_function=loss_function,
+        cropped=True,
+        aggregate_predictions=False,
+    ).initialize()
+    np.testing.assert_allclose(
+        net.predict_proba(MockDataset()), softmax(logits, axis=1)
+    )
+
+
+def test_cropped_cross_entropy_trial_auc_uses_probabilities():
+    torch.manual_seed(0)
+    rng = np.random.RandomState(0)
+    X = rng.randn(16, 2, 100).astype(np.float32)
+    y = np.array([0, 1] * 8)
+    windows = create_from_X_y(
+        X,
+        y,
+        drop_last_window=False,
+        sfreq=100,
+        window_size_samples=40,
+        window_stride_samples=30,
+    )
+    splits = windows.split([list(range(8)), list(range(8, 16))])
+    train, valid = splits["0"], splits["1"]
+
+    class DenseNet(torch.nn.Module):
+        def __init__(self, n_chans=2, n_outputs=2, **kwargs):
+            super().__init__()
+            self.final_layer = torch.nn.Conv1d(n_chans, n_outputs, 11)
+
+        def forward(self, x):
+            return self.final_layer(x)
+
+    net = EEGClassifier(
+        DenseNet,
+        cropped=True,
+        classes=[0, 1],
+        criterion=CroppedLoss,
+        criterion__loss_function=torch.nn.functional.cross_entropy,
+        train_split=predefined_split(valid),
+        callbacks=["roc_auc"],
+        batch_size=4,
+        max_epochs=3,
+        iterator_train__drop_last=False,
+        verbose=0,
+    ).fit(train, y=None)
+    proba = net.predict_proba(valid)
+    np.testing.assert_allclose(proba.sum(axis=1), 1, atol=1e-6)
+    assert np.all(proba >= 0)
+    logits, targets = net.predict_trials(valid)
+    expected = roc_auc_score(targets, softmax(logits.mean(-1), axis=1)[:, 1])
+    assert net.history[-1, "valid_roc_auc"] == expected
 
 
 def test_cropped_predict_and_predict_proba(eegneuralnet_cls, preds):
