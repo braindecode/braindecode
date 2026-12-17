@@ -5136,6 +5136,10 @@ def neurorvq_model_kwargs():
         ({"on_non_divisible": "bogus"}, "on_non_divisible must be"),
         ({"sfreq": 250.5}, "integer rates only"),
         (
+            {"sfreq": None, "n_times": 501, "input_window_seconds": 2.0},
+            "integer rates only",
+        ),
+        (
             {"channel_names": ("f3", "f4", "not-an-eeg-channel")},
             "Unsupported NeuroRVQ channel",
         ),
@@ -5171,6 +5175,20 @@ def test_neurorvq_resamples_another_rate(neurorvq_model_kwargs):
     resampled = torchaudio.transforms.Resample(250, 200)(x)
     with torch.no_grad():
         torch.testing.assert_close(at_250(x), at_200(resampled))
+
+
+def test_neurorvq_inferred_200_hz(neurorvq_model_kwargs):
+    """220 samples over 1.1 s infer 199.99999999999997 Hz in floating point: both
+    models read it as 200 Hz, with the output of the model given sfreq=200."""
+    torch.manual_seed(0)
+    given = NeuroRVQ(**(neurorvq_model_kwargs | {"n_times": 220})).eval()
+    window = {"n_times": 220, "sfreq": None, "input_window_seconds": 1.1}
+    inferred = NeuroRVQ(**(neurorvq_model_kwargs | window)).eval()
+    inferred.load_state_dict(given.state_dict())
+    x = torch.randn(2, 3, 220)
+    with torch.no_grad():
+        assert torch.equal(inferred(x), given(x))
+    _small_neurorvq_tokenizer(**window)
 
 
 def test_neurorvq_drops_unknown_channels(neurorvq_model_kwargs):
