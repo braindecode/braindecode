@@ -86,7 +86,7 @@ Bug fixes
 
 - :class:`braindecode.models.NeuroRVQ` and :class:`braindecode.models.NeuroRVQTokenizer` read a rate inferred from
   ``n_times / input_window_seconds`` within 1e-6 Hz of an integer as that integer: 220 samples over 1.1 s (199.99999999999997 Hz)
-  raised a ``ValueError`` and now build as with ``sfreq=200``; other configurations are unchanged (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  raised a ``ValueError`` and now build as with ``sfreq=200``; other configurations are unchanged (:gh:`1934` by `Axel Coiffard-Donaty`_).
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
