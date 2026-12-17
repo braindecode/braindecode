@@ -267,6 +267,8 @@ def apply_channel_derivation(
     The operation preserves autograd and the input tensor's device/dtype. It
     accepts 2-D (C, T) or 3-D (B, C, T) samples.
     """
+    if not samples.is_floating_point():
+        raise ValueError("samples must use a floating-point dtype")
     if samples.ndim not in (2, 3):
         raise ValueError(
             f"samples must have shape (C, T) or (B, C, T), got {tuple(samples.shape)}"
