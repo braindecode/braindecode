@@ -195,3 +195,19 @@ def test_randomized_exact_linear_combinations_reconstruct():
 def test_transform_rejects_integer_samples_to_avoid_fraction_truncation():
     with pytest.raises(ValueError, match="floating-point dtype"):
         apply_channel_derivation(((Fraction(1, 2),),), torch.ones(1, 4, dtype=torch.int64))
+
+
+@pytest.mark.parametrize("field", ["acquisition_id", "timebase_id"])
+@pytest.mark.parametrize("value", ["", "   ", 123])
+def test_provenance_identifiers_must_be_non_empty_strings(field, value):
+    with pytest.raises(ValueError, match=f"{field} must be a non-empty string"):
+        manifest([diff("A-R", "A", "R")], **{field: value})
+
+
+@pytest.mark.parametrize("field", ["acquisition_id", "timebase_id"])
+def test_missing_provenance_identifier_is_unknown(field):
+    source = manifest([diff("A-R", "A", "R")], **{field: None})
+    target = manifest([diff("A-R", "A", "R")])
+    result = check_channel_derivation(source, target)
+    assert result.status == "UNKNOWN"
+    assert result.matrix is None
