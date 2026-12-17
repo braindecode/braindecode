@@ -84,6 +84,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
