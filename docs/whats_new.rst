@@ -86,7 +86,7 @@ Bug fixes
 
 - :class:`~braindecode.models.Labram` with ``neural_tokenizer=False`` ignores ``ch_names``, as documented, and runs on any number of channels without them; it
   no longer refuses names outside ``LABRAM_CHANNEL_ORDER``. ``patch_size > n_times`` raises a ``ValueError`` at construction instead of a ``TypeError``
-  (:gh:`XXXX` by `Axel Coiffard-Donaty`_).
+  (:gh:`1935` by `Axel Coiffard-Donaty`_).
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
