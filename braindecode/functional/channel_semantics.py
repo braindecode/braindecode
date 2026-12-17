@@ -289,4 +289,4 @@ def apply_channel_derivation(
         dtype=samples.dtype,
         device=samples.device,
     )
-    return torch.einsum("oc,...ct->...ot", weights, samples)
+    return torch.matmul(weights, samples)
