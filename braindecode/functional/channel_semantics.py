@@ -98,8 +98,14 @@ class ChannelDerivationManifest:
         if not self.channels:
             raise ValueError("a channel manifest must contain at least one channel")
         names = [channel.name for channel in self.channels]
-        if any(not name for name in names) or len(set(names)) != len(names):
-            raise ValueError("channel names must be non-empty and unique")
+        if any(not isinstance(name, str) or not name.strip() for name in names):
+            raise ValueError("channel names must be non-empty strings")
+        if len(set(names)) != len(names):
+            raise ValueError("channel names must be unique")
+        for field_name in ("acquisition_id", "timebase_id"):
+            value = getattr(self, field_name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{field_name} must be a non-empty string when provided")
         for channel in self.channels:
             channel.coefficients()
         if self.sampling_rate_hz is not None:
