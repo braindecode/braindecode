@@ -7,7 +7,6 @@ from .channel_mask import (
     pack_channels,
     unpack_channels,
 )
-from .channels import derivation_matrix, exact_derivation
 from .channel_semantics import (
     ChannelCompatibility,
     ChannelContrast,
@@ -15,6 +14,7 @@ from .channel_semantics import (
     apply_channel_derivation,
     check_channel_derivation,
 )
+from .channels import derivation_matrix, exact_derivation
 from .functions import (
     _get_gaussian_kernel1d,
     apply_rotary,
