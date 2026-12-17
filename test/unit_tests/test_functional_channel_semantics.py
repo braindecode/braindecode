@@ -190,3 +190,8 @@ def test_randomized_exact_linear_combinations_reconstruct():
             for electrode, value in channel.coefficients().items():
                 reconstructed[electrode] = reconstructed.get(electrode, Fraction()) + coefficient * value
         assert {key: value for key, value in reconstructed.items() if value} == target.coefficients(), trial
+
+
+def test_transform_rejects_integer_samples_to_avoid_fraction_truncation():
+    with pytest.raises(ValueError, match="floating-point dtype"):
+        apply_channel_derivation(((Fraction(1, 2),),), torch.ones(1, 4, dtype=torch.int64))
