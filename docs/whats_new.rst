@@ -28,7 +28,10 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
-- Add :class:`braindecode.functional.ChannelDerivationManifest` and :func:`braindecode.functional.check_channel_derivation` for explicit, provenance-gated physical EEG channel transformations; mappings use exact rational contrasts and refuse unknown acquisition/timebase metadata.
+- Add :class:`braindecode.functional.ChannelDerivationManifest` and
+  :func:`braindecode.functional.check_channel_derivation` for explicit, provenance-gated physical
+  EEG channel transformations; mappings use exact rational contrasts and refuse unknown
+  acquisition/timebase metadata.
 
 - Add :class:`braindecode.models.EEGX`, the hybrid time-spectral EEG transformer
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
