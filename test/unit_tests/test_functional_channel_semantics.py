@@ -1,5 +1,7 @@
 from fractions import Fraction
 
+import mne
+import numpy as np
 import pytest
 import torch
 
@@ -211,3 +213,30 @@ def test_missing_provenance_identifier_is_unknown(field):
     result = check_channel_derivation(source, target)
     assert result.status == "UNKNOWN"
     assert result.matrix is None
+
+
+
+def test_channel_permutation_is_an_explicit_exact_mapping():
+    source = manifest([diff("A-R", "A", "R"), diff("B-R", "B", "R")])
+    target = manifest([diff("B-R", "B", "R"), diff("A-R", "A", "R")])
+    result = check_channel_derivation(source, target)
+    assert result.status == "TRANSFORMABLE"
+    assert result.matrix == ((Fraction(0), Fraction(1)), (Fraction(1), Fraction(0)))
+
+
+def test_transform_matches_mne_bipolar_reference_on_synthetic_waveforms():
+    rng = np.random.default_rng(42)
+    samples = rng.normal(0.0, 1e-5, (2, 128))
+    raw = mne.io.RawArray(
+        samples,
+        mne.create_info(["A-Ref", "B-Ref"], 250.0, ch_types="eeg"),
+        verbose=False,
+    )
+    expected = mne.set_bipolar_reference(
+        raw, anode="A-Ref", cathode="B-Ref", copy=True, verbose=False
+    ).get_data()[-1]
+    source = manifest([diff("A-Ref", "A", "Ref"), diff("B-Ref", "B", "Ref")])
+    target = manifest([diff("A-B", "A", "B")])
+    result = check_channel_derivation(source, target)
+    actual = apply_channel_derivation(result.matrix, torch.from_numpy(samples)).numpy()[0]
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-18)
