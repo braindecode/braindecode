@@ -30,6 +30,26 @@ def test_pad_features_skip_kept_steps_after_the_input(n_times, n_real_steps):
     torch.testing.assert_close(out["features"], tokens[:, :, :n_real_steps].mean(dim=2))
 
 
+@pytest.mark.parametrize(
+    "length, n_real_steps",
+    [(4, 2), (12, 2), (15, 3), (23, 5)],
+)
+def test_cached_features_skip_kept_steps_after_lengths(length, n_real_steps):
+    # Ids past ``lengths`` are zeroed like padding, so the first recording gets
+    # the features of its ids cut at ``length``; the full one is unchanged.
+    # A length of 4 ends before the first kept step: the mean of the first
+    # segment's steps, as for a window of 4 samples.
+    torch.manual_seed(0)
+    model = _small_meggpt().eval()
+    ids = torch.randint(0, 8, (2, 3, 24))
+    encoded = model.encode_tokens(ids, lengths=torch.tensor([length, 24]))
+    real_tokens = encoded["tokens"][0, :, :n_real_steps]
+    torch.testing.assert_close(encoded["features"][0], real_tokens.mean(dim=1))
+    cut = model.encode_tokens(ids[..., :length])["features"][0]
+    torch.testing.assert_close(encoded["features"][0], cut)
+    assert torch.equal(encoded["features"][1], model.encode_tokens(ids)["features"][1])
+
+
 def test_pad_features_of_a_window_shorter_than_the_kept_steps_are_finite():
     model = _small_meggpt().eval()
     out = model(torch.randn(2, 3, 4), return_features=True)

@@ -84,6 +84,9 @@ Requirements
 Bug fixes
 ==========
 
+- :meth:`braindecode.models.MEGGPT.encode_tokens` averages ``"features"`` only over the kept steps before ``lengths``, as ``forward`` skips
+  those after a padded window; calls with ``lengths`` shorter than the ids get new features, other calls are
+  unchanged (:gh:`1932` by `Axel Coiffard-Donaty`_).
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
