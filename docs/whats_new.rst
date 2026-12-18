@@ -1162,6 +1162,8 @@ Code health
 Bugs
 ====
 
+- Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
+
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
   not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
