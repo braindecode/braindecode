@@ -157,6 +157,21 @@ def test_description_concat_dataset(concat_ds_targets):
     assert concat_ds.description.shape[0] == len(concat_ds.datasets)
 
 
+@pytest.mark.parametrize(
+    ("descriptions", "expected"),
+    [
+        ([{"subject": 1}, None], pd.DataFrame({"subject": [1, np.nan]})),
+        ([None, None], pd.DataFrame(index=range(2))),
+    ],
+)
+def test_concat_description_with_missing_values(set_up, descriptions, expected):
+    raw = set_up[0]
+    concat_ds = BaseConcatDataset([RawDataset(raw, desc) for desc in descriptions])
+
+    pd.testing.assert_frame_equal(concat_ds.description, expected)
+    assert ("Description" in repr(concat_ds)) == bool(expected.columns.size)
+
+
 def test_split_concat_dataset(concat_ds_targets):
     concat_ds = concat_ds_targets[0]
     splits = concat_ds.split("run")
