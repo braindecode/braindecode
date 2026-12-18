@@ -32,11 +32,7 @@ def _as_fraction(value: int | str | Fraction, name: str) -> Fraction:
     """Parse exact rational metadata without silently accepting binary floats."""
     if isinstance(value, bool) or isinstance(value, float):
         raise TypeError(f"{name} must be an int, decimal string, or Fraction")
-    try:
-        result = Fraction(value)
-    except (TypeError, ValueError, ZeroDivisionError) as exc:
-        raise ValueError(f"{name} must be a finite rational value") from exc
-    return result
+    return Fraction(value)
 
 
 @dataclass(frozen=True)
@@ -57,7 +53,9 @@ class ChannelContrast:
         if self.terms is None:
             return None
         if not self.terms:
-            raise ValueError(f"channel {self.name!r} must declare at least one electrode term")
+            raise ValueError(
+                f"channel {self.name!r} must declare at least one electrode term"
+            )
         result: dict[str, Fraction] = {}
         for electrode, coefficient in self.terms:
             if not isinstance(electrode, str) or not electrode.strip():
@@ -105,7 +103,9 @@ class ChannelDerivationManifest:
         for field_name in ("acquisition_id", "timebase_id"):
             value = getattr(self, field_name)
             if value is not None and (not isinstance(value, str) or not value.strip()):
-                raise ValueError(f"{field_name} must be a non-empty string when provided")
+                raise ValueError(
+                    f"{field_name} must be a non-empty string when provided"
+                )
         for channel in self.channels:
             channel.coefficients()
         if self.sampling_rate_hz is not None:
@@ -211,8 +211,13 @@ def check_channel_derivation(
             "acquisition, timebase, sampling-rate, and unit provenance are required",
             None,
         )
-    if source.acquisition_id != target.acquisition_id or source.timebase_id != target.timebase_id:
-        return ChannelCompatibility("INCOMPATIBLE", "acquisition or sample timebase differs", None)
+    if (
+        source.acquisition_id != target.acquisition_id
+        or source.timebase_id != target.timebase_id
+    ):
+        return ChannelCompatibility(
+            "INCOMPATIBLE", "acquisition or sample timebase differs", None
+        )
     if _as_fraction(source.sampling_rate_hz, "source sampling rate") != _as_fraction(
         target.sampling_rate_hz, "target sampling rate"
     ):
@@ -229,12 +234,16 @@ def check_channel_derivation(
 
     source_maps = [row for row in source_rows if row is not None]
     target_maps = [row for row in target_rows if row is not None]
-    electrodes = sorted({electrode for row in (*source_maps, *target_maps) for electrode in row})
+    electrodes = sorted(
+        {electrode for row in (*source_maps, *target_maps) for electrode in row}
+    )
     source_matrix = [
-        [row.get(electrode, Fraction()) for electrode in electrodes] for row in source_maps
+        [row.get(electrode, Fraction()) for electrode in electrodes]
+        for row in source_maps
     ]
     target_matrix = [
-        [row.get(electrode, Fraction()) for electrode in electrodes] for row in target_maps
+        [row.get(electrode, Fraction()) for electrode in electrodes]
+        for row in target_maps
     ]
 
     unit_scale = _UNIT_IN_VOLTS[source.unit] / _UNIT_IN_VOLTS[target.unit]
