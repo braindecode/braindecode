@@ -337,6 +337,26 @@ def test_predict_trials(eegneuralnet_cls, preds):
         eegneuralnet.predict_trials(MockDataset(), return_targets=False)
 
 
+def test_classifier_predict_trials_returns_transformed_subset_targets(
+    concat_dataset_metadata,
+):
+    concat_dataset_metadata.target_transform = lambda target: target + 10
+    dataset = torch.utils.data.Subset(concat_dataset_metadata, [0, 1, 2])
+    net = EEGClassifier(
+        MockModuleFinalLayer,
+        module__preds=np.zeros((3, 4)),
+        module__n_outputs=4,
+        module__n_chans=3,
+        module__n_times=10,
+    ).initialize()
+
+    with pytest.warns(UserWarning, match="designed to predict trials in cropped"):
+        predictions, targets = net.predict_trials(dataset)
+
+    assert len(predictions) == len(dataset)
+    np.testing.assert_array_equal(targets, [dataset[i][1] for i in range(len(dataset))])
+
+
 @pytest.mark.parametrize("as_string", [False, True])
 def test_predict_trials_module_not_instantiated(
     eegneuralnet_cls, cropped_windows_dataset, as_string
