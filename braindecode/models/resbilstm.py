@@ -4,7 +4,7 @@ detection from Wei Zhao et al. (2024).
 """
 
 # Authors: Wei Zhao <zhaowei701@163.com>
-#          heitiane-wcz (braindecode adaptation)
+#          Wang Chenzhang <shiheitianela@126.com> (braindecode adaptation)
 # License: BSD-3-Clause
 
 from __future__ import annotations
@@ -60,7 +60,13 @@ class _ResidualBlock(nn.Module):
 
         if stride != 1 or in_channels != out_channels:
             self.downsample = nn.Sequential(
-                nn.Conv1d(in_channels, out_channels, kernel_size=1, stride=stride, bias=False),
+                nn.Conv1d(
+                    in_channels,
+                    out_channels,
+                    kernel_size=1,
+                    stride=stride,
+                    bias=False,
+                ),
                 nn.BatchNorm1d(out_channels),
             )
         else:
@@ -191,11 +197,15 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
                 f"{len(block_filters)} and {len(block_strides)}."
             )
         if len(block_filters) == 0 or any(f < 1 for f in block_filters):
-            raise ValueError(f"block_filters must be non-empty and positive, got {block_filters}.")
+            raise ValueError(
+                f"block_filters must be non-empty and positive, got {block_filters}."
+            )
         if any(s < 1 for s in block_strides):
             raise ValueError(f"block_strides must all be >= 1, got {block_strides}.")
         if kernel_size < 1 or kernel_size % 2 != 1:
-            raise ValueError(f"kernel_size must be a positive odd number, got {kernel_size}.")
+            raise ValueError(
+                f"kernel_size must be a positive odd number, got {kernel_size}."
+            )
         if n_rnn_cells < 1:
             raise ValueError(f"n_rnn_cells must be >= 1, got {n_rnn_cells}.")
         if n_fc < 1:
@@ -203,7 +213,9 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
         if not (0.0 <= drop_prob < 1.0):
             raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not (0.0 <= final_drop_prob < 1.0):
-            raise ValueError(f"final_drop_prob must be in [0, 1), got {final_drop_prob}.")
+            raise ValueError(
+                f"final_drop_prob must be in [0, 1), got {final_drop_prob}."
+            )
 
         self.block_filters = tuple(block_filters)
         self.block_strides = tuple(block_strides)
@@ -217,7 +229,9 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
         blocks = []
         in_chans = self.n_chans
         for out_chans, stride in zip(self.block_filters, self.block_strides):
-            blocks.append(_ResidualBlock(in_chans, out_chans, kernel_size, stride, activation))
+            blocks.append(
+                _ResidualBlock(in_chans, out_chans, kernel_size, stride, activation)
+            )
             blocks.append(nn.Dropout(drop_prob))
             in_chans = out_chans
         self.blocks = nn.Sequential(*blocks)

@@ -30,7 +30,7 @@ Enhancements
 
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
-  implementation (by `heitiane-wcz`_).
+  implementation (:gh:`1959` by `Wang Chenzhang`_).
 - Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
   on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
   (by `Bruno Aristimunha`_).
@@ -4026,4 +4026,4 @@ Authors
 .. _Chen-Yang Su: https://github.com/chenyangsu
 .. _Dongyang Li: https://github.com/dongyangli-del
 .. _Kuber Shahi: https://github.com/kubershahi
-.. _heitiane-wcz: https://github.com/heitiane-wcz
+.. _Wang Chenzhang: https://github.com/heitiane-wcz
