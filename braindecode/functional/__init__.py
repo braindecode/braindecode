@@ -7,6 +7,13 @@ from .channel_mask import (
     pack_channels,
     unpack_channels,
 )
+from .channel_semantics import (
+    ChannelCompatibility,
+    ChannelContrast,
+    ChannelDerivationManifest,
+    apply_channel_derivation,
+    check_channel_derivation,
+)
 from .channels import derivation_matrix, exact_derivation
 from .functions import (
     _get_gaussian_kernel1d,
@@ -43,6 +50,11 @@ __all__ = [
     "_get_gaussian_kernel1d",
     "apply_rotary",
     "check_ch_mask",
+    "ChannelCompatibility",
+    "ChannelContrast",
+    "ChannelDerivationManifest",
+    "apply_channel_derivation",
+    "check_channel_derivation",
     "check_n_chans",
     "daubechies_filters",
     "derivation_matrix",
