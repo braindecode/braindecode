@@ -9,6 +9,7 @@ and electrode-potential derivations.
 It does not infer missing metadata, interpolate, resample, or establish
 statistical equivalence of real recordings.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
