@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
+  on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
+  (by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.EEGX`, the hybrid time-spectral EEG transformer
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
@@ -84,8 +87,15 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
+  alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
+  (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
+  ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
+  (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
   ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
+
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
@@ -1159,6 +1169,8 @@ Code health
 
 Bugs
 ====
+
+- Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
   not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

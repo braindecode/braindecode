@@ -2075,7 +2075,14 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
     @property
     def description(self) -> pd.DataFrame:
-        df = pd.DataFrame([ds.description for ds in self.datasets])
+        df = pd.DataFrame(
+            [
+                ds.description
+                if ds.description is not None
+                else pd.Series(dtype=object)
+                for ds in self.datasets
+            ]
+        )
         return df.reset_index(drop=True)
 
     def set_description(
