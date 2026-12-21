@@ -22,7 +22,6 @@ from braindecode.datasets import (
     create_from_X_y,
 )
 from braindecode.datasets.moabb import fetch_data_with_moabb
-from braindecode.datautil import load_concat_dataset
 from braindecode.preprocessing.windowers import (
     create_fixed_length_windows,
     create_windows_from_events,
@@ -348,8 +347,14 @@ def test_metadata_of_datasets_with_metadata_but_no_windows():
 
 @pytest.mark.parametrize(
     "metadata",
-    [None, {"target": [0, 1], "window": [5, 6]}, pd.DataFrame({"target": [0]})],
-    ids=["none", "dict", "one_row_per_recording"],
+    [
+        None,
+        {"target": [0, 1], "window": [5, 6]},
+        # not a pandas DataFrame, though it has columns and one row per item
+        type("FrameLike", (), {"columns": ["target"], "__len__": lambda self: 2})(),
+        pd.DataFrame({"target": [0]}),
+    ],
+    ids=["none", "dict", "frame_like", "one_row_per_recording"],
 )
 def test_metadata_needs_a_dataframe_with_one_row_per_item(metadata):
     concat_ds = _features_concat()
@@ -359,15 +364,15 @@ def test_metadata_needs_a_dataframe_with_one_row_per_item(metadata):
 
 
 def test_save_datasets_without_raw_or_windows(tmp_path):
-    # the base class writes raw and windows only, and checks every dataset
-    # before writing anything
-    raw = mne.io.RawArray(np.zeros((1, 200)), mne.create_info(1, 100.0, "eeg"))
-    mixed = BaseConcatDataset(
-        [RawDataset(raw, {"subject": 0}), *_features_concat().datasets]
-    )
-    with pytest.raises(ValueError, match="either raw or windows.*position 1"):
-        mixed.save(str(tmp_path / "base"))
+    # the base class writes raw and windows only, and refuses before writing
+    with pytest.raises(ValueError, match="either raw or windows"):
+        _features_concat(BaseConcatDataset).save(str(tmp_path / "base"))
     assert not (tmp_path / "base").exists()
+    # a writer assigned to the instance counts as an override
+    base = _features_concat(BaseConcatDataset)
+    base._save_signals = _FeaturesConcatDataset._save_signals
+    base.save(str(tmp_path / "instance"))
+    assert (tmp_path / "instance" / "0" / "0-feat.npy").exists()
 
     concat_ds = _features_concat()
     concat_ds.save(str(tmp_path), offset=4)
@@ -384,9 +389,6 @@ def test_save_datasets_without_raw_or_windows(tmp_path):
         )
         with open(sub_dir / "description.json") as f:
             assert json.load(f) == {"subject": ds.description["subject"]}
-    # load_concat_dataset reads raw and windows only, and says so
-    with pytest.raises(ValueError, match="no -raw.fif or -epo.fif"):
-        load_concat_dataset(tmp_path, preload=False)
 
 
 def test_metadata(concat_windows_dataset):

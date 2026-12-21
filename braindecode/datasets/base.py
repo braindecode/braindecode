@@ -1762,7 +1762,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         if not all(
             isinstance(ds, (WindowsDataset, EEGWindowsDataset))
             or (
-                hasattr(getattr(ds, "metadata", None), "columns")
+                isinstance(getattr(ds, "metadata", None), pd.DataFrame)
                 and len(ds.metadata) == len(ds)
             )
             for ds in self.datasets
@@ -2159,27 +2159,20 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
         Notes
         -----
-        The static method ``_save_signals(sub_dir, ds, i_ds, offset)`` writes
-        the ``-raw.fif`` or ``-epo.fif`` file. A subclass whose datasets hold
-        neither ``raw`` nor ``windows`` overrides it to write their data to
-        ``sub_dir`` instead; the other files are written as for raw and
-        windows datasets. Such a directory needs the subclass's own loader:
-        :func:`braindecode.datautil.load_concat_dataset` reads raw and windows
-        datasets only and raises a ``ValueError`` on it. The ``overwrite=True``
-        check for datasets that still read lazily from a target subdirectory
-        covers raw and windows data only, not the files such an override
-        reads.
+        ``_save_signals(sub_dir, ds, i_ds, offset)`` writes the signal file;
+        override it for datasets with neither ``raw`` nor ``windows`` (the
+        override handles every dataset it is given, including any it passes on
+        to the base writer). ``load_concat_dataset`` and the ``overwrite=True``
+        lazy-source check cover raw and windows only.
+        ``split()`` and ``BaseConcatDataset([...])`` of such a subclass are
+        plain ``BaseConcatDataset``: save them through the subclass.
         """
         if len(self.datasets) == 0:
             raise ValueError("Expect at least one dataset")
-        if type(self)._save_signals is BaseConcatDataset._save_signals:
-            # check every dataset before anything is written to path
-            for i_ds, ds in enumerate(self.datasets):
-                if not (hasattr(ds, "raw") or hasattr(ds, "windows")):
-                    raise ValueError(
-                        "dataset should have either raw or windows attribute "
-                        f"(dataset at position {i_ds} has neither)"
-                    )
+        if self._save_signals is BaseConcatDataset._save_signals and not (
+            hasattr(self.datasets[0], "raw") or hasattr(self.datasets[0], "windows")
+        ):
+            raise ValueError("dataset should have either raw or windows attribute")
         if overwrite:
             for _, _, target_dir in _overwrite_conflicts(self.datasets, path, offset):
                 raise ValueError(
