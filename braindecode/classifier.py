@@ -12,7 +12,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from functools import partial
-from typing import Any, Literal, cast, overload
+from typing import Any, Literal, overload
 
 import numpy as np
 import torch
@@ -286,7 +286,7 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
         Parameters
         ----------
         X : torch.utils.data.Dataset
-            In uncropped mode, returning targets requires dataset metadata.
+            In uncropped mode, returning targets reads the label of each item.
             Cropped prediction requires windows with crop indices.
         return_targets : bool
             If True, additionally returns the trial targets.
@@ -327,9 +327,7 @@ class EEGClassifier(_EEGNeuralNet, NeuralNetClassifier):
             )
             preds = self.predict(X)
             if return_targets:
-                return preds, cast(BaseConcatDataset, X).get_metadata()[
-                    "target"
-                ].to_numpy()
+                return preds, np.stack([np.asarray(X[i][1]) for i in range(len(X))])
             return preds
         self.check_is_fitted()
         return predict_trials(

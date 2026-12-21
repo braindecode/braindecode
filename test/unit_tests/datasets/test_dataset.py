@@ -4,6 +4,7 @@
 #
 # License: BSD (3-clause)
 
+import json
 import os
 
 import mne
@@ -16,6 +17,7 @@ from braindecode.datasets import (
     BaseConcatDataset,
     EEGWindowsDataset,
     RawDataset,
+    RecordDataset,
     WindowsDataset,
     create_from_X_y,
 )
@@ -157,6 +159,21 @@ def test_description_concat_dataset(concat_ds_targets):
     assert concat_ds.description.shape[0] == len(concat_ds.datasets)
 
 
+@pytest.mark.parametrize(
+    ("descriptions", "expected"),
+    [
+        ([{"subject": 1}, None], pd.DataFrame({"subject": [1, np.nan]})),
+        ([None, None], pd.DataFrame(index=range(2))),
+    ],
+)
+def test_concat_description_with_missing_values(set_up, descriptions, expected):
+    raw = set_up[0]
+    concat_ds = BaseConcatDataset([RawDataset(raw, desc) for desc in descriptions])
+
+    pd.testing.assert_frame_equal(concat_ds.description, expected)
+    assert ("Description" in repr(concat_ds)) == bool(expected.columns.size)
+
+
 def test_split_concat_dataset(concat_ds_targets):
     concat_ds = concat_ds_targets[0]
     splits = concat_ds.split("run")
@@ -283,6 +300,95 @@ def test_split_by_column_with_missing_value_raises(missing):
     # a complete column still splits every recording
     splits = concat_ds.split("subject")
     assert sum(len(split.datasets) for split in splits.values()) == 4
+
+
+class _FeaturesDataset(RecordDataset):
+    """Rows of features with window metadata and neither raw nor windows."""
+
+    def __init__(self, features, metadata, description=None):
+        super().__init__(description)
+        self.features = features
+        self.metadata = metadata
+
+    def __len__(self):
+        return len(self.features)
+
+    def __getitem__(self, index):
+        return self.features[index], self.metadata["target"].iloc[index]
+
+
+class _FeaturesConcatDataset(BaseConcatDataset):
+    @staticmethod
+    def _save_signals(sub_dir, ds, i_ds, offset):
+        np.save(os.path.join(sub_dir, f"{i_ds + offset}-feat.npy"), ds.features)
+
+
+def _features_concat(cls=_FeaturesConcatDataset, **kwargs):
+    return cls(
+        [
+            _FeaturesDataset(
+                np.full((2, 3), subject, dtype=float),
+                pd.DataFrame({"target": [0, 1], "window": [5, 6]}),
+                {"subject": subject},
+            )
+            for subject in (1, 2, 3)
+        ],
+        **kwargs,
+    )
+
+
+def test_metadata_of_datasets_with_metadata_but_no_windows():
+    md = _features_concat().get_metadata()
+    assert md["target"].tolist() == [0, 1] * 3
+    assert md["window"].tolist() == [5, 6] * 3
+    assert md["subject"].tolist() == [1, 1, 2, 2, 3, 3]
+    assert md["i_dataset"].tolist() == [0, 0, 1, 1, 2, 2]
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        None,
+        {"target": [0, 1], "window": [5, 6]},
+        # not a pandas DataFrame, though it has columns and one row per item
+        type("FrameLike", (), {"columns": ["target"], "__len__": lambda self: 2})(),
+        pd.DataFrame({"target": [0]}),
+    ],
+    ids=["none", "dict", "frame_like", "one_row_per_recording"],
+)
+def test_metadata_needs_a_dataframe_with_one_row_per_item(metadata):
+    concat_ds = _features_concat()
+    concat_ds.datasets[1].metadata = metadata
+    with pytest.raises(TypeError, match="Metadata dataframe can only be"):
+        concat_ds.get_metadata()
+
+
+def test_save_datasets_without_raw_or_windows(tmp_path):
+    # the base class writes raw and windows only, and refuses before writing
+    with pytest.raises(ValueError, match="either raw or windows"):
+        _features_concat(BaseConcatDataset).save(str(tmp_path / "base"))
+    assert not (tmp_path / "base").exists()
+    # a writer assigned to the instance counts as an override
+    base = _features_concat(BaseConcatDataset)
+    base._save_signals = _FeaturesConcatDataset._save_signals
+    base.save(str(tmp_path / "instance"))
+    assert (tmp_path / "instance" / "0" / "0-feat.npy").exists()
+
+    concat_ds = _features_concat()
+    concat_ds.save(str(tmp_path), offset=4)
+    for i_ds, ds in enumerate(concat_ds.datasets, start=4):
+        sub_dir = tmp_path / str(i_ds)
+        assert sorted(os.listdir(sub_dir)) == [
+            f"{i_ds}-feat.npy",
+            "description.json",
+            "metadata_df.pkl",
+        ]
+        np.testing.assert_array_equal(np.load(sub_dir / f"{i_ds}-feat.npy"), ds.features)
+        pd.testing.assert_frame_equal(
+            pd.read_pickle(sub_dir / "metadata_df.pkl"), ds.metadata
+        )
+        with open(sub_dir / "description.json") as f:
+            assert json.load(f) == {"subject": ds.description["subject"]}
 
 
 def test_metadata(concat_windows_dataset):

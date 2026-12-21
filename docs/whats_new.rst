@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
+  on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
+  (by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.EEGX`, the hybrid time-spectral EEG transformer
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
@@ -65,6 +68,9 @@ Enhancements
 - Add :class:`braindecode.models.ATMS`, the EEG/MEG encoder of the ATM-S image-decoding framework
   (Li et al., NeurIPS 2024): a channel-token transformer with a subject token, followed by NICE's
   TSConv and a projector into the CLIP image space (:gh:`1914` by `Dongyang Li`_).
+- :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` accepts datasets with a ``metadata`` DataFrame of one row
+  per item, and ``save`` writes datasets with neither ``raw`` nor ``windows`` when a subclass overrides ``_save_signals``,
+  for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
@@ -87,6 +93,13 @@ Bug fixes
 - :class:`~braindecode.models.Labram` with ``neural_tokenizer=False`` ignores ``ch_names``, as documented, and runs on any number of channels without them; it
   no longer refuses names outside ``LABRAM_CHANNEL_ORDER``. ``patch_size > n_times`` raises a ``ValueError`` at construction instead of a ``TypeError``
   (:gh:`1935` by `Axel Coiffard-Donaty`_).
+- :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
+  alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
+  (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
+  ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
+  (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
@@ -1160,6 +1173,8 @@ Code health
 
 Bugs
 ====
+
+- Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
   not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
