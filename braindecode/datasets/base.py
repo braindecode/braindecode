@@ -1693,9 +1693,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         -------
         splits : dict
             A dictionary with the name of the split (a string) as key and the
-            dataset as value. A subclass that keeps the constructor of
-            ``BaseConcatDataset`` gets splits of its own type; other subclasses
-            get ``BaseConcatDataset`` splits.
+            dataset as value.
         """
 
         args_not_none = [by is not None, property is not None, split_ids is not None]
@@ -1733,15 +1731,8 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             # assume list(list(int))
             split_ids = {split_i: split for split_i, split in enumerate(by)}
 
-        # a subclass keeps its type if it keeps this constructor; one with its
-        # own constructor (MOABBDataset, TUH, ...) splits into this class
-        cls = (
-            type(self)
-            if type(self).__init__ is BaseConcatDataset.__init__
-            else BaseConcatDataset
-        )
         return {
-            str(split_name): cls(
+            str(split_name): BaseConcatDataset(
                 [self.datasets[ds_ind] for ds_ind in ds_inds],
                 target_transform=self.target_transform,
             )
@@ -1751,8 +1742,9 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     def get_metadata(self) -> pd.DataFrame:
         """Concatenate the metadata and description of the wrapped Epochs.
 
-        Every dataset needs a ``metadata`` DataFrame with one row per window,
-        as :class:`WindowsDataset` and :class:`EEGWindowsDataset` have.
+        Every dataset is a :class:`WindowsDataset` or an
+        :class:`EEGWindowsDataset`, or has a ``metadata`` DataFrame with one
+        row per item.
 
         Returns
         -------
@@ -1767,10 +1759,18 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             description. For lazy fixed windows this accessor materializes the
             table. It reports the stored labels before any ``target_transform``.
         """
-        if any(getattr(ds, "metadata", None) is None for ds in self.datasets):
+        if not all(
+            isinstance(ds, (WindowsDataset, EEGWindowsDataset))
+            or (
+                hasattr(getattr(ds, "metadata", None), "columns")
+                and len(ds.metadata) == len(ds)
+            )
+            for ds in self.datasets
+        ):
             raise TypeError(
                 "Metadata dataframe can only be computed when all "
-                "datasets have window metadata, as WindowsDataset."
+                "datasets are WindowsDataset or have a metadata DataFrame "
+                "with one row per item."
             )
 
         all_dfs = []
@@ -2163,15 +2163,23 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         the ``-raw.fif`` or ``-epo.fif`` file. A subclass whose datasets hold
         neither ``raw`` nor ``windows`` overrides it to write their data to
         ``sub_dir`` instead; the other files are written as for raw and
-        windows datasets. :func:`braindecode.datautil.load_concat_dataset`
-        reads raw and windows datasets only.
+        windows datasets. Such a directory needs the subclass's own loader:
+        :func:`braindecode.datautil.load_concat_dataset` reads raw and windows
+        datasets only and raises a ``ValueError`` on it. The ``overwrite=True``
+        check for datasets that still read lazily from a target subdirectory
+        covers raw and windows data only, not the files such an override
+        reads.
         """
         if len(self.datasets) == 0:
             raise ValueError("Expect at least one dataset")
-        if type(self)._save_signals is BaseConcatDataset._save_signals and not (
-            hasattr(self.datasets[0], "raw") or hasattr(self.datasets[0], "windows")
-        ):
-            raise ValueError("dataset should have either raw or windows attribute")
+        if type(self)._save_signals is BaseConcatDataset._save_signals:
+            # check every dataset before anything is written to path
+            for i_ds, ds in enumerate(self.datasets):
+                if not (hasattr(ds, "raw") or hasattr(ds, "windows")):
+                    raise ValueError(
+                        "dataset should have either raw or windows attribute "
+                        f"(dataset at position {i_ds} has neither)"
+                    )
         if overwrite:
             for _, _, target_dir in _overwrite_conflicts(self.datasets, path, offset):
                 raise ValueError(

@@ -22,6 +22,7 @@ from braindecode.datasets import (
     create_from_X_y,
 )
 from braindecode.datasets.moabb import fetch_data_with_moabb
+from braindecode.datautil import load_concat_dataset
 from braindecode.preprocessing.windowers import (
     create_fixed_length_windows,
     create_windows_from_events,
@@ -337,23 +338,6 @@ def _features_concat(cls=_FeaturesConcatDataset, **kwargs):
     )
 
 
-def test_split_keeps_the_subclass_and_target_transform():
-    concat_ds = _features_concat(target_transform=abs)
-    splits = concat_ds.split({"train": [0, 2], "test": [1]})
-    for split in splits.values():
-        assert type(split) is _FeaturesConcatDataset
-        assert split.target_transform is abs
-    assert splits["train"].description["subject"].tolist() == [1, 3]
-
-    # a subclass with its own constructor, as MOABBDataset, splits into the base
-    class _OwnConstructor(BaseConcatDataset):
-        def __init__(self, n_datasets):
-            super().__init__(_features_concat(BaseConcatDataset).datasets[:n_datasets])
-
-    for split in _OwnConstructor(3).split([[0], [1, 2]]).values():
-        assert type(split) is BaseConcatDataset
-
-
 def test_metadata_of_datasets_with_metadata_but_no_windows():
     md = _features_concat().get_metadata()
     assert md["target"].tolist() == [0, 1] * 3
@@ -362,10 +346,27 @@ def test_metadata_of_datasets_with_metadata_but_no_windows():
     assert md["i_dataset"].tolist() == [0, 0, 1, 1, 2, 2]
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    [None, {"target": [0, 1], "window": [5, 6]}, pd.DataFrame({"target": [0]})],
+    ids=["none", "dict", "one_row_per_recording"],
+)
+def test_metadata_needs_a_dataframe_with_one_row_per_item(metadata):
+    concat_ds = _features_concat()
+    concat_ds.datasets[1].metadata = metadata
+    with pytest.raises(TypeError, match="Metadata dataframe can only be"):
+        concat_ds.get_metadata()
+
+
 def test_save_datasets_without_raw_or_windows(tmp_path):
-    # the base class writes raw and windows only, and refuses before writing
-    with pytest.raises(ValueError, match="either raw or windows"):
-        _features_concat(BaseConcatDataset).save(str(tmp_path / "base"))
+    # the base class writes raw and windows only, and checks every dataset
+    # before writing anything
+    raw = mne.io.RawArray(np.zeros((1, 200)), mne.create_info(1, 100.0, "eeg"))
+    mixed = BaseConcatDataset(
+        [RawDataset(raw, {"subject": 0}), *_features_concat().datasets]
+    )
+    with pytest.raises(ValueError, match="either raw or windows.*position 1"):
+        mixed.save(str(tmp_path / "base"))
     assert not (tmp_path / "base").exists()
 
     concat_ds = _features_concat()
@@ -383,6 +384,9 @@ def test_save_datasets_without_raw_or_windows(tmp_path):
         )
         with open(sub_dir / "description.json") as f:
             assert json.load(f) == {"subject": ds.description["subject"]}
+    # load_concat_dataset reads raw and windows only, and says so
+    with pytest.raises(ValueError, match="no -raw.fif or -epo.fif"):
+        load_concat_dataset(tmp_path, preload=False)
 
 
 def test_metadata(concat_windows_dataset):

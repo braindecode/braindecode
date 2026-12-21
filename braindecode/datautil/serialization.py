@@ -239,6 +239,18 @@ def load_concat_dataset(
     # if we encounter a dataset that was saved in 'the old way', call the
     # corresponding 'old' loading function
     if _is_outdated_saved(path):
+        # the outdated layout has no subdirectories: one with a description but
+        # no FIF was written by a subclass that overrides _save_signals
+        for sub_dir in path.iterdir():
+            if (sub_dir / "description.json").is_file() and not any(
+                f.name.endswith(("-raw.fif", "-epo.fif")) for f in sub_dir.iterdir()
+            ):
+                raise ValueError(
+                    f"{sub_dir} has a description.json but no -raw.fif or "
+                    "-epo.fif file: it was saved by a BaseConcatDataset "
+                    "subclass that writes its own data (_save_signals). Load "
+                    "it with that subclass's own loader."
+                )
         warnings.warn(
             "The way your dataset was saved is deprecated by now. "
             "Please save it again using dataset.save().",
