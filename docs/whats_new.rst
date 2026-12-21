@@ -70,7 +70,7 @@ Enhancements
   TSConv and a projector into the CLIP image space (:gh:`1914` by `Dongyang Li`_).
 - Subclasses of :class:`braindecode.datasets.BaseConcatDataset` that keep its constructor now split into their own type;
   ``get_metadata`` accepts any dataset with window ``metadata``, and ``save`` writes datasets with neither ``raw`` nor
-  ``windows`` when the subclass overrides ``_save_signals``, for feature datasets as EEGDash's (by `Bruno Aristimunha`_).
+  ``windows`` when the subclass overrides ``_save_signals``, for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
