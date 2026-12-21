@@ -1693,7 +1693,9 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         -------
         splits : dict
             A dictionary with the name of the split (a string) as key and the
-            dataset as value.
+            dataset as value. A subclass that keeps the constructor of
+            ``BaseConcatDataset`` gets splits of its own type; other subclasses
+            get ``BaseConcatDataset`` splits.
         """
 
         args_not_none = [by is not None, property is not None, split_ids is not None]
@@ -1731,8 +1733,15 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             # assume list(list(int))
             split_ids = {split_i: split for split_i, split in enumerate(by)}
 
+        # a subclass keeps its type if it keeps this constructor; one with its
+        # own constructor (MOABBDataset, TUH, ...) splits into this class
+        cls = (
+            type(self)
+            if type(self).__init__ is BaseConcatDataset.__init__
+            else BaseConcatDataset
+        )
         return {
-            str(split_name): BaseConcatDataset(
+            str(split_name): cls(
                 [self.datasets[ds_ind] for ds_ind in ds_inds],
                 target_transform=self.target_transform,
             )
@@ -1741,6 +1750,9 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
     def get_metadata(self) -> pd.DataFrame:
         """Concatenate the metadata and description of the wrapped Epochs.
+
+        Every dataset needs a ``metadata`` DataFrame with one row per window,
+        as :class:`WindowsDataset` and :class:`EEGWindowsDataset` have.
 
         Returns
         -------
@@ -1755,15 +1767,10 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             description. For lazy fixed windows this accessor materializes the
             table. It reports the stored labels before any ``target_transform``.
         """
-        if not all(
-            [
-                isinstance(ds, (WindowsDataset, EEGWindowsDataset))
-                for ds in self.datasets
-            ]
-        ):
+        if any(getattr(ds, "metadata", None) is None for ds in self.datasets):
             raise TypeError(
                 "Metadata dataframe can only be computed when all "
-                "datasets are WindowsDataset."
+                "datasets have window metadata, as WindowsDataset."
             )
 
         all_dfs = []
@@ -2149,10 +2156,19 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             concat. This is useful in the setting of very large datasets, where
             one dataset has to be processed and saved at a time to account for
             its original position.
+
+        Notes
+        -----
+        The static method ``_save_signals(sub_dir, ds, i_ds, offset)`` writes
+        the ``-raw.fif`` or ``-epo.fif`` file. A subclass whose datasets hold
+        neither ``raw`` nor ``windows`` overrides it to write their data to
+        ``sub_dir`` instead; the other files are written as for raw and
+        windows datasets. :func:`braindecode.datautil.load_concat_dataset`
+        reads raw and windows datasets only.
         """
         if len(self.datasets) == 0:
             raise ValueError("Expect at least one dataset")
-        if not (
+        if type(self)._save_signals is BaseConcatDataset._save_signals and not (
             hasattr(self.datasets[0], "raw") or hasattr(self.datasets[0], "windows")
         ):
             raise ValueError("dataset should have either raw or windows attribute")
