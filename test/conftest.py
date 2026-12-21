@@ -78,6 +78,29 @@ def pytest_runtest_protocol(item, nextitem):
     gc.collect()
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _skip_removed_torchscript_apis():
+    """Skip TorchScript checks on PyTorch versions that removed jit.script/trace."""
+    import torch
+
+    def _make_skipper(name: str):
+        def _skip(*args, **kwargs):
+            pytest.skip(
+                f"torch.jit.{name} is not available in PyTorch {torch.__version__}"
+            )
+
+        return _skip
+
+    added = []
+    for name in ("script", "trace"):
+        if not hasattr(torch.jit, name):
+            setattr(torch.jit, name, _make_skipper(name))
+            added.append(name)
+    yield
+    for name in added:
+        delattr(torch.jit, name)
+
+
 @pytest.fixture
 def acceleration_caller_state():
     """Restore the RNG, thread and grad-mode state a test changes, even if it fails."""

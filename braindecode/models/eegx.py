@@ -28,7 +28,7 @@ from braindecode.modules.layers import RMSNorm
 from braindecode.util import resolve_montage_name
 
 
-class EEGX(EEGModuleMixin, nn.Module, license="other"):
+class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
     r"""EEG-X from Mohammadi Foumani et al. (2025/2026) [eegx]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
@@ -158,16 +158,12 @@ class EEGX(EEGModuleMixin, nn.Module, license="other"):
 
     .. rubric:: Pretrained Weights
 
-    .. warning::
-
-       **Retraining in progress:** Emotiv's upstream checkpoints [eegx_v2]_
-       are released for **research and academic use only** and cannot be
-       redistributed freely under Braindecode's license. Braindecode is
-       re-training and re-hosting open pretrained weights on the Hugging Face
-       Hub [eegx_hub]_; retrained weights are not yet available.
-
-    The Braindecode Hub repository [eegx_hub]_ will host the open retrained
-    weights once retraining completes.
+    Open **BSD-3-Clause** pretrained ``d8w64`` encoder weights (independently
+    retrained from scratch on the TUH Abnormal ``train`` split with ``eval``
+    strictly held out) are hosted on the Hugging Face Hub [eegx_hub]_ and can
+    be loaded directly via ``EEGX.from_pretrained("braindecode/EEGX")``.
+    Emotiv's upstream checkpoints [eegx_v2]_ remain governed by Emotiv's
+    research-and-academic-use terms.
 
     Parameters
     ----------
@@ -391,8 +387,18 @@ class _HybridTokenizer(nn.Module):
             raise ValueError("EEGX expects (batch, channels, time)")
         check_n_chans(x, len(self.channel_indices), "EEGX")
         # Extract sliding patches: (batch, channels, patches, patch_size).
-        patches = x.unfold(-1, self.patch_size, self.stride)
-        # unfold yields at least one patch. Keep this bound visible to torch.export.
+        # Use reshape for the default non-overlapping case (avoids HPU lazy-mode
+        # aten::unfold view-fallback warnings while staying bit-identical).
+        if self.stride == self.patch_size:
+            n_patches = x.size(-1) // self.patch_size
+            patches = (
+                x.narrow(-1, 0, n_patches * self.patch_size)
+                .contiguous()
+                .view(x.size(0), x.size(1), n_patches, self.patch_size)
+            )
+        else:
+            patches = x.unfold(-1, self.patch_size, self.stride)
+        # unfold/view yields at least one patch. Keep this bound visible to torch.export.
         patches = patches.narrow(2, 0, max(1, patches.size(2)))
         # Reorder to time-major, channel-minor: (batch, patches, channels, patch_size).
         patches = patches.permute(0, 2, 1, 3)
