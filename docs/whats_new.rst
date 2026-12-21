@@ -68,6 +68,9 @@ Enhancements
 - Add :class:`braindecode.models.ATMS`, the EEG/MEG encoder of the ATM-S image-decoding framework
   (Li et al., NeurIPS 2024): a channel-token transformer with a subject token, followed by NICE's
   TSConv and a projector into the CLIP image space (:gh:`1914` by `Dongyang Li`_).
+- :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` accepts datasets with a ``metadata`` DataFrame of one row
+  per item, and ``save`` writes datasets with neither ``raw`` nor ``windows`` when a subclass overrides ``_save_signals``,
+  for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
