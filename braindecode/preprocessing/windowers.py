@@ -648,11 +648,18 @@ def create_fixed_length_windows(
     return BaseConcatDataset(list_of_windows_ds)
 
 
+def _event_names(annotations):
+    """Sorted descriptions that can be events: MNE never makes events of ``BAD`` and
+    ``EDGE`` annotations."""
+    names = np.unique(annotations.description)
+    return [n for n in names if not n.upper().startswith(("BAD", "EDGE"))]
+
+
 def _infer_mapping(concat_ds):
     # built once here so parallel workers do not each start counting from 0
     mapping: dict[str, int] = dict()
     for ds in concat_ds.datasets:
-        for event_name in np.unique(ds.raw.annotations.description):
+        for event_name in _event_names(ds.raw.annotations):
             if event_name not in mapping:
                 mapping[event_name] = len(mapping)
     return mapping
@@ -705,7 +712,7 @@ def _create_windows_from_events(
         (create_windows_from_events.__name__, _get_windowing_kwargs(locals())),
     ]
     if infer_mapping:
-        unique_events = np.unique(ds.raw.annotations.description)
+        unique_events = _event_names(ds.raw.annotations)
         new_unique_events = [x for x in unique_events if x not in mapping]
         # mapping event descriptions to integers from 0 on
         max_id_existing_mapping = len(mapping)

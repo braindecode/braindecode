@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import mne
+import numpy as np
 import pandas as pd
 
 from braindecode.util import _update_moabb_docstring
@@ -36,7 +37,9 @@ def _find_dataset_in_moabb(dataset_name, dataset_kwargs=None):
     raise ValueError(f"{dataset_name} not found in moabb datasets")
 
 
-def _fetch_and_unpack_moabb_data(dataset, subject_ids=None, dataset_load_kwargs=None):
+def _fetch_and_unpack_moabb_data(
+    dataset, subject_ids=None, dataset_load_kwargs=None, keep_bad_annotations=False
+):
     if dataset_load_kwargs is None:
         data = dataset.get_data(subject_ids)
     else:
@@ -51,6 +54,16 @@ def _fetch_and_unpack_moabb_data(dataset, subject_ids=None, dataset_load_kwargs=
         for sess_id, sess_data in subj_data.items():
             for run_id, raw in sess_data.items():
                 annots = _annotations_from_moabb_stim_channel(raw, dataset, shifted)
+                if keep_bad_annotations:
+                    is_bad = [
+                        d.upper().startswith("BAD") for d in raw.annotations.description
+                    ]
+                    bad = raw.annotations[np.flatnonzero(is_bad)]
+                    # raw.annotations count from the acquisition start, annots from
+                    # the first sample
+                    annots.append(
+                        bad.onset - raw.first_time, bad.duration, bad.description
+                    )
                 raw.set_annotations(annots)
                 raws.append(raw)
                 subject_ids.append(subj_id)
@@ -105,6 +118,7 @@ def fetch_data_with_moabb(
     subject_ids: list[int] | int | None = None,
     dataset_kwargs: dict[str, Any] | None = None,
     dataset_load_kwargs: dict[str, Any] | None = None,
+    keep_bad_annotations: bool = False,
 ) -> tuple[list[mne.io.Raw], pd.DataFrame]:
     # ToDo: update path to where moabb downloads / looks for the data
     """Fetch data using moabb.
@@ -123,6 +137,10 @@ def fetch_data_with_moabb(
         to pass to the moabb dataset's load_data method.
         Allows using the moabb cache_config=None and
         process_pipeline=None.
+    keep_bad_annotations : bool, default=False
+        Keep the annotations whose description starts with ``BAD``, which mark
+        artifacts. With them, windows made with ``use_mne_epochs=True`` that overlap
+        one are dropped. By default they are left out.
 
     Returns
     -------
@@ -139,7 +157,10 @@ def fetch_data_with_moabb(
 
     subject_id = [subject_ids] if isinstance(subject_ids, int) else subject_ids
     return _fetch_and_unpack_moabb_data(
-        dataset, subject_id, dataset_load_kwargs=dataset_load_kwargs
+        dataset,
+        subject_id,
+        dataset_load_kwargs=dataset_load_kwargs,
+        keep_bad_annotations=keep_bad_annotations,
     )
 
 
@@ -161,6 +182,10 @@ class MOABBDataset(BaseConcatDataset):
         to pass to the moabb dataset's load_data method.
         Allows using the moabb cache_config=None and
         process_pipeline=None.
+    keep_bad_annotations : bool, default=False
+        Keep the annotations whose description starts with ``BAD``, which mark
+        artifacts. With them, windows made with ``use_mne_epochs=True`` that overlap
+        one are dropped. By default they are left out.
     """
 
     def __init__(
@@ -169,6 +194,7 @@ class MOABBDataset(BaseConcatDataset):
         subject_ids: list[int] | int | None = None,
         dataset_kwargs: dict[str, Any] | None = None,
         dataset_load_kwargs: dict[str, Any] | None = None,
+        keep_bad_annotations: bool = False,
     ) -> None:
         # soft dependency on moabb
         from moabb import __version__ as moabb_version  # type: ignore
@@ -184,6 +210,7 @@ class MOABBDataset(BaseConcatDataset):
             subject_ids,
             dataset_kwargs,
             dataset_load_kwargs=dataset_load_kwargs,
+            keep_bad_annotations=keep_bad_annotations,
         )
         all_base_ds = [
             RawDataset(raw, row) for raw, (_, row) in zip(raws, description.iterrows())
