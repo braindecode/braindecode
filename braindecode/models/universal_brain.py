@@ -195,7 +195,7 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         drop_prob: float = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         if modality not in _MODALITIES:
             raise ValueError(
                 f"Unknown modality {modality!r}; choose one of {tuple(_MODALITIES)}."
@@ -545,7 +545,7 @@ class _ConvProjection(nn.Module):
         conv_groups: int,
         kernel_sizes: tuple[int, ...],
         strides: tuple[int, ...],
-    ):
+    ) -> None:
         super().__init__()
         layers: list[nn.Module] = []
         for i, (kernel, stride) in enumerate(zip(kernel_sizes, strides)):
@@ -578,7 +578,7 @@ class _ParcelProjection(nn.Module):
     embed_dim)``.
     """
 
-    def __init__(self, n_inputs: int, rank: int, embed_dim: int):
+    def __init__(self, n_inputs: int, rank: int, embed_dim: int) -> None:
         super().__init__()
         self.weight = nn.Parameter(torch.empty(407, n_inputs, rank))
         self.bias = nn.Parameter(torch.empty(407, rank))
@@ -623,7 +623,7 @@ class _Encoder(nn.Module):
         n_members: int,
         n_metadata: int,
         position_scale: float,
-    ):
+    ) -> None:
         super().__init__()
         self.sfreq = float(sfreq)
         self.patch_size = patch_size
@@ -808,7 +808,7 @@ class _Encoder(nn.Module):
 class _MEGEncoder(_Encoder):
     """Adds a linear embedding of the direction and coil class of each sensor."""
 
-    def __init__(self, projection: nn.Module, *, embed_dim: int, **kwargs: Any):
+    def __init__(self, projection: nn.Module, *, embed_dim: int, **kwargs: Any) -> None:
         super().__init__(projection, embed_dim=embed_dim, **kwargs)
         self.sensor_proj = nn.Linear(self.n_metadata - 3, embed_dim, bias=False)
 
@@ -821,7 +821,7 @@ class _MEGEncoder(_Encoder):
 class _FNIRSEncoder(_Encoder):
     """Adds learned embeddings of the regions and the type of each channel."""
 
-    def __init__(self, projection: nn.Module, *, embed_dim: int, **kwargs: Any):
+    def __init__(self, projection: nn.Module, *, embed_dim: int, **kwargs: Any) -> None:
         super().__init__(projection, embed_dim=embed_dim, **kwargs)
         # 105 DKT regions and 10 channel types; the last row is "unknown"
         self.region_embed = nn.Embedding(106, embed_dim)
@@ -870,7 +870,7 @@ class _FNIRSEncoder(_Encoder):
 class _iEEGEncoder(_FNIRSEncoder):
     """Places a contact without a position at the mean centroid of its regions."""
 
-    def __init__(self, projection: nn.Module, **kwargs: Any):
+    def __init__(self, projection: nn.Module, **kwargs: Any) -> None:
         super().__init__(projection, **kwargs)
         self.register_buffer("region_centroids", torch.zeros(105, 3))
         self.register_buffer("atlas_ready", torch.tensor(False))
@@ -901,7 +901,7 @@ class _iEEGEncoder(_FNIRSEncoder):
 class _fMRIEncoder(_Encoder):
     """Groups the grayordinates into 360 cortical and 47 subcortical parcels."""
 
-    def __init__(self, projection: nn.Module, **kwargs: Any):
+    def __init__(self, projection: nn.Module, **kwargs: Any) -> None:
         super().__init__(projection, **kwargs)
         self.register_buffer(
             "indices", torch.zeros(407, self.n_members, dtype=torch.long)
