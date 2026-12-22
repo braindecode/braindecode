@@ -101,9 +101,9 @@ class BENDR(EEGModuleMixin, nn.Module):
         - *Operations.* A transformer encoder that uses layered, multi-head self-attention
           [bendr]_. It employs T-Fixup weight initialization [tfixup]_ and uses 8 layers
           and 8 heads.
-        - *Role.* Maps the sequence of BENDR vectors to a contextualized sequence. The output
-          of a fixed start token is typically used as the aggregate representation for
-          downstream classification [bendr]_.
+        - *Role.* Maps the sequence of BENDR vectors to a contextualized sequence. The
+          classifier reads its last position, as the authors' code does; the paper
+          describes the output of the fixed start token [bendr]_.
     - `Contextualizer.position_encoder` **(Positional Encoding)**
         - *Operations.* An additive (grouped) convolution layer with a receptive field of 25
           and 16 groups [bendr]_.
@@ -395,11 +395,10 @@ class BENDR(EEGModuleMixin, nn.Module):
             context = self.contextualizer(encoded)
             # context: [batch_size, encoder_h, n_encoded_times + 1] (due to start token)
 
-            # Extract features - use the output corresponding to the start token (index 0)
-            # According to the paper (Kostas et al. 2021): "The transformer output of this
-            # initial position was not modified during pre-training, and only used for
-            # downstream tasks." This follows BERT's [CLS] token convention.
-            feature = context[:, :, 0]
+            # Read the last position, as the reference's BENDRClassification does. The
+            # paper describes the start token (index 0), but with the released weights
+            # that output hardly depends on the input (#1495).
+            feature = context[:, :, -1]
             # feature: [batch_size, encoder_h]
 
         if return_features:
