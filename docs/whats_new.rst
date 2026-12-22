@@ -96,6 +96,8 @@ Bug fixes
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
+  ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
