@@ -74,6 +74,8 @@ Enhancements
 - :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` accepts datasets with a ``metadata`` DataFrame of one row
   per item, and ``save`` writes datasets with neither ``raw`` nor ``windows`` when a subclass overrides ``_save_signals``,
   for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
+- :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
+  (by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
