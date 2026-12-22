@@ -5136,6 +5136,10 @@ def neurorvq_model_kwargs():
         ({"on_non_divisible": "bogus"}, "on_non_divisible must be"),
         ({"sfreq": 250.5}, "integer rates only"),
         (
+            {"sfreq": None, "n_times": 501, "input_window_seconds": 2.0},
+            "integer rates only",
+        ),
+        (
             {"channel_names": ("f3", "f4", "not-an-eeg-channel")},
             "Unsupported NeuroRVQ channel",
         ),
@@ -5171,6 +5175,20 @@ def test_neurorvq_resamples_another_rate(neurorvq_model_kwargs):
     resampled = torchaudio.transforms.Resample(250, 200)(x)
     with torch.no_grad():
         torch.testing.assert_close(at_250(x), at_200(resampled))
+
+
+def test_neurorvq_inferred_200_hz(neurorvq_model_kwargs):
+    """220 samples over 1.1 s infer 199.99999999999997 Hz in floating point: both
+    models read it as 200 Hz, with the output of the model given sfreq=200."""
+    torch.manual_seed(0)
+    given = NeuroRVQ(**(neurorvq_model_kwargs | {"n_times": 220})).eval()
+    window = {"n_times": 220, "sfreq": None, "input_window_seconds": 1.1}
+    inferred = NeuroRVQ(**(neurorvq_model_kwargs | window)).eval()
+    inferred.load_state_dict(given.state_dict())
+    x = torch.randn(2, 3, 220)
+    with torch.no_grad():
+        assert torch.equal(inferred(x), given(x))
+    _small_neurorvq_tokenizer(**window)
 
 
 def test_neurorvq_drops_unknown_channels(neurorvq_model_kwargs):
@@ -7840,6 +7858,24 @@ def test_pbt_patches_stay_inside_their_channel(n_times):
 def test_pbt_requires_a_complete_patch_per_channel(d_input):
     with pytest.raises(ValueError, match="0 < d_input <= n_times"):
         PBT(n_chans=3, n_times=3, n_outputs=2, d_input=d_input)
+
+
+def test_pbt_fixed_cls_token_follows_dtype_and_device_without_saving_state():
+    model = PBT(
+        n_chans=3,
+        n_times=8,
+        n_outputs=2,
+        d_input=4,
+        embed_dim=8,
+        num_heads=2,
+        num_layers=1,
+        learnable_cls=False,
+    ).double()
+    assert "cls_token" not in model.state_dict()
+    torch.testing.assert_close(model.cls_token, torch.zeros(1, 1, 8, dtype=torch.float64))
+    model.to("meta")
+    out = model(torch.empty(1, 3, 8, dtype=torch.float64, device="meta"))
+    assert out.is_meta and out.shape == (1, 2)
 
 
 @pytest.mark.parametrize(

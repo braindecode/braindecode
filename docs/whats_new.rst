@@ -108,6 +108,9 @@ Bug fixes
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
+- :meth:`braindecode.models.MEGGPT.encode_tokens` averages ``"features"`` only over the kept steps before ``lengths``, as ``forward`` skips
+  those after a padded window; calls with ``lengths`` shorter than the ids get new features, other calls are
+  unchanged (:gh:`1932` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
   unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
   ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -116,6 +119,9 @@ Bug fixes
 - :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
   (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
   (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
+- :class:`braindecode.models.PBT` with ``learnable_cls=False`` keeps its zero class token in a buffer outside the state dict, so
+  ``.to(device)`` and ``.double()`` move it; ``forward`` after ``.to("meta")`` raised, and after ``.double()`` the token stayed
+  float32 (:gh:`1933` by `Axel Coiffard-Donaty`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -125,6 +131,9 @@ Bug fixes
 - :func:`braindecode.datautil.load_concat_dataset` loads read-only datasets and recovers from
   incomplete pickle caches; concurrent first loads no longer write partial caches
   (:gh:`1916` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.models.NeuroRVQ` and :class:`braindecode.models.NeuroRVQTokenizer` read a rate inferred from
+  ``n_times / input_window_seconds`` within 1e-6 Hz of an integer as that integer: 220 samples over 1.1 s (199.99999999999997 Hz)
+  raised a ``ValueError`` and now build as with ``sfreq=200``; other configurations are unchanged (:gh:`1934` by `Axel Coiffard-Donaty`_).
 - :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
   ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
