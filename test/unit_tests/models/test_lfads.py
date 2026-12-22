@@ -26,8 +26,6 @@ def test_lfads_generates_forward_bins_and_posteriors():
     assert log_rates.shape == (3, 7, 13)
     assert ic_mean.shape == ic_std.shape == (3, 4)
     assert co_mean.shape == co_std.shape == (3, 13, 2)
-    # the controller input is zero after the input window, and the IC variance floored
-    assert (ic_std**2 >= model.ic_post_var_min).all()
 
 
 def test_lfads_without_controller_has_empty_inputs():
@@ -49,6 +47,65 @@ def test_lfads_samples_posteriors_in_training_or_when_asked(
     first, second = (model(x, sample_posteriors=sample_posteriors) for _ in range(2))
     sampled = training if sample_posteriors is None else sample_posteriors
     assert torch.equal(first, second) is not sampled
+
+
+def test_lfads_floors_the_ic_posterior_variance():
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, ic_post_var_min=0.04, **_SMALL)
+    with torch.no_grad():
+        model.ic_linear.weight.zero_()
+        model.ic_linear.bias.fill_(-100.0)  # log variance
+    ic_std = model(_spikes(), return_posteriors=True)[2]
+    torch.testing.assert_close(ic_std, torch.full((3, 4), 0.2))
+
+
+def test_lfads_controller_reads_earlier_and_later_bins_not_its_own():
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, ci_lag=1, **_SMALL).eval()
+    with torch.no_grad():
+        model.ic_linear.weight.zero_()  # the input reaches the generator by the controller only
+    x = _spikes()
+
+    def first_changed_step(t):
+        other = x.clone()
+        other[:, 0, t] += 3
+        return int((model(other) != model(x)).any(dim=(0, 1)).nonzero()[0])
+
+    assert first_changed_step(0) == 1  # forward encoding, one bin late
+    assert first_changed_step(1) == 0  # backward encoding, one bin ahead
+
+
+def test_lfads_factors_ignore_the_scale_of_their_weights():
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, **_SMALL).eval()
+    x = _spikes()
+    out = model(x)
+    with torch.no_grad():
+        model.fac_linear.weight.mul_(3.0)
+    torch.testing.assert_close(model(x), out)
+
+
+def test_lfads_kl_co_matches_the_ar1_prior():
+    tau, noise, mean, std = 2.0, 0.3, 1.5, 0.2
+    model = LFADS(
+        n_chans=5,
+        n_outputs=5,
+        n_times=3,
+        co_prior_tau=tau,
+        co_prior_var=noise,
+        **_SMALL,
+    )
+    # E[log q - log p] of independent N(mean, std^2) inputs, 3 steps and 2 dims,
+    # under x_0 ~ N(0, noise / (1 - a^2)) and x_t ~ N(a x_{t-1}, noise)
+    a = math.exp(-1 / tau)
+    first = noise / (1 - a**2)
+    expected = 2 * (
+        -1.5 * math.log(std**2) - 1.5
+        + 0.5 * math.log(first) + (mean**2 + std**2) / (2 * first)
+        + math.log(noise)
+        + (((1 - a) * mean) ** 2 + (1 + a**2) * std**2) / noise
+    )  # fmt: skip
+    torch.manual_seed(0)
+    shape = (50_000, 3, 2)
+    kl = model.kl_co(torch.full(shape, mean), torch.full(shape, std))
+    assert kl.item() == pytest.approx(expected, rel=0.01)
 
 
 def test_lfads_kl_ic_is_zero_at_the_prior():
