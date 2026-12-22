@@ -289,6 +289,8 @@ class _PositionEncoding(nn.Module):
         Dropout after the addition.
     """
 
+    __constants__ = ["learnable"]  # TorchScript compiles the taken branch only
+
     def __init__(
         self,
         n_times: int,
@@ -321,5 +323,8 @@ class _PositionEncoding(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: (batch, n_times, d_model) + (n_times, d_model) positions
-        position = self.embedding(self.index) if self.learnable else self.table
+        if self.learnable:
+            position = self.embedding(self.index)
+        else:
+            position = self.table
         return self.dropout(x + position)

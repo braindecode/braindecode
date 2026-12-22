@@ -147,6 +147,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
        1572-1577.
     """
 
+    __constants__ = ["use_con"]  # TorchScript compiles the taken branches only
     _time_axis = "fixed"  # fixed: the generator unrolls n_times + n_forward_times steps
     _channel_axis = "fixed"  # fixed: ic_encoder.fwd.weight_ih
 
@@ -267,6 +268,9 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         x: torch.Tensor,
         sample_posteriors: bool | None = None,
         return_posteriors: bool = False,
+    ) -> (
+        torch.Tensor
+        | tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
     ):
         """Log firing rates of the binned spike counts ``x``.
 
@@ -384,7 +388,7 @@ class _KernelNormalizedLinear(nn.Linear):
     """Linear map ``(..., in) -> (..., out)`` whose weight rows are L2-normalized."""
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.linear(x, F.normalize(self.weight, p=2, dim=1), self.bias)
+        return F.linear(x, F.normalize(self.weight, dim=1), self.bias)
 
 
 class _ClippedGRUCell(nn.GRUCell):
@@ -448,6 +452,14 @@ class _ClippedGRUCell(nn.GRUCell):
         hidden = z * hidden + (1 - z) * n
         return hidden.clamp(-self.clip, self.clip)
 
+    def unroll(self, x: torch.Tensor, hidden: torch.Tensor) -> torch.Tensor:
+        """States ``(batch, time, hidden_size)`` over ``(batch, time, input_size)``."""
+        states = []
+        for step in x.unbind(1):
+            hidden = self(step, hidden)
+            states.append(hidden)
+        return torch.stack(states, dim=1)
+
 
 class _BidirectionalClippedGRU(nn.Module):
     """Forward and backward clipped GRUs over ``(batch, time, input_size)``:
@@ -474,13 +486,8 @@ class _BidirectionalClippedGRU(nn.Module):
     def forward(
         self, x: torch.Tensor, h_0: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        outputs, finals = [], []
-        for cell, h, seq in ((self.fwd, h_0[0], x), (self.bwd, h_0[1], x.flip(1))):
-            states = []
-            for step in seq.unbind(1):
-                h = cell(step, h)
-                states.append(h)
-            outputs.append(torch.stack(states, dim=1))
-            finals.append(h)
+        fwd = self.fwd.unroll(x, h_0[0])
+        bwd = self.bwd.unroll(x.flip(1), h_0[1])
+        finals = torch.stack([fwd[:, -1], bwd[:, -1]])
         # backward outputs flipped back to forward time
-        return torch.cat([outputs[0], outputs[1].flip(1)], dim=2), torch.stack(finals)
+        return torch.cat([fwd, bwd.flip(1)], dim=2), finals
