@@ -175,7 +175,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         co_prior_tau: float = 10.0,
         co_prior_var: float = 0.1,
         drop_prob: float = 0.3,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

@@ -157,7 +157,7 @@ class NDT(EEGModuleMixin, nn.Module):
         drop_prob: float = 0.1,
         drop_prob_embedding: float = 0.2,
         drop_prob_rates: float = 0.2,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
