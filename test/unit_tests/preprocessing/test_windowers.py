@@ -2523,3 +2523,34 @@ def test_channel_targets_raise_after_preprocessing_drops_misc(use_mne_epochs):
     preprocess(windows, [Preprocessor("pick", picks="eeg", apply_on_array=False)])
     with pytest.raises(ValueError, match="misc"):
         _ = windows[0]
+
+
+def _short_trials_dataset(durations, names):
+    raw = mne.io.RawArray(np.zeros((2, 1000)), mne.create_info(2, 100.0, "eeg"))
+    raw.set_annotations(mne.Annotations([1.0, 3.0, 5.0, 7.0], durations, names))
+    return BaseConcatDataset([RawDataset(raw, target_name=None)])
+
+
+@pytest.mark.parametrize("per_event", [False, True])
+@pytest.mark.parametrize("use_mne_epochs", [False, True])
+def test_accepted_bads_ratio_counts_all_trials(per_event, use_mne_epochs):
+    """Both T0 trials are too short: half of the trials, all of their type."""
+    ds = _short_trials_dataset([0.2, 1.0, 0.2, 1.0], ["T0", "T1", "T0", "T1"])
+    offset = {"T0": 0, "T1": 0} if per_event else 0
+    kwargs = dict(
+        trial_start_offset_samples=offset,
+        trial_stop_offset_samples=offset,
+        window_size_samples=50,
+        window_stride_samples=50,
+        mapping={"T0": 0, "T1": 1},
+        use_mne_epochs=use_mne_epochs,
+        on_last_window="drop",
+    )
+    with pytest.warns(UserWarning, match=r"All trials of \['T0'\] were dropped"):
+        windows = create_windows_from_events(ds, accepted_bads_ratio=0.5, **kwargs)
+    metadata = windows.get_metadata()
+    assert metadata["target"].tolist() == [1, 1, 1, 1]
+    assert metadata["i_trial_in_dataset"].tolist() == [1, 1, 3, 3]
+    assert len(windows) == 4 and windows[0][0].shape == (2, 50)
+    with pytest.raises(ValueError, match=r"too many trials \(50.0%\)"):
+        create_windows_from_events(ds, accepted_bads_ratio=0.4, **kwargs)

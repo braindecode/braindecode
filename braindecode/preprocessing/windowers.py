@@ -327,7 +327,8 @@ def create_windows_from_events(
         the number of trials whose length is exceeded by the window size is
         smaller than this, then only the corresponding trials are dropped, but
         the computation continues. Otherwise, an error is raised. Defaults to
-        0.0 (raise an error).
+        0.0 (raise an error). All trials of the raw count, whatever their event
+        type; an event type that loses all its trials gives a warning.
     use_mne_epochs: bool
         If False, return EEGWindowsDataset objects.
         If True, return mne.Epochs objects encapsulated in WindowsDataset objects,
@@ -357,6 +358,10 @@ def create_windows_from_events(
     ``i_trial_in_dataset``. This name is reserved: a same-named annotation
     extra is discarded with a warning, and a same-named dataset description
     cannot be combined by :meth:`BaseConcatDataset.get_metadata`.
+
+    ``i_start_in_trial`` and ``i_stop_in_trial`` count from the first sample of the
+    raw. With mne.Epochs (``use_mne_epochs=True``, or ``reject``, ``picks``, ``flat`` or
+    ``drop_bad_windows=True``) they are MNE event samples, which add ``raw.first_samp``.
     """
     on_last_window = _resolve_on_last_window(
         drop_last_window,
@@ -774,6 +779,17 @@ def _create_windows_from_events(
             onsets = onsets - ds.raw.first_samp
             stops = stops - ds.raw.first_samp
 
+        # As with scalar parameters, the ratio counts all trials of the recording.
+        start_offsets = np.array(
+            [trial_start_offset_samples[code_to_name[code]] for code in description],
+            dtype=int,
+        )
+        _check_short_trials(
+            (stops + stop_offsets) - (onsets + start_offsets),
+            window_size_samples,
+            accepted_bads_ratio,
+        )
+
         all_i_trials = []
         all_i_window_in_trials = []
         all_starts: list[int] = []
@@ -808,7 +824,7 @@ def _create_windows_from_events(
                 window_size_samples,
                 stride,
                 drop_last_window,
-                accepted_bads_ratio,
+                accepted_bads_ratio=1.0,  # checked above
             )
             # Map local trial indices back to global event indices.
             # type_i_trials index into orig_indices_good (bad trials removed).
@@ -913,6 +929,11 @@ def _create_windows_from_events(
     events = np.array(events)
 
     description = events[:, -1]
+    emptied = [name for name, code in events_id.items() if code not in description]
+    if emptied:
+        warnings.warn(f"All trials of {emptied} were dropped: they are too short.")
+        # mne.Epochs would look for these events and not find them
+        events_id = {k: v for k, v in events_id.items() if k not in emptied}
 
     if extras is not None:
         extras = [extras[i_trials[i_start]] for i_start in range(len(starts))]
@@ -1251,6 +1272,21 @@ def _create_windows_from_target_channels(
     return windows_ds
 
 
+def _check_short_trials(durations, size, accepted_bads_ratio):
+    """Mask of the trials shorter than ``size``; raise if there are too many."""
+    bads_mask = size > durations
+    if sum(bads_mask) > accepted_bads_ratio * len(durations):
+        current_ratio = sum(bads_mask) / len(durations)
+        raise ValueError(
+            f"Window size {size} exceeds trial duration "
+            f"({durations.min()}) for too many trials "
+            f"({current_ratio * 100}%). Set "
+            f"accepted_bads_ratio to at least {current_ratio} "
+            "and restart training to be able to continue."
+        )
+    return bads_mask
+
+
 def _compute_window_inds(
     starts,
     stops,
@@ -1299,25 +1335,15 @@ def _compute_window_inds(
 
     starts += start_offset
     stops += stop_offset
-    if any(size > (stops - starts)):
-        bads_mask = size > (stops - starts)
+    bads_mask = _check_short_trials(stops - starts, size, accepted_bads_ratio)
+    if any(bads_mask):
         min_duration = (stops - starts).min()
-        if sum(bads_mask) <= accepted_bads_ratio * len(starts):
-            starts = starts[np.logical_not(bads_mask)]
-            stops = stops[np.logical_not(bads_mask)]
-            warnings.warn(
-                f"Trials {np.where(bads_mask)[0]} are being dropped as the "
-                f"window size ({size}) exceeds their duration {min_duration}."
-            )
-        else:
-            current_ratio = sum(bads_mask) / len(starts)
-            raise ValueError(
-                f"Window size {size} exceeds trial duration "
-                f"({min_duration}) for too many trials "
-                f"({current_ratio * 100}%). Set "
-                f"accepted_bads_ratio to at least {current_ratio}"
-                "and restart training to be able to continue."
-            )
+        starts = starts[np.logical_not(bads_mask)]
+        stops = stops[np.logical_not(bads_mask)]
+        warnings.warn(
+            f"Trials {np.where(bads_mask)[0]} are being dropped as the "
+            f"window size ({size}) exceeds their duration {min_duration}."
+        )
 
     i_window_in_trials, i_trials, window_starts = [], [], []
     for start_i, (start, stop) in enumerate(zip(starts, stops)):
