@@ -368,9 +368,11 @@ class PreNormTransformerBlock(nn.Sequential):
     drop_prob : float
         Dropout after each sub-layer.
     eps : float, default=1e-5
-        Epsilon of the two layer norms.
+        Epsilon of the two norms.
     drop_path : float, default=0.0
         Stochastic depth rate of each residual branch (:class:`DropPath`).
+    norm_layer : type of torch.nn.Module, default=torch.nn.LayerNorm
+        Norm before each sub-layer, called as ``norm_layer(dim, eps=eps)``.
     """
 
     def __init__(
@@ -382,14 +384,15 @@ class PreNormTransformerBlock(nn.Sequential):
         *,
         eps: float = 1e-5,
         drop_path: float = 0.0,
+        norm_layer: Callable[..., nn.Module] = nn.LayerNorm,
     ) -> None:
         super().__init__(
             Residual(
-                nn.Sequential(nn.LayerNorm(dim, eps=eps), attn, nn.Dropout(drop_prob)),
+                nn.Sequential(norm_layer(dim, eps=eps), attn, nn.Dropout(drop_prob)),
                 drop_path,
             ),
             Residual(
-                nn.Sequential(nn.LayerNorm(dim, eps=eps), ffn, nn.Dropout(drop_prob)),
+                nn.Sequential(norm_layer(dim, eps=eps), ffn, nn.Dropout(drop_prob)),
                 drop_path,
             ),
         )
