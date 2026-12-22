@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
+  on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
+  (by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.EEGX`, the hybrid time-spectral EEG transformer
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
@@ -65,6 +68,9 @@ Enhancements
 - Add :class:`braindecode.models.ATMS`, the EEG/MEG encoder of the ATM-S image-decoding framework
   (Li et al., NeurIPS 2024): a channel-token transformer with a subject token, followed by NICE's
   TSConv and a projector into the CLIP image space (:gh:`1914` by `Dongyang Li`_).
+- :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` accepts datasets with a ``metadata`` DataFrame of one row
+  per item, and ``save`` writes datasets with neither ``raw`` nor ``windows`` when a subclass overrides ``_save_signals``,
+  for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
@@ -84,9 +90,17 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`braindecode.EEGClassifier` now returns probabilities for cropped
-  cross-entropy classifiers instead of logits; probability-based scores also use probabilities
-  (:gh:`1936` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
+- :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
+  alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
+  (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
+  ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
+  (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
+  ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
@@ -121,6 +135,9 @@ Bug fixes
   it raised ``TypeError: ch_names must be an instance of list, tuple, or int`` (:gh:`1924` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - String scoring callbacks now accept every registered scikit-learn scorer (including ``matthews_corrcoef``)
   and maximize its signed score (:gh:`1918` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` now returns probabilities for cropped
+  cross-entropy classifiers instead of logits; probability-based scores also use probabilities
+  (:gh:`1936` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
@@ -1161,6 +1178,8 @@ Code health
 
 Bugs
 ====
+
+- Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
   not a ``ZeroDivisionError`` on the first training forward (:gh:`1856` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

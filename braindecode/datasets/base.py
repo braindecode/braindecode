@@ -1742,6 +1742,10 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     def get_metadata(self) -> pd.DataFrame:
         """Concatenate the metadata and description of the wrapped Epochs.
 
+        Every dataset is a :class:`WindowsDataset` or an
+        :class:`EEGWindowsDataset`, or has a ``metadata`` DataFrame with one
+        row per item.
+
         Returns
         -------
         metadata : pd.DataFrame
@@ -1756,14 +1760,17 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             table. It reports the stored labels before any ``target_transform``.
         """
         if not all(
-            [
-                isinstance(ds, (WindowsDataset, EEGWindowsDataset))
-                for ds in self.datasets
-            ]
+            isinstance(ds, (WindowsDataset, EEGWindowsDataset))
+            or (
+                isinstance(getattr(ds, "metadata", None), pd.DataFrame)
+                and len(ds.metadata) == len(ds)
+            )
+            for ds in self.datasets
         ):
             raise TypeError(
                 "Metadata dataframe can only be computed when all "
-                "datasets are WindowsDataset."
+                "datasets are WindowsDataset or have a metadata DataFrame "
+                "with one row per item."
             )
 
         all_dfs = []
@@ -2075,7 +2082,14 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
     @property
     def description(self) -> pd.DataFrame:
-        df = pd.DataFrame([ds.description for ds in self.datasets])
+        df = pd.DataFrame(
+            [
+                ds.description
+                if ds.description is not None
+                else pd.Series(dtype=object)
+                for ds in self.datasets
+            ]
+        )
         return df.reset_index(drop=True)
 
     def set_description(
@@ -2142,10 +2156,20 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             concat. This is useful in the setting of very large datasets, where
             one dataset has to be processed and saved at a time to account for
             its original position.
+
+        Notes
+        -----
+        ``_save_signals(sub_dir, ds, i_ds, offset)`` writes the signal file;
+        override it for datasets with neither ``raw`` nor ``windows`` (the
+        override handles every dataset it is given, including any it passes on
+        to the base writer). ``load_concat_dataset`` and the ``overwrite=True``
+        lazy-source check cover raw and windows only.
+        ``split()`` and ``BaseConcatDataset([...])`` of such a subclass are
+        plain ``BaseConcatDataset``: save them through the subclass.
         """
         if len(self.datasets) == 0:
             raise ValueError("Expect at least one dataset")
-        if not (
+        if self._save_signals is BaseConcatDataset._save_signals and not (
             hasattr(self.datasets[0], "raw") or hasattr(self.datasets[0], "windows")
         ):
             raise ValueError("dataset should have either raw or windows attribute")
