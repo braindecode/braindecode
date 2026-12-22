@@ -79,7 +79,7 @@ _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
-    {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}
+    {"CareSleepNet", "DeepSOZ", "NDT3", "SeizureTransformer", "SleepFMStager"}
 )
 _OUTPUT_B_TIME_OUT: frozenset[str] = frozenset(
     {
@@ -275,6 +275,8 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "VEMG2Pose": {"n_chans": 16, "n_outputs": 20, "n_times": 11790, "sfreq": 2000},
     "NeuroPose": {"n_chans": 16, "n_outputs": 20, "n_times": 10000, "sfreq": 2000},
     "SensingDynamics": {"n_chans": 16, "n_outputs": 20, "n_times": 480, "sfreq": 2000},
+    # 1 s of a 96-electrode array in 20 ms bins, 2D velocity: the paper's self-paced reach
+    "NDT3": {"n_chans": 96, "n_outputs": 2, "n_times": 50, "sfreq": 50},
     "FBLightConvNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
     "IFNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
     "BrainModule": {"n_chans": 64, "n_outputs": 29, "n_times": 160, "sfreq": 1000},

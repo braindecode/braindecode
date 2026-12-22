@@ -207,6 +207,7 @@ _UNUSED_IN_FORWARD = {
     "DANCE": r"^decoder\.",  # event decoder of detect()
     "DeepSOZ": r"^soz_layer\.",  # onset zone head (return_soz=True)
     "EEGCLIP": r"^(text_projection\.|logit_scale$)",  # text side, trained via forward_paired()
+    "NDT3": r"^(behavior_embedding|count_layer)\.",  # behavior input, return_counts=True
     "MSVTNet": r"^branch_head\.",  # auxiliary branch heads (return_features)
     "PopulationTransformer": r"^spec_prediction_head\.",  # pretraining head
     "SignalJEPA": r"^transformer\.decoder\.",  # pretraining decoder
@@ -634,6 +635,8 @@ _CH_MASK_SLOTS = {
     "SleepFMStager": "channels are grouped by channel_modalities slot",
     "JungMAE": "a padded channel is a missing (NaN) slot of a fixed HbO/HbR montage",
 }
+# Models that embed integer counts: no gradient reaches their input.
+_COUNT_INPUTS = {"NDT3"}
 
 
 def _ch_mask_case(model_name, required_params, signal_params):
@@ -702,7 +705,10 @@ def test_registered_model_ch_mask_contract(model_name, required_params, signal_p
         return
     batched = _batched_tensor_leaves(out, 2)
     sum(t.sum() for t in batched if t.requires_grad).backward()
-    assert torch.equal(x.grad[~mask], torch.zeros_like(x.grad[~mask]))
+    if model_name in _COUNT_INPUTS:
+        assert x.grad is None
+    else:
+        assert torch.equal(x.grad[~mask], torch.zeros_like(x.grad[~mask]))
     with torch.no_grad():
         for i, (xi, kwargs) in enumerate(zip(xs, alone_kwargs)):
             alone = _batched_tensor_leaves(model(xi, **kwargs), 1)
