@@ -162,6 +162,9 @@ Bug fixes
 - ``convert_to_zarr`` and :meth:`~braindecode.datasets.BaseConcatDataset.push_to_hub` export windows built with
   ``lazy_metadata=True``; they raised ``AttributeError`` (Zarr store) or ``NotImplementedError`` (BIDS sidecars)
   (:gh:`1922` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` now returns probabilities for cropped
+  cross-entropy classifiers instead of logits; probability-based scores also use probabilities
+  (:gh:`1936` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
   metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
