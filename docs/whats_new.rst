@@ -119,6 +119,8 @@ Bug fixes
 - :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
   unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
   ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.augmentation.functional.sensors_rotation` with ``spherical_splines=True`` accepts float64 signals, on which it raised
+  a ``RuntimeError`` (:gh:`1774` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``

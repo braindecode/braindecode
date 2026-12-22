@@ -953,7 +953,7 @@ def _rotate_signals(
                         sensors_positions_matrix.T, rot_sensors_matrix.T
                     )
                 )
-                .float()
+                .to(X.dtype)
                 .to(X.device)
                 for rot_sensors_matrix in rot_sensors_matrices
             ]
