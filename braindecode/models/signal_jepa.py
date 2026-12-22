@@ -431,6 +431,14 @@ class SignalJEPA(_BaseSignalJEPA):
       pre-training; the table is freshly initialized from your channel
       locations (``channel_embedding='scratch'``, the default).
 
+    .. warning::
+       **The released encoder collapsed during pretraining.** Its contextual output
+       hardly depends on the input, and its convolutions stayed close to their random
+       initialization. The original training starts at the full learning rate, without
+       warmup. Do not use these weights as a frozen feature extractor, and compare
+       fine-tuning with a randomly initialized model. See `issue 1567
+       <https://github.com/braindecode/braindecode/issues/1567>`_.
+
     .. important::
        **Pre-trained Weights Available**
 
@@ -601,6 +609,14 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
     - ``braindecode/signal-jepa_without-chans``: without channel embeddings.
       The embedding table is re-initialized from your channel locations
       (``channel_embedding='scratch'``, the default).
+
+    .. warning::
+       **The released encoder collapsed during pretraining.** Its contextual output
+       hardly depends on the input, and its convolutions stayed close to their random
+       initialization. The original training starts at the full learning rate, without
+       warmup. Do not use these weights as a frozen feature extractor, and compare
+       fine-tuning with a randomly initialized model. See `issue 1567
+       <https://github.com/braindecode/braindecode/issues/1567>`_.
 
     .. important::
        **Pre-trained Weights Available**
@@ -882,6 +898,14 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
     Either hub variant works; the ``_without-chans`` one is slightly
     smaller.
 
+    .. warning::
+       **The released encoder collapsed during pretraining.** Its contextual output
+       hardly depends on the input, and its convolutions stayed close to their random
+       initialization. The original training starts at the full learning rate, without
+       warmup. Do not use these weights as a frozen feature extractor, and compare
+       fine-tuning with a randomly initialized model. See `issue 1567
+       <https://github.com/braindecode/braindecode/issues/1567>`_.
+
     .. important::
        **Pre-trained Weights Available**
 
@@ -1121,6 +1145,14 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
     so ``strict=False`` is required at load time to skip the unused keys.
     Either hub variant works; the ``_without-chans`` one is slightly
     smaller.
+
+    .. warning::
+       **The released encoder collapsed during pretraining.** Its contextual output
+       hardly depends on the input, and its convolutions stayed close to their random
+       initialization. The original training starts at the full learning rate, without
+       warmup. Do not use these weights as a frozen feature extractor, and compare
+       fine-tuning with a randomly initialized model. See `issue 1567
+       <https://github.com/braindecode/braindecode/issues/1567>`_.
 
     .. important::
        **Pre-trained Weights Available**
