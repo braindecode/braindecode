@@ -265,7 +265,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
     def forward(
         self,
         x: torch.Tensor,
-        sample_posteriors: bool = False,
+        sample_posteriors: bool | None = None,
         return_posteriors: bool = False,
     ):
         """Log firing rates of the binned spike counts ``x``.
@@ -274,9 +274,10 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         ----------
         x : torch.Tensor
             Spike counts, shape ``(batch, n_chans, n_times)``.
-        sample_posteriors : bool
-            Sample the IC and input posteriors (always in training mode),
-            else use their means.
+        sample_posteriors : bool or None
+            Sample the IC and input posteriors, or use their means. ``None``
+            samples in training mode only; ``False`` gives the deterministic
+            model, lfads-torch's ``variational: False``.
         return_posteriors : bool
             Also return the posterior parameters, for :meth:`kl_ic` and
             :meth:`kl_co`.
@@ -290,7 +291,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
             mean and std ``(batch, n_times + n_forward_times, co_dim)`` (empty
             last axis without controller).
         """
-        sample = sample_posteriors or self.training
+        sample = self.training if sample_posteriors is None else sample_posteriors
         batch_size = x.shape[0]
         # data: (batch, n_times, n_chans), dropped out
         data = self.dropout(x.transpose(1, 2))

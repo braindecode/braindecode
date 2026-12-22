@@ -38,13 +38,17 @@ def test_lfads_without_controller_has_empty_inputs():
     assert co_mean.shape == (3, 9, 0)
 
 
-def test_lfads_samples_posteriors_only_when_asked_in_eval():
-    model = LFADS(n_chans=5, n_outputs=5, n_times=9, **_SMALL).eval()
+@pytest.mark.parametrize("training", [False, True])
+@pytest.mark.parametrize("sample_posteriors", [None, False, True])
+def test_lfads_samples_posteriors_in_training_or_when_asked(
+    training, sample_posteriors
+):
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, drop_prob=0.0, **_SMALL)
+    model.train(training)
     x = _spikes()
-    torch.testing.assert_close(model(x), model(x))
-    assert not torch.allclose(
-        model(x, sample_posteriors=True), model(x, sample_posteriors=True)
-    )
+    first, second = (model(x, sample_posteriors=sample_posteriors) for _ in range(2))
+    sampled = training if sample_posteriors is None else sample_posteriors
+    assert torch.equal(first, second) is not sampled
 
 
 def test_lfads_kl_ic_is_zero_at_the_prior():
