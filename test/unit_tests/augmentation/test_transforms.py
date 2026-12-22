@@ -1374,3 +1374,14 @@ def test_label_smoothing_in_augmented_loader(rng_seed):
     assert torch.equal(X_aug, X)
     _, y_expected = transform(X, y)
     assert torch.equal(y_aug, y_expected)
+
+
+def test_spherical_rotation_keeps_float64():
+    X = torch.randn(2, 3, 16, dtype=torch.float64)
+    positions = torch.randn(3, 3, dtype=torch.float64)
+    angles = torch.tensor([10.0, -20.0], dtype=torch.float64)
+    args = (torch.zeros(2), positions, "z", angles, True)
+    rotated, _ = sensors_rotation(X, *args)
+    assert rotated.dtype == torch.float64
+    in_float32, _ = sensors_rotation(X.float(), *args)
+    torch.testing.assert_close(rotated.float(), in_float32, atol=1e-4, rtol=1e-4)
