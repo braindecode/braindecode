@@ -90,19 +90,24 @@ Requirements
 Bug fixes
 ==========
 
-- :meth:`braindecode.models.MEGGPT.encode_tokens` averages ``"features"`` only over the kept steps before ``lengths``, as ``forward`` skips
-  those after a padded window; calls with ``lengths`` shorter than the ids get new features, other calls are
-  unchanged (:gh:`1932` by `Axel Coiffard-Donaty`_).
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
   alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
   (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
+  ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
+- :meth:`braindecode.models.MEGGPT.encode_tokens` averages ``"features"`` only over the kept steps before ``lengths``, as ``forward`` skips
+  those after a padded window; calls with ``lengths`` shorter than the ids get new features, other calls are
+  unchanged (:gh:`1932` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
   unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
   ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
