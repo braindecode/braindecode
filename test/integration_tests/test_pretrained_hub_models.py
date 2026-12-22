@@ -65,8 +65,25 @@ class TestBENDRPretrained:
 
         return BENDR.from_pretrained(
             "braindecode/braindecode-bendr",
+            revision="738171f1b417de6afa342fe6c2ff433cd5f1f335",
             n_outputs=2,
             cache_dir=hub_cache_dir,
+        )
+
+    def test_input_projection_is_the_released_one(self, model):
+        """Values of ``input_conditioning.4`` in the authors' contextualizer.pt."""
+        projection = model.contextualizer.input_conditioning[3]
+        torch.testing.assert_close(
+            projection.weight[0, :4],
+            torch.tensor([-5.296335e-05, -7.471306e-05, -9.043071e-06, -5.583972e-05]),
+            rtol=1e-4,
+            atol=0,
+        )
+        torch.testing.assert_close(
+            projection.bias[:4],
+            torch.tensor([6.736068e-05, 5.748072e-03, 6.503593e-03, -1.443186e-04]),
+            rtol=1e-4,
+            atol=0,
         )
 
     def test_load_from_hub(self, model):

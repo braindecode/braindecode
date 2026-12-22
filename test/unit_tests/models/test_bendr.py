@@ -98,3 +98,22 @@ def test_bendr_encoder_only_short_input_raises():
     model = BENDR(n_times=None, encoder_only=True, **_SMALL_BENDR)
     with pytest.raises(RuntimeError, match="too few"):
         model(torch.randn(2, 4, 96))
+
+
+def test_bendr_reads_the_last_position():
+    """As the reference's BENDRClassification: ``context[:, :, -1]``."""
+    model = BENDR(
+        n_chans=4,
+        n_times=768,
+        n_outputs=2,
+        encoder_h=16,
+        contextualizer_hidden=32,
+        transformer_layers=1,
+        transformer_heads=2,
+    ).eval()
+    seen = []
+    model.contextualizer.register_forward_hook(lambda m, x, out: seen.append(out))
+    with torch.no_grad():
+        features = model(torch.randn(2, 4, 768), return_features=True)["features"]
+    assert seen[0].shape[-1] > 2
+    assert torch.equal(features, seen[0][:, :, -1])
