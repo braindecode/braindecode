@@ -90,15 +90,17 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`~braindecode.models.Labram` with ``neural_tokenizer=False`` ignores ``ch_names``, as documented, and runs on any number of channels without them; it
-  no longer refuses names outside ``LABRAM_CHANNEL_ORDER``. ``patch_size > n_times`` raises a ``ValueError`` at construction instead of a ``TypeError``
-  (:gh:`1935` by `Axel Coiffard-Donaty`_).
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
   alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
   (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
+  ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
@@ -127,6 +129,9 @@ Bug fixes
   like MNE, so the response is squared. Outputs of existing ``zero-double`` FIR users change (:gh:`1905` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.DropPath` built with the default ``drop_prob`` no longer raises ``TypeError`` in
   training mode: the default is ``0.0``, which keeps every path (:gh:`1920` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`~braindecode.models.Labram` with ``neural_tokenizer=False`` ignores ``ch_names``, as documented, and runs on any number of channels without them; it
+  no longer refuses names outside ``LABRAM_CHANNEL_ORDER``. ``patch_size > n_times`` raises a ``ValueError`` at construction instead of a ``TypeError``
+  (:gh:`1935` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` accepts a 0-d tensor or array as an index, so ``DataLoader(Subset(ds, torch.randperm(len(ds))))`` no longer raises
   ``TypeError: iteration over a 0-d tensor`` (:gh:`1913` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_X_y` accepts ``ch_names`` as a NumPy array, as its docstring (array-like) says;
