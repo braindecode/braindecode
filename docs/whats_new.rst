@@ -116,6 +116,9 @@ Bug fixes
 - :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
   (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
   (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
+- :class:`braindecode.models.PBT` with ``learnable_cls=False`` keeps its zero class token in a buffer outside the state dict, so
+  ``.to(device)`` and ``.double()`` move it; ``forward`` after ``.to("meta")`` raised, and after ``.double()`` the token stayed
+  float32 (:gh:`1933` by `Axel Coiffard-Donaty`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

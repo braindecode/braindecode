@@ -260,12 +260,17 @@ class PBT(EEGModuleMixin, nn.Module):
         if learnable_cls:
             self.cls_token = nn.Parameter(torch.randn(1, 1, self.embed_dim) * 0.002)
         else:
-            # non-learnable zeroed tensor
-            self.cls_token = torch.full(
-                size=(1, 1, self.embed_dim),
-                fill_value=0,
-                requires_grad=False,
-                dtype=torch.float32,
+            # non-learnable zeroed tensor; a buffer so that .to() moves it, kept out
+            # of the state_dict like the plain attribute it replaces
+            self.register_buffer(
+                "cls_token",
+                torch.full(
+                    size=(1, 1, self.embed_dim),
+                    fill_value=0,
+                    requires_grad=False,
+                    dtype=torch.float32,
+                ),
+                persistent=False,
             )
 
         # Patching the signal and producing channel-aware positional index generator

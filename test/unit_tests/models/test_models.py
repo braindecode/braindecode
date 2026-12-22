@@ -7842,6 +7842,24 @@ def test_pbt_requires_a_complete_patch_per_channel(d_input):
         PBT(n_chans=3, n_times=3, n_outputs=2, d_input=d_input)
 
 
+def test_pbt_fixed_cls_token_follows_dtype_and_device_without_saving_state():
+    model = PBT(
+        n_chans=3,
+        n_times=8,
+        n_outputs=2,
+        d_input=4,
+        embed_dim=8,
+        num_heads=2,
+        num_layers=1,
+        learnable_cls=False,
+    ).double()
+    assert "cls_token" not in model.state_dict()
+    torch.testing.assert_close(model.cls_token, torch.zeros(1, 1, 8, dtype=torch.float64))
+    model.to("meta")
+    out = model(torch.empty(1, 3, 8, dtype=torch.float64, device="meta"))
+    assert out.is_meta and out.shape == (1, 2)
+
+
 @pytest.mark.parametrize(
     "cls, n_times",
     [
