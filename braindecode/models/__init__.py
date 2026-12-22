@@ -70,6 +70,7 @@ if TYPE_CHECKING:
     from .ifnet import IFNet
     from .jung_mae import JungMAE
     from .labram import Labram
+    from .lisa import LISA
     from .luna import LUNA
     from .mapa import MAPA
     from .medformer import MEDFormer

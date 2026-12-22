@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
+  decoding (by `Ilia Semenkov`_).
 - Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
   on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
   (by `Bruno Aristimunha`_).
@@ -4050,3 +4052,4 @@ Authors
 .. _Chen-Yang Su: https://github.com/chenyangsu
 .. _Dongyang Li: https://github.com/dongyangli-del
 .. _Kuber Shahi: https://github.com/kubershahi
+.. _Ilia Semenkov: https://github.com/ivsemenkov

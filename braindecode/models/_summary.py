@@ -289,6 +289,13 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_times": 1000,
     },
     "BENDR": {"n_chans": 22, "n_outputs": 4, "n_times": 1000},
+    "LISA": {
+        "n_chans": 22,
+        "chs_info": ("_chs", "eeg", 22),
+        "n_outputs": 4,
+        "n_times": 400,
+        "sfreq": 100,
+    },
     "LUNA": {"n_chans": 22, "n_outputs": 4, "n_times": 512, "sfreq": 128},
     "MAPA": {
         "n_chans": 22,

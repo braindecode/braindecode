@@ -86,6 +86,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("labram", "_PatchEmbed"),
     ("labram", "_Attention"),
     ("labram", "_WindowsAttentionBlock"),
+    ("lisa", "_DilatedDecoderBlock"),  # LISA-specific residuals and channel GLU
     ("luna", "_RotarySelfAttentionBlock"),
     ("luna", "_RotaryEmbedding"),
     ("luna", "_FeedForwardBlock"),
