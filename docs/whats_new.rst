@@ -105,6 +105,9 @@ Bug fixes
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
+- :meth:`braindecode.models.MEGGPT.encode_tokens` averages ``"features"`` only over the kept steps before ``lengths``, as ``forward`` skips
+  those after a padded window; calls with ``lengths`` shorter than the ids get new features, other calls are
+  unchanged (:gh:`1932` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
   unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
   ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
