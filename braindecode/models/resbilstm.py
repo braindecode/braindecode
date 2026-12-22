@@ -17,73 +17,12 @@ from torch import Tensor, nn
 from braindecode.models.base import EEGModuleMixin
 
 
-class _ResidualBlock(nn.Module):
-    """Residual block: two 1D convolutions plus a skip connection.
-
-    Paper-faithful kernel-5 1D residual block (``same`` padding, BN, 1x1
-    stride downsampling); no shared braindecode.module block matches it.
-
-    Steps (``x`` in, ``out`` out):
-
-        x -> conv1 -> BN -> act -> conv2 -> BN -> +downsample(x) -> act -> out
-
-    Input shape: ``(batch, in_channels, length)``.
-    Output shape: ``(batch, out_channels, length // stride)``.
-    """
-
-    def __init__(self, in_channels, out_channels, kernel_size, stride, activation):
-        super().__init__()
-        self.in_channels = in_channels
-        self.out_channels = out_channels
-        self.stride = stride
-        self.activation = activation()
-        padding = kernel_size // 2  # "same" padding for odd kernels
-
-        self.conv1 = nn.Conv1d(
-            in_channels,
-            out_channels,
-            kernel_size,
-            padding=padding,
-            stride=stride,
-            bias=False,
-        )
-        self.bn1 = nn.BatchNorm1d(out_channels)
-        self.conv2 = nn.Conv1d(
-            out_channels,
-            out_channels,
-            kernel_size,
-            padding=padding,
-            stride=1,
-            bias=False,
-        )
-        self.bn2 = nn.BatchNorm1d(out_channels)
-
-        if stride != 1 or in_channels != out_channels:
-            self.downsample = nn.Sequential(
-                nn.Conv1d(
-                    in_channels,
-                    out_channels,
-                    kernel_size=1,
-                    stride=stride,
-                    bias=False,
-                ),
-                nn.BatchNorm1d(out_channels),
-            )
-        else:
-            self.downsample = nn.Identity()
-
-    def forward(self, x: Tensor) -> Tensor:
-        identity = self.downsample(x)  # align the skip to the output shape
-        out = self.activation(self.bn1(self.conv1(x)))  # conv1 -> BN -> act
-        out = self.bn2(self.conv2(out))  # conv2 -> BN
-        out = out + identity  # add the residual
-        return self.activation(out)  # final activation
-
-
 class ResBiLSTM(EEGModuleMixin, nn.Module):
     r"""ResBiLSTM from Zhao et al. (2024) [resbilstm]_.
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
+
+    .. versionadded:: 2.2.0
 
     Residual and bidirectional LSTM for epileptic seizure detection.
 
@@ -131,6 +70,9 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
       multi-channel EEG.
     - The reference parameter names ``classify_number``, ``number_RnnCell`` and
       ``number_fc1`` map to ``n_outputs``, ``n_rnn_cells`` and ``n_fc`` here.
+    - The reference's two dropouts around the first fully connected layer stay on
+      in evaluation mode; here ``model.eval()`` turns them off. With them off, the
+      outputs are equal for the same weights.
 
     Parameters
     ----------
@@ -255,3 +197,66 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
         _, (h, _) = self.lstm(x)  # h: (2, batch, n_rnn_cells)
         x = torch.cat([h[0], h[1]], dim=1)  # (batch, 2 * n_rnn_cells)
         return self.final_layer(x)  # (batch, n_outputs)
+
+
+class _ResidualBlock(nn.Module):
+    """Residual block: two 1D convolutions plus a skip connection.
+
+    Paper-faithful kernel-5 1D residual block (``same`` padding, BN, 1x1
+    stride downsampling); no shared braindecode.modules block matches it.
+
+    Steps (``x`` in, ``out`` out):
+
+        x -> conv1 -> BN -> act -> conv2 -> BN -> +downsample(x) -> act -> out
+
+    Input shape: ``(batch, in_channels, length)``.
+    Output shape: ``(batch, out_channels, length // stride)``.
+    """
+
+    def __init__(self, in_channels, out_channels, kernel_size, stride, activation):
+        super().__init__()
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+        self.stride = stride
+        self.activation = activation()
+        padding = kernel_size // 2  # "same" padding for odd kernels
+
+        self.conv1 = nn.Conv1d(
+            in_channels,
+            out_channels,
+            kernel_size,
+            padding=padding,
+            stride=stride,
+            bias=False,
+        )
+        self.bn1 = nn.BatchNorm1d(out_channels)
+        self.conv2 = nn.Conv1d(
+            out_channels,
+            out_channels,
+            kernel_size,
+            padding=padding,
+            stride=1,
+            bias=False,
+        )
+        self.bn2 = nn.BatchNorm1d(out_channels)
+
+        if stride != 1 or in_channels != out_channels:
+            self.downsample = nn.Sequential(
+                nn.Conv1d(
+                    in_channels,
+                    out_channels,
+                    kernel_size=1,
+                    stride=stride,
+                    bias=False,
+                ),
+                nn.BatchNorm1d(out_channels),
+            )
+        else:
+            self.downsample = nn.Identity()
+
+    def forward(self, x: Tensor) -> Tensor:
+        identity = self.downsample(x)  # align the skip to the output shape
+        out = self.activation(self.bn1(self.conv1(x)))  # conv1 -> BN -> act
+        out = self.bn2(self.conv2(out))  # conv2 -> BN
+        out = out + identity  # add the residual
+        return self.activation(out)  # final activation
