@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NDT` (Ye and Pandarinath, 2021) and :class:`braindecode.models.LFADS`, the network that
+  AutoLFADS tunes (Keshtkaran et al., 2022): firing rates from binned spike counts (:gh:`1972` by `Julien Gadonneix`_).
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
