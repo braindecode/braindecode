@@ -7,6 +7,11 @@
 All files within the `braindecode/` package are licensed under the BSD-3-Clause
 License, except for those listed in the sections below.
 
+The EEG-X downstream architecture in `braindecode/models/eegx.py` is an independent
+implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
+Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
+The electrode geometry comes from MNE's spherical 10-05 montage.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:
@@ -64,6 +69,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/megxl.py`
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
+- `braindecode/models/atms.py`
 - `braindecode/models/fnirs_t.py`
 - `docs/_static/model/fnirst.png` (wzhlearning/fNIRS-Transformer `fig/model.png`)
 - `braindecode/models/mtrenirs.py`
@@ -85,6 +91,7 @@ residual vector quantization derived from `lucidrains/vector-quantize-pytorch`
 (MIT) and the BrainOmni port.
 The `linear_attention.py` module is the part of
 `lucidrains/linear-attention-transformer` (MIT) that BIOT and TFMTokenizer run.
+`reve_block_masks` in `reve.py` is derived from `elouayas/reve_eeg` (MIT).
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).

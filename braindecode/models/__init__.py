@@ -12,6 +12,7 @@ _LAZY: dict[str, str]  # public name -> submodule, read below from the imports
 # ruff: noqa: F401
 if TYPE_CHECKING:
     from .atcnet import ATCNet
+    from .atms import ATMS
     from .attentionbasenet import AttentionBaseNet
     from .attn_sleep import AttnSleep
     from .axon import AXON
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
     from .eegsimpleconv import EEGSimpleConv
     from .eegsym import EEGSym
     from .eegtcnet import EEGTCNet
+    from .eegx import EEGX
     from .emg2qwerty import EMG2QwertyNet
     from .epint import EpiNT
     from .fbcnet import FBCNet

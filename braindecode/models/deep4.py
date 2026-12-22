@@ -2,6 +2,9 @@
 #
 # License: BSD (3-clause)
 
+from typing import Literal
+
+import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
 from torch import nn
@@ -99,37 +102,37 @@ class Deep4Net(EEGModuleMixin, nn.Sequential):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        n_times=None,
-        final_conv_length="auto",
-        n_filters_time=25,
-        n_filters_spat=25,
-        filter_time_length=10,
-        pool_time_length=3,
-        pool_time_stride=3,
-        n_filters_2=50,
-        filter_length_2=10,
-        n_filters_3=100,
-        filter_length_3=10,
-        n_filters_4=200,
-        filter_length_4=10,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        n_times: int | None = None,
+        final_conv_length: Literal["auto"] | int = "auto",
+        n_filters_time: int = 25,
+        n_filters_spat: int = 25,
+        filter_time_length: int = 10,
+        pool_time_length: int = 3,
+        pool_time_stride: int = 3,
+        n_filters_2: int = 50,
+        filter_length_2: int = 10,
+        n_filters_3: int = 100,
+        filter_length_3: int = 10,
+        n_filters_4: int = 200,
+        filter_length_4: int = 10,
         activation_first_conv_nonlin: type[nn.Module] = nn.ELU,
-        first_pool_mode="max",
+        first_pool_mode: str = "max",
         first_pool_nonlin: type[nn.Module] = nn.Identity,
         activation_later_conv_nonlin: type[nn.Module] = nn.ELU,
-        later_pool_mode="max",
+        later_pool_mode: str = "max",
         later_pool_nonlin: type[nn.Module] = nn.Identity,
-        drop_prob=0.5,
-        split_first_layer=True,
-        batch_norm=True,
-        batch_norm_alpha=0.1,
-        stride_before_pool=False,
+        drop_prob: float = 0.5,
+        split_first_layer: bool = True,
+        batch_norm: bool = True,
+        batch_norm_alpha: float = 0.1,
+        stride_before_pool: bool = False,
         # Braindecode EEGModuleMixin parameters
-        chs_info=None,
-        input_window_seconds=None,
-        sfreq=None,
-    ):
+        chs_info: list[dict] | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -365,7 +368,7 @@ class Deep4Net(EEGModuleMixin, nn.Sequential):
         self.train()
 
     @deprecated_forward_kwargs(input="x")
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:
             x = module(x)

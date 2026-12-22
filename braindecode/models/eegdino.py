@@ -172,12 +172,12 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         patch_size: int = 200,
         n_layer: int = 12,
         nhead: int = 8,
@@ -199,7 +199,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -277,7 +277,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
     def _make_head(self):
         return _ClassificationHead(self.emb_dim, self.n_outputs, self.activation)
 
-    def reset_head(self, n_outputs):
+    def reset_head(self, n_outputs: int) -> None:
         """Replace ``final_layer`` with a fresh classification head for ``n_outputs``."""
         self._n_outputs = n_outputs
         self._update_init_kwargs(n_outputs=n_outputs)
@@ -427,6 +427,12 @@ class _PatchEmbedding(nn.Module):
     def forward(self, x):
         # x: (batch, n_chans, n_patches, patch_size)
         n_chans = x.shape[1]
+        # Channel i uses slot i: a channel past the last slot would have no identity.
+        if n_chans > self.n_channel_embeddings:
+            raise ValueError(
+                f"The input has {n_chans} channels, more than "
+                f"n_channel_embeddings ({self.n_channel_embeddings})."
+            )
 
         # Time-frequency embedding (CBraMod TFE): conv branch + FFT-magnitude branch.
         time_tokens = self.proj_in(x.flatten(1, 2).unsqueeze(1))

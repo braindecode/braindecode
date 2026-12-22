@@ -71,22 +71,22 @@ class ContraWR(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        n_chans=None,
-        n_outputs=None,
-        sfreq=None,
+        n_chans: int | None = None,
+        n_outputs: int | None = None,
+        sfreq: float | None = None,
         emb_size: int = 256,
         res_channels: list[int] = [32, 64, 128],
-        steps=20,
+        steps: int = 20,
         activation: type[nn.Module] = nn.ELU,
         drop_prob: float = 0.5,
         stride_res: int = 2,
         kernel_size_res: int = 3,
         padding_res: int = 1,
         # Another way to pass the EEG parameters
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-    ):
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

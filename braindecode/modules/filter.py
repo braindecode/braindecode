@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Optional
 
 import torch
@@ -159,7 +160,7 @@ class FilterBankLayer(nn.Module):
         fir_window: str = "hamming",
         fir_design: str = "firwin",
         verbose: bool = True,
-    ):
+    ) -> None:
         super(FilterBankLayer, self).__init__()
 
         # The first step here is to check the band_filters
@@ -288,7 +289,7 @@ class FilterBankLayer(nn.Module):
                 self.b_list.append(b)
                 self.a_list.append(a)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict) -> None:
         # v2.0.0 pickles predate fir_delay_compensated (#1686).
         state.setdefault(
             "fir_delay_compensated", state["phase"] not in ("minimum", "minimum-half")
@@ -373,17 +374,29 @@ class FilterBankLayer(nn.Module):
         x_in = spectral_input(x)
         n_times = x.shape[-1]
         length = max([fir.shape[-1] for fir in self.fir_list])
-        start = max([self._fir_delay(fir) for fir in self.fir_list])
         n_fft = 2 * _next_fast_len((n_times + length) // 2)
-        bank = torch.stack(
-            [
-                torch.fft.rfft(
-                    nn.functional.pad(fir.to(x_in), [start - self._fir_delay(fir), 0]),
-                    n=n_fft,
-                )
-                for fir in self.fir_list
-            ]
-        )
+        if self.phase == "zero-double":
+            # The forward-backward response has zero phase and lags from
+            # -(length - 1) to length - 1. Zero-padding prevents wraparound
+            # over the n_times samples we keep.
+            start = 0
+            bank = torch.stack(
+                [torch.fft.rfft(fir.to(x_in), n=n_fft) for fir in self.fir_list]
+            )
+            bank = bank * bank.conj()
+        else:
+            start = max([self._fir_delay(fir) for fir in self.fir_list])
+            bank = torch.stack(
+                [
+                    torch.fft.rfft(
+                        nn.functional.pad(
+                            fir.to(x_in), [start - self._fir_delay(fir), 0]
+                        ),
+                        n=n_fft,
+                    )
+                    for fir in self.fir_list
+                ]
+            )
         # (batch, 1, n_chans, freq) * (n_bands, 1, freq) -> (batch, n_bands, n_chans, freq)
         spectra = torch.fft.rfft(x_in, n=n_fft).unsqueeze(1) * bank.unsqueeze(1)
         filtered = torch.fft.irfft(spectra, n=n_fft)[..., start : start + n_times]
@@ -398,17 +411,23 @@ class FilterBankLayer(nn.Module):
         ``conv1d`` is a cross-correlation.
         """
         x32 = x.to(torch.promote_types(x.dtype, torch.float32))
+        filters = []
+        for taps in self.fir_list:
+            fir = taps.to(x32)
+            if self.phase == "zero-double":
+                # Autocorrelation of the original taps is the two-pass kernel.
+                h = fir.reshape(1, 1, -1)
+                fir = nn.functional.conv1d(h, h, padding=fir.numel() - 1).flatten()
+            filters.append(fir)
         start, length = 0, 0
-        for fir in self.fir_list:
+        for fir in filters:
             start = max(start, self._fir_delay(fir))
-        for fir in self.fir_list:
+        for fir in filters:
             length = max(length, start - self._fir_delay(fir) + fir.shape[-1])
         kernels = []
-        for fir in self.fir_list:
+        for fir in filters:
             left = start - self._fir_delay(fir)
-            kernel = nn.functional.pad(
-                fir.to(x32), [left, length - left - fir.shape[-1]]
-            )
+            kernel = nn.functional.pad(fir, [left, length - left - fir.shape[-1]])
             kernels.append(kernel.flip(-1))
         batch, n_chans, n_times = x32.shape
         padded = nn.functional.pad(
@@ -591,18 +610,18 @@ class GeneralizedGaussianFilter(nn.Module):
 
     def __init__(
         self,
-        in_channels,
-        out_channels,
-        sequence_length,
-        sample_rate,
-        inverse_fourier=True,
-        affine_group_delay=False,
-        group_delay=(20.0,),
-        f_mean=(23.0,),
-        bandwidth=(44.0,),
-        shape=(2.0,),
-        clamp_f_mean=(1.0, 45.0),
-    ):
+        in_channels: int,
+        out_channels: int,
+        sequence_length: int,
+        sample_rate: float,
+        inverse_fourier: bool = True,
+        affine_group_delay: bool = False,
+        group_delay: Sequence[float] = (20.0,),
+        f_mean: Sequence[float] = (23.0,),
+        bandwidth: Sequence[float] = (44.0,),
+        shape: Sequence[float] = (2.0,),
+        clamp_f_mean: Sequence[float] = (1.0, 45.0),
+    ) -> None:
         super(GeneralizedGaussianFilter, self).__init__()
         self.in_channels = in_channels
         self.out_channels = out_channels
@@ -651,7 +670,9 @@ class GeneralizedGaussianFilter(nn.Module):
         )
 
     @staticmethod
-    def exponential_power(x, mean, fwhm, shape):
+    def exponential_power(
+        x: torch.Tensor, mean: torch.Tensor, fwhm: torch.Tensor, shape: torch.Tensor
+    ) -> torch.Tensor:
         """
         Computes the generalized Gaussian function:
 
@@ -696,7 +717,7 @@ class GeneralizedGaussianFilter(nn.Module):
         # Add small constant to difference between x and mean since grad of 0 ** shape is nan
         return torch.exp(-((((x - mean).abs() + 1e-8) / scale) ** shape))
 
-    def construct_filters(self):
+    def construct_filters(self) -> torch.Tensor:
         """
         Constructs the filters in the frequency domain based on current parameters.
 
@@ -755,7 +776,7 @@ class GeneralizedGaussianFilter(nn.Module):
 
         return filters
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Applies the generalized Gaussian filters to the input signal.
 

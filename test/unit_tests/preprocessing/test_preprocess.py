@@ -1060,6 +1060,23 @@ def test_preprocess_save_dir_leaves_lazy_inputs_unloaded(base_concat_ds, tmp_pat
     assert all(ds.raw.info["sfreq"] == 125 for ds in out.datasets)
 
 
+@pytest.mark.parametrize("fixture", ["base_concat_ds", "windows_concat_ds"])
+def test_preprocess_save_dir_leaves_input_history_untouched(request, fixture, tmp_path):
+    """With save_dir, the caller's datasets do not record the preprocessors."""
+    concat_ds = request.getfixturevalue(fixture)
+    ds = concat_ds.datasets[0]
+    before = (
+        list(getattr(ds, "raw_preproc_kwargs", [])),
+        list(getattr(ds, "window_preproc_kwargs", [])),
+    )
+    preprocess(concat_ds, [Preprocessor("pick", picks="eeg")], save_dir=str(tmp_path))
+    after = (
+        list(getattr(ds, "raw_preproc_kwargs", [])),
+        list(getattr(ds, "window_preproc_kwargs", [])),
+    )
+    assert after == before
+
+
 def _save_recordings(path, n_recordings):
     """Save short recordings to ``path``; return their signals as stored."""
     rng = np.random.RandomState(0)

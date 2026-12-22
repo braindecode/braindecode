@@ -9,6 +9,8 @@
 import os
 import os.path as op
 import urllib.request
+from collections.abc import Sequence
+from pathlib import Path
 
 import mne
 import numpy as np
@@ -44,7 +46,7 @@ def _download_if_missing(file_path, url):
         urllib.request.urlretrieve(url, file_path)
 
 
-def ensure_metafiles_exist():
+def ensure_metafiles_exist() -> None:
     files_to_check = {
         PC18_RECORDS: PC18_METAINFO_URL + "sleep_records.csv",
         PC18_INFO: PC18_METAINFO_URL + "age-sex.csv",
@@ -69,7 +71,12 @@ def _data_path(path=None):
         return op.join(path, "pc18-sleep-data")
 
 
-def fetch_pc18_data(subjects, path=None, force_update=False, base_url=PC18_URL):
+def fetch_pc18_data(
+    subjects: Sequence[int],
+    path: str | Path | None = None,
+    force_update: bool = False,
+    base_url: str = PC18_URL,
+) -> list[list[str | None]]:
     """Get paths to local copies of PhysioNet Challenge 2018 dataset files.
 
     This will fetch data from the publicly available PhysioNet Computing in
@@ -268,12 +275,12 @@ class SleepPhysionetChallenge2018(BaseConcatDataset):
 
     def __init__(
         self,
-        subject_ids="training",
-        path=None,
-        load_eeg_only=True,
-        preproc=None,
-        n_jobs=1,
-    ):
+        subject_ids: Sequence[int] | str = "training",
+        path: str | Path | None = None,
+        load_eeg_only: bool = True,
+        preproc: Sequence | None = None,
+        n_jobs: int = 1,
+    ) -> None:
         if subject_ids is None:
             subject_ids = range(1983)
             warn(

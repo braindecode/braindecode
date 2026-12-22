@@ -18,7 +18,13 @@ import json
 import os
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from IPython.display import HTML
+
+    from .base import BaseConcatDataset
 
 import mne_bids
 from mne.utils import _soft_import
@@ -212,13 +218,13 @@ def _recording(dataset, index: int) -> Path:
 
 
 def plot(
-    dataset,
+    dataset: BaseConcatDataset,
     index: int = 0,
     *,
     height: int = 520,
     cdn_url: str = CDN,
     max_bytes: int = MAX_BYTES,
-):
+) -> HTML:
     """Show one recording in the eegdash-viewer inside a Jupyter cell.
 
     Serverless: the recording bytes (as on disk) are inlined in the output and

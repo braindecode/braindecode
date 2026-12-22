@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 import torch
@@ -38,7 +38,9 @@ class AvgPool2dWithConv(nn.Module):
     torch.Size([2, 4, 1, 4])
     """
 
-    def __init__(self, kernel_size, stride, dilation=1, padding=0):
+    def __init__(
+        self, kernel_size: int, stride: int, dilation: int = 1, padding: int = 0
+    ) -> None:
         super().__init__()
         self.kernel_size = kernel_size
         self.stride = stride
@@ -58,7 +60,7 @@ class AvgPool2dWithConv(nn.Module):
             and not self._pool_weights.is_inference()
         )
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Create weights for the convolution on demand:
         # size or type of x changed...
         in_channels = x.size()[1]
@@ -99,14 +101,14 @@ class Conv2dWithConstraint(nn.Conv2d):
     torch.Size([2, 8, 1, 64])
     """
 
-    def __init__(self, *args, max_norm=1, **kwargs):
+    def __init__(self, *args: Any, max_norm: float = 1, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.max_norm = max_norm
         # initialize the weights
         nn.init.xavier_uniform_(self.weight, gain=1)
         register_parametrization(self, "weight", MaxNormParametrize(self.max_norm))
 
-    def reset_parameters(self):
+    def reset_parameters(self) -> None:
         reset_parametrized_weight(self, nn.Conv2d.reset_parameters)
         if parametrize.is_parametrized(self, "weight"):
             # The constructor draws with xavier, not nn.Conv2d's kaiming.
@@ -127,12 +129,12 @@ class Conv1dWithConstraint(nn.Conv1d):
     torch.Size([2, 8, 64])
     """
 
-    def __init__(self, *args, max_norm=1, **kwargs):
+    def __init__(self, *args: Any, max_norm: float = 1, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.max_norm = max_norm
         register_parametrization(self, "weight", MaxNormParametrize(self.max_norm))
 
-    def reset_parameters(self):
+    def reset_parameters(self) -> None:
         reset_parametrized_weight(self, nn.Conv1d.reset_parameters)
 
 
@@ -173,14 +175,14 @@ class CombinedConv(nn.Module):
 
     def __init__(
         self,
-        in_chans,
-        n_filters_time=40,
-        n_filters_spat=40,
-        filter_time_length=25,
-        bias_time=True,
-        bias_spat=True,
-        stride=1,
-    ):
+        in_chans: int,
+        n_filters_time: int = 40,
+        n_filters_spat: int = 40,
+        filter_time_length: int = 25,
+        bias_time: bool = True,
+        bias_spat: bool = True,
+        stride: int = 1,
+    ) -> None:
         super().__init__()
         self.bias_time = bias_time
         self.bias_spat = bias_spat
@@ -257,7 +259,8 @@ class CausalConv1d(nn.Conv1d):
         Default to 1.
     **kwargs :
         Other keyword arguments to pass to torch.nn.Conv1d, except for
-        `padding`!!
+        `padding`!! The input is always left-padded with zeros, so
+        `padding_mode` can only be ``"zeros"``.
 
     References
     ----------
@@ -277,17 +280,24 @@ class CausalConv1d(nn.Conv1d):
 
     def __init__(
         self,
-        in_channels,
-        out_channels,
-        kernel_size,
-        dilation=1,
-        **kwargs,
-    ):
+        in_channels: int,
+        out_channels: int,
+        kernel_size: int,
+        dilation: int = 1,
+        **kwargs: Any,
+    ) -> None:
         if "padding" in kwargs:
             raise ValueError(
                 "The padding parameter is controlled internally by "
                 f"{type(self).__name__} class. You should not try to override this"
                 " parameter."
+            )
+        padding_mode = kwargs.get("padding_mode", "zeros")
+        if padding_mode != "zeros":
+            # forward pads with zeros; reflect and circular would also read future samples
+            raise ValueError(
+                f"{type(self).__name__} left-pads its input with zeros, so "
+                f"padding_mode must be 'zeros', got {padding_mode!r}."
             )
 
         super().__init__(
@@ -299,7 +309,7 @@ class CausalConv1d(nn.Conv1d):
             **kwargs,
         )
 
-    def forward(self, X):
+    def forward(self, X: torch.Tensor) -> torch.Tensor:
         X = F.pad(X, (self.padding[0], 0))
         return F.conv1d(
             X,
@@ -355,15 +365,15 @@ class DepthwiseConv2d(torch.nn.Conv2d):
 
     def __init__(
         self,
-        in_channels,
-        depth_multiplier=2,
-        kernel_size=3,
-        stride=1,
-        padding=0,
-        dilation=1,
-        bias=True,
-        padding_mode="zeros",
-    ):
+        in_channels: int,
+        depth_multiplier: int = 2,
+        kernel_size: int = 3,
+        stride: int = 1,
+        padding: int = 0,
+        dilation: int = 1,
+        bias: bool = True,
+        padding_mode: str = "zeros",
+    ) -> None:
         out_channels = in_channels * depth_multiplier
         super().__init__(
             in_channels=in_channels,
@@ -397,12 +407,12 @@ class ChebyshevGraphConv(nn.Module):
         Number of Chebyshev terms, including the unfiltered input.
     """
 
-    def __init__(self, in_features, out_features, cheb_order):
+    def __init__(self, in_features: int, out_features: int, cheb_order: int) -> None:
         super().__init__()
         self.cheb_order = cheb_order
         self.projection = nn.Linear(in_features * cheb_order, out_features, bias=False)
 
-    def forward(self, x, laplacian):
+    def forward(self, x: torch.Tensor, laplacian: torch.Tensor) -> torch.Tensor:
         r"""Apply Chebyshev graph convolution.
 
         Computes :math:`[T_0(\mathbf{L})\mathbf{x},\;\ldots,\;

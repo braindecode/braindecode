@@ -186,6 +186,7 @@ interface for all EEG models and can derive variable names when needed.
     :toctree: generated/
 
      ATCNet
+     ATMS
      AXON
      AttentionBaseNet
      AttnSleep
@@ -227,6 +228,7 @@ interface for all EEG models and can derive variable names when needed.
      EEGSimpleConv
      EEGSym
      EEGTCNet
+     EEGX
      EMG2QwertyNet
      EpiNT
      FBCNet
@@ -297,6 +299,11 @@ DIVER-1 recording metadata
 ==========================
 
 .. autofunction:: braindecode.models.diver1.channel_metadata_from_chs_info
+
+REVE masking
+============
+
+.. autofunction:: braindecode.models.reve.reve_block_masks
 
 *********
  Modules

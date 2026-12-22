@@ -205,12 +205,12 @@ class NeuroPose(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # model-specific parameters
         encoder_channels: tuple[int, ...] = (32, 128, 256),
@@ -226,7 +226,7 @@ class NeuroPose(EEGModuleMixin, nn.Module):
         kernel_size: tuple[int, int] = (3, 2),
         activation: type[nn.Module] = nn.ReLU,
         drop_prob: float = 0.05,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

@@ -1,10 +1,44 @@
+import copy
+
+import mne
 import pytest
 import torch
 
-from braindecode.models.universal_brain import (
-    UniversalBrainModel,
-    _EEGPatchProjection,
-)
+from braindecode.models import UniversalBrainModel
+
+MODALITIES = ("eeg", "meg", "ieeg", "fnirs", "fmri")
+
+
+def _case(modality, **kwargs):
+    """A one-layer model, a window whose last channels are padding, and its inputs."""
+    torch.manual_seed(0)
+    model = UniversalBrainModel(
+        modality=modality, size="xtiny", n_layers=1, **{"n_outputs": 2, **kwargs}
+    ).eval()
+    if modality == "fmri":
+        # parcel i holds grayordinate i; the last volume is padding
+        indices = torch.full((407, 839), 91282)
+        indices[:, 0] = torch.arange(407)
+        model.set_atlas({"indices": indices, "centroids": torch.rand(407, 3) * 0.1})
+        times = torch.tensor([[[0.0, 1], [1, 1], [2, 1], [0, 0]]])
+        x = torch.zeros(1, 59412, 4)
+        x[:, :407] = torch.randn(1, 407, 4)
+        return model, x, {"sample_times": times}
+    x = torch.randn(1, 4, 60)
+    rows = torch.rand(1, 4, {"eeg": 3, "meg": 8}.get(modality, 6)) * 0.1
+    if modality in ("ieeg", "fnirs"):
+        rows[..., 3:] = torch.tensor([3, -0.1, 2])
+        rows[:, 1::2] = rows[:, ::2].clone()
+    rows[:, 2:] = -0.1
+    return model, x, {"channel_positions": rows}
+
+
+def _corrupt_padding(modality, x):
+    """The same window with NaN in the padding."""
+    x = x.clone()
+    x[(..., -1) if modality == "fmri" else (slice(None), slice(2, None))] = torch.nan
+    return x
+
 
 # Values sampled from the authors' CPU load_encoder output and final registers.
 RELEASE_CASES = [
@@ -162,14 +196,140 @@ def _released_model(modality, revision, **kwargs):
     return model.eval()
 
 
-def test_patch_padding():
-    projection = _EEGPatchProjection(100, 768)
-    x = torch.ones(1, 2, 101)
-    torch.testing.assert_close(
-        projection(x), projection(torch.nn.functional.pad(x, (0, 99)))
+@pytest.mark.parametrize("modality", MODALITIES)
+def test_padding_never_reaches_the_output(modality):
+    model, x, inputs = _case(modality)
+    corrupted = _corrupt_padding(modality, x)
+    key = "sample_times" if modality == "fmri" else "channel_positions"
+    with torch.inference_mode():
+        expected = model(x, **inputs)
+        assert torch.equal(model(corrupted, **inputs), expected)
+        # -0.1 in float32 is not -0.1 in float64, nor in float16
+        double = {key: inputs[key].double()}
+        assert torch.equal(model(corrupted, **double), expected)
+        assert model(corrupted, **{key: inputs[key].half()}).isfinite().all()
+        double_model = copy.deepcopy(model).double()
+        torch.testing.assert_close(
+            double_model(corrupted.double(), **inputs),
+            expected.double(),
+            atol=1e-5,
+            rtol=1e-5,
+        )
+        # a last patch cut short equals one padded with zeros
+        if modality != "fmri":
+            longer = torch.nn.functional.pad(x, (0, -x.size(-1) % 250))
+            n_patches = model.encode(x, **inputs)[0].size(1)
+            if n_patches == model.encode(longer, **inputs)[0].size(1):
+                torch.testing.assert_close(model(longer, **inputs), expected)
+
+
+@pytest.mark.parametrize("modality", MODALITIES)
+def test_ch_mask_equals_leaving_the_channels_out(modality):
+    model, x, inputs = _case(modality)
+    ch_mask = torch.ones(x.shape[:2], dtype=torch.bool)
+    with torch.inference_mode():
+        if modality == "fmri":
+            ch_mask[:, 100:110] = False  # parcels 100 to 109, cortical
+            tokens, _ = model.encode(x, ch_mask=ch_mask, **inputs)
+            used = tokens.unflatten(1, (407, -1))[0, :, 0].ne(0).any(-1)
+            assert (~used).nonzero().flatten().tolist() == list(range(100, 110))
+            return
+        rows = inputs["channel_positions"]
+        rows[:, 2:] = rows[:, :2]  # valid metadata: only ch_mask drops them
+        ch_mask[:, 2:] = False
+        masked = model(_corrupt_padding(modality, x), ch_mask=ch_mask, **inputs)
+        alone = model(x[:, :2], channel_positions=rows[:, :2])
+        torch.testing.assert_close(masked, alone)
+        # a silent recording stays silent whatever its padding holds
+        silent = torch.zeros_like(x)
+        silent[:, 2:] = 5
+        tokens, _ = model.encode(silent, ch_mask=ch_mask, **inputs)
+        assert tokens.count_nonzero() == 0
+
+
+@pytest.mark.parametrize("modality", MODALITIES)
+def test_half_precision_keeps_position_and_time_embeddings(modality):
+    model, _, inputs = _case(modality)
+    tables = {k: v for k, v in model.named_buffers() if v.is_floating_point()}
+    for cast in (torch.nn.Module.half, torch.nn.Module.bfloat16):
+        converted = cast(copy.deepcopy(model))
+        for name, table in tables.items():
+            assert torch.equal(converted.get_buffer(name), table)
+    assert converted.final_layer.weight.dtype == torch.bfloat16
+
+
+@pytest.mark.parametrize("modality", MODALITIES)
+def test_export_script_and_summary(modality):
+    model, x, inputs = _case(modality)
+    if modality == "fmri":
+        inputs["sample_times"] = inputs["sample_times"][:, :3]
+        x = x[..., :3]
+    with torch.no_grad():
+        expected = model(x, **inputs)
+        exported = torch.export.export(model, (x,), inputs).module()
+        torch.testing.assert_close(exported(x, **inputs), expected)
+        if torch.__version__ < "2.16":
+            torch.testing.assert_close(torch.jit.script(model)(x, **inputs), expected)
+    assert "final_layer" in str(model)
+    assert model.get_output_shape() == (1, 2)
+
+
+@pytest.mark.parametrize("modality", MODALITIES)
+def test_reset_parameters_draws_every_weight(modality):
+    model, _, _ = _case(modality)
+    with torch.no_grad():
+        for weight in model.parameters():
+            weight.fill_(7)
+    model.reset_parameters()
+    assert [k for k, v in model.named_parameters() if (v == 7).all()] == []
+
+
+def _montage(*names):
+    info = mne.create_info(list(names), 200.0, "eeg")
+    return info.set_montage("standard_1020", on_missing="ignore")["chs"]
+
+
+def test_encode_follows_adapt_input_and_refuses_positions():
+    chs_info = _montage("Fz", "Cz", "Pz", "Oz")
+    model, x, _ = _case("eeg", chs_info=chs_info)
+    with torch.inference_mode():
+        tokens, registers = model.encode(x)
+        model.adapt_input(chs_info=chs_info[::-1], channel_strategy="exact")
+        mapped_tokens, mapped_registers = model.encode(x.flip(1))
+        torch.testing.assert_close(mapped_tokens, tokens)
+        torch.testing.assert_close(mapped_registers, registers)
+        with pytest.raises(ValueError, match="channel layer"):
+            model(x, channel_positions=torch.zeros(1, 4, 3))
+
+
+def test_eeg_montage_with_missing_positions():
+    model, x, _ = _case("eeg", chs_info=_montage("Fz", "Cz", "aux", "Oz"))
+    ch_mask = torch.tensor([[True, True, False, True]])
+    with torch.inference_mode():  # as in the release, aux is left out
+        assert torch.equal(model(x), model(x, ch_mask=ch_mask))
+        unknown, _, _ = _case("eeg", chs_info=_montage("a", "b", "c", "d"))
+        zeros = unknown(x, channel_positions=torch.zeros(1, 4, 3))
+        assert torch.equal(unknown(x), zeros)
+    # the strategy's target montage sets the positions, not n_chans
+    model, _, _ = _case(
+        "eeg",
+        n_chans=6,
+        chs_info=_montage("Fz", "Cz", "Oz"),
+        channel_strategy="nearest",
     )
-    with pytest.raises(ValueError, match="one sample"):
-        projection(x[..., :0])
+    assert model.encoder.positions.shape == (3, 3)
+
+
+def test_fnirs_pair_with_one_bad_channel_is_left_out():
+    model, x, inputs = _case("fnirs")
+    rows = inputs["channel_positions"]
+    rows[:, 2:] = rows[:, :2]
+    ch_mask = torch.tensor([[True, True, True, False]])
+    with torch.inference_mode():
+        torch.testing.assert_close(
+            model(x, ch_mask=ch_mask, channel_positions=rows),
+            model(x[:, :2], channel_positions=rows[:, :2]),
+        )
 
 
 @pytest.mark.network
@@ -354,9 +514,9 @@ def test_ieeg_from_scratch_with_separate_metadata():
             ),
             model(x, channel_positions=packed),
         )
-    with pytest.raises(ValueError, match="Region-only"):
+    with pytest.raises(ValueError, match="DKT centroids"):
         model(x, channel_positions=positions.zero_(), channel_regions=regions)
-    with pytest.raises(ValueError, match="region codes"):
+    with pytest.raises(ValueError, match="codes for 4 channels"):
         model(x, channel_positions=positions, channel_regions=torch.ones(1, 4, 2))
 
 
@@ -369,9 +529,9 @@ def test_fmri_cortical_and_time_padding_offline():
     indices[:360, 0] = 0
     indices[360:, 0] = 59412
     atlas = {"centroids": torch.zeros(407, 3), "indices": indices}
-    with pytest.raises(ValueError, match="anatomical tables"):
+    with pytest.raises(ValueError, match="needs its parcels"):
         model(x)
-    with pytest.raises(ValueError, match="407-parcel"):
+    with pytest.raises(ValueError, match="indices"):
         model.set_atlas({**atlas, "indices": indices.float()})
     model.set_atlas(atlas)
     with torch.inference_mode():
@@ -390,9 +550,9 @@ def test_fmri_cortical_and_time_padding_offline():
         model(x[:, :2])
     with pytest.raises(ValueError, match="sample_times"):
         model(x, sample_times=times[..., 0])
-    with pytest.raises(ValueError, match="binary validity"):
+    with pytest.raises(ValueError, match="0 or 1"):
         model(x, sample_times=times + 1)
-    with pytest.raises(ValueError, match="sensor positions"):
+    with pytest.raises(ValueError, match="no channel_positions"):
         model(x, channel_positions=torch.zeros(1, 1, 3))
 
 
@@ -400,7 +560,7 @@ def test_ieeg_centroid_matches_explicit_contact_offline():
     model = UniversalBrainModel(modality="ieeg", size="xtiny", n_layers=1, n_outputs=2)
     centroids = torch.full((105, 3), float("nan"))
     centroids[3] = torch.tensor([0.03, -0.05, 0.02])
-    with pytest.raises(ValueError, match="105 DKT"):
+    with pytest.raises(ValueError, match="region_centroids"):
         model.set_atlas({"region_centroids": centroids[:2]})
     model.set_atlas({"region_centroids": centroids})
     x = torch.ones(1, 1, 250)
@@ -410,7 +570,7 @@ def test_ieeg_centroid_matches_explicit_contact_offline():
         rows[..., :3] = centroids[3]
         torch.testing.assert_close(model(x, channel_positions=rows), inferred)
     rows[..., 3] = 999
-    with pytest.raises(ValueError, match="region or channel type"):
+    with pytest.raises(ValueError, match="Invalid region"):
         model(x, channel_positions=rows)
 
 
@@ -426,8 +586,10 @@ def test_fnirs_pairs_and_padding_offline():
         torch.testing.assert_close(padded[:, :2], single)
         torch.testing.assert_close(padded_regs, regs)
         assert padded[:, 2:].count_nonzero() == 0
-    with pytest.raises(ValueError, match="HbO and HbR"):
+    with pytest.raises(ValueError, match="groups of 2"):
         model(x[:, :3], channel_positions=rows[:, :3])
+    with pytest.raises(ValueError, match="HbO and HbR"):
+        model(x, channel_positions=torch.arange(4.0).view(1, 4, 1).expand(1, 4, 3))
     with pytest.raises(ValueError, match="sample_times"):
         model(x, channel_positions=rows, sample_times=torch.ones(1))
     with pytest.raises(ValueError, match="channel_positions"):
@@ -436,7 +598,7 @@ def test_fnirs_pairs_and_padding_offline():
         model(x, channel_positions=rows[..., :2])
     with pytest.raises(ValueError, match="finite"):
         model(x, channel_positions=rows.fill_(float("nan")))
-    with pytest.raises(ValueError, match="nonempty"):
+    with pytest.raises(ValueError, match="at least 1"):
         model.encode(x[..., :0], channel_positions=torch.zeros_like(rows))
     with pytest.raises(ValueError, match="anatomical tables"):
         model.set_atlas({})
@@ -448,7 +610,20 @@ def test_fnirs_pairs_and_padding_offline():
         ({"size": "large"}, "Unknown size"),
         ({"modality": "audio"}, "Unknown modality"),
         ({"n_layers": 0}, "n_layers"),
-        ({"n_outputs": -2}, "n_outputs"),
+        ({"n_outputs": 0}, "n_outputs"),
+        ({"head_dim": 0}, "head_dim"),
+        ({"head_dim": 100}, "head_dim"),
+        ({"n_registers": 0}, "n_registers"),
+        ({"ffn_multiple_of": 0}, "ffn_multiple_of"),
+        ({"conv_groups": 3}, "conv_groups"),
+        ({"conv_kernel_sizes": (9, 7, 3, 2)}, "odd"),
+        ({"conv_kernel_sizes": (9, 7, 3)}, "one per stride"),
+        ({"conv_strides": ()}, "conv_strides"),
+        ({"parcel_rank": 0}, "parcel_rank"),
+        ({"max_temporal_freq": 0}, "max_temporal_freq"),
+        ({"modality": "fmri", "n_chans": 60}, "n_chans=60"),
+        ({"modality": "fnirs", "n_chans": 3}, "n_chans=3"),
+        ({"modality": "meg", "channel_strategy": "nearest"}, "channel_strategy"),
     ],
 )
 def test_invalid_configuration(kwargs, message):

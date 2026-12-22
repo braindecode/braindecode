@@ -13,7 +13,7 @@ import pytest
 import torch
 from scipy.special import softmax
 from sklearn.base import clone
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, get_scorer_names
 from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
@@ -335,6 +335,26 @@ def test_predict_trials(eegneuralnet_cls, preds):
         match="This method was designed to predict trials in cropped mode.",
     ):
         eegneuralnet.predict_trials(MockDataset(), return_targets=False)
+
+
+def test_classifier_predict_trials_returns_transformed_subset_targets(
+    concat_dataset_metadata,
+):
+    concat_dataset_metadata.target_transform = lambda target: target + 10
+    dataset = torch.utils.data.Subset(concat_dataset_metadata, [0, 1, 2])
+    net = EEGClassifier(
+        MockModuleFinalLayer,
+        module__preds=np.zeros((3, 4)),
+        module__n_outputs=4,
+        module__n_chans=3,
+        module__n_times=10,
+    ).initialize()
+
+    with pytest.warns(UserWarning, match="designed to predict trials in cropped"):
+        predictions, targets = net.predict_trials(dataset)
+
+    assert len(predictions) == len(dataset)
+    np.testing.assert_array_equal(targets, [dataset[i][1] for i in range(len(dataset))])
 
 
 @pytest.mark.parametrize("as_string", [False, True])
@@ -791,6 +811,17 @@ def test_cropped_trial_epoch_scoring(net):
 
     assert valid_scoring.on_train is False
     assert valid_scoring.name == "valid_accuracy"
+
+
+@pytest.mark.parametrize("scorer_name", get_scorer_names())
+def test_string_scorers_always_maximize_signed_scores(net, scorer_name):
+    callbacks = net._parse_str_callback(scorer_name)
+    assert all(not callback.lower_is_better for _, callback, _ in callbacks)
+
+
+def test_string_scorer_rejects_unknown_name(net):
+    with pytest.raises(ValueError):
+        net._parse_str_callback("unknown_score")
 
 
 def test_concrete_eegneuralnet_get_iterator_accepts_drop_index():

@@ -391,9 +391,9 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         activation: type[nn.Module] = nn.SiLU,
         invariance_activation: type[nn.Module] = nn.LeakyReLU,
         # Standard braindecode args
-        n_times=None,
-        input_window_seconds=None,
-        chs_info=None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        chs_info: list[dict] | None = None,
     ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 2000.0

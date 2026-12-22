@@ -172,12 +172,13 @@ channel). Use -1 for an unknown code.
 
 When supplying tensors directly, use ``x`` shaped (windows, channels, samples). For
 sensor modalities, pass ``channel_positions`` shaped (windows, channels, metadata
-columns). An all-minus-0.1 row marks padding. Keep complete HbO/HbR pairs together when
-padding fNIRS batches. For fMRI, omit sensor positions. Optional ``sample_times`` has
-shape (windows, samples, 2) with seconds and a binary real-sample flag. The default uses
-consecutive seconds from zero. The native iEEG and fMRI checkpoints include their DKT or
-fsLR tables. Only raw recording preprocessing requires the authors' processor. A model
-initialized from scratch takes these tables through ``set_atlas``.
+columns). An all-minus-0.1 row marks padding, and ``ch_mask`` excludes channels. An
+HbO/HbR pair with one channel excluded is left out. For fMRI, omit sensor positions.
+Optional ``sample_times`` has shape (windows, samples, 2) with seconds and a binary
+real-sample flag. The default uses consecutive seconds from zero. The native iEEG and
+fMRI checkpoints include their DKT or fsLR tables. Only raw recording preprocessing
+requires the authors' processor. A model initialized from scratch takes these tables
+through ``set_atlas``.
 
 **********************************
  Fit a readout on labeled windows

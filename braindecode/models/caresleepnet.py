@@ -177,12 +177,12 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Signal-related parameters.
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
         *,
         # Model parameters.
         n_epochs: int = 20,

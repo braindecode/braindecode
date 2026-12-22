@@ -469,7 +469,7 @@ def test_maximally_overlapping_windows(concat_ds_targets):
 
 
 def test_single_sample_size_windows(concat_ds_targets):
-    concat_ds, targets = concat_ds_targets
+    concat_ds, targets = copy.deepcopy(concat_ds_targets)
     # reduce dataset for faster test, only first 3 events
     targets = targets[:3]
     underlying_raw = concat_ds.datasets[0].raw
@@ -1282,7 +1282,7 @@ def test_window_sizes_from_events_with_verbose(caplog, concat_ds_targets):
 
 
 def test_window_sizes_too_large(concat_ds_targets):
-    concat_ds, targets = concat_ds_targets
+    concat_ds, targets = copy.deepcopy(concat_ds_targets)
     # Window size larger than all trials
     window_size = len(concat_ds.datasets[0]) + 1
     with pytest.raises(
@@ -1981,7 +1981,7 @@ def test_event_source_index_is_internal_in_representations(use_mne_epochs):
 
 @pytest.mark.parametrize("parameter_style", ["scalar", "per_event"])
 @pytest.mark.parametrize("use_mne_epochs", [False, True])
-def test_event_all_short_preserves_post_1058_error(parameter_style, use_mne_epochs):
+def test_event_all_short_raises_actionable_error(parameter_style, use_mne_epochs):
     raw = _make_annotated_raw(
         [1, 4], [0.2, 0.2], ["A", "B"], [10, 20], ["a", "b"]
     )
@@ -2000,7 +2000,10 @@ def test_event_all_short_preserves_post_1058_error(parameter_style, use_mne_epoc
             window_stride_samples={"A": 100, "B": 100},
         )
     with pytest.warns(UserWarning, match="are being dropped"):
-        with pytest.raises(IndexError, match="too many indices"):
+        with pytest.raises(
+            ValueError,
+            match=r"all trials.*window_size_samples=100.*accepted_bads_ratio=1.0",
+        ):
             _event_windows([raw], use_mne_epochs=use_mne_epochs, **kwargs)
 
 
@@ -2208,6 +2211,24 @@ def test_overlap_remains_incompatible_with_lazy_metadata(lazy_loadable_dataset):
             on_last_window="overlap",
             lazy_metadata=True,
         )
+
+
+def test_lazy_metadata_numpy_and_negative_index(lazy_loadable_dataset):
+    kwargs = dict(
+        concat_ds=lazy_loadable_dataset,
+        window_size_samples=100,
+        window_stride_samples=100,
+        on_last_window="drop",
+    )
+    eager = create_fixed_length_windows(**kwargs, lazy_metadata=False).datasets[0]
+    lazy = create_fixed_length_windows(**kwargs, lazy_metadata=True).datasets[0]
+    for i in (np.int64(3), np.int32(1), -1, -len(eager)):
+        assert lazy[i][2] == eager[i][2]
+        assert (lazy[i][0] == eager[i][0]).all()
+    with pytest.raises(IndexError):
+        lazy[len(lazy)]
+    with pytest.raises(IndexError):
+        lazy[-len(lazy) - 1]
 
 
 @pytest.mark.parametrize(
