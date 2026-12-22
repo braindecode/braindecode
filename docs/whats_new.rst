@@ -138,6 +138,9 @@ Bug fixes
   like MNE, so the response is squared. Outputs of existing ``zero-double`` FIR users change (:gh:`1905` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.modules.DropPath` built with the default ``drop_prob`` no longer raises ``TypeError`` in
   training mode: the default is ``0.0``, which keeps every path (:gh:`1920` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`~braindecode.models.Labram` with ``neural_tokenizer=False`` ignores ``ch_names``, as documented, and runs on any number of channels without them; it
+  no longer refuses names outside ``LABRAM_CHANNEL_ORDER``. ``patch_size > n_times`` raises a ``ValueError`` at construction instead of a ``TypeError``
+  (:gh:`1935` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` accepts a 0-d tensor or array as an index, so ``DataLoader(Subset(ds, torch.randperm(len(ds))))`` no longer raises
   ``TypeError: iteration over a 0-d tensor`` (:gh:`1913` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_X_y` accepts ``ch_names`` as a NumPy array, as its docstring (array-like) says;
