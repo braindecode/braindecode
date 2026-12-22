@@ -2757,6 +2757,9 @@ def test_prenorm_transformer_block_takes_eps_drop_path_and_an_attention_mask():
     full = block(eps=1e-6, drop_path=0.5).eval()
     assert list(full.state_dict()) == list(block().state_dict())  # same layout
     assert full[0].fn[0].eps == full[1].fn[0].eps == 1e-6
+    rms = block(eps=1e-6, norm_layer=nn.RMSNorm)  # both norms, with the same eps
+    assert [type(rms[i].fn[0]) for i in (0, 1)] == [nn.RMSNorm, nn.RMSNorm]
+    assert rms[0].fn[0].eps == rms[1].fn[0].eps == 1e-6
     # A key hidden by the mask is a key dropped: the other tokens do not see it.
     mask = torch.ones(2, 1, 1, 5, dtype=torch.bool)
     mask[..., -1] = False

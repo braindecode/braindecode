@@ -462,6 +462,7 @@ def test_compile_ownership_serialization_and_reinitialize(roundtrip):
         restored = copy.deepcopy(net)
     assert net.module_._compiled_call_impl is original_call
     assert "_compile_ownership_" not in restored.__dict__
+    assert restored.torch_load_kwargs == net.torch_load_kwargs
     assert restored.compile and restored.module_._compiled_call_impl is None
     np.testing.assert_allclose(
         restored.predict_proba(X), net.predict_proba(X), rtol=2e-4, atol=2e-5

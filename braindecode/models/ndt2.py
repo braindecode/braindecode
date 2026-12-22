@@ -174,7 +174,7 @@ class NDT2(EEGModuleMixin, nn.Module):
         n_lag_bins: int = 6,
         activation: type[nn.Module] = nn.GELU,
         drop_prob: float = 0.1,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -236,9 +236,8 @@ class NDT2(EEGModuleMixin, nn.Module):
         self.session_kind = nn.Parameter(torch.empty(embed_dim))
         self.subject_embedding = nn.Embedding(n_subjects, embed_dim)
         self.subject_kind = nn.Parameter(torch.empty(embed_dim))
-        if n_tasks > 0:
-            self.task_embedding = nn.Embedding(n_tasks, embed_dim)
-            self.task_kind = nn.Parameter(torch.empty(embed_dim))
+        self.task_embedding = nn.Embedding(n_tasks, embed_dim) if n_tasks > 0 else None
+        self.task_kind = nn.Parameter(torch.empty(embed_dim)) if n_tasks > 0 else None
 
         def transformer(depth: int, n_space: int) -> _SpaceTimeTransformer:
             return _SpaceTimeTransformer(
@@ -268,7 +267,7 @@ class NDT2(EEGModuleMixin, nn.Module):
         nn.init.normal_(self.mask_token)
         nn.init.normal_(self.query_token)
         kinds = [self.session_kind, self.subject_kind]
-        if self.n_tasks > 0:
+        if self.task_kind is not None:
             kinds.append(self.task_kind)
         for kind in kinds:
             nn.init.normal_(kind, std=1 / math.sqrt(self.embed_dim))
@@ -467,7 +466,7 @@ class NDT2(EEGModuleMixin, nn.Module):
             self.subject_embedding(first if subject_ids is None else subject_ids),
         ]
         kinds = [self.session_kind, self.subject_kind]
-        if self.n_tasks > 0:
+        if self.task_embedding is not None and self.task_kind is not None:
             tokens.append(self.task_embedding(first if task_ids is None else task_ids))
             kinds.append(self.task_kind)
         elif task_ids is not None:

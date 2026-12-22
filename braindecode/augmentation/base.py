@@ -103,7 +103,7 @@ class Transform(torch.nn.Module):
         Returns
         -------
         torch.Tensor
-            Transformed inputs.
+            Transformed inputs, always float32.
         torch.Tensor, optional
             Transformed labels. Only returned when y is not None.
         """
@@ -391,7 +391,8 @@ class AugmentedDataLoader(DataLoader):
     dataset : RecordDataset
         The dataset containing the signals.
     transforms : list | Transform, optional
-        Transform or sequence of Transform to be applied to each batch.
+        Transform or sequence of Transform to be applied to each batch. The signals
+        come out as float32, also without a transform.
     device : str | torch.device | None, optional
         Device on which to transform the data. Defaults to None.
     n_augmentation : int, optional
