@@ -433,10 +433,9 @@ class SignalJEPA(_BaseSignalJEPA):
 
     .. warning::
        **The released encoder collapsed during pretraining.** Its contextual output
-       hardly depends on the input, and its convolutions stayed close to their random
-       initialization. The original training starts at the full learning rate, without
-       warmup. Do not use these weights as a frozen feature extractor, and compare
-       fine-tuning with a randomly initialized model. See `issue 1567
+       hardly depends on the input, and most of its layers stayed close to their random
+       initialization. Do not use these weights as a frozen feature extractor, and
+       compare fine-tuning with a randomly initialized model. See `issue 1567
        <https://github.com/braindecode/braindecode/issues/1567>`_.
 
     .. important::
@@ -612,10 +611,9 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
 
     .. warning::
        **The released encoder collapsed during pretraining.** Its contextual output
-       hardly depends on the input, and its convolutions stayed close to their random
-       initialization. The original training starts at the full learning rate, without
-       warmup. Do not use these weights as a frozen feature extractor, and compare
-       fine-tuning with a randomly initialized model. See `issue 1567
+       hardly depends on the input, and most of its layers stayed close to their random
+       initialization. Do not use these weights as a frozen feature extractor, and
+       compare fine-tuning with a randomly initialized model. See `issue 1567
        <https://github.com/braindecode/braindecode/issues/1567>`_.
 
     .. important::
@@ -900,10 +898,9 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
 
     .. warning::
        **The released encoder collapsed during pretraining.** Its contextual output
-       hardly depends on the input, and its convolutions stayed close to their random
-       initialization. The original training starts at the full learning rate, without
-       warmup. Do not use these weights as a frozen feature extractor, and compare
-       fine-tuning with a randomly initialized model. See `issue 1567
+       hardly depends on the input, and most of its layers stayed close to their random
+       initialization. Do not use these weights as a frozen feature extractor, and
+       compare fine-tuning with a randomly initialized model. See `issue 1567
        <https://github.com/braindecode/braindecode/issues/1567>`_.
 
     .. important::
@@ -1148,10 +1145,9 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
 
     .. warning::
        **The released encoder collapsed during pretraining.** Its contextual output
-       hardly depends on the input, and its convolutions stayed close to their random
-       initialization. The original training starts at the full learning rate, without
-       warmup. Do not use these weights as a frozen feature extractor, and compare
-       fine-tuning with a randomly initialized model. See `issue 1567
+       hardly depends on the input, and most of its layers stayed close to their random
+       initialization. Do not use these weights as a frozen feature extractor, and
+       compare fine-tuning with a randomly initialized model. See `issue 1567
        <https://github.com/braindecode/braindecode/issues/1567>`_.
 
     .. important::
