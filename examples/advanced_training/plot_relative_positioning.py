@@ -490,7 +490,6 @@ for name, split in splitted.items():
 
 # Initialize the logistic regression model
 log_reg = LogisticRegression(
-    penalty="l2",
     C=1.0,
     class_weight="balanced",
     solver="lbfgs",

@@ -512,17 +512,28 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         h = self._encode_prepared_tokens(prepared, prepared_mask)
         # (batch, n_chans, embed_dim), as in forward
         features = self._pool_steps(h, prepared.shape[-1], n_times)
+        input_indices = torch.arange(prepared.shape[-1], device=token_ids.device)
+        # (n_segments, segment_len) -> (n_segments, n_last_steps) -> (output_times,)
+        output_indices = input_indices.unflatten(0, [-1, self.segment_len])[
+            :, -self.n_last_steps :
+        ].flatten()
+        # A recording cut by lengths averages its kept steps before its length or,
+        # with none, those of its first segment, as forward. (batch, output_times)
+        kept = output_indices < lengths[:, None]
+        kept |= ~kept.any(dim=1, keepdim=True) & (output_indices < self.segment_len)
+        # (batch, n_chans, embed_dim)
+        cut_features = (h * kept[:, :, None, None]).sum(dim=1) / kept.sum(dim=1)[
+            :, None, None
+        ]
+        features = torch.where(
+            (lengths < n_times)[:, None, None], cut_features, features
+        )
         tokens = self.to_tokens(
             h
         )  # (batch, n_chans, n_segments * n_last_steps, embed_dim)
         if ch_mask is not None:
             features = features.masked_fill(~ch_mask[:, :, None], 0.0)  # same shape
             tokens = tokens.masked_fill(~ch_mask[:, :, None, None], 0.0)  # same shape
-        input_indices = torch.arange(prepared.shape[-1], device=token_ids.device)
-        # (n_segments, segment_len) -> (n_segments, n_last_steps) -> (output_times,)
-        output_indices = input_indices.unflatten(0, [-1, self.segment_len])[
-            :, -self.n_last_steps :
-        ].flatten()
         next_indices = output_indices + 1  # (output_times,)
         # Clamp only for safe gather; validity below excludes unavailable next tokens.
         safe_next = next_indices.clamp_max(n_times - 1)  # (output_times,)
