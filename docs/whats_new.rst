@@ -90,15 +90,17 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`braindecode.models.PBT` with ``learnable_cls=False`` keeps its zero class token in a buffer outside the state dict, so
-  ``.to(device)`` and ``.double()`` move it; ``forward`` after ``.to("meta")`` raised, and after ``.double()`` the token stayed
-  float32 (:gh:`1933` by `Axel Coiffard-Donaty`_).
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
   alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
   (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
+  ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
@@ -111,6 +113,9 @@ Bug fixes
 - :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
   (``expected m1 and m2 to have the same dtype``) on the first batch, because the angles it samples are float64
   (:gh:`1919` by `Aditya Kumar <https://github.com/Aditya-galaxy>`_).
+- :class:`braindecode.models.PBT` with ``learnable_cls=False`` keeps its zero class token in a buffer outside the state dict, so
+  ``.to(device)`` and ``.double()`` move it; ``forward`` after ``.to("meta")`` raised, and after ``.double()`` the token stayed
+  float32 (:gh:`1933` by `Axel Coiffard-Donaty`_).
 - Windows created with ``lazy_metadata=True`` accept ``numpy`` integer and negative indices, as
   eager windows do, so samplers and ``Subset`` with ``np.arange`` no longer raise ``NotImplementedError``
   (:gh:`1911` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

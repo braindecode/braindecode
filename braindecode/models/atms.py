@@ -127,10 +127,7 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
       shared token on its own.
     - Not included: the reference's ``joint_train`` option (one value embedding
       per subject), and its ``subject_wise_linear``, ``mask_token`` and
-      ``mask_embedding``, which its ``forward`` does not use. The ``main``
-      branch's ``ATMS`` keeps the subject token and drops the last channel
-      token before the TSConv; the ``develop`` branch, reproduced here, drops
-      the subject token.
+      ``mask_embedding``, which its ``forward`` does not use.
 
     `License <https://github.com/dongyangli-del/EEG_Image_decode/blob/main/LICENSE>`_
 
