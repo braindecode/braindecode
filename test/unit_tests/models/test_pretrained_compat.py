@@ -603,6 +603,7 @@ NO_STRATEGY = {
     "MEGXL": "MEG sensors",
     "CORTEG": "a second per-channel input, x_hi, the channel layer does not map",
     "NICE": "not a foundation model",
+    "NDT2": "spike counts of recorded units, not signals an interpolation can map",
 }
 
 

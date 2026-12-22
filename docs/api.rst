@@ -254,6 +254,7 @@ interface for all EEG models and can derive variable names when needed.
      MSVTNet
      MtReNIRS
      MVPFormer
+     NDT2
      NeuroPose
      NeuroRVQ
      NeuroRVQTokenizer
