@@ -90,15 +90,17 @@ Requirements
 Bug fixes
 ==========
 
-- :class:`braindecode.models.NeuroRVQ` and :class:`braindecode.models.NeuroRVQTokenizer` read a rate inferred from
-  ``n_times / input_window_seconds`` within 1e-6 Hz of an integer as that integer: 220 samples over 1.1 s (199.99999999999997 Hz)
-  raised a ``ValueError`` and now build as with ``sfreq=200``; other configurations are unchanged (:gh:`1934` by `Axel Coiffard-Donaty`_).
+- :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
+  such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
+  passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
   alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
   (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
+  ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
@@ -120,6 +122,9 @@ Bug fixes
 - :func:`braindecode.datautil.load_concat_dataset` loads read-only datasets and recovers from
   incomplete pickle caches; concurrent first loads no longer write partial caches
   (:gh:`1916` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.models.NeuroRVQ` and :class:`braindecode.models.NeuroRVQTokenizer` read a rate inferred from
+  ``n_times / input_window_seconds`` within 1e-6 Hz of an integer as that integer: 220 samples over 1.1 s (199.99999999999997 Hz)
+  raised a ``ValueError`` and now build as with ``sfreq=200``; other configurations are unchanged (:gh:`1934` by `Axel Coiffard-Donaty`_).
 - :class:`~braindecode.datasets.BIDSIterableDataset` no longer raises ``ValueError: empty range in randint`` with
   ``pool_size=1``, an empty ``bids_paths``, or a ``DataLoader`` that has more workers than paths
   (:gh:`1895` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
