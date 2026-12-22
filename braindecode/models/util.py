@@ -740,6 +740,7 @@ models_mandatory_parameters: list[
     ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("CTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSCFormer", ["n_chans", "n_outputs", "n_times"], None),
+    ("ResBiLSTM", ["n_chans", "n_outputs", "n_times"], None),
     ("TMSANet", ["n_chans", "n_outputs", "n_times"], None),
     ("TCFormer", ["n_chans", "n_outputs", "n_times"], None),
     ("SincShallowNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 250.0}),
@@ -1001,6 +1002,11 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs"],
         # 10 one-second tokens of the released model's 19 channels at 256 Hz
         {"n_chans": 19, "n_times": 2560, "sfreq": 256.0},
+    ),
+    (
+        "UniversalBrainModel",
+        ["n_chans", "n_outputs"],
+        {"sfreq": 200.0, "n_layers": 1},
     ),
     ("Guetschel2026", ["chs_info", "n_outputs", "n_times"], {"sfreq": 200.0}),
     (

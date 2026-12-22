@@ -90,6 +90,7 @@ if TYPE_CHECKING:
     from .patchedtransformer import PBT
     from .popt import PopulationTransformer
     from .pratibha2 import Pratibha2
+    from .resbilstm import ResBiLSTM
     from .reve import REVE
     from .samba import SAMBA
     from .sccnet import SCCNet
@@ -118,6 +119,7 @@ if TYPE_CHECKING:
     from .tinymyo import TinyMyo
     from .tmsanet import TMSANet
     from .tsinception import TSception
+    from .universal_brain import UniversalBrainModel
     from .usleep import USleep
     from .util import (
         _init_models_dict,
