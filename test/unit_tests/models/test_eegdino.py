@@ -81,6 +81,17 @@ def test_attention_calls_qkv_module():
     assert not torch.allclose(model(x), reference)
 
 
+def test_forward_refuses_more_channels_than_channel_embeddings():
+    # Channel i uses embedding slot i: a channel past the last slot has no identity.
+    model = EEGDINO(n_chans=19, n_outputs=2, n_times=400, n_layer=1).eval()
+    with torch.no_grad():
+        assert model(torch.randn(1, 19, 400)).shape == (1, 2)
+        with pytest.raises(
+            ValueError, match=r"20 channels.*n_channel_embeddings \(19\)"
+        ):
+            model(torch.randn(1, 20, 400))
+
+
 def test_forward_and_presets():
     # Small (default) and Medium presets.
     model = EEGDINO(n_chans=16, n_outputs=4, n_times=1000)
