@@ -784,6 +784,16 @@ models_mandatory_parameters: list[
         },
     ),
     (
+        "LFADS",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 100.0},
+    ),
+    (
+        "NDT",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 100.0},
+    ),
+    (
         "NeuroPose",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {
