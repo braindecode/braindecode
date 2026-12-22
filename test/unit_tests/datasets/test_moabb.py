@@ -13,6 +13,7 @@ from braindecode.datasets.moabb import (
     _fetch_and_unpack_moabb_data,
     _find_dataset_in_moabb,
 )
+from braindecode.preprocessing import create_windows_from_events
 
 
 @pytest.fixture(scope="module")
@@ -146,3 +147,38 @@ def test_moabb_interval_start_with_a_custom_pipeline():
 def test_BNCI2014_001():
     dataset = BNCI2014_001([1])
     assert len(dataset.datasets) == 12
+
+
+class _BadSegmentDataset(FakeDataset):
+    """Trials at samples 200 and 600 and an artifact at 4 s of a recording that starts
+    at sample 500."""
+
+    def _get_single_subject_data(self, subject):
+        data = np.zeros((2, 1000))
+        data[1, [200, 600]] = 1
+        info = mne.create_info(["C3", "STI"], 100.0, ["eeg", "stim"])
+        raw = mne.io.RawArray(data, info, first_samp=500, verbose="error")
+        raw.set_meas_date(0)  # else MNE shifts the onsets each time they are set
+        onsets, names = [4.0], ["BAD_artifact"]
+        if not self.stim:
+            raw.drop_channels(["STI"])
+            onsets, names = [2.0, 4.0, 6.0], ["left", "BAD_artifact", "left"]
+        raw.set_annotations(mne.Annotations(onsets, 0.5, names))
+        return {"0": {"0": raw}}
+
+
+@pytest.mark.parametrize("stim", [True, False])
+@pytest.mark.parametrize("keep", [True, False])
+def test_moabb_keeps_bad_annotations_on_request(stim, keep):
+    dataset = _BadSegmentDataset(
+        event_list=("left",), n_subjects=1, n_sessions=1, n_runs=1, stim=stim
+    )
+    dataset.interval = [0, 1]
+    concat_ds = MOABBDataset(dataset, subject_ids=[1], keep_bad_annotations=keep)
+    raw = concat_ds.datasets[0].raw
+    bad = raw.annotations[raw.annotations.description == "BAD_artifact"]
+    assert (bad.onset - raw.first_time).tolist() == ([4.0] if keep else [])
+    # BAD segments are neither windows nor part of the inferred mapping
+    metadata = create_windows_from_events(concat_ds).get_metadata()
+    assert metadata["target"].tolist() == [0, 0]
+    assert metadata["i_start_in_trial"].tolist() == [200, 600]
