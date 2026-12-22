@@ -108,6 +108,14 @@ class _EEGNeuralNet(NeuralNet, abc.ABC):
         state.pop("_compile_ownership_", None)
         return state
 
+    def __setstate__(self, state: dict) -> None:
+        # skorch reads the tensors of the pickle with weights_only=True, which torch
+        # 2.16 refuses for their format. The pickle being loaded is trusted already;
+        # load_params keeps the user's torch_load_kwargs.
+        trusted = {**(state.get("torch_load_kwargs") or {}), "weights_only": False}
+        super().__setstate__({**state, "torch_load_kwargs": trusted})
+        self.torch_load_kwargs = state.get("torch_load_kwargs")
+
     def _yield_callbacks(self):
         # Here we parse the callbacks supplied as strings,
         # e.g. 'accuracy', to the callbacks skorch expects

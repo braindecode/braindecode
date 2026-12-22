@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
+  and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
+  :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).
@@ -74,6 +77,8 @@ Enhancements
 - :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` accepts datasets with a ``metadata`` DataFrame of one row
   per item, and ``save`` writes datasets with neither ``raw`` nor ``windows`` when a subclass overrides ``_save_signals``,
   for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
+- :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
+  (by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
@@ -150,6 +155,8 @@ Bug fixes
   it raised ``TypeError: ch_names must be an instance of list, tuple, or int`` (:gh:`1924` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - String scoring callbacks now accept every registered scikit-learn scorer (including ``matthews_corrcoef``)
   and maximize its signed score (:gh:`1918` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` and :class:`braindecode.EEGRegressor` can be pickled and deep-copied with PyTorch 2.16, which
+  refused the format of the tensors in their pickles (by `Bruno Aristimunha`_).
 - :func:`braindecode.preprocessing.create_windows_from_events`, :func:`~braindecode.preprocessing.create_fixed_length_windows` and
   :func:`braindecode.datasets.create_from_mne_epochs` raise ``ValueError`` for invalid window sizes, strides and offsets, including
   ``bool``, ``None`` or dict values they cannot use; they raised ``AssertionError``, which ``python -O`` skips (:gh:`1889` by `Bruno Aristimunha`_).
@@ -161,6 +168,9 @@ Bug fixes
 - ``convert_to_zarr`` and :meth:`~braindecode.datasets.BaseConcatDataset.push_to_hub` export windows built with
   ``lazy_metadata=True``; they raised ``AttributeError`` (Zarr store) or ``NotImplementedError`` (BIDS sidecars)
   (:gh:`1922` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :class:`braindecode.EEGClassifier` now returns probabilities for cropped
+  cross-entropy classifiers instead of logits; probability-based scores also use probabilities
+  (:gh:`1936` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :func:`braindecode.datasets.create_from_mne_epochs` adds the epochs' ``tmin`` to the ``i_start_in_trial`` and ``i_stop_in_trial``
   metadata, which were ``round(tmin * sfreq)`` samples off (20 for ``tmin`` -0.2 s at 100 Hz); the window data was always right.
   Subtract that offset for the old values. The docstring states when they are recording positions (:gh:`1890` by `Bruno Aristimunha`_).
