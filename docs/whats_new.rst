@@ -33,6 +33,9 @@ Enhancements
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
+  for epileptic seizure detection from Zhao et al. (2024), ported from the reference
+  implementation (:gh:`1959` by `Wang Chenzhang`_).
 - Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
   on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
   (by `Bruno Aristimunha`_).
@@ -42,6 +45,9 @@ Enhancements
   :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
+- :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
+  :func:`braindecode.preprocessing.create_windows_from_events` infers no longer numbers ``BAD`` and ``EDGE`` annotations, so
+  targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
@@ -92,6 +98,9 @@ API and behavior changes
 Requirements
 ============
 
+- :class:`braindecode.models.BENDR` classifies from the last position of the contextualizer, as the authors' code does, in place
+  of the start token, whose output hardly depends on the input. Checkpoints load, but models fine-tuned with 2.0 predict
+  differently (:gh:`1495` by `Bruno Aristimunha`_).
 - None yet
 
 Bug fixes
@@ -109,6 +118,9 @@ Bug fixes
 - The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
   ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
+- :func:`braindecode.preprocessing.create_windows_from_events` applies ``accepted_bads_ratio`` to all trials of a recording also with
+  per-event offsets or strides, and warns when an event type loses all its trials; with ``use_mne_epochs=True`` that case
+  raised an ``on_missing`` error (:gh:`1826` by `Bruno Aristimunha`_).
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
@@ -118,6 +130,8 @@ Bug fixes
 - :class:`braindecode.datasets.BBCIDataset` loads recordings with markers again, including
   unknown or swapped class names when ``check_class_names=True``; MNE rejected a direct
   ``info["events"]`` assignment and formatting class name lists raised ``TypeError`` (:gh:`1917` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.augmentation.functional.sensors_rotation` with ``spherical_splines=True`` accepts float64 signals, on which it raised
+  a ``RuntimeError`` (:gh:`1774` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CausalConv1d` raises ``ValueError`` for a ``padding_mode`` other than ``"zeros"``. It
   ignored the argument and always padded with zeros (:gh:`1921` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`~braindecode.augmentation.SensorsRotation` accepts float32 sensor positions; it raised a ``RuntimeError``
@@ -4056,3 +4070,4 @@ Authors
 .. _Dongyang Li: https://github.com/dongyangli-del
 .. _Kuber Shahi: https://github.com/kubershahi
 .. _Ilia Semenkov: https://github.com/ivsemenkov
+.. _Wang Chenzhang: https://github.com/heitiane-wcz

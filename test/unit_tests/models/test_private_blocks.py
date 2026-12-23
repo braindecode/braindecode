@@ -121,6 +121,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("patchedtransformer", "_TransformerEncoder"),
     ("popt", "_PopTSpatialPositionalEncoding"),
     ("pratibha2", "_Pratibha2PositionalEncoding"),
+    ("resbilstm", "_ResidualBlock"),  # paper-faithful 1D residual block
     ("seizure_transformer", "_ConvBlock"),
     ("seizure_transformer", "_ResidualConvBlock"),
     ("sensingdynamics", "_ConvBlock"),

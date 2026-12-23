@@ -89,6 +89,7 @@ if TYPE_CHECKING:
     from .patchedtransformer import PBT
     from .popt import PopulationTransformer
     from .pratibha2 import Pratibha2
+    from .resbilstm import ResBiLSTM
     from .reve import REVE
     from .samba import SAMBA
     from .sccnet import SCCNet
