@@ -17,6 +17,7 @@ from torch import nn
 from torch.distributions import Independent, Normal, kl_divergence
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.modules import SubjectLayers
 
 
 class LFADS(EEGModuleMixin, nn.Module, license="mit"):
@@ -42,16 +43,24 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
     .. code-block:: text
 
         spike counts (batch, n_chans, n_times)
-          -> dropout, bidirectional IC encoder GRU      final states (batch, 2 ic_enc_dim)
+          -> dropout
+          [stitching] the session's linear read-in      (batch, fac_dim, n_times)
+          -> bidirectional IC encoder GRU               final states (batch, 2 ic_enc_dim)
           -> dropout, linear: IC posterior mean, std    (batch, ic_dim) each
           -> IC sample (or mean), linear                generator state g0 (batch, gen_dim)
           [controller] bidirectional CI encoder GRU     (batch, n_times, 2 ci_enc_dim)
           for each of n_times + n_forward_times steps:
               [controller GRU(CI, previous factor) -> inferred input u_t]
               generator GRU(u_t) -> dropout -> factor f_t (batch, fac_dim)
-          -> linear readout                             (batch, n_outputs, n_times + n_forward_times)
+          -> linear readout [stitching: the session's]  (batch, n_outputs, n_times + n_forward_times)
 
     .. rubric:: Macro Components
+
+    ``LFADS.read_in``
+        **Operations.** One linear map per recording session, from its channels
+        to ``fac_dim`` input factors. Present when ``n_sessions`` is positive.
+        **Role.** Gives the shared encoders the same input space in every
+        session.
 
     ``LFADS.ic_encoder``
         **Operations.** Bidirectional clipped GRU over the input, its two final
@@ -75,7 +84,8 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         **Role.** Models the population dynamics.
 
     ``LFADS.final_layer``
-        **Operations.** Linear map from the factors to log firing rates.
+        **Operations.** Linear map from the factors to log firing rates, one
+        per session when ``n_sessions`` is positive.
         **Role.** Poisson rates of the observed neurons.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
@@ -98,9 +108,15 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
     - In eval mode the posteriors are not sampled (their means are used)
       unless ``forward(x, sample_posteriors=True)``; the reference averages
       the rates of 50 posterior samples.
-    - All trials have the same channels. The "dynamic neural stitching" of
-      [pandarinath2018]_, which gives each recording session its own read-in
-      and readout matrices around a shared network, is not implemented.
+    - With ``n_sessions``, the model is stitched over recording sessions with
+      different neurons ("dynamic neural stitching" [pandarinath2018]_): each
+      session has its own read-in and readout, everything else is shared.
+      Pad the trials with zeros to ``n_chans`` channels: a padded channel adds
+      nothing to the read-in, and its log rates must be left out of the loss.
+      The paper sets each read-in by principal components regression on
+      condition-averaged rates, keeps it fixed
+      (``model.read_in.requires_grad_(False)``) and starts each readout at its
+      transpose; here both start at random.
 
     Parameters
     ----------
@@ -137,6 +153,10 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         Initial noise variance of the AR(1) prior of the inputs.
     drop_prob : float
         Dropout rate (``dropout_rate``).
+    n_sessions : int
+        Recording sessions with their own read-in and readout; ``0`` without
+        stitching: every trial has the same channels, read by the encoders
+        directly.
 
     References
     ----------
@@ -182,6 +202,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         co_prior_tau: float = 10.0,
         co_prior_var: float = 0.1,
         drop_prob: float = 0.3,
+        n_sessions: int = 0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -220,6 +241,8 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
             )
         if co_prior_tau <= 0 or co_prior_var <= 0:
             raise ValueError("co_prior_tau and co_prior_var must be > 0.")
+        if n_sessions < 0:
+            raise ValueError(f"n_sessions must be >= 0, got {n_sessions}.")
 
         self.use_con = co_dim > 0
         self.n_forward_times = n_forward_times
@@ -227,13 +250,20 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         self.ic_post_var_min = ic_post_var_min
         self.dropout = nn.Dropout(drop_prob)
 
+        # None without stitching, so that TorchScript drops its branches
+        self.read_in = (
+            _SessionLinear(self.n_chans, fac_dim, n_sessions) if n_sessions else None
+        )
+        encoder_input_dim = fac_dim if n_sessions else self.n_chans
         self.ic_enc_h0 = nn.Parameter(torch.zeros(2, 1, ic_enc_dim))
-        self.ic_encoder = _BidirectionalClippedGRU(self.n_chans, ic_enc_dim, cell_clip)
+        self.ic_encoder = _BidirectionalClippedGRU(
+            encoder_input_dim, ic_enc_dim, cell_clip
+        )
         self.ic_linear = nn.Linear(2 * ic_enc_dim, 2 * ic_dim)
         if self.use_con:
             self.ci_enc_h0 = nn.Parameter(torch.zeros(2, 1, ci_enc_dim))
             self.ci_encoder = _BidirectionalClippedGRU(
-                self.n_chans, ci_enc_dim, cell_clip
+                encoder_input_dim, ci_enc_dim, cell_clip
             )
             self.con_h0 = nn.Parameter(torch.zeros(1, con_dim))
             self.con_cell = _ClippedGRUCell(
@@ -246,7 +276,11 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         self.ic_to_g0 = nn.Linear(ic_dim, gen_dim)
         self.gen_cell = _ClippedGRUCell(co_dim, gen_dim, cell_clip, scale_dim=None)
         self.fac_linear = _KernelNormalizedLinear(gen_dim, fac_dim, bias=False)
-        self.final_layer = nn.Linear(fac_dim, self.n_outputs)
+        self.final_layer = (
+            _SessionLinear(fac_dim, self.n_outputs, n_sessions)
+            if n_sessions
+            else nn.Linear(fac_dim, self.n_outputs)
+        )
         # IC prior: learned mean, fixed log variance
         self.ic_prior_mean = nn.Parameter(torch.empty(ic_dim))
         self.register_buffer(
@@ -259,7 +293,9 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         """lfads-torch's initialization: N(0, 1 / fan-in) linears with zero
         biases (``init_linear_``, ``FanInLinear``), the clipped GRU cells' own,
         the IC prior mean at 0 and the AR(1) prior at its initial values."""
-        linears = [self.ic_linear, self.ic_to_g0, self.fac_linear, self.final_layer]
+        linears = [self.ic_linear, self.ic_to_g0, self.fac_linear]
+        if self.read_in is None:  # _SessionLinear starts at N(0, 1 / fan-in) itself
+            linears.append(self.final_layer)
         if self.use_con:
             linears.append(self.co_linear)
             nn.init.constant_(self.co_prior_logtau, math.log(self.co_prior_tau))
@@ -275,6 +311,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         x: torch.Tensor,
         sample_posteriors: bool | None = None,
         return_posteriors: bool = False,
+        session_ids: torch.Tensor | None = None,
     ) -> (
         torch.Tensor
         | tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
@@ -292,6 +329,9 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         return_posteriors : bool
             Also return the posterior parameters, for :meth:`kl_ic` and
             :meth:`kl_co`.
+        session_ids : torch.Tensor or None
+            Session of each trial, integers in ``[0, n_sessions)``, shape
+            ``(batch,)``. Required with ``n_sessions``, refused without.
 
         Returns
         -------
@@ -304,8 +344,15 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         """
         sample = self.training if sample_posteriors is None else sample_posteriors
         batch_size = x.shape[0]
-        # data: (batch, n_times, n_chans), dropped out
-        data = self.dropout(x.transpose(1, 2))
+        # data: (batch, n_chans, n_times), dropped out; its input factors if stitched
+        data = self.dropout(x)
+        if self.read_in is not None:
+            if session_ids is None:
+                raise ValueError("session_ids is required with n_sessions > 0.")
+            data = self.read_in(data, session_ids)  # (batch, fac_dim, n_times)
+        elif session_ids is not None:
+            raise ValueError("session_ids needs a model built with n_sessions > 0.")
+        data = data.transpose(1, 2)  # (batch, n_times, n_chans or fac_dim)
         # h_n: (batch, 2 ic_enc_dim), final states of both directions
         _, h_n = self.ic_encoder(data, self.ic_enc_h0.expand(-1, batch_size, -1))
         h_n = self.dropout(torch.cat([h_n[0], h_n[1]], dim=1))
@@ -346,7 +393,10 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
             factor = self.fac_linear(self.dropout(gen_state))
             factors.append(factor)
         # log_rates: (batch, n_outputs, n_steps)
-        log_rates = self.final_layer(torch.stack(factors, dim=1)).transpose(1, 2)
+        if self.read_in is not None and session_ids is not None:
+            log_rates = self.final_layer(torch.stack(factors, dim=2), session_ids)
+        else:
+            log_rates = self.final_layer(torch.stack(factors, dim=1)).transpose(1, 2)
         if not return_posteriors:
             return log_rates
         if self.use_con:
@@ -389,6 +439,27 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         penalty = sum(w * 0.5 * k.pow(2).sum() for k, w in kernels if w > 0)
         size = sum(k.numel() for k, w in kernels if w > 0)
         return penalty / (size + 1e-8)
+
+
+class _SessionLinear(SubjectLayers):
+    """``SubjectLayers`` with a bias: one linear map ``(batch, in, time) ->
+    (batch, out, time)`` per session, chosen by each trial's id.
+
+    Parameters
+    ----------
+    in_channels, out_channels, n_sessions : int
+        Sizes; the weights start at N(0, 1 / in_channels), the biases at 0.
+    """
+
+    def __init__(self, in_channels: int, out_channels: int, n_sessions: int):
+        super().__init__(in_channels, out_channels, n_sessions)
+        self.bias = nn.Parameter(torch.zeros(n_sessions, out_channels))
+
+    def forward(self, x: torch.Tensor, subjects: torch.Tensor) -> torch.Tensor:
+        # each trial's weights (batch, out, in) and bias (batch, out, 1)
+        weights = self.weights.index_select(0, subjects).transpose(1, 2)
+        bias = self.bias.index_select(0, subjects).unsqueeze(2)
+        return torch.baddbmm(bias, weights, x)
 
 
 class _KernelNormalizedLinear(nn.Linear):

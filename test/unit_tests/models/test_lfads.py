@@ -142,8 +142,64 @@ def test_lfads_clips_the_generator_state():
         dict(ci_lag=-1),
         dict(cell_clip=0.0),
         dict(co_prior_tau=0.0),
+        dict(n_sessions=-1),
     ],
 )
 def test_lfads_rejects_invalid_configuration(kwargs):
     with pytest.raises(ValueError):
         LFADS(n_chans=5, n_outputs=5, n_times=9, **{**_SMALL, **kwargs})
+
+
+def _stitched(**kwargs):
+    return LFADS(n_chans=5, n_outputs=5, n_times=9, n_sessions=3, **_SMALL, **kwargs)
+
+
+def test_lfads_stitching_is_one_shared_network_with_a_linear_map_per_session():
+    # reference: each session alone, its maps folded into an unstitched model whose
+    # encoders read the 3 input factors
+    model = _stitched().eval()
+    for layer in (model.read_in, model.final_layer):
+        torch.nn.init.normal_(layer.bias)  # starts at zero
+    x, sessions = _spikes(), torch.tensor([2, 0, 2])
+    out = model(x, session_ids=sessions)
+    shared = LFADS(n_chans=3, n_outputs=5, n_times=9, **_SMALL).eval()
+    state = {k: v for k, v in model.state_dict().items() if "read_in" not in k}
+    for i, s in enumerate(sessions.tolist()):
+        state["final_layer.weight"] = model.final_layer.weights[s].T
+        state["final_layer.bias"] = model.final_layer.bias[s]
+        shared.load_state_dict(
+            {k: v for k, v in state.items() if k != "final_layer.weights"}
+        )
+        factors = model.read_in.weights[s].T @ x[i] + model.read_in.bias[s][:, None]
+        torch.testing.assert_close(out[i : i + 1], shared(factors[None]))
+
+
+def test_lfads_stitching_trains_only_the_maps_of_the_sessions_in_the_batch():
+    model = _stitched().eval()  # no dropout: every channel of the batch counts
+    x = _spikes() + 1
+    x[:, 4] = 0  # padded channel
+    model(x, session_ids=torch.tensor([1, 1, 2]))[:, :4].sum().backward()
+    for name in ("read_in", "final_layer"):
+        weights = getattr(model, name).weights
+        # (session, channel): any gradient over the factors
+        trained = weights.grad.abs().sum(2 if name == "read_in" else 1) > 0
+        assert trained.tolist() == [[False] * 5, *[[True] * 4 + [False]] * 2], name
+    assert model.ic_encoder.fwd.weight_ih.grad.abs().sum() > 0
+
+
+@pytest.mark.parametrize("n_sessions, given", [(0, True), (3, False)])
+def test_lfads_session_ids_go_with_n_sessions(n_sessions, given):
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, n_sessions=n_sessions, **_SMALL)
+    with pytest.raises(ValueError, match="session_ids"):
+        model(
+            _spikes(), session_ids=torch.zeros(3, dtype=torch.long) if given else None
+        )
+
+
+def test_lfads_stitching_scripts():
+    model = _stitched().eval()
+    x, sessions = _spikes(), torch.tensor([2, 0, 1])
+    scripted = torch.jit.script(model)
+    assert torch.equal(
+        scripted(x, session_ids=sessions), model(x, session_ids=sessions)
+    )
