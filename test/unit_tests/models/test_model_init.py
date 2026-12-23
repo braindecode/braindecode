@@ -31,7 +31,7 @@ def _assert_same_distribution(name, expected, actual):
         assert torch.isfinite(b).all(), f"{name}.{key}: non-finite after reset"
         if a.numel() > 1 and torch.all(a == a.flatten()[0]):  # zeros, ones, fill values
             assert torch.equal(a, b), f"{name}.{key}: constant {a.flatten()[0]} changed"
-        elif a.numel() >= 256:
+        elif a.numel() >= 512:  # fewer values: the ratio varies too much by chance
             ratio = float(b.double().std() / a.double().std())
             assert 0.85 < ratio < 1.18, (
                 f"{name}.{key}: std {float(a.std()):.4g} at construction, "
@@ -79,7 +79,11 @@ def test_reset_parameters_initializes_like_the_constructor(name, required, signa
 @pytest.mark.parametrize(
     "name, kwargs",
     [
+        ("BBL", {}),
+        ("BDTCN", {}),
+        ("BENDR", {"chs_info": None, "n_chans": 20}),
         ("CTNet", {}),
+        ("EEGITNet", {}),
         ("MSCFormer", {}),
         (
             "BrainModule",
@@ -90,13 +94,14 @@ def test_reset_parameters_initializes_like_the_constructor(name, required, signa
             {"subject_dim": 16, "subject_layers": True, "subject_layers_id": True},
         ),
         ("BrainModule", {"use_merger": True}),
+        ("TIDNet", {}),
     ],
 )
 def test_reset_parameters_discards_trained_weights(name, kwargs):
-    """No trained value survives in the shared layers with their own parameters."""
+    """No trained value survives in shared layers or under a parametrization."""
     signal = _get_signal_params(None, ["chs_info", "n_outputs", "n_times", "sfreq"])
     torch.manual_seed(0)
-    model = models_dict[name](**signal, **kwargs)
+    model = models_dict[name](**{**signal, **kwargs})
     constructed = _state(model, True)
     with torch.no_grad():
         for parameter in model.parameters():
@@ -104,6 +109,8 @@ def test_reset_parameters_discards_trained_weights(name, kwargs):
     model.reset_parameters()
     after = _state(model, True)
     _assert_same_distribution(name, constructed, after)
+    kept = [key for key, value in after.items() if (value == 7).any()]
+    assert not kept, f"{name} keeps trained values in {kept}"
     if kwargs.get("subject_layers_id"):  # the identity has nothing random
         key = "subject_layers_module.weights"
         assert torch.equal(after[key], constructed[key])

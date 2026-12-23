@@ -710,6 +710,10 @@ class _Conv(nn.Module):
                 padding=padding,
             )
         )
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        """Draw the direction of the weight; its magnitude keeps the layer's own."""
         nn.init.kaiming_normal_(self.conv.parametrizations.weight.original1)
 
     def forward(self, x):
@@ -793,6 +797,12 @@ class _ResidualBlock(nn.Module):
             nn.Conv1d(res_channels, skip_channels, kernel_size=1)
         )
         nn.init.kaiming_normal_(self.skip_conv.parametrizations.weight.original1)
+
+    def reset_parameters(self) -> None:
+        """Draw the directions of the 1x1 convolutions, as the constructor does
+        after each layer's own initialization."""
+        for conv in (self.res_conv, self.skip_conv):
+            nn.init.kaiming_normal_(conv.parametrizations.weight.original1)
 
     def generate_local_window_mask(
         self,
