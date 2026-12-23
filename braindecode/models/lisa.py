@@ -26,9 +26,10 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     .. versionadded:: 2.2
 
-    LISA :footcite:`semenkov2026lisa` is a compact decoder whose first stage is
-    linear: each branch has one spatial filter and one temporal kernel, which can
-    be read as a topography and a frequency response. It was developed for
+    LISA :footcite:`semenkov2026lisa` is a compact decoder with an affine front
+    end: each branch has one spatial filter and one temporal kernel, which can
+    be used to derive a spatial activation pattern (topography) and a frequency
+    response, respectively. It was developed for
     contrastive MEG-to-audio retrieval during natural speech perception and
     builds on Défossez et al. (2023) :footcite:`defossez2023decoding`
     (:class:`BrainModule`): spherical harmonics of the 3D sensor positions
@@ -43,10 +44,11 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         :alt: LISA architecture
         :width: 800px
 
-    Three linear spatial stages (attention, unmixing, subject projection) give
+    Three spatial stages (attention, unmixing, subject projection) give
     :math:`K` branches, a depthwise convolution filters each branch in time, and
     a small dilated convolutional decoder combines the branches for the head.
-    With :math:`M` sensors, :math:`J` virtual channels and :math:`T` samples::
+    With :math:`M` sensors, :math:`J` virtual channels and :math:`T` samples,
+    assuming spatial attention and unmixing are enabled::
 
         (N, M, T) -> spatial attention  -> (N, J, T)
                   -> unmixing           -> (N, J, T), or (N, K, T) without subjects
@@ -54,10 +56,6 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                   -> temporal filter    -> (N, K, T)    forward_interpretable
                   -> decoder            -> (N, K, T)
                   -> output head        -> (N, n_outputs), or (N, n_outputs, T')
-
-    In the figure, :math:`U = J` (or :math:`K` without subjects) and
-    :math:`D = K` here, the mean matrix is the default instead of ID -1, and the
-    globally learned matrix (ID -2) is not implemented.
 
     .. rubric:: Macro Components
 
@@ -414,15 +412,16 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         x : torch.Tensor
             Signals of shape ``(N, n_chans, n_times)``.
         subject_index : torch.Tensor or None
-            Subject of each window in ``[0, n_subjects)``, ``torch.long`` of
-            shape ``(N,)``. ``None`` applies the mean of the subject matrices.
+            Subject index of each window in ``[0, n_subjects)``, ``torch.long``
+            of shape ``(N,)``. ``None`` applies the mean of the subject matrices
+            when subject projection is enabled. Otherwise, it must be ``None``.
 
         Returns
         -------
         torch.Tensor
             ``(N, n_outputs)``, or ``(N, n_outputs, T')`` for the sequence head.
         """
-        # Linear front end, one signal per branch: (N, K, T).
+        # Interpretable front end, one signal per branch: (N, K, T).
         x = self.forward_interpretable(x, subject_index)
         # Nonlinear decoder: (N, K, T).
         x = self.decoder(x)
