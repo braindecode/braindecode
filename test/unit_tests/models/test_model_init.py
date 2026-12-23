@@ -76,6 +76,39 @@ def test_reset_parameters_initializes_like_the_constructor(name, required, signa
         )
 
 
+@pytest.mark.parametrize(
+    "name, kwargs",
+    [
+        ("CTNet", {}),
+        ("MSCFormer", {}),
+        (
+            "BrainModule",
+            {"subject_dim": 16, "subject_layers": True, "embedding_scale": 10.0},
+        ),
+        (
+            "BrainModule",
+            {"subject_dim": 16, "subject_layers": True, "subject_layers_id": True},
+        ),
+        ("BrainModule", {"use_merger": True}),
+    ],
+)
+def test_reset_parameters_discards_trained_weights(name, kwargs):
+    """No trained value survives in the shared layers with their own parameters."""
+    signal = _get_signal_params(None, ["chs_info", "n_outputs", "n_times", "sfreq"])
+    torch.manual_seed(0)
+    model = models_dict[name](**signal, **kwargs)
+    constructed = _state(model, True)
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.fill_(7)
+    model.reset_parameters()
+    after = _state(model, True)
+    _assert_same_distribution(name, constructed, after)
+    if kwargs.get("subject_layers_id"):  # the identity has nothing random
+        key = "subject_layers_module.weights"
+        assert torch.equal(after[key], constructed[key])
+
+
 def _reset_layer(module):
     if isinstance(module, EEGModuleMixin):
         return

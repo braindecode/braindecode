@@ -797,6 +797,11 @@ class _ScaledEmbedding(nn.Module):
         self.embedding.weight.data /= scale
         self.scale = scale
 
+    def reset_parameters(self) -> None:
+        """Draw the embedding again, divided by ``scale`` as at construction."""
+        self.embedding.reset_parameters()
+        self.embedding.weight.data /= self.scale
+
     @property
     def weight(self) -> torch.Tensor:
         """Get scaled embedding weights."""

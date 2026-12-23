@@ -307,7 +307,12 @@ class LearnedPositionalEncoding(nn.Module):
     def __init__(self, length: int, dim: int, drop_prob: float = 0.0) -> None:
         super().__init__()
         self.dropout = nn.Dropout(drop_prob)
-        self.encoding = nn.Parameter(torch.randn(1, length, dim))
+        self.encoding = nn.Parameter(torch.empty(1, length, dim))
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        """Draw the encoding from ``N(0, 1)``."""
+        nn.init.normal_(self.encoding)
 
     def forward(self, x: Tensor) -> Tensor:
         """``(batch, seq, dim) -> (batch, seq, dim)``."""
@@ -472,6 +477,8 @@ class SubjectLayers(nn.Module):
     processing.
     """
 
+    init_id = False  # for models pickled before the attribute existed
+
     def __init__(
         self,
         in_channels: int,
@@ -480,12 +487,21 @@ class SubjectLayers(nn.Module):
         init_id: bool = False,
     ) -> None:
         super().__init__()
-        self.weights = nn.Parameter(torch.randn(n_subjects, in_channels, out_channels))
-        if init_id:
-            if in_channels != out_channels:
-                raise AssertionError("init_id requires in_channels == out_channels")
-            self.weights.data[:] = torch.eye(in_channels)[None]
-        self.weights.data *= 1 / (in_channels**0.5)
+        if init_id and in_channels != out_channels:
+            raise AssertionError("init_id requires in_channels == out_channels")
+        self.init_id = init_id
+        self.weights = nn.Parameter(torch.empty(n_subjects, in_channels, out_channels))
+        self.reset_parameters()
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Draw from ``N(0, 1 / in_channels)``, or set the scaled identity."""
+        in_channels = self.weights.shape[1]
+        # Drawn even with init_id, so a seed gives the same later layers.
+        nn.init.normal_(self.weights)
+        if self.init_id:
+            self.weights[:] = torch.eye(in_channels)[None]
+        self.weights *= 1 / (in_channels**0.5)
 
     def forward(self, x: torch.Tensor, subjects: torch.Tensor) -> torch.Tensor:
         """Apply the subject-specific linear transforms."""
@@ -581,12 +597,18 @@ class ChannelMerger(nn.Module):
         invalid_value: float = -0.1,
     ) -> None:
         super().__init__()
-        self.heads = nn.Parameter(torch.randn(out_channels, pos_dim))
-        self.heads.data /= pos_dim**0.5
+        self.heads = nn.Parameter(torch.empty(out_channels, pos_dim))
+        self.reset_parameters()
         self.embedding = self._embedding_cls(pos_dim)
         self.n_dims = self.embedding.n_dims
         self.dropout = dropout
         self.invalid_value = invalid_value
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Draw the heads from ``N(0, 1 / pos_dim)``."""
+        nn.init.normal_(self.heads)
+        self.heads /= self.heads.shape[1] ** 0.5
 
     def forward(self, x: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
         # x: (B, n_chans, T); positions: (B, n_chans, 2). Transcribed from
