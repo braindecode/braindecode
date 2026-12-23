@@ -312,9 +312,9 @@ class _LightweightConv1d(nn.Module):
         else:
             self.bias = None
 
-        self._init_parameters()
+        self.reset_parameters()
 
-    def _init_parameters(self):
+    def reset_parameters(self):
         nn.init.xavier_uniform_(self.weight)
         if self.bias is not None:
             nn.init.constant_(self.bias, 0.0)

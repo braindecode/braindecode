@@ -420,6 +420,10 @@ class _PositionalEncoding(nn.Module):
         self.d_model = d_model
         self.pe = nn.Parameter(torch.zeros(1, seq_length, d_model))
 
+    def reset_parameters(self) -> None:
+        """Set the encoding to zero."""
+        nn.init.zeros_(self.pe)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = x + self.pe
         return x
@@ -472,6 +476,10 @@ class _Transformer(nn.Module):
             num_layers,
             norm=nn.LayerNorm(d_model),
         )
+
+    def reset_parameters(self) -> None:
+        """Set the class token to zero."""
+        nn.init.zeros_(self.cls_embedding)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         batch_size = x.shape[0]

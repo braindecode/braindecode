@@ -391,6 +391,7 @@ class DGCNN(EEGModuleMixin, nn.Module):
 
         self.activation = activation()
         self.drop_prob = drop_prob
+        self.n_neighbors = n_neighbors
 
         # Learnable adjacency W* (Section 3.1, Algorithm 1)
         # Use self.chs_info (populated by EEGModuleMixin with defaults
@@ -422,6 +423,19 @@ class DGCNN(EEGModuleMixin, nn.Module):
 
         self.classifier = nn.Sequential(*layers)
         self.final_layer = nn.Linear(classifier_input_dim, self.n_outputs)
+
+    @torch.no_grad()
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``); the
+        constructor sets the adjacency and biases as it builds them."""
+        graph = self.learnable_adjacency
+        init_adj = _build_initial_adjacency(
+            self.chs_info, self.n_chans, self.n_neighbors
+        )
+        nn.init.normal_(graph.adjacency, std=0.1)
+        graph.adjacency += torch.from_numpy(init_adj).to(graph.adjacency)
+        nn.init.zeros_(graph.bias)
+        nn.init.zeros_(self.graph_conv_bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         r"""Forward pass through the DGCNN pipeline (Fig. 2).

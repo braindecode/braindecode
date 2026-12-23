@@ -203,8 +203,7 @@ class Perceiver(nn.Module):
         fourier_dim = num_freq_bands * 2 + 1
         context_dim = input_dim + fourier_dim
         self.latents = nn.Parameter(torch.randn(num_latents, latent_dim))
-        with torch.no_grad():
-            self.latents.copy_(sinusoidal_positional_encoding(num_latents, latent_dim))
+        self.reset_parameters()
         self.layers = nn.ModuleList([])
         for _ in range(depth):
             self.layers.append(
@@ -241,6 +240,11 @@ class Perceiver(nn.Module):
                 )
             )
         self.to_logits = nn.Identity()
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the latents to the sinusoidal encoding."""
+        self.latents.copy_(sinusoidal_positional_encoding(*self.latents.shape))
 
     def forward(self, data: torch.Tensor) -> torch.Tensor:
         b, t, _ = data.shape
@@ -313,13 +317,18 @@ class DanceDetrDecoder(nn.Module):
     ) -> None:
         super().__init__()
         self.input_proj = nn.Linear(input_dim, dim)
-        self.query_embed = nn.Parameter(torch.randn(1, n_queries, dim))
+        self.query_embed = nn.Parameter(torch.empty(1, n_queries, dim))
+        self.reset_parameters()
         self.layers = nn.ModuleList(
             [_DecoderLayer(dim, heads, drop_prob, activation) for _ in range(depth)]
         )
         self.class_head = nn.Linear(dim, n_outputs)
         self.start_head = nn.Linear(dim, 1)
         self.end_head = nn.Linear(dim, 1)
+
+    def reset_parameters(self) -> None:
+        """Draw the event queries from ``N(0, 1)``."""
+        nn.init.normal_(self.query_embed)
 
     def forward(self, memory: torch.Tensor) -> Dict[str, torch.Tensor]:
         b, t, _ = memory.shape

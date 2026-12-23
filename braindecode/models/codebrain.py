@@ -535,6 +535,15 @@ class _GConv(nn.Module):
             )
             self.output_linear = nn.Linear(self.d_model * self.channels, self.d_model)
 
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Draw the kernels again; the next forward computes their norm."""
+        nn.init.normal_(self.skip_weight)
+        for kernel in self.kernel_list:  # CodeBrain only uses the "randn" mode
+            nn.init.normal_(kernel)
+        self.kernel_norm_initialized.fill_(False)
+        self._kernel_norm_ready = False
+
     def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
         super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
         self._kernel_norm_ready = bool(self.kernel_norm_initialized)
@@ -740,6 +749,10 @@ class _RMSNorm(nn.Module):
 
         # ========== Learnable parameters ==========
         self.scale = nn.Parameter(torch.ones(1, dim, 1))
+
+    def reset_parameters(self) -> None:
+        """Set a unit scale."""
+        nn.init.ones_(self.scale)
 
     def forward(self, x):
         norm = torch.linalg.vector_norm(x, 2, dim=1, keepdim=True)

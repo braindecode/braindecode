@@ -359,6 +359,12 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self.on_non_divisible = "pad"
         self._n_times_step = self.patch_size
 
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``); the
+        constructor draws the registers as it builds them."""
+        for register in (self.patch_register, self.chan_register, self.global_register):
+            nn.init.normal_(register, std=0.02)
+
     def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
         if super()._accepts_any_n_chans(args, kwargs):
             return True

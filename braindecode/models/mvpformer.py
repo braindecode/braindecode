@@ -599,9 +599,13 @@ class _MVPAttention(nn.Module):
         self.channel_net = nn.Linear(d_model, self.kv_dim, bias=False)  # W_{k,C}
         self.c_proj = nn.Linear(d_model, d_model, bias=False)
         self.attn_bias = nn.Parameter(torch.empty(3 * self.kv_dim))  # u | v | w
-        nn.init.normal_(self.attn_bias, std=0.02)
+        self.reset_parameters()
         self.attn_dropout = nn.Dropout(attn_drop)
         self.resid_dropout = nn.Dropout(resid_drop)
+
+    def reset_parameters(self) -> None:
+        """Draw the attention biases from ``N(0, 0.02^2)``."""
+        nn.init.normal_(self.attn_bias, std=0.02)
 
     # -- shape helpers (segment = "time"/position axis, channel axis) ----------
     # The shape helpers below run the ops einops ran (reshape, permute,

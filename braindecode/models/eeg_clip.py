@@ -209,6 +209,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         self.logit_scale = nn.Parameter(
             torch.tensor(math.log(1.0 / initial_temperature))
         )
+        self.initial_temperature = initial_temperature
         if isinstance(self.eeg_encoder, Deep4Net):
             rf = 1
             for m in self.eeg_encoder.modules():
@@ -228,6 +229,10 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         else:
             enc_min = getattr(self.eeg_encoder, "_min_n_times", 1)
             self._min_n_times = enc_min if isinstance(enc_min, int) else 1
+
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``)."""
+        nn.init.constant_(self.logit_scale, math.log(1.0 / self.initial_temperature))
 
     def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
         return super()._accepts_any_n_chans(args, kwargs) or not isinstance(

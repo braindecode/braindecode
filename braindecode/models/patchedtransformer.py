@@ -311,6 +311,13 @@ class PBT(EEGModuleMixin, nn.Module):
         """Model-specific initialization (see ``reset_parameters``)."""
         self.apply(_init_weights)
 
+    def reset_parameters(self) -> None:
+        """Draw new initial weights, the way the constructor does."""
+        super().reset_parameters()
+        # Not in _init_parameters: the constructor draws the token first.
+        if isinstance(self.cls_token, nn.Parameter):
+            nn.init.normal_(self.cls_token, std=0.002)
+
     @deprecated_forward_kwargs(X="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Classify a window from the transformer output of its class token.
@@ -357,6 +364,12 @@ class _LayerNorm(nn.Module):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(ndim))
         self.bias = nn.Parameter(torch.zeros(ndim)) if bias else None
+
+    def reset_parameters(self) -> None:
+        """Set a unit weight and a zero bias."""
+        nn.init.ones_(self.weight)
+        if self.bias is not None:
+            nn.init.zeros_(self.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Apply layer normalization.

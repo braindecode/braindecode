@@ -891,8 +891,13 @@ class _ClassificationHeadWithQueries(nn.Module):
         )
 
         self.learned_agg = nn.Parameter(
-            torch.randn(1, 1, self.embed_dim), requires_grad=True
+            torch.empty(1, 1, self.embed_dim), requires_grad=True
         )
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        """Draw the aggregation query from ``N(0, 1)``."""
+        nn.init.normal_(self.learned_agg)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """

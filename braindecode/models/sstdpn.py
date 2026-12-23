@@ -305,9 +305,9 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         # just for braindecode compatibility
         self.final_layer = nn.Identity()
 
-        self._reset_parameters()
+        self._init_parameters()
 
-    def _reset_parameters(self) -> None:
+    def _init_parameters(self) -> None:
         r"""Initialize prototype parameters."""
         nn.init.kaiming_normal_(self.proto_sep)
         nn.init.normal_(self.proto_cpt, mean=0.0, std=self.proto_cpt_std)
@@ -361,7 +361,7 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         shape = (n_outputs, self.proto_sep.shape[1])
         self.proto_sep = nn.Parameter(self.proto_sep.new_empty(shape))
         self.proto_cpt = nn.Parameter(self.proto_cpt.new_empty(shape))
-        self._reset_parameters()
+        self._init_parameters()
 
     def _compute_feature_dim(self) -> int:
         """Compute encoder feature dimensionality without a forward pass."""
@@ -571,9 +571,9 @@ class _DepthwiseTemporalConv1d(nn.Module):
             else None
         )
 
-        self._init_parameters()
+        self.reset_parameters()
 
-    def _init_parameters(self) -> None:
+    def reset_parameters(self) -> None:
         """Initialize parameters."""
         nn.init.xavier_uniform_(self.weight)
         if self.bias is not None:
@@ -788,6 +788,12 @@ class _SpatSpectralAttn(nn.Module):
 
         # Global context module using variance pooling
         self.global_ctx = _GlobalContextVarPool1D(global_context_kernel)
+
+    def reset_parameters(self) -> None:
+        """Set a unit scale ``alpha`` and zero ``gamma`` and ``beta``."""
+        nn.init.ones_(self.alpha)
+        nn.init.zeros_(self.gamma)
+        nn.init.zeros_(self.beta)
 
     def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         """

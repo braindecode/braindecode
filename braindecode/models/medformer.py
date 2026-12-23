@@ -436,8 +436,14 @@ class _ListPatchEmbedding(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
         self.learnable_embeddings = nn.ParameterList(
-            [nn.Parameter(torch.randn(1, d_model)) for _ in patch_len_list]
+            [nn.Parameter(torch.empty(1, d_model)) for _ in patch_len_list]
         )
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        """Draw the granularity embeddings from ``N(0, 1)``."""
+        for embedding in self.learnable_embeddings:
+            nn.init.normal_(embedding)
 
     def forward(
         self, x: torch.Tensor

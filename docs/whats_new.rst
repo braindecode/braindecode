@@ -107,6 +107,9 @@ Bug fixes
 - ``reset_parameters`` and :func:`~braindecode.visualization.cascading_layer_reset` now redraw weight-normalized layers
   (for example in :class:`~braindecode.models.BDTCN` and :class:`~braindecode.models.TIDNet`) and any max-norm layer;
   before, these kept trained values (:gh:`1978` by `Bruno Aristimunha`_).
+- ``reset_parameters`` now restores the parameters that a model or layer owns directly (class tokens, layer scales, learned
+  filters and biases), for example in :class:`~braindecode.models.Labram`, :class:`~braindecode.models.SyncNet` and
+  :class:`~braindecode.models.EEGMiner`; before, these kept trained values (:gh:`TBD` by `Bruno Aristimunha`_).
 - ``reset_parameters`` now redraws the position encoding of :class:`~braindecode.models.CTNet` and
   :class:`~braindecode.models.MSCFormer`, and the subject weights and channel merger of
   :class:`~braindecode.models.BrainModule`, at their initial scale (:gh:`1976` by `Bruno Aristimunha`_).
