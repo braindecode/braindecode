@@ -106,7 +106,7 @@ Bug fixes
 
 - ``reset_parameters`` and :func:`~braindecode.visualization.cascading_layer_reset` now redraw weight-normalized layers
   (for example in :class:`~braindecode.models.BDTCN` and :class:`~braindecode.models.TIDNet`) and any max-norm layer;
-  before, these kept trained values (:gh:`TBD` by `Bruno Aristimunha`_).
+  before, these kept trained values (:gh:`1978` by `Bruno Aristimunha`_).
 - ``reset_parameters`` now redraws the position encoding of :class:`~braindecode.models.CTNet` and
   :class:`~braindecode.models.MSCFormer`, and the subject weights and channel merger of
   :class:`~braindecode.models.BrainModule`, at their initial scale (:gh:`1976` by `Bruno Aristimunha`_).
@@ -115,7 +115,7 @@ Bug fixes
   passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
 - :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
   alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
-  (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  (:gh:`1978` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
