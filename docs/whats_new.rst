@@ -31,6 +31,9 @@ Enhancements
 - Add :class:`braindecode.models.NDT` (Ye and Pandarinath, 2021) and :class:`braindecode.models.LFADS`, the network that
   AutoLFADS tunes (Keshtkaran et al., 2022): firing rates from binned spike counts, listed under the new ``Spikes``
   modality (:gh:`1972` by `Julien Gadonneix`_).
+- :class:`braindecode.models.LFADS` can be stitched over recording sessions with different neurons (``n_sessions``) and
+  compute the penalty of its inferred inputs (``return_inputs``) as in Pandarinath et al. (2018) (:gh:`1974` by
+  `Julien Gadonneix`_).
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
