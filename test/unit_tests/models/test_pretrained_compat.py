@@ -792,6 +792,7 @@ EXCLUDED = {
     "NeuroRVQTokenizer": "returns (target, reconstruction); NeuroRVQ's channel contract",
     "MtReNIRS": "fNIRS HbO/HbR pairs with optode positions, no EEG geometry",
     "JungMAE": "fNIRS channel patches, no EEG geometry",
+    "NDT2": "spike counts of recorded units, no EEG geometry",
 }
 _SHIPS_WEIGHTS = re.compile(
     r"hf_hub_download|from_pretrained\(|huggingface\.co/|Hugging Face Hub"

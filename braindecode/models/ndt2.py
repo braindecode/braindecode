@@ -107,6 +107,18 @@ class NDT2(EEGModuleMixin, nn.Module, license="mit"):
     - The behavior decoder reads the context embeddings without passing them a
       gradient, as the reference.
 
+    .. important::
+       **Pre-trained weights available.** The authors' checkpoint pretrained on
+       32 recordings of monkey Indy's motor cortex, spikes summed per
+       electrode::
+
+           model = NDT2.from_pretrained(
+               "braindecode/ndt2-indy-pretrained", n_chans=96, n_outputs=2
+           )
+
+       The behavior decoder (``query_token``, ``behavior_decoder``,
+       ``final_layer``) is not pretrained: tune the model on your session.
+
     Parameters
     ----------
     patch_size : int

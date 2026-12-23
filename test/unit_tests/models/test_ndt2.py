@@ -1,6 +1,8 @@
 # Authors: Julien Gadonneix <juliengado.2001@gmail.com>
 #
 # License: BSD (3-clause)
+import hashlib
+
 import pytest
 import torch
 
@@ -148,3 +150,32 @@ def test_ndt2_rejects_invalid_configuration(kwargs):
 def test_ndt2_rejects_inputs_longer_than_its_embeddings():
     with pytest.raises(ValueError, match="at most 12 channels and 20 time"):
         _model()(_spikes(n_times=21))
+
+
+@pytest.mark.network
+@pytest.mark.huggingface
+def test_ndt2_pretrained_matches_the_release():
+    """The re-hosted weights give the log rates of the authors' ``BrainBertInterface``
+    (context_general_bci at 0b3acbc) with their Indy checkpoint (W&B run uych1wae)."""
+    pytest.importorskip("huggingface_hub")
+    model = NDT2.from_pretrained(
+        "braindecode/ndt2-indy-pretrained", revision="fad7ba594e8df0a09f811bd7e2359c01b816fbab", n_outputs=2
+    ).eval()
+    # 3 windows of 96 electrodes and 50 bins, counts 0 to 6; every other patch hidden
+    x = (torch.arange(3 * 96 * 50) * 7919 % 101 % 7).reshape(3, 96, 50).float()
+    x[0, 0, 0] = 25
+    patches = torch.arange(150)
+    with torch.no_grad():
+        log_rates = model.reconstruct(
+            x, patches[::2], patches[1::2], session_ids=torch.tensor([0, 7, 31])
+        )
+    expected = torch.tensor([0.53401, 0.852928, 0.61776, 0.351725, 0.026391])
+    torch.testing.assert_close(log_rates[1, 40, :5], expected, rtol=0, atol=1e-4)
+    # one window does not read every embedding: the digest covers all released tensors
+    digest = hashlib.sha256()
+    for key, value in sorted(model.state_dict().items()):
+        if not key.startswith(("query_token", "behavior_decoder.", "final_layer.")):
+            digest.update(key.encode() + value.numpy().tobytes())
+    assert digest.hexdigest() == (
+        "edb252cfcbc2e6531109994fa661bf7603ef30bf8923158c98dc1401c3910b26"
+    )
