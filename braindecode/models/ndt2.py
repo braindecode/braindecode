@@ -1,7 +1,9 @@
 # Authors: Julien Gadonneix <juliengado.2001@gmail.com>
 #          Joel Ye (original Neural Data Transformer 2)
 #
-# License: BSD (3-clause)
+# License: MIT
+# Adapted from https://github.com/joel99/context_general_bci at 0b3acbc (MIT).
+# Copyright (c) 2024 Joel Ye
 """Neural Data Transformer 2 (NDT2) for multi-session binned spiking activity."""
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from braindecode.functional import check_ch_mask
 from braindecode.models.base import EEGModuleMixin
 
 
-class NDT2(EEGModuleMixin, nn.Module):
+class NDT2(EEGModuleMixin, nn.Module, license="mit"):
     r"""Neural Data Transformer 2 from Ye et al. (2023) [ye2023]_.
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
