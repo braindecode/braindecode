@@ -20,7 +20,7 @@ from braindecode.models.base import EEGModuleMixin
 
 
 class LFADS(EEGModuleMixin, nn.Module, license="mit"):
-    r"""LFADS from Sussillo et al. (2016) and Pandarinath et al. (2018), as tuned by AutoLFADS (Keshtkaran et al. 2022) [sussillo2016]_ [keshtkaran2022]_.
+    r"""LFADS from Sussillo et al. (2016) and Pandarinath et al. (2018), as tuned by AutoLFADS (Keshtkaran et al. 2022) [sussillo2016]_ [pandarinath2018]_ [keshtkaran2022]_.
 
     :bdg-secondary:`Recurrent`
 
@@ -98,6 +98,9 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
     - In eval mode the posteriors are not sampled (their means are used)
       unless ``forward(x, sample_posteriors=True)``; the reference averages
       the rates of 50 posterior samples.
+    - All trials have the same channels. The "dynamic neural stitching" of
+      [pandarinath2018]_, which gives each recording session its own read-in
+      and readout matrices around a shared network, is not implemented.
 
     Parameters
     ----------
@@ -140,6 +143,10 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
     .. [sussillo2016] Sussillo, D., Jozefowicz, R., Abbott, L. F., &
        Pandarinath, C. (2016). LFADS - Latent Factor Analysis via Dynamical
        Systems. arXiv:1608.06315.
+    .. [pandarinath2018] Pandarinath, C., O'Shea, D. J., Collins, J.,
+       Jozefowicz, R., Stavisky, S. D., Kao, J. C., ... & Sussillo, D. (2018).
+       Inferring single-trial neural population dynamics using sequential
+       auto-encoders. Nature Methods, 15, 805-815.
     .. [keshtkaran2022] Keshtkaran, M. R., Sedler, A. R., Chowdhury, R. H.,
        Tandon, R., Basrai, D., Nguyen, S. L., ... & Pandarinath, C. (2022). A
        large-scale neural network training framework for generalized
