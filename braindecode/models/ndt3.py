@@ -1,7 +1,9 @@
 # Authors: Julien Gadonneix <juliengado.2001@gmail.com>
 #          Joel Ye (original Neural Data Transformer 3)
 #
-# License: BSD (3-clause)
+# License: MIT
+# Adapted from https://github.com/joel99/ndt3 at 877f9f5 (MIT).
+# Copyright (c) 2024 Joel Ye
 """Neural Data Transformer 3 (NDT3), an autoregressive model of spikes and behavior."""
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from braindecode.functional import (
 from braindecode.models.base import EEGModuleMixin
 
 
-class NDT3(EEGModuleMixin, nn.Module):
+class NDT3(EEGModuleMixin, nn.Module, license="mit"):
     r"""Neural Data Transformer 3 from Ye et al. (2025) [ye2025]_.
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
