@@ -105,6 +105,10 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
       autoregressive (AR(1)) prior on the inferred inputs with learned time
       constants and noise variances (``co_prior_tau``, ``co_prior_var``);
       :meth:`l2_penalty` is lfads-torch's recurrent-kernel L2.
+    - :meth:`kl_co` draws new inputs from the posterior, as lfads-torch. The
+      2018 code uses the inputs that the generator received, on which the
+      posterior of the next bins depends (the controller reads the factors):
+      ``forward(x, return_inputs=True)`` returns them, for ``kl_co``.
     - In eval mode the posteriors are not sampled (their means are used)
       unless ``forward(x, sample_posteriors=True)``; the reference averages
       the rates of 50 posterior samples.
@@ -312,9 +316,18 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         sample_posteriors: bool | None = None,
         return_posteriors: bool = False,
         session_ids: torch.Tensor | None = None,
+        return_inputs: bool = False,
     ) -> (
         torch.Tensor
         | tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
+        | tuple[
+            torch.Tensor,
+            torch.Tensor,
+            torch.Tensor,
+            torch.Tensor,
+            torch.Tensor,
+            torch.Tensor,
+        ]
     ):
         """Log firing rates of the binned spike counts ``x``.
 
@@ -332,6 +345,10 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         session_ids : torch.Tensor or None
             Session of each trial, integers in ``[0, n_sessions)``, shape
             ``(batch,)``. Required with ``n_sessions``, refused without.
+        return_inputs : bool
+            Also return the posterior parameters and, last, the inferred
+            inputs that the generator received: samples of their posterior,
+            or its means when it is not sampled.
 
         Returns
         -------
@@ -340,7 +357,8 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
             n_forward_times)``; with ``return_posteriors``, also the IC
             posterior mean and std ``(batch, ic_dim)`` and the input posterior
             mean and std ``(batch, n_times + n_forward_times, co_dim)`` (empty
-            last axis without controller).
+            last axis without controller); with ``return_inputs``, then the
+            inferred inputs, of the same shape.
         """
         sample = self.training if sample_posteriors is None else sample_posteriors
         batch_size = x.shape[0]
@@ -375,7 +393,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         gen_state = self.ic_to_g0(ic)
         factor = self.fac_linear(self.dropout(gen_state))
         gen_input = x.new_zeros(batch_size, 0)
-        factors, co_means, co_stds = [], [], []
+        factors, co_means, co_stds, gen_inputs = [], [], [], []
         for t in range(n_steps):
             if self.use_con:
                 # controller reads the encoded input and the previous factor
@@ -389,6 +407,7 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
                 gen_input = (
                     co_mean + co_std * torch.randn_like(co_std) if sample else co_mean
                 )
+            gen_inputs.append(gen_input)
             gen_state = self.gen_cell(gen_input, gen_state)
             factor = self.fac_linear(self.dropout(gen_state))
             factors.append(factor)
@@ -397,13 +416,16 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
             log_rates = self.final_layer(torch.stack(factors, dim=2), session_ids)
         else:
             log_rates = self.final_layer(torch.stack(factors, dim=1)).transpose(1, 2)
-        if not return_posteriors:
+        if not (return_posteriors or return_inputs):
             return log_rates
         if self.use_con:
             # co_mean, co_std: (batch, n_steps, co_dim)
             co_mean, co_std = torch.stack(co_means, dim=1), torch.stack(co_stds, dim=1)
         else:
             co_mean = co_std = x.new_zeros(batch_size, n_steps, 0)
+        if return_inputs:
+            inputs = torch.stack(gen_inputs, dim=1)  # (batch, n_steps, co_dim)
+            return log_rates, ic_mean, ic_std, co_mean, co_std, inputs
         return log_rates, ic_mean, ic_std, co_mean, co_std
 
     def kl_ic(self, ic_mean: torch.Tensor, ic_std: torch.Tensor) -> torch.Tensor:
@@ -414,11 +436,18 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         )
         return kl_divergence(posterior, prior).mean()
 
-    def kl_co(self, co_mean: torch.Tensor, co_std: torch.Tensor) -> torch.Tensor:
+    def kl_co(
+        self,
+        co_mean: torch.Tensor,
+        co_std: torch.Tensor,
+        inputs: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """Batch mean of a one-sample estimate of the KL divergence from the
-        input posterior ``(batch, n_steps, co_dim)`` to its AR(1) prior."""
+        input posterior ``(batch, n_steps, co_dim)`` to its AR(1) prior: on
+        new inputs (lfads-torch), or on ``inputs``, the sampled ones of
+        ``forward(x, return_inputs=True)`` (the 2018 code)."""
         posterior = Independent(Normal(co_mean, co_std), 2)
-        sample = posterior.rsample()
+        sample = posterior.rsample() if inputs is None else inputs
         alphas = torch.exp(-1.0 / torch.exp(self.co_prior_logtau))
         # stationary variance at the first step, innovation variance after
         logpvars = self.co_prior_lognvar - torch.log(1 - alphas**2)

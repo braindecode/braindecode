@@ -5,6 +5,7 @@ import math
 
 import pytest
 import torch
+from torch.distributions import Normal
 
 from braindecode.models import LFADS
 
@@ -34,6 +35,7 @@ def test_lfads_without_controller_has_empty_inputs():
     assert not hasattr(model, "con_cell")
     _, _, _, co_mean, _ = model(_spikes(), return_posteriors=True)
     assert co_mean.shape == (3, 9, 0)
+    assert model(_spikes(), return_inputs=True)[5].shape == (3, 9, 0)
 
 
 @pytest.mark.parametrize("training", [False, True])
@@ -106,6 +108,36 @@ def test_lfads_kl_co_matches_the_ar1_prior():
     shape = (50_000, 3, 2)
     kl = model.kl_co(torch.full(shape, mean), torch.full(shape, std))
     assert kl.item() == pytest.approx(expected, rel=0.01)
+
+
+def test_lfads_kl_co_on_the_inputs_of_the_generator():
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, **_SMALL)
+    received = []
+    model.gen_cell.register_forward_pre_hook(lambda _, args: received.append(args[0]))
+    out = model(_spikes(), sample_posteriors=True, return_inputs=True)
+    mean, std, u = out[3:]
+    assert torch.equal(u, torch.stack(received, 1))
+    assert not torch.equal(u, mean)
+    # log q - log p of these inputs, bin after bin
+    a, noise = torch.exp(-1 / model.co_prior_logtau.exp()), model.co_prior_lognvar.exp()
+    expected = torch.zeros(len(u))
+    for t in range(u.shape[1]):
+        prior = (
+            Normal(a * u[:, t - 1], noise.sqrt())
+            if t
+            else Normal(0.0, (noise / (1 - a**2)).sqrt())
+        )
+        log_q = Normal(mean[:, t], std[:, t]).log_prob(u[:, t])
+        expected = expected + (log_q - prior.log_prob(u[:, t])).sum(1)
+    torch.testing.assert_close(model.kl_co(mean, std, u), expected.mean())
+
+
+def test_lfads_returns_the_posterior_means_as_inputs_when_not_sampling():
+    model = LFADS(n_chans=5, n_outputs=5, n_times=9, **_SMALL).eval()
+    x = _spikes()
+    out = model(x, return_inputs=True)
+    torch.testing.assert_close(out[:5], model(x, return_posteriors=True))
+    assert torch.equal(out[5], out[3])
 
 
 def test_lfads_kl_ic_is_zero_at_the_prior():
@@ -203,3 +235,5 @@ def test_lfads_stitching_scripts():
     assert torch.equal(
         scripted(x, session_ids=sessions), model(x, session_ids=sessions)
     )
+    kwargs = dict(session_ids=sessions, return_inputs=True)
+    torch.testing.assert_close(scripted(x, **kwargs), model(x, **kwargs))
