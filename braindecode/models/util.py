@@ -785,6 +785,20 @@ models_mandatory_parameters: list[
         },
     ),
     (
+        "NDT3",
+        ["n_chans", "n_outputs", "n_times"],
+        # a narrow model: the default one has 45M parameters
+        {
+            "n_chans": 20,
+            "n_outputs": 2,
+            "n_times": 20,
+            "sfreq": 50.0,
+            "embed_dim": 64,
+            "n_layers": 2,
+            "n_heads": 4,
+        },
+    ),
+    (
         "NeuroPose",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {

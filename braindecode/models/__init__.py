@@ -81,6 +81,7 @@ if TYPE_CHECKING:
     from .msvtnet import MSVTNet
     from .mtrenirs import MtReNIRS
     from .mvpformer import MVPFormer
+    from .ndt3 import NDT3
     from .neuropose import NeuroPose
     from .neurorvq import NeuroRVQ
     from .neurorvq_tokenizer import NeuroRVQTokenizer
