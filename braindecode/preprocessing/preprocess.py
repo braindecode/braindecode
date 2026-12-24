@@ -53,7 +53,7 @@ from braindecode.datautil.serialization import (
 def _same_value(a, b):
     """Compare like ``a == b``, but allow arrays, also nested in containers."""
     if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
-        return np.array_equal(a, b)
+        return a is b or np.array_equal(a, b)
     if isinstance(a, dict) and isinstance(b, dict):
         return a.keys() == b.keys() and all(_same_value(a[k], b[k]) for k in a)
     if isinstance(a, (list, tuple)) and type(a) is type(b):
