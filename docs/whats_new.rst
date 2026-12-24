@@ -28,6 +28,10 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
+  (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
+  decoding (:gh:`1964` by `Ilia Semenkov`_).
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
@@ -1226,6 +1230,9 @@ Bugs
 
 - :func:`braindecode.visualization.plot_confusion_matrix` with ``with_f1_score=True`` shows an F1 score of 0 for a class
   without correct predictions, for example one that is never predicted, instead of ``nan`` (by `Ranjan Sharma`_).
+
+- :func:`braindecode.visualization.plot_confusion_matrix` accepts every matplotlib colormap. ``viridis``, ``jet`` and about
+  half of the others raised an error (by `Ranjan Sharma`_).
 
 - Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
@@ -4082,5 +4089,6 @@ Authors
 .. _Chen-Yang Su: https://github.com/chenyangsu
 .. _Dongyang Li: https://github.com/dongyangli-del
 .. _Kuber Shahi: https://github.com/kubershahi
+.. _Ilia Semenkov: https://github.com/ivsemenkov
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
 .. _Ranjan Sharma: https://github.com/Konseptt

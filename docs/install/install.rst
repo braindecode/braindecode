@@ -12,6 +12,12 @@ Intel Macs are unsupported because `PyTorch ended macOS x86_64 builds after 2.2
 Packages are published on `PyPI <braindecode-pypi_>`_ and developed openly on `GitHub
 <braindecode-github_>`_.
 
+.. note::
+
+    Braindecode models can run on CPUs, Apple Silicon GPUs (MPS), NVIDIA GPUs (CUDA),
+    and AMD GPUs (ROCm). PyTorch uses the same ``"cuda"`` device name for both NVIDIA
+    and AMD GPUs. See :ref:`install_pip` for device setup.
+
 ***************
  Quick install
 ***************
@@ -37,7 +43,7 @@ Choose the setup guide matching your workflow:
 
         Recommended for research, clinical pipelines, and benchmarking. Covers core
         installation, optional extras (``hub``, ``moabb``, ``eegprep``, ``viz``), and
-        CUDA GPU setup.
+        GPU setup.
 
         .. code-block:: bash
 
