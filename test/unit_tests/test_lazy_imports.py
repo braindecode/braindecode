@@ -110,6 +110,14 @@ def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
 
 
+def test_import_without_onnx():
+    _run("""
+import sys
+from braindecode.models import export_onnx
+assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
+""")
+
+
 def test_public_type_hints_resolve_classes():
     from typing import get_type_hints
 
