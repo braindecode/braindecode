@@ -318,6 +318,12 @@ class FilterBankLayer(nn.Module):
         torch.Tensor
             Filtered output tensor of shape (batch_size, n_bands, n_chans, filtered_time_points).
         """
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                if self.method_iir:
+                    return self._apply_iir_bank_scan(x)
+                return self._apply_fir_bank_direct(x)
+
         outs = []
         if self.method_iir:
             for b, a in zip(self.b_list, self.a_list):
@@ -347,7 +353,7 @@ class FilterBankLayer(nn.Module):
 
     def _fir_delay(self, fir: Tensor) -> int:
         """Samples by which the output of ``fir`` is advanced to undo its delay."""
-        if self.fir_delay_compensated:
+        if self.fir_delay_compensated and not self.forward_filter:
             return (fir.shape[-1] - 1) // 2
         return 0
 
@@ -467,6 +473,37 @@ class FilterBankLayer(nn.Module):
         filt64 = spectral_input(filt, torch.float64)
         filtered = lfilter(x64, a64, filt64)
         return filtered.to(x).unsqueeze(1)
+
+    def _apply_iir_bank_scan(self, x: Tensor) -> Tensor:
+        """Apply the zero-state IIR recurrence in ONNX Scan with float64 state."""
+        from torch._higher_order_ops.scan import scan
+
+        x64 = spectral_input(x, torch.float64)
+        # Keep one history slot for order-zero filters.
+        n_taps = max(2, max(a.numel() for a in self.a_list))
+        numerators, denominators = [], []
+        for b, a in zip(self.b_list, self.a_list):
+            b, a = b.to(x64), a.to(x64)
+            numerators.append(nn.functional.pad(b / a[0], (0, n_taps - b.numel())))
+            denominators.append(nn.functional.pad(a / a[0], (0, n_taps - a.numel())))
+        b_bank = torch.stack(numerators)
+        a_bank = torch.stack(denominators)[:, 1:]
+        signal = x64.unsqueeze(1).expand(-1, self.n_bands, -1, -1)
+        initial = x64.new_zeros((x.shape[0], self.n_bands, x.shape[1], n_taps - 1))
+
+        def step(state, sample):
+            past_inputs, past_outputs = state
+            inputs = torch.cat((sample.unsqueeze(-1), past_inputs), dim=-1)
+            output = (inputs * b_bank.unsqueeze(1)).sum(dim=-1) - (
+                past_outputs * a_bank.unsqueeze(1)
+            ).sum(dim=-1)
+            outputs = torch.cat((output.unsqueeze(-1), past_outputs[..., :-1]), dim=-1)
+            return (inputs[..., :-1].contiguous(), outputs), output
+
+        _, signal = scan(step, (initial, initial.clone()), signal.movedim(-1, 0))
+        if not self.forward_filter:
+            _, signal = scan(step, (initial, initial.clone()), signal, reverse=True)
+        return signal.movedim(0, -1).to(x)
 
     @staticmethod
     def _apply_iir(
