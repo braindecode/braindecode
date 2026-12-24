@@ -1218,6 +1218,9 @@ Code health
 Bugs
 ====
 
+- :func:`braindecode.visualization.plot_confusion_matrix` with ``with_f1_score=True`` shows an F1 score of 0 for a class
+  without correct predictions, for example one that is never predicted, instead of ``nan`` (by `Ranjan Sharma`_).
+
 - Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,
@@ -4074,3 +4077,4 @@ Authors
 .. _Dongyang Li: https://github.com/dongyangli-del
 .. _Kuber Shahi: https://github.com/kubershahi
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
+.. _Ranjan Sharma: https://github.com/Konseptt

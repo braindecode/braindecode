@@ -144,9 +144,9 @@ def plot_confusion_matrix(
                 )
             else:
                 assert x == y
-                precision = confusion_mat[x][x] / float(np.sum(confusion_mat[x, :]))
-                sensitivity = confusion_mat[x][x] / float(np.sum(confusion_mat[:, y]))
-                f1_score = 2 * precision * sensitivity / (precision + sensitivity)
+                # 2 * TP / (n_predicted + n_target): 0, not NaN, when TP is 0
+                total = float(np.sum(confusion_mat[x, :]) + np.sum(confusion_mat[:, x]))
+                f1_score = 2 * confusion_mat[x][x] / total if total else 0.0
 
                 ax.annotate(
                     "\n{:4.1f}%\n{:4.1f}% (F)".format(
