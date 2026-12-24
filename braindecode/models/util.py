@@ -785,6 +785,11 @@ models_mandatory_parameters: list[
         },
     ),
     (
+        "NDT2",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 20, "n_outputs": 2, "n_times": 30, "sfreq": 50.0},
+    ),
+    (
         "NeuroPose",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {

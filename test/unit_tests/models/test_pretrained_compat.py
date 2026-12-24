@@ -608,6 +608,7 @@ NO_STRATEGY = {
     "MEGXL": "MEG sensors",
     "CORTEG": "a second per-channel input, x_hi, the channel layer does not map",
     "NICE": "not a foundation model",
+    "NDT2": "spike counts of recorded units, not signals an interpolation can map",
 }
 
 
@@ -791,6 +792,7 @@ EXCLUDED = {
     "NeuroRVQTokenizer": "returns (target, reconstruction); NeuroRVQ's channel contract",
     "MtReNIRS": "fNIRS HbO/HbR pairs with optode positions, no EEG geometry",
     "JungMAE": "fNIRS channel patches, no EEG geometry",
+    "NDT2": "spike counts of recorded units, no EEG geometry",
 }
 _SHIPS_WEIGHTS = re.compile(
     r"hf_hub_download|from_pretrained\(|huggingface\.co/|Hugging Face Hub"
