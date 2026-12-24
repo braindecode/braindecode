@@ -1226,6 +1226,9 @@ Bugs
 - :func:`braindecode.visualization.plot_confusion_matrix` with ``with_f1_score=True`` shows an F1 score of 0 for a class
   without correct predictions, for example one that is never predicted, instead of ``nan`` (by `Ranjan Sharma`_).
 
+- :func:`braindecode.visualization.plot_confusion_matrix` accepts every matplotlib colormap. ``viridis``, ``jet`` and about
+  half of the others raised an error (by `Ranjan Sharma`_).
+
 - Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
 - :class:`~braindecode.models.BrainModule` raises a ``ValueError`` for ``channel_dropout_prob=1.0`` when it is built,

@@ -8,6 +8,7 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import cm
+from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 
 
@@ -90,16 +91,9 @@ def plot_confusion_matrix(
     if vmax is None:
         vmax = np.max(normed_conf_mat)
 
-    # see http://stackoverflow.com/a/31397438/1469195
     # brighten so that black text remains readable
-    # used alpha=0.6 before
-    def _brighten(
-        x,
-    ):
-        brightened_x = 1 - ((1 - np.array(x)) * 0.4)
-        return brightened_x
-
-    brightened_cmap = _cmap_map(_brighten, colormap)  # colormap #
+    colors = colormap(np.arange(colormap.N))[:, :3]
+    brightened_cmap = ListedColormap(1 - (1 - colors) * 0.4)
     ax.imshow(
         np.array(normed_conf_mat),
         cmap=brightened_cmap,
@@ -244,52 +238,3 @@ def plot_confusion_matrix(
     )
 
     return fig
-
-
-# see http://stackoverflow.com/a/31397438/1469195
-def _cmap_map(function, cmap, name="colormap_mod", N=None, gamma=None):
-    """
-    Modify a colormap using `function` which must operate on 3-element
-    arrays of [r, g, b] values.
-
-    You may specify the number of colors, `N`, and the opacity, `gamma`,
-    value of the returned colormap. These values default to the ones in
-    the input `cmap`.
-
-    You may also specify a `name` for the colormap, so that it can be
-    loaded using plt.get_cmap(name).
-    """
-    from matplotlib.colors import LinearSegmentedColormap as lsc
-
-    if N is None:
-        N = cmap.N
-    if gamma is None:
-        gamma = cmap._gamma
-    cdict = cmap._segmentdata
-    # Cast the steps into lists:
-    step_dict = {key: list(map(lambda x: x[0], cdict[key])) for key in cdict}
-    # Now get the unique steps (first column of the arrays):
-    step_dicts = np.array(list(step_dict.values()))
-    step_list = np.unique(step_dicts)
-    # 'y0', 'y1' are as defined in LinearSegmentedColormap docstring:
-    y0 = cmap(step_list)[:, :3]
-    y1 = y0.copy()[:, :3]
-    # Go back to catch the discontinuities, and place them into y0, y1
-    for iclr, key in enumerate(["red", "green", "blue"]):
-        for istp, step in enumerate(step_list):
-            try:
-                ind = step_dict[key].index(step)
-            except ValueError:
-                # This step is not in this color
-                continue
-            y0[istp, iclr] = cdict[key][ind][1]
-            y1[istp, iclr] = cdict[key][ind][2]
-    # Map the colors to their new values:
-    y0 = np.array(list(map(function, y0)))
-    y1 = np.array(list(map(function, y1)))
-    # Build the new colormap (overwriting step_dict):
-    for iclr, clr in enumerate(["red", "green", "blue"]):
-        step_dict[clr] = np.vstack((step_list, y0[:, iclr], y1[:, iclr])).T
-    # Remove alpha, otherwise crashes...
-    step_dict.pop("alpha", None)
-    return lsc(name, step_dict, N=N, gamma=gamma)

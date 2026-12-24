@@ -44,3 +44,16 @@ def test_plot_confusion_matrix_f1_score(confusion_mat, expected):
     f1_scores = [float(t.split("\n")[-1][:-5]) for t in texts if t.endswith("% (F)")]
     assert f1_scores == expected
     plt.close(fig)
+
+
+# a ListedColormap, and two maps whose channels have functions or different steps
+@pytest.mark.parametrize("name", ["viridis", "rainbow", "jet"])
+def test_plot_confusion_matrix_colormap(name):
+    colormap = matplotlib.colormaps[name]
+    fig = plot_confusion_matrix(np.array([[8, 2], [1, 4]]), colormap=colormap)
+    drawn = fig.axes[0].images[0].cmap
+    # the figure blends the colors with 60% white
+    values = np.linspace(0, 1, 5)
+    expected = 0.4 * colormap(values)[:, :3] + 0.6
+    np.testing.assert_allclose(drawn(values)[:, :3], expected)
+    plt.close(fig)
