@@ -142,9 +142,12 @@ example exports EEGNet's feature map and pooled embedding.
 
 **Fitted state and weights.** Load a fitted checkpoint or call ``GCNsNet.fit_graph`` on
 training windows first. For BrainOmni, BrainTokenizer and NeuroRVQTokenizer, initialize
-the codebooks with representative training data or load initialized weights. For large
-models, pass ``external_data=True``. Move the graph and its referenced weight files
-together. Replacing a graph retains its old weight files. Remove them only once no
+the codebooks with representative training data or load initialized weights. If SyncNet
+has negative beta values, run one forward pass in evaluation mode to apply the
+constraint before export.
+
+For large models, pass ``external_data=True``. Move the graph and its referenced weight
+files together. Replacing a graph retains its old weight files. Remove them only once no
 readers need them.
 
 **Tested configurations.** We compared all 111 public architectures with ONNX Runtime's

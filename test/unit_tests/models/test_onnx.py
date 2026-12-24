@@ -450,3 +450,20 @@ def test_onnx_oversized_single_file(model, tmp_path, monkeypatch, failure):
         models.export_onnx(model, path)
     assert path.read_bytes() == b"previous"
     assert list(tmp_path.iterdir()) == [path]
+
+
+@requires_onnx_export
+def test_onnx_syncnet_negative_beta(tmp_path):
+    model = models.SyncNet(
+        n_chans=3, n_times=1000, n_outputs=2, beta_init_values=(-0.001, -0.001)
+    )
+    x = torch.randn(2, 3, 1000)
+    before = deepcopy(model.state_dict())
+    with pytest.raises(ValueError, match="beta.*eval"):
+        models.export_onnx(model, tmp_path / "model.onnx", x)
+    assert model.training
+    torch.testing.assert_close(model.state_dict(), before, atol=0, rtol=0)
+
+    with torch.no_grad():
+        model.eval()(x)
+    check_onnx(model, x, tmp_path)
