@@ -1127,10 +1127,10 @@ attribution-quality metrics, topographic projection, and confusion-matrix plotti
 
 The end-to-end workflow tracks the EEG-XAI benchmark of Sujatha Ravindran &
 Contreras-Vidal (Sci Rep 2023, DOI `10.1038/s41598-023-43871-8
-<https://doi.org/10.1038/s41598-023-43871-8>`_): compute attributions, randomize labels
-and weights, score the resulting maps against the trained-model reference, and decide
-which methods are trustworthy on your data. See the :ref:`interpretability tutorial
-<interpretability-tutorial>` for a worked example on BCI IV 2a.
+<https://pmc.ncbi.nlm.nih.gov/articles/PMC10584975/>`_): compute attributions, randomize
+labels and weights, score the resulting maps against the trained-model reference, and
+decide which methods are trustworthy on your data. See the :ref:`interpretability
+tutorial <interpretability-tutorial>` for a worked example on BCI IV 2a.
 
 :py:mod:`braindecode.visualization`:
 

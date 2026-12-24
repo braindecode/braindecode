@@ -16,7 +16,7 @@ from torch.onnx import export as torch_export
 
 from braindecode import models
 from braindecode.models import util
-from braindecode.models._summary import _resolve_kwargs
+from braindecode.models._summary import _TOKENIZERS, _resolve_kwargs
 from test.unit_tests.models import _onnx
 from test.unit_tests.models._fixtures import (
     _architecture_kwargs,
@@ -190,11 +190,6 @@ def test_onnx_comparison():
         )
 
 
-@requires_onnx_export
-def test_export_onnx_roundtrip(model, tmp_path):
-    _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
-
-
 def _onnx_model_case(name):
     from test.unit_tests.models import test_brainomni, test_models
 
@@ -226,8 +221,18 @@ def test_onnx_cold_state(name, tmp_path):
             models.export_onnx(model, path, example)
         assert not path.exists()
 
+    if name == "GCNsNet":
+        model.fit_graph(torch.randn_like(x))
+        assert any(torch.nn.parameter.is_lazy(p) for p in model.parameters())
+        with (
+            _unchanged(model),
+            pytest.raises(ValueError, match="uninitialized.*forward"),
+        ):
+            models.export_onnx(model, path, x)
+        assert not path.exists()
 
-@pytest.mark.parametrize("name", (*_onnx.NEEDS_FIT, "TFMTokenizer"))
+
+@pytest.mark.parametrize("name", sorted(set(_onnx.NEEDS_FIT) | _TOKENIZERS))
 @requires_onnx_export
 @torch.no_grad()
 def test_onnx_fitted_state(name, tmp_path):
@@ -244,14 +249,13 @@ def test_onnx_fitted_state(name, tmp_path):
     assert not path.exists()
     with _unchanged(model):
         program = models.export_onnx(model, path, x)
-    assert path.is_file()
+    _onnx.check_predictions(path, model, x)
     if name == "NeuroRVQTokenizer":
         captured = program.exported_program.module()
         with _unchanged(captured):
             captured(x)
         target, reconstruction = model(x)
         assert target.shape == reconstruction.shape
-        _onnx.check_predictions(path, model, x)
 
 
 class _ExportOutputs(torch.nn.Module):
@@ -271,9 +275,7 @@ class _ExportOutputs(torch.nn.Module):
 
 
 @requires_onnx_export
-@pytest.mark.parametrize(
-    "name", ["BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"]
-)
+@pytest.mark.parametrize("name", sorted(_TOKENIZERS))
 @torch.no_grad()
 def test_onnx_tokenize(name, tmp_path):
     model, x = _onnx_model_case(name)
@@ -282,21 +284,6 @@ def test_onnx_tokenize(name, tmp_path):
     wrapper = _ExportOutputs(model, tokenize=True).eval()
     assert any(t.dtype == torch.long for t in _tensor_leaves(wrapper(x)))
     _onnx.check_onnx(wrapper, x, tmp_path)
-
-
-@requires_onnx_export
-def test_onnx_gcnsnet_needs_materialized_parameters(tmp_path):
-    model, x = _onnx_model_case("GCNsNet")
-    model.fit_graph(torch.randn_like(x))
-    assert any(torch.nn.parameter.is_lazy(p) for p in model.parameters())
-    path = tmp_path / "model.onnx"
-    with _unchanged(model), pytest.raises(ValueError, match="uninitialized.*forward"):
-        models.export_onnx(model, path, x)
-    assert not path.exists()
-
-    with torch.no_grad():
-        model(x)
-    _onnx.check_onnx(model, x, tmp_path)
 
 
 @pytest.fixture
@@ -379,17 +366,16 @@ def test_onnx_full_size(name, required, signal, tmp_path):
 
 @requires_onnx_export
 @pytest.mark.parametrize("external_data", [False, True])
-@torch.no_grad()
-def test_onnx_replacement(tmp_path, external_data):
+def test_onnx_replacement(model, tmp_path, external_data):
     import onnx
 
-    model = models.EEGNet(n_chans=3, n_times=1000, n_outputs=2).eval()
     path = tmp_path / "model.onnx"
     path.touch(mode=0o600)
-    models.export_onnx(model, path, external_data=external_data)
-    x = torch.randn(*model.input_shape)
-    expected = model(x)
-    del model
+    x = torch.randn(*model.input_shape) if external_data else torch.randn(2, 3, 1000)
+    models.export_onnx(
+        model, path, None if external_data else x, external_data=external_data
+    )
+    _onnx.check_predictions(path, model, x)
 
     files = list(tmp_path.iterdir())
     assert len(files) == (2 if external_data else 1)
@@ -397,10 +383,6 @@ def test_onnx_replacement(tmp_path, external_data):
         assert all(stat.S_IMODE(file.stat().st_mode) == 0o600 for file in files)
     graph = onnx.load(path, load_external_data=False).graph
     assert any(t.external_data for t in graph.initializer) == external_data
-    session = _onnx.load_onnx(path)
-    _onnx.assert_outputs(
-        session.run(None, {session.get_inputs()[0].name: x.numpy()}), expected
-    )
 
 
 def test_onnx_protobuf_limit(model, previous_graph):
