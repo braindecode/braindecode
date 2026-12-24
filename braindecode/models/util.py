@@ -920,6 +920,7 @@ models_mandatory_parameters: list[
         {"n_times": 125, "sfreq": 250.0},
     ),
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
+    ("LISA", ["chs_info", "n_outputs"], None),
     (
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
