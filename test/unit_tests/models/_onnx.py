@@ -73,16 +73,22 @@ def check_onnx(
     probes: Sequence[Tensor] | None = None,
     **kwargs: Any,
 ) -> None:
-    if probes is None:
-        probes = [torch.randn_like(x), torch.randn_like(x)]
-    assert len(probes) > 0
     with TemporaryDirectory(dir=tmp_path) as directory:
         path = Path(directory) / "model.onnx"
         export_onnx(model, path, x, **kwargs)
-        session = load_onnx(path)
-        (signal,) = session.get_inputs()
-        assert session.get_outputs()
-        model.eval()
-        for probe in probes:
-            actual = session.run(None, {signal.name: probe.detach().cpu().numpy()})
-            assert_outputs(actual, model(probe))
+        check_predictions(path, model, x, probes)
+
+
+@torch.no_grad()
+def check_predictions(path, model, x, probes=None):
+    """Compare a saved graph against eager inference on fresh windows."""
+    session = load_onnx(path)
+    (signal,) = session.get_inputs()
+    assert session.get_outputs()
+    model.eval()
+    if probes is None:
+        probes = [torch.randn_like(x), torch.randn_like(x)]
+    assert len(probes) > 0
+    for probe in probes:
+        actual = session.run(None, {signal.name: probe.detach().cpu().numpy()})
+        assert_outputs(actual, model(probe))
