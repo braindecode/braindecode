@@ -292,3 +292,90 @@ def test_onnx_fitted_state_keeps_shape_only_lazy_parameters(tmp_path):
     assert path.is_file()
     assert [name for name, p in model.named_parameters() if is_lazy(p)] == lazy
     assert torch.equal(torch.get_rng_state(), rng)
+
+
+@pytest.fixture
+def eegnet_onnx_case():
+    from test.unit_tests.models._fixtures import _build_case
+
+    return _build_case("EEGNet", ["n_outputs", "n_times", "chs_info", "sfreq"], None)
+
+
+def test_onnx_dynamic_batch(eegnet_onnx_case, tmp_path):
+    from test.unit_tests.models._onnx import check_onnx
+
+    model, x = eegnet_onnx_case
+    check_onnx(
+        model,
+        x,
+        tmp_path,
+        dynamic_shapes=({0: torch.export.Dim("batch")},),
+        probes=[torch.randn(n, *x.shape[1:]) for n in (3, 1)],
+    )
+
+
+def test_onnx_adapt_input(eegnet_onnx_case, tmp_path):
+    from test.unit_tests.models._onnx import check_onnx
+
+    model, x = eegnet_onnx_case
+    model.adapt_input(chs_info=model.chs_info[::-1], sfreq=500)
+    with pytest.raises(ValueError, match="example_input"):
+        models.export_onnx(model, tmp_path / "model.onnx")
+    check_onnx(model, torch.randn(*x.shape[:-1], 2 * x.shape[-1]), tmp_path)
+
+
+@pytest.mark.parametrize("name,count", [("EEGNet", 2), ("Labram", 4)])
+def test_onnx_features(name, count, eegnet_onnx_case, tmp_path):
+    from braindecode.models.util import _get_labram_chs_info
+    from test.unit_tests.models._fixtures import _build_case
+    from test.unit_tests.models._onnx import check_onnx
+
+    class Features(torch.nn.Module):
+        def __init__(self, model):
+            super().__init__()
+            self.model = model
+
+        def forward(self, x):
+            out = self.model(x, return_features=True)
+            return tuple(
+                out[key]
+                for key in ("features", "embedding", "cls_token", "tokens")
+                if out.get(key) is not None
+            )
+
+    model, x = eegnet_onnx_case
+    if name == "Labram":
+        model, x = _build_case(
+            name,
+            ["n_outputs"],
+            {"chs_info": _get_labram_chs_info(), "n_times": 200, "num_layers": 1},
+        )
+    wrapper = Features(model).eval()
+    with torch.no_grad():
+        assert len(wrapper(x)) == count
+    check_onnx(wrapper, x, tmp_path)
+
+
+def test_onnx_dtype_device(tmp_path):
+    import onnx
+
+    model = torch.nn.Linear(3, 2).double().cpu()
+    model.input_shape = (1, 3)
+    original_device = next(model.parameters()).device
+    path = tmp_path / "model.onnx"
+    models.export_onnx(model, path)
+    (signal,) = onnx.load(path).graph.input
+    assert signal.type.tensor_type.elem_type == onnx.TensorProto.DOUBLE
+    assert next(model.parameters()).device == original_device
+
+
+@pytest.mark.parametrize("device", ["cuda", "mps", "xpu", "hpu"])
+def test_onnx_accelerator(device, eegnet_onnx_case, tmp_path):
+    from test.unit_tests.models._onnx import check_onnx
+
+    backend = getattr(torch, device, None)
+    if backend is None or not backend.is_available():
+        pytest.skip(f"{device} is unavailable")
+    model, x = eegnet_onnx_case
+    check_onnx(model.to(device), x.to(device), tmp_path)
+    assert next(model.parameters()).device.type == device
