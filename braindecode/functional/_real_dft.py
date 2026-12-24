@@ -74,13 +74,6 @@ def real_rfft(x):
     return x @ cosine.transpose(0, 1), -(x @ sine.transpose(0, 1))
 
 
-def real_stft(x: torch.Tensor, window: torch.Tensor, hop: int):
-    """Unpadded STFT as real and imaginary tensors (..., frequencies, frames)."""
-    frames = x.unfold(-1, window.numel(), hop)
-    real, imag = real_rfft(frames * window.to(x))
-    return real.mT, imag.mT
-
-
 def real_irfft(real, imag, *, n):
     """``torch.fft.irfft(torch.complex(real, imag), n=n, dim=-1)`` without complex tensors."""
     if real.shape[-1] != n // 2 + 1:

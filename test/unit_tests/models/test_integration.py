@@ -48,20 +48,13 @@ from braindecode.models.util import (
     models_dict,
     models_mandatory_parameters,
 )
+from test.unit_tests.models import _onnx
 from test.unit_tests.models._fixtures import (
     _get_possible_signal_params,
-    _summary_rows,
     default_signal_params,
     non_classification_models,
 )
 from test.unit_tests.models._fixtures import _get_signal_params as get_sp
-from test.unit_tests.models._onnx import (
-    NEEDS_FIT,
-    check_onnx,
-    prepare_onnx_case,
-    require_onnx_loop,
-    requires_onnx_export,
-)
 from test.unit_tests.models.test_model_contract import _record
 
 rng = np.random.default_rng(12)
@@ -97,26 +90,28 @@ def test_onnx_catalog():
         and issubclass(cls, nn.Module)
     }
     assert len(registered) == len(models_mandatory_parameters)
-    assert registered == set(models_dict) == set(_summary_rows())
+    assert registered == set(models_dict) == set(_summary_table.index)
     assert registered.isdisjoint(_ONNX_EXTRAS)
     assert public == registered | set(_ONNX_EXTRAS)
 
 
-@requires_onnx_export
+@_onnx.requires_onnx_export
 def test_model_onnx(model, tmp_path):
     name = type(model).__name__
     if name == "MetaNeuromotorHand":
-        require_onnx_loop()
+        _onnx.require_onnx_loop()
     signal = get_sp(_MODEL_CASES[name][1])
     # Older Dynamo exporters specialize the LSTM batch dimension to one.
-    batch = 1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
+    batch = (
+        1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
+    )
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(42)
         x = torch.randn(batch, signal["n_chans"], signal["n_times"])
-        if name in NEEDS_FIT:
+        if name in _onnx.NEEDS_FIT:
             # Fitting must not initialize the fixture used by torch.compile and torch.export.
             model = deepcopy(model)
-            prepare_onnx_case(model, torch.randn_like(x))
+            _onnx.prepare_onnx_case(model, torch.randn_like(x))
         probes = [torch.randn_like(x), torch.randn_like(x)]
         if name == "NeuroRVQTokenizer":
             probes.extend([torch.ones_like(x), 1 + 1e-5 * torch.randn_like(x)])
@@ -124,21 +119,21 @@ def test_model_onnx(model, tmp_path):
             alternating = -torch.ones_like(x)
             alternating[..., 1::2] = 1
             probes.extend([-torch.ones_like(x), alternating])
-        check_onnx(
+        _onnx.check_onnx(
             model,
             x,
             tmp_path,
-            external_data=True,
             probes=probes,
+            external_data=True,
             optimize=name != "VEMG2Pose",
         )
 
 
-@requires_onnx_export
+@_onnx.requires_onnx_export
 @pytest.mark.parametrize("name", _ONNX_EXTRAS)
 def test_public_module_onnx(name, tmp_path):
     model = getattr(models, name)(n_chans=3, n_outputs=2, **_ONNX_EXTRAS[name])
-    check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
+    _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):

@@ -35,7 +35,7 @@ from braindecode.functional import (
     spectral_input,
     unpack_channels,
 )
-from braindecode.functional.normalization import _lower_median
+from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _in_model_resample, dkt_region_slots
 from braindecode.modules import FeedForwardBlock

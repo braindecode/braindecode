@@ -26,6 +26,13 @@ def _is_onnx_export(x: torch.Tensor) -> bool:
     )
 
 
+def _lower_median(x: torch.Tensor, dim: int) -> torch.Tensor:
+    """Keep the reduced dimension even when ONNX lacks a median operator."""
+    if _is_onnx_export(x):
+        return x.sort(dim).values.narrow(dim, (x.size(dim) - 1) // 2, 1)
+    return x.median(dim=dim, keepdim=True).values
+
+
 def square(x: torch.Tensor) -> torch.Tensor:
     return x * x
 

@@ -253,8 +253,7 @@ class SyncNet(EEGModuleMixin, nn.Module):
         res_flat = res_pooled.flatten(1)
 
         # Ensure beta remains non-negative
-        exporting = _is_onnx_export(x)
-        if not exporting:
+        if not _is_onnx_export(x):
             self.beta.data.clamp_(min=0)
 
         # Apply activation

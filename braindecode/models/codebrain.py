@@ -583,13 +583,10 @@ class _GConv(nn.Module):
         kernel_norm = self.kernel_norm
         if not self._kernel_norm_ready:
             norm = torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
-            norm = torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
-            exporting = _is_onnx_export(x)
-            if exporting:
-                # ONNX can read the stale buffer after an in-place update.
-                kernel_norm = norm
-            else:
-                self.kernel_norm.copy_(norm)
+            # ONNX reads the old buffer after an in-place update.
+            kernel_norm = torch.where(self.kernel_norm_initialized, kernel_norm, norm)
+            if not _is_onnx_export(x):
+                self.kernel_norm.copy_(kernel_norm)
                 self.kernel_norm_initialized.fill_(True)
                 self._kernel_norm_ready = True
 

@@ -19,7 +19,7 @@ import torch.nn.functional as F
 from mne.io.constants import FIFF
 from torch import nn
 
-from braindecode.functional.normalization import _lower_median
+from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.signal_jepa import _pos_encode_time
 from braindecode.models.util import has_valid_locations, warn_if_sfreq_differs

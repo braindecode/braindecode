@@ -19,6 +19,8 @@ assert Labram.__module__ == "braindecode.models.labram"
 assert "braindecode.models.labram" in sys.modules
 assert "braindecode.models.eegnet" not in sys.modules
 assert "sklearn" not in sys.modules and "pandas" not in sys.modules
+from braindecode.models import export_onnx
+assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
 """
 
 # Every subpackage stays reachable as an attribute after a bare ``import braindecode``.
@@ -108,14 +110,6 @@ assert "wfdb" not in sys.modules
 
 def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
-
-
-def test_import_without_onnx():
-    _run("""
-import sys
-from braindecode.models import export_onnx
-assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
-""")
 
 
 def test_public_type_hints_resolve_classes():

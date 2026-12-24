@@ -26,7 +26,6 @@ from einops.layers.torch import Rearrange
 from torch import nn
 
 from braindecode.functional import spectral_input
-from braindecode.functional._real_dft import real_stft
 from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 
@@ -240,13 +239,10 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         ``(low, high)`` Hz bands to average the cross-spectrum over.
         If ``None``, all FFT frequency bins are used.
     portable_matrix_log : bool
-        Use float64 spectral features and discard eigenvalues at or below
-        n_chans times float32 machine epsilon times the strongest eigenvalue across
-        bands in each frame. Log contributions increase linearly from zero to full
-        weight between one and two times this cutoff. This stabilizes raw ONNX
-        inference on flat, low-gain, collinear or periodic signals. Defaults to
-        False to preserve the released featurizer. Set this attribute on a
-        loaded model to opt in.
+        Opt into stable float64 raw ONNX features, including on loaded models.
+        Eigenvalue log weights rise linearly from zero to one between one and two
+        times the per-frame cutoff (channels × float32 epsilon × largest eigenvalue).
+        The default False preserves the released features.
     mask_max_num_masks : sequence of int
         Max number of SpecAugment masks per dim (order matches
         ``mask_dims``).
@@ -505,11 +501,9 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         if not isinstance(enabled, bool):
             raise ValueError("portable_matrix_log must be a bool.")
         self.featurizer.portable_matrix_log = enabled
-        # Older pickles predate the key in the saved constructor arguments.
-        for config in (
-            getattr(self, "_braindecode_init_kwargs", None),
-            getattr(self, "_hub_mixin_config", None),
-        ):
+        # Insert the key even on whole-model pickles predating this option.
+        for name in ("_braindecode_init_kwargs", "_hub_mixin_config"):
+            config = getattr(self, name, None)
             if config is not None:
                 config["portable_matrix_log"] = enabled
 
@@ -829,22 +823,11 @@ def _cpu_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return eigvals, eigvecs
 
 
-def _portable_log_values(values: torch.Tensor, n_chans: int) -> torch.Tensor:
-    """Map roundoff-scale eigenvalues to zero relative to the frame's spectrum."""
-    # The shared scale across bands also excludes roundoff in unoccupied FFT bins.
-    cutoff = values.amax(dim=(-2, -1), keepdim=True) * (n_chans * 2.0**-23)
-    # Taper the cutoff so roundoff at its boundary cannot switch an entire log term.
-    weight = (values / torch.where(cutoff > 0, cutoff, 1.0) - 1).clamp(0, 1)
-    return weight * torch.where(values > 0, values, 1.0).log()
-
-
 def _jacobi_unfinished(off_diag, step, matrix, vectors):
     """Stop when every off-diagonal entry is at roundoff or the sweep limit is reached."""
-    size = matrix.size(-1)
-    residual = (matrix * off_diag).abs().amax(dim=tuple(range(matrix.ndim)))
-    return (residual > size * torch.finfo(matrix.dtype).eps) & (
-        step < max(8, size) * (size - 1)
-    )
+    n = matrix.size(-1)
+    residual = (matrix * off_diag).abs().max()
+    return (residual > n * torch.finfo(matrix.dtype).eps) & (step < max(8, n) * (n - 1))
 
 
 def _jacobi_rotate(eye, cycle, step, matrix, vectors):
@@ -866,17 +849,13 @@ def _jacobi_rotate(eye, cycle, step, matrix, vectors):
 def _jacobi_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Diagonalize symmetric matrices with cyclic Jacobi rotations in an ONNX Loop."""
     n = inputs.size(-1)
-    x = inputs.double()
-    if n % 2:
-        x = F.pad(x, (0, 1, 0, 1))
-    # Set a relative stopping criterion per matrix, including silent frames.
+    x = F.pad(inputs.double(), (0, n % 2, 0, n % 2))
     scale = x.abs().amax(dim=(-2, -1), keepdim=True)
     scale = torch.where(scale == 0, 1.0, scale)
     x = (x / scale).contiguous()
     size = x.size(-1)
     eye = torch.eye(size, dtype=x.dtype, device=x.device)
-    # Opposite columns form independent pairs. Cycling all but the first
-    # column visits every pair in size - 1 rounds.
+    # Cycle all but the first column to visit each pair once per sweep.
     cycle = torch.tensor([0, size - 1, *range(1, size - 1)], device=x.device)
     _, x, vectors = torch.while_loop(
         partial(_jacobi_unfinished, 1 - eye),
@@ -884,7 +863,6 @@ def _jacobi_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         (x.new_zeros((), dtype=torch.long), x, eye.expand_as(x).contiguous()),
     )
     values = x.diagonal(dim1=-2, dim2=-1) * scale.squeeze(-1)
-    # Discard the padding row. The extra eigenvalue contributes zero to the log.
     return values, vectors[..., :n, :]
 
 
@@ -927,22 +905,33 @@ class _SPDMatrixLog(nn.Module):
     def forward(self, inputs: torch.Tensor, portable: bool = False) -> torch.Tensor:
         exporting = _is_onnx_export(inputs)
         if not torch.jit.is_scripting() and exporting:
+            if not portable:
+                warnings.warn(
+                    "Raw ONNX can diverge for flat, low-gain, periodic or collinear "
+                    "signals. Set portable_matrix_log=True for stable raw inference "
+                    "or keep model.featurizer in PyTorch for released predictions.",
+                    stacklevel=2,
+                )
             eigvals, eigvecs = _jacobi_eigh(inputs)
         elif not torch.jit.is_scripting() and inputs.device.type == "cpu":
             eigvals, eigvecs = _cpu_eigh(inputs)
         else:
             eigvals, eigvecs = torch.linalg.eigh(inputs)
-        if portable:
-            eigvals = _portable_log_values(eigvals, inputs.size(-1))
-        elif exporting:
-            # ONNX narrows the float64 limits used by nan_to_num.
-            eigvals = torch.where(eigvals > 0, eigvals.log(), 0.0)
+        if portable or exporting:
+            logs = torch.where(eigvals > 0, eigvals, 1.0).log()
+            if portable:
+                # A frame-wide taper also rejects roundoff in unoccupied bands.
+                cutoff = eigvals.amax(dim=(-2, -1), keepdim=True) * (
+                    inputs.size(-1) * 2.0**-23
+                )
+                weight = (eigvals / torch.where(cutoff > 0, cutoff, 1.0) - 1).clamp(
+                    0, 1
+                )
+                logs = logs * weight
         else:
-            eigvals = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
-        result = (eigvecs * self.broadcast_eigvals(eigvals)) @ self.transpose_eigvecs(
-            eigvecs
-        )
-        return result.to(inputs)
+            logs = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
+        vectors = eigvecs * self.broadcast_eigvals(logs)
+        return (vectors @ self.transpose_eigvecs(eigvecs)).to(inputs)
 
 
 class _MultivariatePowerFrequencyFeatures(nn.Module):
@@ -1113,43 +1102,17 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
             "batch freqs channels1 channels2 time"
         )
 
-    @torch.jit.unused
-    def _onnx_csd(self, x: torch.Tensor) -> torch.Tensor:
-        """Squared cross spectra (batch, frames, frequencies, channels, channels)."""
-        if not self.portable_matrix_log:
-            warnings.warn(
-                "MetaNeuromotorHand raw ONNX inference can diverge for flat, low-gain, "
-                "periodic or collinear signals. Set portable_matrix_log=True for "
-                "stable raw inference, or run model.featurizer in PyTorch and export "
-                "the remaining layers to preserve the released predictions.",
-                UserWarning,
-                stacklevel=2,
-            )
-        # Match the Hann normalization used by torchaudio's spectrogram.
-        window = self.stft.window.to(x)
-        real, imag = real_stft(x, window, self.fft_stride)
-        norm = torch.linalg.vector_norm(window)
-        # (batch, frames, frequencies, channels, window) for each component.
-        real = self.frame_layout(self.frame(real / norm))
-        imag = self.frame_layout(self.frame(imag / norm))
-        # Squared magnitude of the normalized complex cross-spectral density.
-        power = real @ real.mT + imag @ imag.mT
-        cross = imag @ real.mT
-        window_size = real.size(-1)
-        return (power / window_size).square() + (
-            (cross - cross.mT) / window_size
-        ).square()
-
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         portable = self.portable_matrix_log
-        x = spectral_input(inputs, torch.float64) if portable else inputs
-        if torch.jit.is_scripting() or not _is_onnx_export(inputs):
-            x = self.stft(x)
-            x = self.frame(x)
-            x = self.frame_layout(x)
-            x = self.csd(x)
+        x = self.stft(spectral_input(inputs, torch.float64) if portable else inputs)
+        if not torch.jit.is_scripting() and _is_onnx_export(inputs):
+            # ONNX im2col accepts real tensors only.
+            real, imag = torch.view_as_real(x).unbind(-1)
+            x = torch.complex(self.frame(real), self.frame(imag))
         else:
-            x = self._onnx_csd(spectral_input(x))
+            x = self.frame(x)
+        x = self.frame_layout(x)
+        x = self.csd(x)
         x = self.band_averager(x)
         x = self.spd_log(x, portable)
         # STFT to matrix log ran in spectral_input(inputs) (see _ChannelwiseSTFT).
