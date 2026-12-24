@@ -245,6 +245,8 @@ def test_lisa_published_configuration():
         ({"temporal_filter_bands": [(8.0, 60.0)]}, "cutoff"),
         ({"temporal_filter_bands": [(12.0, 8.0)]}, "cutoff"),
         ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": None}, "sfreq"),
+        ({"temporal_filter_bands": [(8.0, np.nan)]}, "finite"),
+        ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": np.nan}, "finite"),
     ],
 )
 def test_lisa_rejects_invalid_configuration(kwargs, match):

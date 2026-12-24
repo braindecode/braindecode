@@ -364,6 +364,12 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                 firwin(weight.shape[-1], band, pass_zero="bandpass", fs=self.sfreq)
                 for band in self.temporal_filter_bands
             ]
+            # It accepts NaN, which would make every output NaN.
+            if not np.isfinite(kernels).all():
+                raise ValueError(
+                    "temporal_filter_bands and sfreq must be finite, got "
+                    f"{self.temporal_filter_bands} and {self.sfreq}."
+                )
             with torch.no_grad():
                 for branch in range(self.n_branches):
                     kernel = torch.as_tensor(kernels[branch % len(kernels)])
