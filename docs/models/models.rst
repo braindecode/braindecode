@@ -140,15 +140,18 @@ example exports EEGNet's feature map and pooled embedding.
 
     export_onnx(Features(model), "features.onnx", example)
 
-**Fitted state and weights.** Load a fitted checkpoint or call ``GCNsNet.fit_graph`` on
-training windows first. For BrainOmni, BrainTokenizer and NeuroRVQTokenizer, initialize
-the codebooks with representative training data or load initialized weights. If SyncNet
-has negative beta values, run one forward pass in evaluation mode to apply the
-constraint before export.
+**Fitted state and weights.** Load a trained checkpoint before exporting. If you train
+GCNsNet from scratch, call ``model.fit_graph(training_windows)`` and run a forward pass
+on the original model to initialize the classifier. The exporter rejects uninitialized
+parameters. BrainOmni, BrainTokenizer and NeuroRVQTokenizer require codebooks
+initialized on representative training data. If SyncNet has negative beta values, run
+one forward pass in evaluation mode to apply the constraint before export.
 
 For large models, pass ``external_data=True``. Move the graph and its referenced weight
 files together. Replacing a graph retains its old weight files. Remove them only once no
-readers need them.
+readers need them. On POSIX, replacement limits read and write permissions on the new
+graph and weight files to those of the previous graph. To supply weights at inference
+time, set both ``export_params=False`` and ``keep_initializers_as_inputs=True``.
 
 **Tested configurations.** We compared all 111 public architectures with ONNX Runtime's
 CPU provider on two fresh float32 inputs per graph (``atol=rtol=1e-4``, exact integer
@@ -162,13 +165,22 @@ A separate PyTorch 2.16.0 run checked all 13 at their default architecture sizes
 used 3 channels and 500 samples) and the released BENDR checkpoint on 20 channels and
 1280 samples. Accelerator export was verified only for EEGNet on MPS.
 
-PyTorch 2.6 does not signal ONNX capture to the models. Earlier exporters also lack some
-operators, including the loop needed by MetaNeuromotorHand on PyTorch 2.9.1.
+PyTorch 2.6 does not signal ONNX capture to the models. IIR filter banks require
+PyTorch's Scan operator. PyTorch 2.9.1 supports those filters but lacks the ONNX Loop
+export needed for raw MetaNeuromotorHand inputs.
 
 **Numerical limits.** Check your own signals and weights. Close codebook distances can
-change discrete token IDs. LUNA's phase can vary where the Fourier magnitude is
-theoretically zero. For MetaNeuromotorHand, duplicate or nearly collinear channels can
-change the matrix logarithm. In that case, keep the trained model's featurizer in
+change discrete token IDs. LUNA treats phase as zero when a Fourier magnitude is within
+the roundoff floor and uses positive pi near the negative real axis.
+
+For MetaNeuromotorHand, flat, weak, periodic or collinear channels can make the matrix
+logarithm sensitive to rounding. For a single graph with raw inputs, set
+``model.portable_matrix_log = True`` before comparing PyTorch and ONNX predictions. This
+opt-in mode uses float64 spectral features and gradually suppresses the logarithm of
+eigenvalues near the numerical noise floor. It can change predictions from a released
+checkpoint.
+
+To keep the original featurizer, leave the option off, run ``model.featurizer`` in
 PyTorch and export the remaining layers. Feed ``model.featurizer(raw_signal)`` to this
 graph at inference.
 

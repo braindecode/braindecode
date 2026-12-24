@@ -1,6 +1,9 @@
 """Public ONNX export and runtime parity checks."""
 
+import os
+import stat
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 
 import numpy as np
@@ -288,7 +291,7 @@ def test_onnx_tokenize(name, tmp_path):
 
 
 @requires_onnx_export
-def test_onnx_fitted_state_keeps_shape_only_lazy_parameters(tmp_path):
+def test_onnx_gcnsnet_needs_materialized_parameters(tmp_path):
     model, x = _onnx_model_case("GCNsNet")
     model.fit_graph(torch.randn_like(x))
     is_lazy = torch.nn.parameter.is_lazy
@@ -296,10 +299,14 @@ def test_onnx_fitted_state_keeps_shape_only_lazy_parameters(tmp_path):
     assert lazy
     rng = torch.get_rng_state()
     path = tmp_path / "model.onnx"
-    models.export_onnx(model, path, x)
-    assert path.is_file()
+    with pytest.raises(ValueError, match="uninitialized.*forward"):
+        models.export_onnx(model, path, x)
+    assert not path.exists()
     assert [name for name, p in model.named_parameters() if is_lazy(p)] == lazy
     assert torch.equal(torch.get_rng_state(), rng)
+    with torch.no_grad():
+        model(x)
+    check_onnx(model, x, tmp_path)
 
 
 @pytest.fixture
@@ -467,3 +474,58 @@ def test_onnx_syncnet_negative_beta(tmp_path):
     with torch.no_grad():
         model.eval()(x)
     check_onnx(model, x, tmp_path)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+@pytest.mark.parametrize("external_data", [False, True])
+@requires_onnx_export
+def test_onnx_private_replacement(model, tmp_path, external_data):
+    path = tmp_path / "model.onnx"
+    path.touch(mode=0o600)
+    models.export_onnx(model, path, external_data=external_data)
+    files = list(tmp_path.iterdir())
+    assert len(files) == (2 if external_data else 1)
+    for file in files:
+        assert stat.S_IMODE(file.stat().st_mode) == 0o600
+
+
+def test_onnx_missing_initializers(model, tmp_path):
+    path = tmp_path / "model.onnx"
+    path.write_bytes(b"previous")
+    with pytest.raises(ValueError, match="keep_initializers_as_inputs"):
+        models.export_onnx(model, path, export_params=False)
+    assert path.read_bytes() == b"previous"
+
+
+@requires_onnx_export
+def test_onnx_explicit_weight_inputs(tmp_path):
+    import onnx
+    import onnxruntime as ort
+
+    linear = torch.nn.Linear(3, 2)
+    x = torch.randn(2, 3)
+    path = tmp_path / "linear.onnx"
+    models.export_onnx(
+        linear,
+        path,
+        x,
+        export_params=False,
+        keep_initializers_as_inputs=True,
+        input_names=["x"],
+    )
+    onnx.checker.check_model(str(path))
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    feed = {k: v.numpy() for k, v in linear.state_dict().items()}
+    assert_outputs(session.run(None, {"x": x.numpy(), **feed}), linear(x))
+
+
+def test_onnx_capture_does_not_leak_to_training(monkeypatch):
+    from braindecode.models.neurorvq_tokenizer import _EMAEmbedding
+
+    # Simulate the process-global flag while a separate thread runs an export.
+    monkeypatch.setattr(torch.onnx, "is_in_onnx_export", lambda: True)
+    embedding = _EMAEmbedding(4, 8)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(embedding.initialize, torch.randn(16, 8)).result()
+    assert embedding.initted.item() == 1
+    assert embedding.weight.count_nonzero() > 0

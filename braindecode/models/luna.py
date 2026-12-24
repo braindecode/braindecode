@@ -32,6 +32,7 @@ from braindecode.functional import (
     rotary_frequencies,
     spectral_input,
 )
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
 from braindecode.models.util import chs_info_positions
 from braindecode.modules import PreNormBlock, TimmMlp
@@ -657,7 +658,9 @@ class _FrequencyFeatureEmbedder(nn.Module):
 
     ``forward`` takes an optional ``n_valid_times``: the number of measured
     samples before any zero padding. When the last patch holds a single
-    measured sample, its spectrum is set to be exactly real.
+    measured sample, its spectrum is set to be exactly real. Phases within the
+    scaled roundoff floor use zero for an unresolved magnitude and +pi for a
+    resolved coefficient on the negative real axis.
     """
 
     def __init__(self, patch_size: int, embed_dim: int) -> None:
@@ -689,30 +692,12 @@ class _FrequencyFeatureEmbedder(nn.Module):
         x = x.view(B, C, S, self.patch_size)
 
         x_in = spectral_input(x)
-        exporting = (
-            False if torch.jit.is_scripting() else torch.onnx.is_in_onnx_export()
-        )
-        if exporting:
-            # Remove DC and Nyquist patterns before DFT to avoid arbitrary phases
-            # from roundoff in otherwise silent bins of constant or alternating data.
-            if self.patch_size % 2 == 0:
-                even = torch.arange(self.patch_size, device=x.device) % 2 == 0
-                offset = torch.where(even, x_in[..., -2:-1], x_in[..., -1:])
-            else:
-                offset = x_in[..., -1:]
-            freq_representation = fft.rfft(x_in - offset, dim=-1)
-            real = freq_representation.real.clone()
-            real[..., 0] = x_in.sum(dim=-1)
-            if self.patch_size % 2 == 0:
-                real[..., -1] = x_in[..., ::2].sum(dim=-1) - x_in[..., 1::2].sum(dim=-1)
-            freq_representation = torch.complex(real, freq_representation.imag)
-        else:
-            freq_representation = fft.rfft(
-                x_in, dim=-1
-            )  # (B, C, S, patch_size // 2 + 1)
+        exporting = _is_onnx_export(x)
+        spectrum = fft.rfft(x_in, dim=-1)
+        real = spectrum.real
         # DC and Nyquist bins are real: drop GPU rounding noise that flips
         # their phase between pi and -pi.
-        imag = freq_representation.imag.clone()
+        imag = spectrum.imag.clone()
         imag[..., 0] = 0.0
         if self.patch_size % 2 == 0:
             imag[..., -1] = 0.0
@@ -723,12 +708,11 @@ class _FrequencyFeatureEmbedder(nn.Module):
         # flips the phase of a negative real bin between pi and -pi. Adding
         # +0 maps -0 to +0 and keeps the gradient.
         imag = imag + 0.0
-        freq_representation = torch.complex(freq_representation.real, imag)
+        freq_representation = torch.complex(real, imag)
         magnitude = torch.abs(freq_representation)
         if freq_representation.device.type == "mps":
             # PyTorch 2.6 lacks complex angle on MPS. At zero, retain the
             # signed phase and its zero gradient without differentiating atan2(0, 0).
-            real = freq_representation.real
             silent = magnitude == 0
             signed_one = torch.copysign(torch.ones_like(real), real)
             phase = torch.atan2(
@@ -737,9 +721,15 @@ class _FrequencyFeatureEmbedder(nn.Module):
             )
         else:
             phase = torch.angle(freq_representation)
-        if exporting:
-            # ONNX atan2 can choose -pi on the negative real axis.
-            phase = torch.where(imag == 0, freq_representation.real.angle(), phase)
+        # Scale the phase floor with the input precision and the patch L1 norm.
+        epsilon = 2.0**-52 if x_in.dtype == torch.float64 else 2.0**-23
+        roundoff = 32 * epsilon * x_in.abs().sum(dim=-1, keepdim=True)
+        near_cut = (real < 0) & (imag.abs() <= roundoff)
+        if not exporting:
+            # The eager FFT already gives +pi at an exactly real negative bin.
+            near_cut = near_cut & (imag != 0)
+        phase = phase.masked_fill(near_cut, torch.pi)
+        phase = phase.masked_fill(magnitude <= roundoff, 0.0)
 
         # Concatenate magnitude and phase along the frequency axis (last dimension)
         freq_features = torch.cat((magnitude, phase), dim=-1).to(x)

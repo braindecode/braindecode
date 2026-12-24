@@ -77,9 +77,7 @@ def model(request):
     """Instantiated model."""
     name, req, sig_params = request.param
     sp = get_sp(sig_params, req)
-    with torch.random.fork_rng(devices=[]):
-        torch.random.default_generator.manual_seed(42)
-        model = all_models_dict[name](**sp)
+    model = all_models_dict[name](**sp)
 
     model.eval()
     return model
@@ -107,21 +105,26 @@ def test_onnx_catalog():
 
 
 @requires_onnx_export
-def test_model_onnx(model, tmp_path, request):
-    name = type(model).__name__
+@pytest.mark.parametrize("name", _MODEL_CASES)
+def test_model_onnx(name, tmp_path, request):
     if torch.__version__ < "2.11" and name == "MetaNeuromotorHand":
         pytest.skip("The matrix logarithm requires an exporter with ONNX Loop support.")
-    sp = get_sp(_MODEL_CASES[name][1])
+    required, signal = _MODEL_CASES[name]
+    sp = get_sp(signal)
     # Older Dynamo exporters specialize the LSTM batch dimension to one.
     batch = (
         1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
     )
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(42)
+        model = all_models_dict[name](**get_sp(signal, required)).eval()
+        torch.random.default_generator.manual_seed(42)
         x = torch.randn(batch, sp["n_chans"], sp["n_times"])
-        prepared = prepare_onnx_case(model.eval(), torch.randn_like(x))
+        prepared = prepare_onnx_case(model, torch.randn_like(x))
         options = {"optimize": False} if name == "VEMG2Pose" else {}
         probes = [torch.randn_like(x), torch.randn_like(x)]
+        if name == "NeuroRVQTokenizer":
+            probes.extend([torch.ones_like(x), 1 + 1e-5 * torch.randn_like(x)])
         if name == "LUNA":
             alternating = -torch.ones_like(x)
             alternating[..., 1::2] = 1

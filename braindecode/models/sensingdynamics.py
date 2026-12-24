@@ -14,6 +14,7 @@ from scipy.signal import butter
 from torch import nn
 
 from braindecode.functional import init_weights_, spectral_input
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 from braindecode.modules.activation import SmoothMaximumUnit
@@ -408,7 +409,7 @@ class _ButterworthLowpass(nn.Module):
         )
         omega = 2 * torch.pi * frequency_indices / n_times
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(x):
                 # Evaluate the squared response without complex exp (delays, bins).
                 delays = torch.arange(
                     self.a_coeffs.numel(), device=x_in.device, dtype=omega.dtype

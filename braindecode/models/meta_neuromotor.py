@@ -26,6 +26,7 @@ from torch import nn
 
 from braindecode.functional import spectral_input
 from braindecode.functional._real_dft import real_rfft
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 
 _LPadType = int | Literal["none", "steady", "full"]
@@ -237,6 +238,14 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     mpf_frequency_bins : sequence of (float, float) or None
         ``(low, high)`` Hz bands to average the cross-spectrum over.
         If ``None``, all FFT frequency bins are used.
+    portable_matrix_log : bool
+        Use float64 spectral features and discard eigenvalues at or below
+        n_chans times float32 machine epsilon times the strongest eigenvalue across
+        bands in each frame. Log contributions increase linearly from zero to full
+        weight between one and two times this cutoff. This stabilizes raw ONNX
+        inference on flat, low-gain, collinear or periodic signals. Defaults to
+        False to preserve the released featurizer. Set this attribute on a
+        loaded model to opt in.
     mask_max_num_masks : sequence of int
         Max number of SpecAugment masks per dim (order matches
         ``mask_dims``).
@@ -396,6 +405,8 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         chs_info: list[dict] | None = None,
+        *,
+        portable_matrix_log: bool = False,
     ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 2000.0
@@ -424,6 +435,7 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             fs=self.sfreq,
             frequency_bins=mpf_frequency_bins,
         )
+        self.portable_matrix_log = portable_matrix_log
 
         self.specaug = _MaskAug(
             max_num_masks=list(mask_max_num_masks),
@@ -480,6 +492,25 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             else:
                 lo = mid + 1
         self._min_n_times = lo
+
+    @property
+    def portable_matrix_log(self) -> bool:
+        """Whether the featurizer uses the portable numerical rank convention."""
+        return getattr(self.featurizer, "portable_matrix_log", False)
+
+    @portable_matrix_log.setter
+    @torch.jit.unused
+    def portable_matrix_log(self, enabled: bool) -> None:
+        if not isinstance(enabled, bool):
+            raise ValueError("portable_matrix_log must be a bool.")
+        self.featurizer.portable_matrix_log = enabled
+        # Older pickles predate the key in the saved constructor arguments.
+        for config in (
+            getattr(self, "_braindecode_init_kwargs", None),
+            getattr(self, "_hub_mixin_config", None),
+        ):
+            if config is not None:
+                config["portable_matrix_log"] = enabled
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the full pipeline.
@@ -797,7 +828,16 @@ def _cpu_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return eigvals, eigvecs
 
 
-def _onnx_matrix_log(inputs: torch.Tensor) -> torch.Tensor:
+def _portable_log_values(values: torch.Tensor, n_chans: int) -> torch.Tensor:
+    """Map roundoff-scale eigenvalues to zero relative to the frame's spectrum."""
+    # The shared scale across bands also excludes roundoff in unoccupied FFT bins.
+    cutoff = values.amax(dim=(-2, -1), keepdim=True) * (n_chans * 2.0**-23)
+    # Taper the cutoff so roundoff at its boundary cannot switch an entire log term.
+    weight = (values / torch.where(cutoff > 0, cutoff, 1.0) - 1).clamp(0, 1)
+    return weight * torch.where(values > 0, values, 1.0).log()
+
+
+def _onnx_matrix_log(inputs: torch.Tensor, portable: bool) -> torch.Tensor:
     """Diagonalize symmetric matrices with cyclic Jacobi rotations in an ONNX Loop."""
     n = inputs.size(-1)
     x = inputs.double()
@@ -839,7 +879,11 @@ def _onnx_matrix_log(inputs: torch.Tensor) -> torch.Tensor:
         (x.new_zeros((), dtype=torch.long), x, eye.expand_as(x).contiguous()),
     )
     values = x.diagonal(dim1=-2, dim2=-1) * scale.squeeze(-1)
-    logs = torch.where(values > 0, values.log(), 0.0)
+    logs = (
+        _portable_log_values(values, n)
+        if portable
+        else torch.where(values > 0, values.log(), 0.0)
+    )
     return ((vectors * logs.unsqueeze(-2)) @ vectors.mT)[..., :n, :n].to(inputs)
 
 
@@ -858,7 +902,8 @@ class _SPDMatrixLog(nn.Module):
     eigenvalues enough to diverge from the pretrained checkpoints - see
     the paper's `facebookresearch/generic-neuromotor-interface
     <https://github.com/facebookresearch/generic-neuromotor-interface>`_
-    reference code.
+    reference code. The opt-in portable mode uses the numerical rank convention
+    documented on :class:`MetaNeuromotorHand`.
 
     See Also
     --------
@@ -878,12 +923,15 @@ class _SPDMatrixLog(nn.Module):
         self.broadcast_eigvals = Rearrange("... channels -> ... 1 channels")
         self.transpose_eigvecs = Rearrange("... row col -> ... col row")
 
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, portable: bool = False) -> torch.Tensor:
         if not torch.jit.is_scripting() and inputs.device.type == "cpu":
             eigvals, eigvecs = _cpu_eigh(inputs)
         else:
             eigvals, eigvecs = torch.linalg.eigh(inputs)
-        eigvals = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
+        if portable:
+            eigvals = _portable_log_values(eigvals, inputs.size(-1))
+        else:
+            eigvals = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
         return (eigvecs * self.broadcast_eigvals(eigvals)) @ self.transpose_eigvecs(
             eigvecs
         )
@@ -1056,15 +1104,18 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
 
     @torch.jit.unused
     def _onnx_features(self, inputs: torch.Tensor) -> torch.Tensor:
-        warnings.warn(
-            "MetaNeuromotorHand raw ONNX inference can diverge for collinear "
-            "or nearly collinear channels. For eager parity on these signals, run "
-            "model.featurizer in PyTorch and export the remaining layers.",
-            UserWarning,
-            stacklevel=2,
-        )
+        portable = getattr(self, "portable_matrix_log", False)
+        if not portable:
+            warnings.warn(
+                "MetaNeuromotorHand raw ONNX inference can diverge for flat, low-gain, "
+                "periodic or collinear signals. Set portable_matrix_log=True for "
+                "stable raw inference, or run model.featurizer in PyTorch and export "
+                "the remaining layers to preserve the released predictions.",
+                UserWarning,
+                stacklevel=2,
+            )
         # Real-valued STFT, with torchaudio's Hann-window norm (B, C, frames, F).
-        x = spectral_input(inputs)
+        x = spectral_input(inputs, torch.float64 if portable else torch.float32)
         window = self.stft.window.to(x)
         frames = x.unfold(-1, self.n_fft, self.fft_stride) * window
         real, imag = real_rfft(frames)
@@ -1079,19 +1130,20 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
         csd = (power / window_size).square() + (
             (cross - cross.mT) / window_size
         ).square()
-        features = _onnx_matrix_log(self.band_averager(csd))
+        features = _onnx_matrix_log(self.band_averager(csd), portable)
         return self.time_last_layout(features).to(inputs)
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(inputs):
                 return self._onnx_features(inputs)
-        x = self.stft(inputs)
+        portable = getattr(self, "portable_matrix_log", False)
+        x = self.stft(spectral_input(inputs, torch.float64) if portable else inputs)
         x = self.frame(x)
         x = self.frame_layout(x)
         x = self.csd(x)
         x = self.band_averager(x)
-        x = self.spd_log(x)
+        x = self.spd_log(x, portable)
         # STFT to matrix log ran in spectral_input(inputs) (see _ChannelwiseSTFT).
         return self.time_last_layout(x).to(inputs)
 

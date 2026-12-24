@@ -11,6 +11,7 @@ from torch import nn
 
 from braindecode.functional import spectral_input
 from braindecode.functional._real_dft import real_rfft
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules.linear_attention import LinearAttentionTransformer
 from braindecode.modules.quantization import EMACodebook
@@ -313,7 +314,7 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
                 f"samples), got {x.shape[-1]} samples."
             )
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(x):
                 # Match the unpadded, half-overlapping STFT frames in real arithmetic.
                 frames = spectral_input(x).unfold(
                     -1, self.window_size, self.window_size // 2

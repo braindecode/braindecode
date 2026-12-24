@@ -16,7 +16,7 @@ from torch import nn
 from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.functional.functions import _next_fast_len
+from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
 
 # Cache of one-sided DFT cosine/sine bases keyed by (device, n_fft): the TUEG
@@ -584,9 +584,7 @@ class _GConv(nn.Module):
         if not self._kernel_norm_ready:
             norm = torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
             norm = torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
-            exporting = (
-                False if torch.jit.is_scripting() else torch.onnx.is_in_onnx_export()
-            )
+            exporting = _is_onnx_export(x)
             if exporting:
                 # ONNX can read the stale buffer after an in-place update.
                 kernel_norm = norm

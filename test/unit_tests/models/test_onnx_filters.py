@@ -1,10 +1,12 @@
 """Compare ONNX filter responses and model predictions with eager outputs."""
 
+import sys
+
 import pytest
 import torch
 from scipy.signal import lfilter
 
-from braindecode.models import FBCNet, FBLightConvNet, FBMSNet, IFNet
+from braindecode.models import FBCNet, FBLightConvNet, FBMSNet, IFNet, export_onnx
 from braindecode.modules import FilterBankLayer
 from test.unit_tests.models._onnx import check_onnx, requires_onnx_export
 
@@ -68,3 +70,16 @@ def test_onnx_iir_filter_response(phase, order, signal, tmp_path):
         rtol=1e-4,
     )
     check_onnx(layer, signal, tmp_path, probes=[signal, torch.randn_like(signal)])
+
+
+def test_onnx_iir_missing_scan(signal, tmp_path, monkeypatch):
+    layer = FilterBankLayer(
+        n_chans=3,
+        sfreq=200.0,
+        band_filters=[(4, 8)],
+        method="iir",
+        verbose=False,
+    )
+    monkeypatch.setitem(sys.modules, "torch._higher_order_ops.scan", None)
+    with pytest.raises(RuntimeError, match="IIR.*PyTorch.*Scan"):
+        export_onnx(layer, tmp_path / "model.onnx", signal)

@@ -15,6 +15,7 @@ from torch import Tensor, nn
 
 from braindecode.functional import patch_count, spectral_input
 from braindecode.functional._real_dft import real_irfft, real_rfft
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.neurorvq import (
@@ -48,7 +49,7 @@ class _EMAEmbedding(nn.Module):
 
     def initialize(self, vectors: Tensor) -> None:
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(vectors):
                 return
         if bool(self.initted.item()):
             return
@@ -113,7 +114,7 @@ class _EMAVectorQuantizer(nn.Module):
 
         track_usage = self.training or self.statistic_code_usage
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(vectors):
                 track_usage = False
         if track_usage:
             with torch.no_grad():
@@ -691,9 +692,14 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     @staticmethod
     def _log_amplitude(patches: Tensor) -> Tensor:
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
-                real, imag = real_rfft(patches)
+            if _is_onnx_export(patches):
+                # Remove the DC component before matmul to keep basis roundoff
+                # from leaking a constant signal into the other frequencies.
+                centered = patches - patches.mean(dim=-1, keepdim=True)
+                real, imag = real_rfft(centered)
                 magnitude = (real.square() + imag.square()).sqrt()
+                dc = patches.sum(dim=-1, keepdim=True).abs()
+                magnitude = torch.cat((dc, magnitude[..., 1:]), dim=-1)
                 # Real signals have equal magnitudes at positive and negative frequencies.
                 n = patches.shape[-1]
                 bins = torch.arange(n, device=patches.device)
@@ -705,7 +711,7 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     @staticmethod
     def _inverse_spectrum(real: Tensor, imag: Tensor) -> Tensor:
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(real):
                 # The real part of the inverse depends on the Hermitian component
                 # of the full predicted spectrum, including its negative frequencies.
                 n = real.shape[-1]
@@ -742,7 +748,13 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         reconstructed = self._inverse_spectrum(
             spectral_input(rec_amp * rec_cos), spectral_input(rec_amp * rec_sin)
         ).to(patches)
-        target_std, _, _ = self._standardize(patches)
+        # Remove a shared offset before reduction so a near-constant window
+        # does not amplify mean rounding error when divided by the std floor.
+        dims = (1, 2, 3)
+        offset = patches.amin(dims, keepdim=True).clamp_min(0) + patches.amax(
+            dims, keepdim=True
+        ).clamp_max(0)
+        target_std, _, _ = self._standardize(patches - offset)
         # The authors z-score a contiguous (batch, tokens, 1, patch) copy; the
         # reduction order (float rounding) depends on that shape and layout.
         reconstructed_std, _, _ = self._standardize(

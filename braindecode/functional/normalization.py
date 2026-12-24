@@ -2,6 +2,8 @@
 
 import torch
 
+from .functions import _is_onnx_export
+
 
 def zscore(
     x: torch.Tensor,
@@ -129,7 +131,7 @@ def robust_scale(x: torch.Tensor, dim: int = -1, eps: float = 0.0) -> torch.Tens
 def _lower_median(x: torch.Tensor, dim: int) -> torch.Tensor:
     """Keep the reduced dimension even when ONNX lacks a median operator."""
     if not torch.jit.is_scripting():
-        if torch.onnx.is_in_onnx_export():
+        if _is_onnx_export(x):
             index = (x.size(dim) - 1) // 2
             return x.sort(dim=dim).values.narrow(dim, index, 1)
     return x.median(dim=dim, keepdim=True).values

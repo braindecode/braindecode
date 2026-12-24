@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from importlib import import_module
 from typing import Optional
 
 import torch
@@ -15,7 +16,7 @@ from torch.fft import fftfreq
 
 from braindecode.functional import _real_dft, spectral_input
 from braindecode.functional._lfilter import filtfilt, lfilter
-from braindecode.functional.functions import _next_fast_len
+from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 
 
 class FilterBankLayer(nn.Module):
@@ -319,7 +320,7 @@ class FilterBankLayer(nn.Module):
             Filtered output tensor of shape (batch_size, n_bands, n_chans, filtered_time_points).
         """
         if not torch.jit.is_scripting():
-            if torch.onnx.is_in_onnx_export():
+            if _is_onnx_export(x):
                 if self.method_iir:
                     return self._apply_iir_bank_scan(x)
                 return self._apply_fir_bank_direct(x)
@@ -473,6 +474,20 @@ class FilterBankLayer(nn.Module):
         filt64 = spectral_input(filt, torch.float64)
         filtered = lfilter(x64, a64, filt64)
         return filtered.to(x).unsqueeze(1)
+
+    def _check_onnx_export(self) -> None:
+        if not self.method_iir:
+            return
+        message = (
+            "IIR ONNX export requires a PyTorch build with ONNX Scan support. "
+            "Install PyTorch 2.9.1 or newer."
+        )
+        try:
+            scan_module = import_module("torch._higher_order_ops.scan")
+        except ImportError as exc:
+            raise RuntimeError(message) from exc
+        if not callable(getattr(scan_module, "scan", None)):
+            raise RuntimeError(message)
 
     def _apply_iir_bank_scan(self, x: Tensor) -> Tensor:
         """Apply the zero-state IIR recurrence in ONNX Scan with float64 state."""

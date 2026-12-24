@@ -30,6 +30,13 @@ Enhancements
 
 - Add :func:`braindecode.models.export_onnx` for inference. The :ref:`ONNX export guide <onnx_export>`
   describes the configurations tested with ONNX Runtime for all 111 public architectures.
+- :class:`braindecode.models.MetaNeuromotorHand` accepts ``portable_matrix_log=True`` for
+  ONNX inference on flat, weak, periodic or collinear signals. This changes how small
+  eigenvalues contribute to predictions. The released behavior remains the default.
+- :class:`braindecode.models.LUNA` now uses zero phase for unresolved Fourier bins and
+  positive pi near the negative real axis. This can change predictions on signals with
+  ambiguous phase. :class:`braindecode.models.NeuroRVQTokenizer` removes a shared offset
+  before standardizing targets, reducing rounding errors on nearly constant windows.
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).

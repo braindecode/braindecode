@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from einops.layers.torch import Rearrange
 from numpy import arange
 
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 
 
@@ -252,9 +253,7 @@ class SyncNet(EEGModuleMixin, nn.Module):
         res_flat = res_pooled.flatten(1)
 
         # Ensure beta remains non-negative
-        exporting = (
-            False if torch.jit.is_scripting() else torch.onnx.is_in_onnx_export()
-        )
+        exporting = _is_onnx_export(x)
         if not exporting:
             self.beta.data.clamp_(min=0)
 
