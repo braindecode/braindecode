@@ -19,7 +19,7 @@ from skorch.dataset import ValidSplit
 from torch import nn
 from torch.export import ExportedProgram, export
 
-from braindecode import EEGClassifier
+from braindecode import EEGClassifier, models
 from braindecode.models import (
     BBL,
     EEGPT,
@@ -48,11 +48,14 @@ from braindecode.models.util import (
     models_mandatory_parameters,
 )
 from test.unit_tests.models._fixtures import (
+    _architecture_kwargs,
     _get_possible_signal_params,
+    _summary_rows,
     default_signal_params,
     non_classification_models,
 )
 from test.unit_tests.models._fixtures import _get_signal_params as get_sp
+from test.unit_tests.models._onnx import check_onnx, prepare_onnx_case
 from test.unit_tests.models.test_model_contract import _record
 
 rng = np.random.default_rng(12)
@@ -70,10 +73,66 @@ def model(request):
     """Instantiated model."""
     name, req, sig_params = request.param
     sp = get_sp(sig_params, req)
-    model = all_models_dict[name](**sp)
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        model = all_models_dict[name](**sp)
 
     model.eval()
     return model
+
+
+_ONNX_EXTRAS = {
+    "HybridNet": lambda: models.HybridNet(n_chans=3, n_outputs=2, n_times=1000),
+    "TCN": lambda: models.TCN(n_chans=3, n_outputs=2),
+}
+
+
+def test_onnx_catalog():
+    registered = set(_MODEL_CASES)
+    public = {
+        name
+        for name in models.__all__
+        if inspect.isclass(cls := getattr(models, name))
+        and cls is not models.EEGModuleMixin
+        and issubclass(cls, nn.Module)
+    }
+    assert len(registered) == len(models_mandatory_parameters)
+    assert registered == set(models_dict) == set(_summary_rows())
+    assert registered.isdisjoint(_ONNX_EXTRAS)
+    assert public == registered | set(_ONNX_EXTRAS)
+
+
+def test_model_onnx(model, tmp_path, request):
+    name = type(model).__name__
+    sp = get_sp(_MODEL_CASES[name][1])
+    # Older Dynamo exporters specialize the LSTM batch dimension to one.
+    batch = (
+        1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
+    )
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        x = torch.randn(batch, sp["n_chans"], sp["n_times"])
+        prepared = prepare_onnx_case(model.eval(), torch.randn_like(x))
+        options = {"optimize": False} if name == "VEMG2Pose" else {}
+        probes = [torch.randn_like(x), torch.randn_like(x)]
+        if name == "LUNA":
+            alternating = -torch.ones_like(x)
+            alternating[..., 1::2] = 1
+            probes.extend([-torch.ones_like(x), alternating])
+        report = check_onnx(
+            prepared, x, tmp_path, external_data=True, probes=probes, **options
+        )
+        report["architecture_kwargs"] = _architecture_kwargs(name)
+        request.node.user_properties.extend(report.items())
+
+
+@pytest.mark.parametrize("model_name", _ONNX_EXTRAS)
+def test_public_module_onnx(model_name, tmp_path, request):
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        model = _ONNX_EXTRAS[model_name]().eval()
+        report = check_onnx(model, torch.randn(2, 3, 1000), tmp_path)
+        request.node.user_properties.extend(report.items())
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):

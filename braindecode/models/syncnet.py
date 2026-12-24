@@ -245,7 +245,11 @@ class SyncNet(EEGModuleMixin, nn.Module):
         res_flat = res_pooled.flatten(1)
 
         # Ensure beta remains non-negative
-        self.beta.data.clamp_(min=0)
+        exporting = (
+            False if torch.jit.is_scripting() else torch.onnx.is_in_onnx_export()
+        )
+        if not exporting:
+            self.beta.data.clamp_(min=0)
 
         # Apply activation
         out = self.activation(res_flat)

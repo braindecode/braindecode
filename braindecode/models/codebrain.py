@@ -620,10 +620,10 @@ class _GConv(nn.Module):
             # spectral_input(x) dtype: x's, at least float32 (the reference's .float()).
             x_in = spectral_input(x)
             kernel_freq = torch.fft.rfft(kernel.roll(start, -1).to(x_in), n=n_fft)
-            # x_freq: (batch, d_model, freq_bins)
-            x_freq = torch.fft.rfft(x_in, n=n_fft)
+            # x_freq: (batch, 1, d_model, freq_bins)
+            x_freq = torch.fft.rfft(x_in.unsqueeze(1), n=n_fft)
             # out_freq: (batch, channels, d_model, freq_bins)
-            out_freq = torch.einsum("bhl,chl->bchl", x_freq, kernel_freq)
+            out_freq = x_freq * kernel_freq
             # out: (batch, channels, d_model, seq_len)
             out = torch.fft.irfft(out_freq, n=n_fft)[..., start : start + seq_len].to(x)
 

@@ -407,6 +407,22 @@ class _ButterworthLowpass(nn.Module):
             dtype=torch.float64,
         )
         omega = 2 * torch.pi * frequency_indices / n_times
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                # Evaluate the squared response without complex exp (delays, bins).
+                delays = torch.arange(
+                    self.a_coeffs.numel(), device=x_in.device, dtype=omega.dtype
+                )
+                angles = delays[:, None] * omega
+                cosine, sine = angles.cos(), angles.sin()
+                b, a = self.b_coeffs.to(omega), self.a_coeffs.to(omega)
+                response = ((b @ cosine).square() + (b @ sine).square()) / (
+                    (a @ cosine).square() + (a @ sine).square()
+                )
+                spectrum = torch.fft.rfft(x_in, dim=-1)
+                return torch.fft.irfft(
+                    spectrum * response.to(spectrum), n=n_times, dim=-1
+                ).to(x)
         negative_imaginary_omega = -1j * omega
         unit_delay = torch.exp(negative_imaginary_omega)
 

@@ -688,9 +688,28 @@ class _FrequencyFeatureEmbedder(nn.Module):
             S = T // self.patch_size
         x = x.view(B, C, S, self.patch_size)
 
-        freq_representation = fft.rfft(
-            spectral_input(x), dim=-1
-        )  # (B, C, num_patches, patch_size // 2 + 1)
+        x_in = spectral_input(x)
+        exporting = (
+            False if torch.jit.is_scripting() else torch.onnx.is_in_onnx_export()
+        )
+        if exporting:
+            # Remove DC and Nyquist patterns before DFT to avoid arbitrary phases
+            # from roundoff in otherwise silent bins of constant or alternating data.
+            if self.patch_size % 2 == 0:
+                even = torch.arange(self.patch_size, device=x.device) % 2 == 0
+                offset = torch.where(even, x_in[..., -2:-1], x_in[..., -1:])
+            else:
+                offset = x_in[..., -1:]
+            freq_representation = fft.rfft(x_in - offset, dim=-1)
+            real = freq_representation.real.clone()
+            real[..., 0] = x_in.sum(dim=-1)
+            if self.patch_size % 2 == 0:
+                real[..., -1] = x_in[..., ::2].sum(dim=-1) - x_in[..., 1::2].sum(dim=-1)
+            freq_representation = torch.complex(real, freq_representation.imag)
+        else:
+            freq_representation = fft.rfft(
+                x_in, dim=-1
+            )  # (B, C, S, patch_size // 2 + 1)
         # DC and Nyquist bins are real: drop GPU rounding noise that flips
         # their phase between pi and -pi.
         imag = freq_representation.imag.clone()
@@ -718,6 +737,9 @@ class _FrequencyFeatureEmbedder(nn.Module):
             )
         else:
             phase = torch.angle(freq_representation)
+        if exporting:
+            # ONNX atan2 can choose -pi on the negative real axis.
+            phase = torch.where(imag == 0, freq_representation.real.angle(), phase)
 
         # Concatenate magnitude and phase along the frequency axis (last dimension)
         freq_features = torch.cat((magnitude, phase), dim=-1).to(x)

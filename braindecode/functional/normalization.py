@@ -124,3 +124,12 @@ def robust_scale(x: torch.Tensor, dim: int = -1, eps: float = 0.0) -> torch.Tens
     centered = (x * factor - origin - median).masked_fill(missing, 0.0)
     scaled = centered / torch.where(iqr <= eps * factor, factor, iqr)
     return scaled.masked_fill(missing, float("nan")).movedim(-1, dim).to(dtype)
+
+
+def _lower_median(x: torch.Tensor, dim: int) -> torch.Tensor:
+    """Keep the reduced dimension even when ONNX lacks a median operator."""
+    if not torch.jit.is_scripting():
+        if torch.onnx.is_in_onnx_export():
+            index = (x.size(dim) - 1) // 2
+            return x.sort(dim=dim).values.narrow(dim, index, 1)
+    return x.median(dim=dim, keepdim=True).values
