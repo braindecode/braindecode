@@ -50,6 +50,17 @@ from braindecode.datautil.serialization import (
 )
 
 
+def _same_value(a, b):
+    """Compare like ``a == b``, but allow arrays, also nested in containers."""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return np.array_equal(a, b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_value(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and type(a) is type(b):
+        return len(a) == len(b) and all(map(_same_value, a, b))
+    return a is b or a == b
+
+
 class Preprocessor(object):
     """Preprocessor for an MNE Raw or Epochs object.
 
@@ -237,14 +248,12 @@ class Preprocessor(object):
                 if isinstance(a, partial) and isinstance(b, partial):
                     return (
                         a.func == b.func
-                        and a.args == b.args
-                        and a.keywords == b.keywords
+                        and _same_value(a.args, b.args)
+                        and _same_value(a.keywords, b.keywords)
                     )
                 return a == b
             return a.__module__ == b.__module__ and a.__name__ == b.__name__
-        if isinstance(a, np.ndarray):
-            return np.array_equal(a, b)
-        return a == b
+        return _same_value(a, b)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Preprocessor):
