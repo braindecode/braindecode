@@ -1225,6 +1225,9 @@ Code health
 Bugs
 ====
 
+- Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
+  arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
+
 - :func:`braindecode.visualization.plot_confusion_matrix` with ``with_f1_score=True`` shows an F1 score of 0 for a class
   without correct predictions, for example one that is never predicted, instead of ``nan`` (by `Ranjan Sharma`_).
 

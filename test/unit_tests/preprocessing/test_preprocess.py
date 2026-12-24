@@ -214,6 +214,39 @@ def test_callable_without_name_serialization_refuses_deserialize():
         assert Preprocessor(partial(multiply, 2)) != Preprocessor(partial(multiply, 3))
 
 
+@pytest.mark.parametrize(
+    "value, other, equal",
+    [
+        (np.array([1.0, 2.0]), np.array([1.0, 2.0]), True),
+        (np.array([1.0, 2.0]), np.array([1.0, 3.0]), False),
+        (np.array([1.0, 1.0]), np.ones(3), False),
+        (np.array([1.0, 1.0]), 1.0, False),
+        (np.array([1.0, 2.0]), None, False),
+        (None, np.array([1.0, 2.0]), False),
+        (np.nan, np.nan, True),
+        (nan := np.array([np.nan]), nan, True),
+        ({"a": [np.ones(2)]}, {"a": [np.ones(2)]}, True),
+        ({"a": [np.ones(2)]}, {"a": [np.zeros(2)]}, False),
+        ({"a": np.ones(2)}, {"b": np.ones(2)}, False),
+        ({"a": 1}, None, False),
+        (None, {"a": 1}, False),
+        ([np.ones(2)], [np.ones(2), np.ones(2)], False),
+        ([np.ones(2)], (np.ones(2),), False),
+    ],
+)
+def test_equality_with_array_arguments(value, other, equal):
+    assert (Preprocessor(multiply, x=value) == Preprocessor(multiply, x=other)) is equal
+    with pytest.warns(UserWarning, match="cannot be saved"):
+        assert (
+            Preprocessor(partial(multiply, value))
+            == Preprocessor(partial(multiply, other))
+        ) is equal
+        assert (
+            Preprocessor(partial(multiply, x=value))
+            == Preprocessor(partial(multiply, x=other))
+        ) is equal
+
+
 def test_preprocess_windows_callable_on_array(windows_concat_ds):
     # Case tested in test_zscore_windows
     pass
