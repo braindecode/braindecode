@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections import OrderedDict
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,7 @@ from einops.layers.torch import Rearrange
 from torch import nn
 
 from braindecode.functional import spectral_input
+from braindecode.functional._real_dft import real_rfft
 from braindecode.models.base import EEGModuleMixin
 
 _LPadType = int | Literal["none", "steady", "full"]
@@ -795,6 +797,52 @@ def _cpu_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return eigvals, eigvecs
 
 
+def _onnx_matrix_log(inputs: torch.Tensor) -> torch.Tensor:
+    """Diagonalize symmetric matrices with cyclic Jacobi rotations in an ONNX Loop."""
+    n = inputs.size(-1)
+    x = inputs.double()
+    if n % 2:
+        x = F.pad(x, (0, 1, 0, 1))
+    # Set a relative stopping criterion per matrix, including silent frames.
+    scale = x.abs().amax(dim=(-2, -1), keepdim=True)
+    scale = torch.where(scale == 0, 1.0, scale)
+    x = (x / scale).contiguous()
+    size = x.size(-1)
+    eye = torch.eye(size, dtype=x.dtype, device=x.device)
+    # Opposite columns form independent pairs. Cycling all but the first
+    # column visits every pair in size - 1 rounds.
+    cycle = torch.tensor([0, size - 1, *range(1, size - 1)], device=x.device)
+    off_diag = 1 - eye
+
+    def unfinished(step, matrix, vectors):
+        residual = (matrix * off_diag).abs().amax(dim=tuple(range(matrix.ndim)))
+        return (residual > size * torch.finfo(x.dtype).eps) & (
+            step < max(8, size) * (size - 1)
+        )
+
+    def rotate(step, matrix, vectors):
+        diag = matrix.diagonal(dim1=-2, dim2=-1)
+        delta = (diag.flip(-1) - diag)[..., : size // 2] / 2
+        b = matrix.flip(-1).diagonal(dim1=-2, dim2=-1)[..., : size // 2]
+        # The smaller tangent avoids cancellation and leaves orthogonal axes intact.
+        tau = delta / torch.where(b == 0, 1.0, b)
+        t = torch.where(tau < 0, -1.0, 1.0) / (tau.abs() + (1 + tau.square()).sqrt())
+        t = torch.where(b == 0, 0.0, t)
+        t = torch.cat((t, -t.flip(-1)), dim=-1).unsqueeze(-1)
+        rotation = (eye + t * eye.flip(-1)) * (1 + t.square()).rsqrt()
+        rotation = rotation.index_select(-1, cycle)
+        return step + 1, rotation.mT @ matrix @ rotation, vectors @ rotation
+
+    _, x, vectors = torch.while_loop(
+        unfinished,
+        rotate,
+        (x.new_zeros((), dtype=torch.long), x, eye.expand_as(x).contiguous()),
+    )
+    values = x.diagonal(dim1=-2, dim2=-1) * scale.squeeze(-1)
+    logs = torch.where(values > 0, values.log(), 0.0)
+    return ((vectors * logs.unsqueeze(-2)) @ vectors.mT)[..., :n, :n].to(inputs)
+
+
 class _SPDMatrixLog(nn.Module):
     """SPD matrix logarithm via eigendecomposition (Log-Euclidean framework).
 
@@ -1006,7 +1054,38 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
             "batch freqs channels1 channels2 time"
         )
 
+    @torch.jit.unused
+    def _onnx_features(self, inputs: torch.Tensor) -> torch.Tensor:
+        warnings.warn(
+            "MetaNeuromotorHand raw ONNX inference can diverge for collinear "
+            "or nearly collinear channels. For eager parity on these signals, run "
+            "model.featurizer in PyTorch and export the remaining layers.",
+            UserWarning,
+            stacklevel=2,
+        )
+        # Real-valued STFT, with torchaudio's Hann-window norm (B, C, frames, F).
+        x = spectral_input(inputs)
+        window = self.stft.window.to(x)
+        frames = x.unfold(-1, self.n_fft, self.fft_stride) * window
+        real, imag = real_rfft(frames)
+        window_norm = torch.linalg.vector_norm(window)
+        # Slice both components into (B, MPF time, frequency, C, window).
+        real = self.frame_layout(self.frame(real.mT / window_norm))
+        imag = self.frame_layout(self.frame(imag.mT / window_norm))
+        # Squared magnitude of the normalized complex cross-spectral density.
+        power = real @ real.mT + imag @ imag.mT
+        cross = imag @ real.mT
+        window_size = real.size(-1)
+        csd = (power / window_size).square() + (
+            (cross - cross.mT) / window_size
+        ).square()
+        features = _onnx_matrix_log(self.band_averager(csd))
+        return self.time_last_layout(features).to(inputs)
+
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                return self._onnx_features(inputs)
         x = self.stft(inputs)
         x = self.frame(x)
         x = self.frame_layout(x)
