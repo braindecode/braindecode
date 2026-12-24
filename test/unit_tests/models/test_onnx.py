@@ -92,6 +92,15 @@ def test_export_onnx_save_failure_preserves_previous_file(
     assert list(tmp_path.iterdir()) == [path]
 
 
+def test_export_onnx_rejects_exporter_destination(model, tmp_path):
+    path = tmp_path / "model.onnx"
+    path.write_bytes(b"previous")
+    with pytest.raises(ValueError, match="use path"):
+        models.export_onnx(model, path, f=path)
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_export_onnx_needs_example(tmp_path):
     with pytest.raises(ValueError, match="example_input"):
         models.export_onnx(models.TCN(n_chans=3, n_outputs=2), tmp_path / "model.onnx")

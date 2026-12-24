@@ -177,7 +177,6 @@ interface for all EEG models and can derive variable names when needed.
     :toctree: generated/
 
      EEGModuleMixin
-     export_onnx
 
 :py:mod:`braindecode.models`:
 
@@ -296,6 +295,7 @@ interface for all EEG models and can derive variable names when needed.
      USleep
      VEMG2Pose
      ZUNA
+     export_onnx
 
 DIVER-1 recording metadata
 ==========================

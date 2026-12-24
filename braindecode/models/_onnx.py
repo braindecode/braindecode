@@ -44,6 +44,8 @@ def export_onnx(
     -----
     Install the exporter dependencies with ``pip install onnx onnxscript``.
     """
+    if "f" in kwargs:
+        raise ValueError("For the export destination, use path instead of f.")
     if not kwargs.pop("dynamo", True):
         raise ValueError("export_onnx requires the Dynamo exporter (dynamo=True).")
 
