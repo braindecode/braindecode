@@ -295,7 +295,32 @@ interface for all EEG models and can derive variable names when needed.
      USleep
      VEMG2Pose
      ZUNA
-     export_onnx
+
+.. _onnx_export:
+
+Export a model to ONNX
+======================
+
+Use PyTorch 2.11 or later for the full catalog. Install the exporter with ``pip install
+onnx onnxscript`` and add ``onnxruntime`` to run the saved graph.
+
+.. code-block:: python
+
+    from braindecode.models import EEGNet, export_onnx
+
+    model = EEGNet(n_chans=3, n_times=1000, n_outputs=2)
+    export_onnx(model, "eegnet.onnx")
+
+Shapes are fixed by default. After ``adapt_input``, pass a representative
+``example_input``. Initialize codebooks and fit GCNsNet's graph and classifier before
+export. For flat or collinear signals, MetaNeuromotorHand offers
+``model.portable_matrix_log = True``. This can change predictions, so compare the saved
+graph with PyTorch on your own signals.
+
+.. autosummary::
+    :toctree: generated/
+
+    export_onnx
 
 DIVER-1 recording metadata
 ==========================
