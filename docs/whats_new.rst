@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
+  (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
@@ -1228,6 +1230,9 @@ Bugs
 
 - :func:`braindecode.visualization.plot_confusion_matrix` with ``with_f1_score=True`` shows an F1 score of 0 for a class
   without correct predictions, for example one that is never predicted, instead of ``nan`` (by `Ranjan Sharma`_).
+
+- :func:`braindecode.visualization.plot_confusion_matrix` accepts every matplotlib colormap. ``viridis``, ``jet`` and about
+  half of the others raised an error (by `Ranjan Sharma`_).
 
 - Skip ``torch.jit.script`` and ``torch.jit.trace`` test checks on PyTorch 2.16+ where those TorchScript entrypoints were removed (by `Bruno Aristimunha`_).
 
