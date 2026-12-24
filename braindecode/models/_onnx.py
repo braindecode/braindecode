@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from importlib import import_module
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -43,20 +45,31 @@ def export_onnx(
     Notes
     -----
     Install the exporter dependencies with ``pip install onnx onnxscript``.
+    Fit data-dependent graphs and initialize codebooks before exporting.
     """
     if "f" in kwargs:
         raise ValueError("For the export destination, use path instead of f.")
     if not kwargs.pop("dynamo", True):
         raise ValueError("export_onnx requires the Dynamo exporter (dynamo=True).")
 
+    for module in model.modules():
+        check_ready = getattr(module, "_check_onnx_export", None)
+        if check_ready is not None:
+            check_ready()
+
     if example_input is None:
         try:
             shape = getattr(model, "input_shape", None)
         except ValueError:
             shape = None
-        ref = next((p for p in model.parameters() if p.is_floating_point()), None)
-        if ref is None:
-            ref = next((b for b in model.buffers() if b.is_floating_point()), None)
+        ref = next(
+            (
+                t
+                for t in chain(model.parameters(), model.buffers())
+                if t.dtype.is_floating_point
+            ),
+            None,
+        )
         if shape is None or ref is None or getattr(model, "_adapt_config", None):
             raise ValueError(
                 "Provide example_input when the signal cannot be inferred."
@@ -66,7 +79,6 @@ def export_onnx(
     kwargs.setdefault("opset_version", 18)
     external_data = kwargs.pop("external_data", False)
     path = Path(path)
-    modes = {module: module.training for module in model.modules()}
     device = example_input.device
     rng = (
         torch.random.fork_rng(devices=[])
@@ -82,6 +94,13 @@ def export_onnx(
                 "ONNX export requires `pip install onnx onnxscript`."
             ) from exc
 
+        # A shape-only lazy layer is materialized on an isolated copy.
+        lazy = any(
+            nn.parameter.is_lazy(t) for t in chain(model.parameters(), model.buffers())
+        )
+        if lazy:
+            model = deepcopy(model)
+        modes = {module: module.training for module in model.modules()}
         try:
             model.eval()
             example = (
@@ -89,6 +108,8 @@ def export_onnx(
                 .clone()
                 .requires_grad_(example_input.requires_grad)
             )
+            if lazy:
+                model(example.detach().clone(), **(kwargs.get("kwargs") or {}))
             program = torch.onnx.export(model, (example,), dynamo=True, **kwargs)
         finally:
             for module, training in modes.items():

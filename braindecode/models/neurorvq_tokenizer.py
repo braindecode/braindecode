@@ -14,6 +14,7 @@ import torch.nn.functional as F
 from torch import Tensor, nn
 
 from braindecode.functional import patch_count, spectral_input
+from braindecode.functional._real_dft import real_irfft, real_rfft
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.neurorvq import (
@@ -39,7 +40,16 @@ class _EMAEmbedding(nn.Module):
         self.embed_avg = nn.Parameter(weights.clone(), requires_grad=False)
         self.register_buffer("initted", torch.tensor([0.0]))
 
+    def _check_onnx_export(self) -> None:
+        if not bool(self.initted.item()):
+            raise ValueError(
+                "Initialize the NeuroRVQTokenizer codebook with representative data or load a fitted checkpoint before ONNX export."
+            )
+
     def initialize(self, vectors: Tensor) -> None:
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                return
         if bool(self.initted.item()):
             return
         # ``with``, not ``@torch.no_grad()``: TorchScript resolves a decorated
@@ -101,7 +111,11 @@ class _EMAVectorQuantizer(nn.Module):
         indices = self._indices(vectors)
         quantized = F.embedding(indices, self.embedding.weight.to(z.dtype)).view_as(z)
 
-        if self.training or self.statistic_code_usage:
+        track_usage = self.training or self.statistic_code_usage
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                track_usage = False
+        if track_usage:
             with torch.no_grad():
                 weight = self.embedding.weight
                 # Per-code counts and sums by index_add_ (at least float32: exact
@@ -674,12 +688,39 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         std = torch.sqrt(x.var(dim=(1, 2, 3), keepdim=True).clamp_min(1e-8))
         return (x - mean) / std, mean, std
 
+    @staticmethod
+    def _log_amplitude(patches: Tensor) -> Tensor:
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                real, imag = real_rfft(patches)
+                magnitude = (real.square() + imag.square()).sqrt()
+                # Real signals have equal magnitudes at positive and negative frequencies.
+                n = patches.shape[-1]
+                bins = torch.arange(n, device=patches.device)
+                return torch.log1p(
+                    magnitude.index_select(-1, torch.minimum(bins, n - bins))
+                )
+        return torch.log1p(torch.fft.fft(patches, dim=-1).abs())
+
+    @staticmethod
+    def _inverse_spectrum(real: Tensor, imag: Tensor) -> Tensor:
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                # The real part of the inverse depends on the Hermitian component
+                # of the full predicted spectrum, including its negative frequencies.
+                n = real.shape[-1]
+                bins = torch.arange(n // 2 + 1, device=real.device)
+                mirrors = (-bins) % n
+                real = (real[..., : n // 2 + 1] + real.index_select(-1, mirrors)) / 2
+                imag = (imag[..., : n // 2 + 1] - imag.index_select(-1, mirrors)) / 2
+                return real_irfft(real, imag, n=n)
+        return torch.fft.ifft(torch.complex(real, imag), dim=-1).real
+
     def forward(self, x: Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Return the per-window z-scored target and reconstruction."""
         patches = self._patches(x)
         time, spatial = self._embedding_indices(x.device, patches.shape[2])
-        spectrum = torch.fft.fft(spectral_input(patches), dim=-1)
-        amplitude = torch.log1p(spectrum.abs()).to(patches)
+        amplitude = self._log_amplitude(spectral_input(patches)).to(patches)
         amplitude, amp_mean, amp_std = self._standardize(amplitude)
         quantized, _ = self._encode(patches, time, spatial)
         q1, q2, q3, q4 = quantized
@@ -698,12 +739,9 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         # Undo the log-amplitude standardization, then invert the patch FFT
         # from the amplitude and the predicted phase (cos, sin).
         rec_amp = torch.expm1(rec_amp.reshape_as(patches) * amp_std + amp_mean)
-        reconstructed = torch.fft.ifft(
-            torch.complex(
-                spectral_input(rec_amp * rec_cos), spectral_input(rec_amp * rec_sin)
-            ),
-            dim=-1,
-        ).real.to(patches)
+        reconstructed = self._inverse_spectrum(
+            spectral_input(rec_amp * rec_cos), spectral_input(rec_amp * rec_sin)
+        ).to(patches)
         target_std, _, _ = self._standardize(patches)
         # The authors z-score a contiguous (batch, tokens, 1, patch) copy; the
         # reduction order (float rounding) depends on that shape and layout.

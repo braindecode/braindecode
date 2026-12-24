@@ -144,3 +144,151 @@ def test_export_onnx_roundtrip(model, tmp_path):
     from test.unit_tests.models._onnx import check_onnx
 
     check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
+
+
+def _onnx_model_case(name):
+    from braindecode.models.util import models_mandatory_parameters
+    from test.unit_tests.models._fixtures import _build_case
+
+    torch.manual_seed(42)
+    _, required, signal = next(p for p in models_mandatory_parameters if p[0] == name)
+    small_brain = dict(
+        sfreq=256.0,
+        n_times=256,
+        n_neuro=3,
+        n_filters=8,
+        emb_dim=16,
+        codebook_dim=16,
+        codebook_size=32,
+        num_quantizers=2,
+    )
+    overrides = {
+        "GCNsNet": dict(n_times=32),
+        "BrainTokenizer": small_brain,
+        "BrainOmni": small_brain | dict(lm_dim=16, num_heads=4, depth=2),
+        "NeuroRVQTokenizer": dict(
+            encoder_depth=1,
+            decoder_depth=1,
+            out_chans=4,
+            n_code=16,
+            code_dim=16,
+            num_quantizers=2,
+            statistic_code_usage=True,
+        ),
+        "TFMTokenizer": dict(
+            n_times=500,
+            embed_dim=16,
+            codebook_size=32,
+            freq_encoder_depth=1,
+            temporal_encoder_depth=1,
+            decoder_depth=1,
+        ),
+    }
+    assert signal is None or isinstance(signal, dict)
+    return _build_case(name, required, (signal or {}) | overrides[name])
+
+
+@pytest.mark.parametrize(
+    "name", ["GCNsNet", "BrainTokenizer", "BrainOmni", "NeuroRVQTokenizer"]
+)
+@pytest.mark.parametrize("infer_input", [False, True], ids=["example", "inferred"])
+def test_onnx_cold_state(name, infer_input, tmp_path):
+    model, x = _onnx_model_case(name)
+    is_lazy = torch.nn.parameter.is_lazy
+    path = tmp_path / "model.onnx"
+    lazy = [key for key, p in model.named_parameters() if is_lazy(p)]
+    before = {key: t.clone() for key, t in model.state_dict().items() if not is_lazy(t)}
+    rng = torch.get_rng_state()
+    with pytest.raises(ValueError, match="fit_graph|initialize|checkpoint"):
+        models.export_onnx(model, path, None if infer_input else x)
+    assert not path.exists()
+    assert torch.equal(torch.get_rng_state(), rng)
+    assert [key for key, p in model.named_parameters() if is_lazy(p)] == lazy
+    state = model.state_dict()
+    assert set(state) == set(before) | set(lazy)
+    for key, tensor in before.items():
+        assert torch.equal(state[key], tensor)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["GCNsNet", "BrainTokenizer", "BrainOmni", "NeuroRVQTokenizer", "TFMTokenizer"],
+)
+@pytest.mark.parametrize("fail_save", [False, True], ids=["saved", "failed"])
+def test_onnx_fitted_state(name, fail_save, tmp_path, monkeypatch):
+    from test.unit_tests.models._onnx import check_onnx
+
+    model, x = _onnx_model_case(name)
+    fit = torch.randn(128, *x.shape[1:])
+    with torch.no_grad():
+        if name == "GCNsNet":
+            model.fit_graph(fit)
+        if name != "TFMTokenizer":
+            model(fit)
+    before = deepcopy(model.state_dict())
+    rng = torch.get_rng_state()
+    path = tmp_path / "model.onnx"
+    if fail_save:
+
+        def fail(*args, **kwargs):
+            raise RuntimeError("injected save failure")
+
+        monkeypatch.setattr(torch.onnx.ONNXProgram, "save", fail)
+        with pytest.raises(RuntimeError, match="injected save failure"):
+            models.export_onnx(model, path, x)
+    else:
+        program = models.export_onnx(model, path, x)
+    assert path.exists() != fail_save
+    torch.testing.assert_close(model.state_dict(), before, atol=0, rtol=0)
+    assert torch.equal(torch.get_rng_state(), rng)
+
+    if name == "NeuroRVQTokenizer" and not fail_save:
+        captured = program.exported_program.module()
+        captured_before = deepcopy(captured.state_dict())
+        with torch.no_grad():
+            captured(x)
+        torch.testing.assert_close(
+            captured.state_dict(), captured_before, atol=0, rtol=0
+        )
+        with torch.no_grad():
+            target, reconstruction = model(x)
+        assert target.shape == reconstruction.shape
+        check_onnx(model, x, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "name", ["BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"]
+)
+def test_onnx_tokenize(name, tmp_path):
+    from test.unit_tests.models._fixtures import _tensor_leaves
+    from test.unit_tests.models._onnx import check_onnx
+
+    class Tokenization(torch.nn.Module):
+        def __init__(self, model):
+            super().__init__()
+            self.model = model
+
+        def forward(self, x):
+            return self.model.tokenize(x)
+
+    model, x = _onnx_model_case(name)
+    with torch.no_grad():
+        if name != "TFMTokenizer":
+            model.tokenize(torch.randn(128, *x.shape[1:]))
+        wrapper = Tokenization(model).eval()
+        assert any(t.dtype == torch.long for t in _tensor_leaves(wrapper(x)))
+    check_onnx(wrapper, x, tmp_path)
+
+
+def test_onnx_fitted_state_keeps_shape_only_lazy_parameters(tmp_path):
+    model, x = _onnx_model_case("GCNsNet")
+    model.fit_graph(torch.randn_like(x))
+    is_lazy = torch.nn.parameter.is_lazy
+    lazy = [name for name, p in model.named_parameters() if is_lazy(p)]
+    assert lazy
+    rng = torch.get_rng_state()
+    path = tmp_path / "model.onnx"
+    models.export_onnx(model, path, x)
+    assert path.is_file()
+    assert [name for name, p in model.named_parameters() if is_lazy(p)] == lazy
+    assert torch.equal(torch.get_rng_state(), rng)

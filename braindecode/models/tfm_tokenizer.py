@@ -10,6 +10,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from braindecode.functional import spectral_input
+from braindecode.functional._real_dft import real_rfft
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules.linear_attention import LinearAttentionTransformer
 from braindecode.modules.quantization import EMACodebook
@@ -176,6 +177,7 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
 
     _time_axis = "free"
     _channel_axis = "free"
+    stft_window: torch.Tensor
 
     def __init__(
         self,
@@ -310,6 +312,16 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
                 f"Input must contain at least one second ({self.window_size} "
                 f"samples), got {x.shape[-1]} samples."
             )
+        if not torch.jit.is_scripting():
+            if torch.onnx.is_in_onnx_export():
+                # Match the unpadded, half-overlapping STFT frames in real arithmetic.
+                frames = spectral_input(x).unfold(
+                    -1, self.window_size, self.window_size // 2
+                )
+                real, imag = real_rfft(frames * self.stft_window.to(frames))
+                magnitude = (real.square() + imag.square()).sqrt()
+                return magnitude[..., : self.n_freqs].transpose(-1, -2).to(x)
+
         batch_size, n_chans, n_times = x.shape
         signal = spectral_input(x.reshape(batch_size * n_chans, n_times))
         spectrogram = torch.stft(
