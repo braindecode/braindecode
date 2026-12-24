@@ -70,6 +70,7 @@ if TYPE_CHECKING:
     from .ifnet import IFNet
     from .jung_mae import JungMAE
     from .labram import Labram
+    from .lfads import LFADS
     from .luna import LUNA
     from .mapa import MAPA
     from .medformer import MEDFormer
@@ -81,6 +82,7 @@ if TYPE_CHECKING:
     from .msvtnet import MSVTNet
     from .mtrenirs import MtReNIRS
     from .mvpformer import MVPFormer
+    from .ndt import NDT
     from .neuropose import NeuroPose
     from .neurorvq import NeuroRVQ
     from .neurorvq_tokenizer import NeuroRVQTokenizer

@@ -52,6 +52,9 @@ non_classification_models = [
     "SeizureTransformer",
     # forward returns (batch, n_outputs, n_patches), one logit per second.
     "DeepSOZ",
+    # Log firing rates per bin (batch, n_outputs, n_times), not class logits.
+    "LFADS",
+    "NDT",
 ]
 
 # Head-frame positions in metres for the default synthetic EEG input, inlined

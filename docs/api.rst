@@ -246,6 +246,7 @@ interface for all EEG models and can derive variable names when needed.
      IFNet
      JungMAE
      Labram
+     LFADS
      LUNA
      MAPA
      MEDFormer
@@ -257,6 +258,7 @@ interface for all EEG models and can derive variable names when needed.
      MSVTNet
      MtReNIRS
      MVPFormer
+     NDT
      NeuroPose
      NeuroRVQ
      NeuroRVQTokenizer

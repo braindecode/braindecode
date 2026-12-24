@@ -23,6 +23,7 @@ from braindecode import EEGClassifier
 from braindecode.models import (
     BBL,
     EEGPT,
+    LFADS,
     MAPA,
     MEGXL,
     REVE,
@@ -248,6 +249,7 @@ def test_model_has_activation_parameter(model_class):
         EEGMiner,
         REVE,
         EEGPT,
+        LFADS,  # GRUs with fixed sigmoid/tanh gates, as the reference
     ]:
         pytest.skip(f"Skipping {model_class} as not activation layer")
     # Get the __init__ method of the class
