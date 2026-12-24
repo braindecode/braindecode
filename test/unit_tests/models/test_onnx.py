@@ -20,8 +20,10 @@ from test.unit_tests.models._fixtures import (
     _tensor_leaves,
 )
 from test.unit_tests.models._onnx import (
+    NEEDS_FIT,
     assert_outputs,
     check_onnx,
+    load_onnx,
     prepare_onnx_case,
     requires_onnx_export,
 )
@@ -53,9 +55,17 @@ def test_export_onnx_inferred_input(model, tmp_path):
     assert list(tmp_path.iterdir()) == [path]
 
 
-def test_export_onnx_failure_restores_state(model, tmp_path, monkeypatch):
+@pytest.fixture
+def previous_graph(tmp_path):
+    """A failed export must leave the original file and no temporary weights."""
     path = tmp_path / "model.onnx"
     path.write_bytes(b"previous")
+    yield path
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_export_onnx_failure_restores_state(model, previous_graph, monkeypatch):
     x = torch.randn(2, 3, 1000)
     original = x.clone()
     modes = [module.training for module in model.modules()]
@@ -70,10 +80,7 @@ def test_export_onnx_failure_restores_state(model, tmp_path, monkeypatch):
 
     monkeypatch.setattr(torch.onnx, "export", fail)
     with pytest.raises(RuntimeError, match="injected capture failure"):
-        models.export_onnx(model, path, x)
-
-    assert path.read_bytes() == b"previous"
-    assert list(tmp_path.iterdir()) == [path]
+        models.export_onnx(model, previous_graph, x)
     assert [module.training for module in model.modules()] == modes
     assert torch.equal(torch.get_rng_state(), rng)
     assert torch.equal(x, original)
@@ -83,10 +90,8 @@ def test_export_onnx_failure_restores_state(model, tmp_path, monkeypatch):
 @pytest.mark.parametrize("failure", ["save", "replace"])
 @requires_onnx_export
 def test_export_onnx_save_failure_preserves_previous_file(
-    model, tmp_path, monkeypatch, failure
+    model, previous_graph, monkeypatch, failure
 ):
-    path = tmp_path / "model.onnx"
-    path.write_bytes(b"previous")
     if failure == "save":
         save = torch.onnx.ONNXProgram.save
 
@@ -96,33 +101,35 @@ def test_export_onnx_save_failure_preserves_previous_file(
 
         monkeypatch.setattr(torch.onnx.ONNXProgram, "save", fail_save)
     else:
-        replace = type(path).replace
+        replace = type(previous_graph).replace
 
         def fail_publication(source, destination):
-            if destination == path:
+            if destination == previous_graph:
                 raise RuntimeError("injected publication failure")
             return replace(source, destination)
 
-        monkeypatch.setattr(type(path), "replace", fail_publication)
+        monkeypatch.setattr(type(previous_graph), "replace", fail_publication)
     with pytest.raises(RuntimeError, match="injected"):
-        models.export_onnx(model, path, external_data=True)
-
-    assert path.read_bytes() == b"previous"
-    assert list(tmp_path.iterdir()) == [path]
+        models.export_onnx(model, previous_graph, external_data=True)
 
 
-def test_export_onnx_rejects_exporter_destination(model, tmp_path):
-    path = tmp_path / "model.onnx"
-    path.write_bytes(b"previous")
-    with pytest.raises(ValueError, match="use path"):
-        models.export_onnx(model, path, f=path)
-    assert path.read_bytes() == b"previous"
-    assert list(tmp_path.iterdir()) == [path]
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"f": "other.onnx"}, "use path"),
+        ({"dynamo": False}, "dynamo=True"),
+        ({"export_params": False}, "keep_initializers_as_inputs"),
+    ],
+)
+def test_export_onnx_invalid_options(model, previous_graph, kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        models.export_onnx(model, previous_graph, **kwargs)
 
 
-def test_export_onnx_needs_example(tmp_path):
+@pytest.mark.parametrize("model_cls", [models.TCN, models.BDTCN])
+def test_export_onnx_needs_example(model_cls, tmp_path):
     with pytest.raises(ValueError, match="example_input"):
-        models.export_onnx(models.TCN(n_chans=3, n_outputs=2), tmp_path / "model.onnx")
+        models.export_onnx(model_cls(n_chans=3, n_outputs=2), tmp_path / "model.onnx")
 
 
 @pytest.mark.parametrize("package", ["onnx", "onnxscript"])
@@ -201,9 +208,7 @@ def _onnx_model_case(name):
     return _build_case(name, required, (signal or {}) | overrides[name])
 
 
-@pytest.mark.parametrize(
-    "name", ["GCNsNet", "BrainTokenizer", "BrainOmni", "NeuroRVQTokenizer"]
-)
+@pytest.mark.parametrize("name", NEEDS_FIT)
 @pytest.mark.parametrize("infer_input", [False, True], ids=["example", "inferred"])
 def test_onnx_cold_state(name, infer_input, tmp_path):
     model, x = _onnx_model_case(name)
@@ -223,20 +228,12 @@ def test_onnx_cold_state(name, infer_input, tmp_path):
         assert torch.equal(state[key], tensor)
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["GCNsNet", "BrainTokenizer", "BrainOmni", "NeuroRVQTokenizer", "TFMTokenizer"],
-)
+@pytest.mark.parametrize("name", (*NEEDS_FIT, "TFMTokenizer"))
 @pytest.mark.parametrize("fail_save", [False, True], ids=["saved", "failed"])
 @requires_onnx_export
 def test_onnx_fitted_state(name, fail_save, tmp_path, monkeypatch):
     model, x = _onnx_model_case(name)
-    fit = torch.randn(128, *x.shape[1:])
-    with torch.no_grad():
-        if name == "GCNsNet":
-            model.fit_graph(fit)
-        if name != "TFMTokenizer":
-            model(fit)
+    prepare_onnx_case(model, torch.randn(128, *x.shape[1:]))
     before = deepcopy(model.state_dict())
     rng = torch.get_rng_state()
     path = tmp_path / "model.onnx"
@@ -370,8 +367,7 @@ def test_onnx_features(name, count, eegnet_onnx_case, tmp_path):
 def test_onnx_dtype_device(tmp_path):
     import onnx
 
-    model = torch.nn.Linear(3, 2).double().cpu()
-    model.input_shape = (1, 3)
+    model = models.EEGNet(n_chans=3, n_times=1000, n_outputs=2).double().cpu()
     original_device = next(model.parameters()).device
     path = tmp_path / "model.onnx"
     models.export_onnx(model, path)
@@ -413,14 +409,13 @@ def test_onnx_full_size(name, required, signal, tmp_path):
         torch.random.default_generator.manual_seed(42)
         model = models_dict[name](**kwargs).eval()
         x = torch.randn(2, channels, samples)
-        prepared = prepare_onnx_case(model, torch.randn_like(x))
-        check_onnx(prepared, x, tmp_path, external_data=True)
+        prepare_onnx_case(model, torch.randn_like(x))
+        check_onnx(model, x, tmp_path, external_data=True)
 
 
 @requires_onnx_export
 def test_onnx_external_data(tmp_path):
     import onnx
-    import onnxruntime as ort
 
     model = models.EEGNet(n_chans=3, n_times=1000, n_outputs=2).eval()
     path = tmp_path / "model.onnx"
@@ -432,8 +427,7 @@ def test_onnx_external_data(tmp_path):
 
     graph = onnx.load(path, load_external_data=False).graph
     assert any(t.external_data for t in graph.initializer)
-    onnx.checker.check_model(str(path))
-    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    session = load_onnx(path)
     assert_outputs(
         session.run(None, {session.get_inputs()[0].name: x.numpy()}), expected
     )
@@ -441,22 +435,26 @@ def test_onnx_external_data(tmp_path):
 
 @requires_onnx_export
 @pytest.mark.parametrize("failure", ["sidecar", "protobuf"])
-def test_onnx_oversized_single_file(model, tmp_path, monkeypatch, failure):
-    path = tmp_path / "model.onnx"
-    path.write_bytes(b"previous")
+def test_onnx_oversized_single_file(model, previous_graph, monkeypatch, failure):
     save = torch.onnx.ONNXProgram.save
+    limit = ValueError(
+        "The proto size is larger than the 2 GB limit. "
+        "Please use save_as_external_data to save tensors separately from the model file."
+    )
 
     def oversized(program, destination, **kwargs):
         if failure == "protobuf":
-            raise ValueError("The proto size is larger than the 2 GB limit.")
+            raise limit
         kwargs["external_data"] = True
         save(program, destination, **kwargs)
 
     monkeypatch.setattr(torch.onnx.ONNXProgram, "save", oversized)
-    with pytest.raises(ValueError, match="external_data=True"):
-        models.export_onnx(model, path)
-    assert path.read_bytes() == b"previous"
-    assert list(tmp_path.iterdir()) == [path]
+    with pytest.raises(ValueError, match="external_data") as exc:
+        models.export_onnx(model, previous_graph)
+    if failure == "protobuf":
+        assert exc.value is limit
+    else:
+        assert "external_data=True" in str(exc.value)
 
 
 @requires_onnx_export
@@ -489,19 +487,8 @@ def test_onnx_private_replacement(model, tmp_path, external_data):
         assert stat.S_IMODE(file.stat().st_mode) == 0o600
 
 
-def test_onnx_missing_initializers(model, tmp_path):
-    path = tmp_path / "model.onnx"
-    path.write_bytes(b"previous")
-    with pytest.raises(ValueError, match="keep_initializers_as_inputs"):
-        models.export_onnx(model, path, export_params=False)
-    assert path.read_bytes() == b"previous"
-
-
 @requires_onnx_export
 def test_onnx_explicit_weight_inputs(tmp_path):
-    import onnx
-    import onnxruntime as ort
-
     linear = torch.nn.Linear(3, 2)
     x = torch.randn(2, 3)
     path = tmp_path / "linear.onnx"
@@ -513,19 +500,22 @@ def test_onnx_explicit_weight_inputs(tmp_path):
         keep_initializers_as_inputs=True,
         input_names=["x"],
     )
-    onnx.checker.check_model(str(path))
-    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    session = load_onnx(path)
     feed = {k: v.numpy() for k, v in linear.state_dict().items()}
     assert_outputs(session.run(None, {"x": x.numpy(), **feed}), linear(x))
 
 
 def test_onnx_capture_does_not_leak_to_training(monkeypatch):
-    from braindecode.models.neurorvq_tokenizer import _EMAEmbedding
-
     # Simulate the process-global flag while a separate thread runs an export.
     monkeypatch.setattr(torch.onnx, "is_in_onnx_export", lambda: True)
-    embedding = _EMAEmbedding(4, 8)
+    model, x = _onnx_model_case("NeuroRVQTokenizer")
     with ThreadPoolExecutor(max_workers=1) as executor:
-        executor.submit(embedding.initialize, torch.randn(16, 8)).result()
-    assert embedding.initted.item() == 1
-    assert embedding.weight.count_nonzero() > 0
+        executor.submit(model.tokenize, x).result()
+    state = model.state_dict()
+    codebooks = [
+        key.removesuffix(".initted") for key in state if key.endswith(".initted")
+    ]
+    assert codebooks
+    for prefix in codebooks:
+        assert state[prefix + ".initted"].item() == 1
+        assert state[prefix + ".weight"].count_nonzero() > 0

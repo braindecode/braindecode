@@ -9,6 +9,7 @@ from __future__ import annotations
 import inspect
 import os
 import sys
+from copy import deepcopy
 from io import BytesIO
 
 import mne
@@ -48,7 +49,6 @@ from braindecode.models.util import (
     models_mandatory_parameters,
 )
 from test.unit_tests.models._fixtures import (
-    _architecture_kwargs,
     _get_possible_signal_params,
     _summary_rows,
     default_signal_params,
@@ -56,8 +56,10 @@ from test.unit_tests.models._fixtures import (
 )
 from test.unit_tests.models._fixtures import _get_signal_params as get_sp
 from test.unit_tests.models._onnx import (
+    NEEDS_FIT,
     check_onnx,
     prepare_onnx_case,
+    require_onnx_loop,
     requires_onnx_export,
 )
 from test.unit_tests.models.test_model_contract import _record
@@ -77,10 +79,9 @@ def model(request):
     """Instantiated model."""
     name, req, sig_params = request.param
     sp = get_sp(sig_params, req)
-    model = all_models_dict[name](**sp)
-
-    model.eval()
-    return model
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        return all_models_dict[name](**sp).eval()
 
 
 _ONNX_EXTRAS = {
@@ -105,23 +106,20 @@ def test_onnx_catalog():
 
 
 @requires_onnx_export
-@pytest.mark.parametrize("name", _MODEL_CASES)
-def test_model_onnx(name, tmp_path, request):
-    if torch.__version__ < "2.11" and name == "MetaNeuromotorHand":
-        pytest.skip("The matrix logarithm requires an exporter with ONNX Loop support.")
-    required, signal = _MODEL_CASES[name]
-    sp = get_sp(signal)
+def test_model_onnx(model, tmp_path):
+    name = type(model).__name__
+    if name == "MetaNeuromotorHand":
+        require_onnx_loop()
+    signal = get_sp(_MODEL_CASES[name][1])
     # Older Dynamo exporters specialize the LSTM batch dimension to one.
-    batch = (
-        1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
-    )
+    batch = 1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(42)
-        model = all_models_dict[name](**get_sp(signal, required)).eval()
-        torch.random.default_generator.manual_seed(42)
-        x = torch.randn(batch, sp["n_chans"], sp["n_times"])
-        prepared = prepare_onnx_case(model, torch.randn_like(x))
-        options = {"optimize": False} if name == "VEMG2Pose" else {}
+        x = torch.randn(batch, signal["n_chans"], signal["n_times"])
+        if name in NEEDS_FIT:
+            # Fitting must not initialize the fixture used by torch.compile and torch.export.
+            model = deepcopy(model)
+            prepare_onnx_case(model, torch.randn_like(x))
         probes = [torch.randn_like(x), torch.randn_like(x)]
         if name == "NeuroRVQTokenizer":
             probes.extend([torch.ones_like(x), 1 + 1e-5 * torch.randn_like(x)])
@@ -129,21 +127,20 @@ def test_model_onnx(name, tmp_path, request):
             alternating = -torch.ones_like(x)
             alternating[..., 1::2] = 1
             probes.extend([-torch.ones_like(x), alternating])
-        report = check_onnx(
-            prepared, x, tmp_path, external_data=True, probes=probes, **options
+        check_onnx(
+            model,
+            x,
+            tmp_path,
+            external_data=True,
+            probes=probes,
+            optimize=name != "VEMG2Pose",
         )
-        report["architecture_kwargs"] = _architecture_kwargs(name)
-        request.node.user_properties.extend(report.items())
 
 
-@pytest.mark.parametrize("model_name", _ONNX_EXTRAS)
 @requires_onnx_export
-def test_public_module_onnx(model_name, tmp_path, request):
-    with torch.random.fork_rng(devices=[]):
-        torch.random.default_generator.manual_seed(42)
-        model = _ONNX_EXTRAS[model_name]().eval()
-        report = check_onnx(model, torch.randn(2, 3, 1000), tmp_path)
-        request.node.user_properties.extend(report.items())
+@pytest.mark.parametrize("name", _ONNX_EXTRAS)
+def test_public_module_onnx(name, tmp_path):
+    check_onnx(_ONNX_EXTRAS[name]().eval(), torch.randn(2, 3, 1000), tmp_path)
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):

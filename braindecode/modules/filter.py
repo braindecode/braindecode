@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from importlib import import_module
+from importlib.util import find_spec
 from typing import Optional
 
 import torch
@@ -476,18 +476,15 @@ class FilterBankLayer(nn.Module):
         return filtered.to(x).unsqueeze(1)
 
     def _check_onnx_export(self) -> None:
-        if not self.method_iir:
-            return
-        message = (
-            "IIR ONNX export requires a PyTorch build with ONNX Scan support. "
-            "Install PyTorch 2.9.1 or newer."
-        )
-        try:
-            scan_module = import_module("torch._higher_order_ops.scan")
-        except ImportError as exc:
-            raise RuntimeError(message) from exc
-        if not callable(getattr(scan_module, "scan", None)):
-            raise RuntimeError(message)
+        if self.method_iir and (
+            torch.__version__ < "2.9"
+            or find_spec("torch._higher_order_ops.scan") is None
+            or not callable(getattr(torch._higher_order_ops, "scan", None))
+        ):
+            raise RuntimeError(
+                "IIR ONNX export requires a PyTorch build with ONNX Scan support. "
+                "Install PyTorch 2.9.1 or newer."
+            )
 
     def _apply_iir_bank_scan(self, x: Tensor) -> Tensor:
         """Apply the zero-state IIR recurrence in ONNX Scan with float64 state."""
