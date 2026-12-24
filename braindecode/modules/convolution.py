@@ -112,7 +112,9 @@ class Conv2dWithConstraint(nn.Conv2d):
         reset_parametrized_weight(self, nn.Conv2d.reset_parameters)
         if parametrize.is_parametrized(self, "weight"):
             # The constructor draws with xavier, not nn.Conv2d's kaiming.
-            nn.init.xavier_uniform_(self.parametrizations.weight.original, gain=1)
+            reset_parametrized_weight(
+                self, lambda layer: nn.init.xavier_uniform_(layer.weight, gain=1)
+            )
 
 
 class Conv1dWithConstraint(nn.Conv1d):

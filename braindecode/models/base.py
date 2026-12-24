@@ -54,7 +54,10 @@ from braindecode.models.util import (
 )
 from braindecode.modules.channels import _ELECTRODES, STRATEGIES, ChannelLayer, _resolve
 from braindecode.modules.layers import Ensure4d
-from braindecode.modules.parametrization import make_parametrizations_scriptable
+from braindecode.modules.parametrization import (
+    make_parametrizations_scriptable,
+    reset_layer,
+)
 from braindecode.version import __version__
 
 huggingface_hub = _soft_import(
@@ -1774,17 +1777,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         reproducible draw.
         """
 
-        def reset(module):
-            if module is self:
-                return
-            # PyTorch layers use reset_parameters; nn.MultiheadAttention and
-            # nn.Transformer use _reset_parameters.
-            for name in ("reset_parameters", "_reset_parameters"):
-                if callable(getattr(module, name, None)):
-                    getattr(module, name)()
-                    break
-
-        self.apply(reset)
+        self.apply(lambda module: None if module is self else reset_layer(module))
         self._init_parameters()
         provenance = self.__dict__.get("_pretrained_provenance")
         if provenance is not None:

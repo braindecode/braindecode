@@ -107,12 +107,30 @@ def reset_parametrized_weight(module: nn.Module, reset: Callable) -> None:
     Once ``weight`` is parametrized, ``reset`` re-initializes a computed copy of it.
     Inside ``parametrize.cached`` that copy is shared, so it is copied into the
     stored parameter; copying the draw (rather than a ``right_inverse``)
-    keeps max-norm's forward applied once, on the fresh values.
+    keeps max-norm's forward applied once, on the fresh values. Weight norm
+    stores a magnitude and a direction, which its ``right_inverse`` computes.
     """
     if not parametrize.is_parametrized(module, "weight"):
         reset(module)  # called by nn.Linear/nn.ConvNd.__init__, before registration
         return
     with parametrize.cached():
         reset(module)
-        with torch.no_grad():
-            module.parametrizations.weight.original.copy_(module.weight)
+        weight = module.weight.detach()
+    with torch.no_grad():
+        if hasattr(module.parametrizations.weight, "original"):
+            module.parametrizations.weight.original.copy_(weight)
+        else:
+            module.weight = weight
+
+
+def reset_layer(module: nn.Module) -> None:
+    """Draw new initial weights for one layer, as its constructor does.
+
+    PyTorch layers use ``reset_parameters``; ``nn.MultiheadAttention`` and
+    ``nn.Transformer`` use ``_reset_parameters``. Without either, does nothing.
+    """
+    for name in ("reset_parameters", "_reset_parameters"):
+        reset = getattr(module, name, None)
+        if callable(reset):
+            reset_parametrized_weight(module, lambda _: reset())
+            return

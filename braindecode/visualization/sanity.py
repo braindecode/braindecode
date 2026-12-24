@@ -31,6 +31,8 @@ import numpy as np
 import torch
 from torch import nn
 
+from braindecode.modules.parametrization import reset_layer
+
 
 def random_target(
     target: int | torch.Tensor | np.ndarray,
@@ -125,8 +127,8 @@ def cascading_layer_reset(
             module, "_reset_parameters", None
         )
         if callable(reset):
-            resettable.append((name, reset))
+            resettable.append((name, module))
 
-    for name, reset in reversed(resettable):
-        reset()
+    for name, module in reversed(resettable):
+        reset_layer(module)
         yield name, target
