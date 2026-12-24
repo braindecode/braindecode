@@ -580,13 +580,20 @@ class _GConv(nn.Module):
         # leave inference tensors in the buffers for a later training step.
         # The buffer decides, not the flag: a copy fed through its buffers (EMA)
         # or a DataParallel replica keeps the norm already set.
+        kernel_norm = self.kernel_norm
         if not self._kernel_norm_ready:
             norm = torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
-            self.kernel_norm.copy_(
-                torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
+            norm = torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
+            exporting = (
+                False if torch.jit.is_scripting() else torch.onnx.is_in_onnx_export()
             )
-            self.kernel_norm_initialized.fill_(True)
-            self._kernel_norm_ready = True
+            if exporting:
+                # ONNX can read the stale buffer after an in-place update.
+                kernel_norm = norm
+            else:
+                self.kernel_norm.copy_(norm)
+                self.kernel_norm_initialized.fill_(True)
+                self._kernel_norm_ready = True
 
         # Pad or truncate kernel to match seq_len
         if kernel.size(-1) > seq_len:
@@ -595,7 +602,7 @@ class _GConv(nn.Module):
             kernel = F.pad(kernel, (0, seq_len - kernel.size(-1)))
 
         # kernel: (channels, d_model, seq_len) — normalised
-        kernel = kernel / self.kernel_norm
+        kernel = kernel / kernel_norm
 
         if self.bidirectional:
             # (2 * channels, d_model, seq_len) -> 2 x (channels, d_model, seq_len)

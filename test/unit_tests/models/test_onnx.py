@@ -8,6 +8,20 @@ import pytest
 import torch
 
 from braindecode import models
+from braindecode.models._summary import _resolve_kwargs
+from braindecode.models.util import models_dict, models_mandatory_parameters
+from test.unit_tests.models._fixtures import (
+    _architecture_kwargs,
+    _build_case,
+    _get_signal_params,
+    _tensor_leaves,
+)
+from test.unit_tests.models._onnx import (
+    assert_outputs,
+    check_onnx,
+    prepare_onnx_case,
+    requires_onnx_export,
+)
 
 
 @pytest.fixture
@@ -20,6 +34,7 @@ def model():
     return model
 
 
+@requires_onnx_export
 def test_export_onnx_inferred_input(model, tmp_path):
     import onnx
 
@@ -63,6 +78,7 @@ def test_export_onnx_failure_restores_state(model, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("failure", ["save", "replace"])
+@requires_onnx_export
 def test_export_onnx_save_failure_preserves_previous_file(
     model, tmp_path, monkeypatch, failure
 ):
@@ -117,8 +133,6 @@ def test_export_onnx_missing_packages(model, tmp_path, monkeypatch, package):
     "bad", ["dropped", "swapped", "dtype", "shape", "nonfinite", "integer"]
 )
 def test_onnx_comparison(bad):
-    from test.unit_tests.models._onnx import assert_outputs
-
     features = np.array([[1.0, 2.0]], dtype=np.float32)
     indices = np.array([[20_000, 20_001]], dtype=np.int64)
     expected = {
@@ -140,16 +154,12 @@ def test_onnx_comparison(bad):
         assert_outputs(incorrect[bad], expected)
 
 
+@requires_onnx_export
 def test_export_onnx_roundtrip(model, tmp_path):
-    from test.unit_tests.models._onnx import check_onnx
-
     check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
 
 
 def _onnx_model_case(name):
-    from braindecode.models.util import models_mandatory_parameters
-    from test.unit_tests.models._fixtures import _build_case
-
     torch.manual_seed(42)
     _, required, signal = next(p for p in models_mandatory_parameters if p[0] == name)
     small_brain = dict(
@@ -215,9 +225,8 @@ def test_onnx_cold_state(name, infer_input, tmp_path):
     ["GCNsNet", "BrainTokenizer", "BrainOmni", "NeuroRVQTokenizer", "TFMTokenizer"],
 )
 @pytest.mark.parametrize("fail_save", [False, True], ids=["saved", "failed"])
+@requires_onnx_export
 def test_onnx_fitted_state(name, fail_save, tmp_path, monkeypatch):
-    from test.unit_tests.models._onnx import check_onnx
-
     model, x = _onnx_model_case(name)
     fit = torch.randn(128, *x.shape[1:])
     with torch.no_grad():
@@ -259,10 +268,8 @@ def test_onnx_fitted_state(name, fail_save, tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "name", ["BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"]
 )
+@requires_onnx_export
 def test_onnx_tokenize(name, tmp_path):
-    from test.unit_tests.models._fixtures import _tensor_leaves
-    from test.unit_tests.models._onnx import check_onnx
-
     class Tokenization(torch.nn.Module):
         def __init__(self, model):
             super().__init__()
@@ -280,6 +287,7 @@ def test_onnx_tokenize(name, tmp_path):
     check_onnx(wrapper, x, tmp_path)
 
 
+@requires_onnx_export
 def test_onnx_fitted_state_keeps_shape_only_lazy_parameters(tmp_path):
     model, x = _onnx_model_case("GCNsNet")
     model.fit_graph(torch.randn_like(x))
@@ -296,14 +304,11 @@ def test_onnx_fitted_state_keeps_shape_only_lazy_parameters(tmp_path):
 
 @pytest.fixture
 def eegnet_onnx_case():
-    from test.unit_tests.models._fixtures import _build_case
-
     return _build_case("EEGNet", ["n_outputs", "n_times", "chs_info", "sfreq"], None)
 
 
+@requires_onnx_export
 def test_onnx_dynamic_batch(eegnet_onnx_case, tmp_path):
-    from test.unit_tests.models._onnx import check_onnx
-
     model, x = eegnet_onnx_case
     check_onnx(
         model,
@@ -314,9 +319,8 @@ def test_onnx_dynamic_batch(eegnet_onnx_case, tmp_path):
     )
 
 
+@requires_onnx_export
 def test_onnx_adapt_input(eegnet_onnx_case, tmp_path):
-    from test.unit_tests.models._onnx import check_onnx
-
     model, x = eegnet_onnx_case
     model.adapt_input(chs_info=model.chs_info[::-1], sfreq=500)
     with pytest.raises(ValueError, match="example_input"):
@@ -325,10 +329,9 @@ def test_onnx_adapt_input(eegnet_onnx_case, tmp_path):
 
 
 @pytest.mark.parametrize("name,count", [("EEGNet", 2), ("Labram", 4)])
+@requires_onnx_export
 def test_onnx_features(name, count, eegnet_onnx_case, tmp_path):
     from braindecode.models.util import _get_labram_chs_info
-    from test.unit_tests.models._fixtures import _build_case
-    from test.unit_tests.models._onnx import check_onnx
 
     class Features(torch.nn.Module):
         def __init__(self, model):
@@ -356,6 +359,7 @@ def test_onnx_features(name, count, eegnet_onnx_case, tmp_path):
     check_onnx(wrapper, x, tmp_path)
 
 
+@requires_onnx_export
 def test_onnx_dtype_device(tmp_path):
     import onnx
 
@@ -370,12 +374,79 @@ def test_onnx_dtype_device(tmp_path):
 
 
 @pytest.mark.parametrize("device", ["cuda", "mps", "xpu", "hpu"])
+@requires_onnx_export
 def test_onnx_accelerator(device, eegnet_onnx_case, tmp_path):
-    from test.unit_tests.models._onnx import check_onnx
-
     backend = getattr(torch, device, None)
     if backend is None or not backend.is_available():
         pytest.skip(f"{device} is unavailable")
     model, x = eegnet_onnx_case
     check_onnx(model.to(device), x.to(device), tmp_path)
     assert next(model.parameters()).device.type == device
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "name,required,signal",
+    [
+        pytest.param(name, required, signal, id=name)
+        for name, required, signal in models_mandatory_parameters
+        if _architecture_kwargs(name)
+    ],
+)
+@requires_onnx_export
+def test_onnx_full_size(name, required, signal, tmp_path):
+    kwargs, _, (channels, samples) = _resolve_kwargs(name, required, signal)
+    if name == "MEGXL":
+        # Keep the registry window to fit all eight layers in memory.
+        kwargs = _get_signal_params(signal, required)
+        kwargs.pop("num_layers")
+        channels, samples = len(kwargs["chs_info"]), kwargs["n_times"]
+    assert _architecture_kwargs(name).keys().isdisjoint(kwargs)
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        model = models_dict[name](**kwargs).eval()
+        x = torch.randn(2, channels, samples)
+        prepared = prepare_onnx_case(model, torch.randn_like(x))
+        check_onnx(prepared, x, tmp_path, external_data=True)
+
+
+@requires_onnx_export
+def test_onnx_external_data(tmp_path):
+    import onnx
+    import onnxruntime as ort
+
+    model = models.EEGNet(n_chans=3, n_times=1000, n_outputs=2).eval()
+    path = tmp_path / "model.onnx"
+    program = models.export_onnx(model, path, external_data=True)
+    x = torch.randn(1, 3, 1000)
+    with torch.no_grad():
+        expected = model(x)
+    del model, program
+
+    graph = onnx.load(path, load_external_data=False).graph
+    assert any(t.external_data for t in graph.initializer)
+    onnx.checker.check_model(str(path))
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    assert_outputs(
+        session.run(None, {session.get_inputs()[0].name: x.numpy()}), expected
+    )
+
+
+@requires_onnx_export
+@pytest.mark.parametrize("failure", ["sidecar", "protobuf"])
+def test_onnx_oversized_single_file(model, tmp_path, monkeypatch, failure):
+    path = tmp_path / "model.onnx"
+    path.write_bytes(b"previous")
+    save = torch.onnx.ONNXProgram.save
+
+    def oversized(program, destination, **kwargs):
+        if failure == "protobuf":
+            raise ValueError("The proto size is larger than the 2 GB limit.")
+        kwargs["external_data"] = True
+        save(program, destination, **kwargs)
+
+    monkeypatch.setattr(torch.onnx.ONNXProgram, "save", oversized)
+    with pytest.raises(ValueError, match="external_data=True"):
+        models.export_onnx(model, path)
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]

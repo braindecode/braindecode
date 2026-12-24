@@ -73,6 +73,120 @@ Across the pages in this section, you will find:
 
     Browse the models table →
 
+.. _onnx_export:
+
+************************
+ Export a model to ONNX
+************************
+
+For the full catalog, use PyTorch 2.11 or later. Install the optional exporter with
+``pip install onnx onnxscript``. To run the saved graph, also install ``onnxruntime``.
+With a known input shape, :func:`export_onnx` infers a batch of one and uses the model's
+device and floating-point dtype. It exports in evaluation mode, restores the original
+training modes and returns PyTorch's ``ONNXProgram``.
+
+.. code-block:: python
+
+    from braindecode.models import EEGNet, export_onnx
+
+    model = EEGNet(n_chans=3, n_times=1000, n_outputs=2)
+    program = export_onnx(model, "eegnet.onnx")
+
+Check the saved graph on a fresh window before deploying your trained model.
+
+.. code-block:: python
+
+    import onnxruntime as ort
+    import torch
+
+    session = ort.InferenceSession("eegnet.onnx", providers=["CPUExecutionProvider"])
+    x = torch.randn(1, 3, 1000)
+    (prediction,) = session.run(None, {session.get_inputs()[0].name: x.numpy()})
+    with torch.no_grad():
+        torch.testing.assert_close(
+            torch.from_numpy(prediction), model.eval()(x), atol=1e-4, rtol=1e-4
+        )
+
+**Input and outputs.** Pass an explicit ``example_input`` shaped ``(batch, channels,
+samples)`` after ``adapt_input`` or when the model cannot infer its input. Shapes are
+fixed by default. The helper forwards options to PyTorch's Dynamo exporter and defaults
+to opset 18. For EEGNet, we traced two windows and checked batches of one and three with
+the same graph.
+
+.. code-block:: python
+
+    example = torch.randn(2, 3, 1000)
+    export_onnx(
+        model,
+        "dynamic.onnx",
+        example,
+        dynamic_shapes=({0: torch.export.Dim("batch")},),
+    )
+
+For feature extraction, wrap the model to fix the order of the output tensors. This
+example exports EEGNet's feature map and pooled embedding.
+
+.. code-block:: python
+
+    class Features(torch.nn.Module):
+        def __init__(self, model):
+            super().__init__()
+            self.model = model
+
+        def forward(self, x):
+            out = self.model(x, return_features=True)
+            return out["features"], out["embedding"]
+
+
+    export_onnx(Features(model), "features.onnx", example)
+
+**Fitted state and weights.** Load a fitted checkpoint or call ``GCNsNet.fit_graph`` on
+training windows first. For BrainOmni, BrainTokenizer and NeuroRVQTokenizer, initialize
+the codebooks with representative training data or load initialized weights. For large
+models, pass ``external_data=True``. Move the graph and its referenced weight files
+together. Replacing a graph retains its old weight files. Remove them only once no
+readers need them.
+
+**Tested configurations.** We compared all 111 public architectures with ONNX Runtime's
+CPU provider on two fresh float32 inputs per graph (``atol=rtol=1e-4``, exact integer
+outputs). The registry uses smaller configurations for 13 architectures. Tests ran on
+macOS arm64 with Python 3.12.12, ONNX 1.24.0, ONNX Script 0.7.2 and ONNX Runtime 1.32.0,
+using PyTorch/torchaudio 2.11.0/2.11.0 and 2.16.0/2.11.1. We used batch size two except
+for ResBiLSTM and VEMG2Pose on PyTorch 2.11.0, which used one. VEMG2Pose used
+``optimize=False``.
+
+A separate PyTorch 2.16.0 run checked all 13 at their default architecture sizes (MEGXL
+used 3 channels and 500 samples) and the released BENDR checkpoint on 20 channels and
+1280 samples. Accelerator export was verified only for EEGNet on MPS.
+
+PyTorch 2.6 does not signal ONNX capture to the models. Earlier exporters also lack some
+operators, including the loop needed by MetaNeuromotorHand on PyTorch 2.9.1.
+
+**Numerical limits.** Check your own signals and weights. Close codebook distances can
+change discrete token IDs. LUNA's phase can vary where the Fourier magnitude is
+theoretically zero. For MetaNeuromotorHand, duplicate or nearly collinear channels can
+change the matrix logarithm. In that case, keep the trained model's featurizer in
+PyTorch and export the remaining layers. Feed ``model.featurizer(raw_signal)`` to this
+graph at inference.
+
+.. code-block:: python
+
+    from torch import nn
+
+    # Here model is your trained MetaNeuromotorHand.
+    model.eval()
+    tail = nn.Sequential(
+        model.specaug,
+        model.rotation_invariant_mlp,
+        model.features_to_sequence,
+        model.conformer,
+        model.final_layer,
+        *([nn.LogSoftmax(dim=-1)] if model.log_softmax else []),
+    ).eval()
+    with torch.inference_mode():
+        features = model.featurizer(example_signal)
+    export_onnx(tail, "hand-tail.onnx", features)
+
 .. rubric:: References
 
 .. bibliography::

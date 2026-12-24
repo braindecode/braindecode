@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :func:`braindecode.models.export_onnx` for inference. The :ref:`ONNX export guide <onnx_export>`
+  describes the configurations tested with ONNX Runtime for all 111 public architectures.
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).

@@ -6,7 +6,9 @@ from scipy.signal import lfilter
 
 from braindecode.models import FBCNet, FBLightConvNet, FBMSNet, IFNet
 from braindecode.modules import FilterBankLayer
-from test.unit_tests.models._onnx import check_onnx
+from test.unit_tests.models._onnx import check_onnx, requires_onnx_export
+
+pytestmark = requires_onnx_export
 
 
 @pytest.mark.parametrize("model_cls", [FBCNet, FBMSNet, FBLightConvNet, IFNet])

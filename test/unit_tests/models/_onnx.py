@@ -7,11 +7,21 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
+import pytest
 import torch
 from torch import Tensor, nn
 
 from braindecode.models import export_onnx
 from test.unit_tests.models._fixtures import _tensor_leaves
+
+requires_onnx_export = pytest.mark.skipif(
+    torch.__version__ < "2.9",
+    reason="Older Dynamo exporters do not signal ONNX capture to the model.",
+)
+requires_onnx_loop = pytest.mark.skipif(
+    torch.__version__ < "2.11",
+    reason="The matrix logarithm requires an exporter with ONNX Loop support.",
+)
 
 
 @torch.no_grad()

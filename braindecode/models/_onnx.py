@@ -120,19 +120,30 @@ def export_onnx(
 
         with TemporaryDirectory(dir=path.parent) as staging_dir:
             staged = Path(staging_dir) / f"onnx-{uuid4().hex}.onnx"
-            program.save(
-                staged,
-                include_initializers=kwargs.get("export_params", True),
-                keep_initializers_as_inputs=kwargs.get(
-                    "keep_initializers_as_inputs", False
-                ),
-                external_data=external_data,
-            )
+            too_large = "Model exceeds the single-file limit. Use external_data=True."
+            try:
+                program.save(
+                    staged,
+                    include_initializers=kwargs.get("export_params", True),
+                    keep_initializers_as_inputs=kwargs.get(
+                        "keep_initializers_as_inputs", False
+                    ),
+                    external_data=external_data,
+                )
+            except ValueError as exc:
+                if (
+                    not external_data
+                    and "proto size is larger than the 2 GB limit" in str(exc)
+                ):
+                    raise ValueError(too_large) from exc
+                raise
             published = []
             try:
                 # Publish weights first so readers of either graph can resolve their weights.
                 for sidecar in staged.parent.iterdir():
                     if sidecar != staged:
+                        if not external_data:
+                            raise ValueError(too_large)
                         published.append(sidecar.replace(path.with_name(sidecar.name)))
                 staged.replace(path)
             except BaseException:

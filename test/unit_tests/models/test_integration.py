@@ -55,7 +55,11 @@ from test.unit_tests.models._fixtures import (
     non_classification_models,
 )
 from test.unit_tests.models._fixtures import _get_signal_params as get_sp
-from test.unit_tests.models._onnx import check_onnx, prepare_onnx_case
+from test.unit_tests.models._onnx import (
+    check_onnx,
+    prepare_onnx_case,
+    requires_onnx_export,
+)
 from test.unit_tests.models.test_model_contract import _record
 
 rng = np.random.default_rng(12)
@@ -102,8 +106,11 @@ def test_onnx_catalog():
     assert public == registered | set(_ONNX_EXTRAS)
 
 
+@requires_onnx_export
 def test_model_onnx(model, tmp_path, request):
     name = type(model).__name__
+    if torch.__version__ < "2.11" and name == "MetaNeuromotorHand":
+        pytest.skip("The matrix logarithm requires an exporter with ONNX Loop support.")
     sp = get_sp(_MODEL_CASES[name][1])
     # Older Dynamo exporters specialize the LSTM batch dimension to one.
     batch = (
@@ -127,6 +134,7 @@ def test_model_onnx(model, tmp_path, request):
 
 
 @pytest.mark.parametrize("model_name", _ONNX_EXTRAS)
+@requires_onnx_export
 def test_public_module_onnx(model_name, tmp_path, request):
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(42)

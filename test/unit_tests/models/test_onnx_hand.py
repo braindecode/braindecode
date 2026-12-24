@@ -5,9 +5,14 @@ import torch
 from torch import nn
 
 from braindecode.models import MetaNeuromotorHand
-from test.unit_tests.models._onnx import check_onnx
+from test.unit_tests.models._onnx import (
+    check_onnx,
+    requires_onnx_export,
+    requires_onnx_loop,
+)
 
 
+@requires_onnx_loop
 def test_onnx_hand_emissions(tmp_path):
     torch.manual_seed(42)
     model = MetaNeuromotorHand(n_times=32000).eval()
@@ -23,6 +28,7 @@ def test_onnx_hand_emissions(tmp_path):
         )
 
 
+@requires_onnx_export
 def test_onnx_hand_collinear_emissions(tmp_path):
     torch.manual_seed(42)
     model = MetaNeuromotorHand(n_times=32000, log_softmax=True).eval()
