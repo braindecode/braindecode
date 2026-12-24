@@ -66,8 +66,9 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
         and keys, then a SwiGLU feed-forward. The block norms have no weights.
         **Role.** Predicts each token from the earlier ones.
     ``NDT3.final_layer``
-        **Operations.** One linear map from a behavior position to its value, the
-        same for every output.
+        **Operations.** A linear map with one row per output, which reads that
+        output's own behavior position. The reference shares a single row between
+        the outputs: repeat it to load the reference's weights.
         **Role.** Decodes the behavior.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
@@ -235,7 +236,7 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
             for i in range(n_layers)
         )
         self.count_layer = nn.Linear(embed_dim, patch_size * (max_count + 1))
-        self.final_layer = nn.Linear(embed_dim, 1)
+        self.final_layer = nn.Linear(embed_dim, self.n_outputs)
 
     def _check_n_outputs(self, n_outputs: int) -> None:
         if n_outputs > self.max_n_outputs:
@@ -247,8 +248,7 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
     def reset_head(self, n_outputs: int) -> None:
         """Decode ``n_outputs`` behavior dimensions with a new readout.
 
-        The readout is one linear map shared by the outputs, so the number of
-        outputs sets the number of behavior tokens per bin, not the layer's shape.
+        The number of outputs also sets the number of behavior tokens per bin.
 
         Parameters
         ----------
@@ -256,9 +256,8 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
             New number of behavior dimensions, at most ``max_n_outputs``.
         """
         self._check_n_outputs(n_outputs)
-        self._set_n_outputs(n_outputs)
+        super().reset_head(n_outputs)
         self.n_behavior = self.n_outputs
-        self.final_layer = nn.Linear(self.embed_dim, 1).to(self.final_layer.weight)
 
     def forward(
         self,
@@ -354,8 +353,10 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
                 "cls_token": None,
             }
             return out
-        # decoded: (batch, n_outputs, n_times)
-        decoded = self.final_layer(features).squeeze(-1).transpose(1, 2)
+        # decoded: (batch, n_times, n_outputs, n_outputs), every output at every position
+        decoded = self.final_layer(features)
+        # decoded: (batch, n_outputs, n_times), each output at its own position
+        decoded = decoded.diagonal(dim1=2, dim2=3).transpose(1, 2)
         if return_counts:
             # logits: (batch, n_times, n_space, patch_size, max_count + 1)
             logits = self.count_layer(y[:, :, :n_space])

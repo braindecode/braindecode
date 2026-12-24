@@ -29,12 +29,13 @@ def _changed(a, b, dim):
 
 def test_ndt3_matches_the_reference_implementation():
     # printed by github.com/joel99/ndt3 at 877f9f5, in float64, for the same weights:
-    # value i of the j-th tensor, by name, is sin(i + j)
+    # value i of the j-th tensor, by name, is sin(i + j); its readout is a single row
     model = _model(mlp_ratio=8.0, drop_prob=0.0).double()
     with torch.no_grad():
-        for j, (_, p) in enumerate(sorted(model.named_parameters())):
-            values = torch.arange(p.numel(), dtype=torch.float64) + j
-            p.copy_(values.sin().view_as(p))
+        for j, (name, p) in enumerate(sorted(model.named_parameters())):
+            one = p[:1] if name.startswith("final_layer.") else p
+            values = torch.arange(one.numel(), dtype=torch.float64) + j
+            p.copy_(values.sin().view_as(one))
     x = (torch.arange(50.0).view(1, 10, 5) * 7 % 5).double()
     behavior = torch.arange(10.0, dtype=torch.float64).sin().view(1, 2, 5)
     expected = {
@@ -66,6 +67,15 @@ def test_ndt3_matches_the_reference_implementation():
 def test_ndt3_builds_without_outputs():
     features = _model(n_outputs=None)(_spikes(), return_features=True)["features"]
     assert features.shape == (2, 12, 1, 16)
+
+
+def test_ndt3_reads_out_each_output_at_its_own_position():
+    model, x = _model(n_outputs=3), _spikes()
+    features = model(x, return_features=True)["features"]
+    weight, bias = model.final_layer.weight, model.final_layer.bias
+    assert weight.shape == (3, 16)
+    expected = torch.einsum("btoe,oe->bot", features, weight) + bias[:, None]
+    torch.testing.assert_close(model(x), expected)
 
 
 def test_ndt3_behavior_reads_the_past_and_present_bins_only():
@@ -202,12 +212,10 @@ def test_ndt3_drops_the_feed_forward_output():
 
 def test_ndt3_reset_head_changes_the_number_of_behavior_tokens():
     model, x = _model(), _spikes()
-    old = model.final_layer.weight.clone()
     model.reset_head(4)
     assert model(x).shape == (2, 4, 12)
     assert model.get_config()["n_outputs"] == 4
-    assert model.final_layer.weight.shape == old.shape
-    assert not torch.equal(model.final_layer.weight, old)
+    assert model.final_layer.weight.shape == (4, 16)
     with pytest.raises(ValueError, match="max_n_outputs"):
         model.reset_head(5)
     assert model.n_outputs == 4
