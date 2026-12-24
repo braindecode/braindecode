@@ -1270,6 +1270,12 @@ class _Attention(nn.Module):
         self.proj = nn.Linear(all_head_dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
 
+    def reset_parameters(self) -> None:
+        """Set the biases and the relative position table to zero."""
+        for bias in (self.q_bias, self.v_bias, self.relative_position_bias_table):
+            if bias is not None:
+                nn.init.zeros_(bias)
+
     def forward(
         self,
         x: torch.Tensor,
@@ -1412,6 +1418,8 @@ class _WindowsAttentionBlock(nn.Module):
 
     """
 
+    init_values = 0.1  # for models pickled before the attribute existed
+
     def __init__(
         self,
         dim: int,
@@ -1462,6 +1470,13 @@ class _WindowsAttentionBlock(nn.Module):
             )
         else:
             self.gamma_1, self.gamma_2 = None, None
+        self.init_values = init_values
+
+    def reset_parameters(self) -> None:
+        """Set the layer scales to ``init_values``."""
+        for gamma in (self.gamma_1, self.gamma_2):
+            if gamma is not None:
+                nn.init.constant_(gamma, self.init_values)
 
     def forward(
         self,

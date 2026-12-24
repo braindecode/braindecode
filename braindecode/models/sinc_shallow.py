@@ -138,6 +138,11 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
                 "(or input_window_seconds and sfreq)."
             )
 
+        self.num_time_filters = num_time_filters
+        self.first_freq = first_freq
+        self.freq_stride = freq_stride
+        self.bandwidth = bandwidth
+
         # Define low frequencies for the SincFilter
         low_freqs = torch.arange(
             first_freq,
@@ -228,6 +233,22 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         self.final_layer = nn.Linear(
             flattened_size,
             self.n_outputs,
+        )
+
+    @torch.no_grad()
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``); the
+        constructor sets the sinc cutoffs as it builds the filters."""
+        filters = self.sinc_filter_layer
+        nn.init.constant_(filters.bandwidths, self.bandwidth)
+        first_freq, stride = self.first_freq, self.freq_stride
+        filters.low_freqs.copy_(
+            torch.arange(
+                first_freq,
+                first_freq + self.num_time_filters * stride,
+                stride,
+                dtype=torch.float32,
+            )
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

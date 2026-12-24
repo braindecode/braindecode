@@ -685,9 +685,14 @@ class _TokenizerEncoder(nn.Module):
         self.seanet_encoder = SEANetEncoder(
             n_dim, n_filters, ratios, kernel_size, last_kernel_size
         )
-        self.neuros = nn.Parameter(torch.randn(n_neuro, n_dim))
+        self.neuros = nn.Parameter(torch.empty(n_neuro, n_dim))
+        self.reset_parameters()
         self.backwardsolution = _BackwardSolution(n_dim, n_head, dropout)
         self.k_proj = nn.Linear(n_dim, n_dim)
+
+    def reset_parameters(self) -> None:
+        """Draw the queries from ``N(0, 1)``."""
+        nn.init.normal_(self.neuros)
 
     def forward(self, x: torch.Tensor, sensor_embedding: torch.Tensor):
         batch, chans, nwin, length = x.shape

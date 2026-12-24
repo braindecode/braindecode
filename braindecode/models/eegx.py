@@ -448,6 +448,8 @@ class _ContextLayer(nn.Module):
     per-sublayer learned scalar multiplier initialized to ``1e-8``.
     """
 
+    residual_scale = 1e-8  # for models pickled before the attribute existed
+
     def __init__(
         self,
         dim: int,
@@ -478,6 +480,12 @@ class _ContextLayer(nn.Module):
         self.residual_drop = nn.Dropout(drop_prob)
         self.attn_scale = nn.Parameter(torch.tensor(float(residual_scale)))
         self.ffn_scale = nn.Parameter(torch.tensor(float(residual_scale)))
+        self.residual_scale = float(residual_scale)
+
+    def reset_parameters(self) -> None:
+        """Set both residual scales to ``residual_scale``."""
+        nn.init.constant_(self.attn_scale, self.residual_scale)
+        nn.init.constant_(self.ffn_scale, self.residual_scale)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         batch, tokens, dim = x.shape

@@ -224,6 +224,11 @@ class _BranchTransformer(nn.Module):
         for i in range(1, 5):
             setattr(self, f"fc_norm_{i}", nn.LayerNorm(embed_dim))
 
+    def reset_parameters(self) -> None:
+        """Set the class token and both embeddings to zero."""
+        for embedding in (self.cls_token, self.pos_embed, self.time_embed):
+            nn.init.zeros_(embedding)
+
     def embeddings(self, time_indices: Tensor, spatial_indices: Tensor):
         """Spatial (class-token slot 0 prepended) and temporal embeddings."""
         spatial = self.pos_embed[F.pad(spatial_indices, (1, 0), value=0.0)]

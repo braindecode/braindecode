@@ -322,6 +322,11 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         # (batch, embed_dim) -> (batch, n_outputs)
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
 
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``); the
+        constructor draws the token as it builds it."""
+        nn.init.normal_(self.shared_subject_token)
+
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head; the encoder is kept."""
         self._set_n_outputs(n_outputs)

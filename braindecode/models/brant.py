@@ -467,10 +467,16 @@ class _BrantInputEmbedding(nn.Module):
 
     def __init__(self, patch_size: int, d_model: int, seq_len: int, n_bands: int):
         super().__init__()
-        self.band_encoding = nn.Parameter(torch.randn(n_bands, d_model))
-        self.positional_encoding = nn.Parameter(torch.randn(seq_len, d_model))
+        self.band_encoding = nn.Parameter(torch.empty(n_bands, d_model))
+        self.positional_encoding = nn.Parameter(torch.empty(seq_len, d_model))
+        self.reset_parameters()
         self.proj = nn.Sequential(nn.Linear(patch_size, d_model))
         self.softmax = nn.Softmax(dim=-1)
+
+    def reset_parameters(self) -> None:
+        """Draw both encodings from ``N(0, 1)``."""
+        nn.init.normal_(self.band_encoding)
+        nn.init.normal_(self.positional_encoding)
 
     def forward(self, data: torch.Tensor, power: torch.Tensor) -> torch.Tensor:
         """Embed raw patches together with frequency and position information.

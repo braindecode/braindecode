@@ -291,6 +291,11 @@ class _TemporalBlock(nn.Module):
         if self.downsample is not None:
             init.normal_(self.downsample.weight, 0, 0.01)
 
+    def reset_parameters(self) -> None:
+        """Draw the weight of the residual 1x1 convolution."""
+        if self.downsample is not None:
+            init.normal_(self.downsample.weight, 0, 0.01)
+
     def forward(self, x):
         out = self.conv1(x)
         out = self.chomp1(out)

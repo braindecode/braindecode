@@ -111,10 +111,17 @@ class LogActivation(nn.Module):
 class SmoothMaximumUnit(nn.Module):
     """Learnable smooth maximum activation."""
 
+    initial_mu = 2.5  # for models pickled before the attribute existed
+
     def __init__(self, alpha: float = 0.01, mu: float = 2.5) -> None:
         super().__init__()
         self.alpha = float(alpha)
         self.mu = nn.Parameter(torch.tensor(float(mu)))
+        self.initial_mu = float(mu)
+
+    def reset_parameters(self) -> None:
+        """Set ``mu`` to its initial value."""
+        nn.init.constant_(self.mu, self.initial_mu)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         positive = (1.0 + self.alpha) * x

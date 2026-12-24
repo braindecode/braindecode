@@ -251,6 +251,9 @@ class PreNormBlock(nn.Module):
     torch.Size([2, 5, 16])
     """
 
+    # for models pickled before the attribute existed (NeuroRVQ's default)
+    layer_scale = 1e-5
+
     def __init__(
         self,
         dim: int,
@@ -274,6 +277,13 @@ class PreNormBlock(nn.Module):
         else:
             self.gamma_1 = None
             self.gamma_2 = None
+        self.layer_scale = layer_scale
+
+    def reset_parameters(self) -> None:
+        """Set both layer scales to ``layer_scale``."""
+        for gamma in (self.gamma_1, self.gamma_2):
+            if gamma is not None:
+                nn.init.constant_(gamma, self.layer_scale)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         y = self.attn(self.norm1(x))

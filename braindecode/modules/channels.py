@@ -421,6 +421,11 @@ class ChannelLayer(nn.Module):
         if chs_info is not None and strategy != "wiener":  # wiener: after fit()
             self._use(chs_info)  # surface montage errors at construction
 
+    def reset_parameters(self) -> None:
+        """Set the trainable parcel mixing, if any, to zero."""
+        if self.trainable:
+            nn.init.zeros_(self.parcel_mix)
+
     def _use(self, chs: list[dict]) -> None:
         """Select the cached map for the current channel metadata, or build one."""
         metadata = tuple(

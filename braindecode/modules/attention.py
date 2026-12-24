@@ -298,11 +298,15 @@ class EncNet(nn.Module):
         self.n_codewords = n_codewords
         self.codewords = nn.Parameter(torch.empty(n_codewords, in_channels))
         self.smoothing = nn.Parameter(torch.empty(n_codewords))
-        std = 1 / ((n_codewords * in_channels) ** (1 / 2))
-        nn.init.uniform_(self.codewords.data, -std, std)
-        nn.init.uniform_(self.smoothing, -1, 0)
+        self.reset_parameters()
         self.bn = nn.BatchNorm1d(n_codewords)
         self.fc = nn.Linear(in_channels, in_channels)
+
+    def reset_parameters(self) -> None:
+        """Draw the codewords and smoothing factors from uniform distributions."""
+        std = 1 / (self.codewords.numel() ** (1 / 2))
+        nn.init.uniform_(self.codewords.data, -std, std)
+        nn.init.uniform_(self.smoothing, -1, 0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -505,6 +509,12 @@ class GCT(nn.Module):
         self.alpha = nn.Parameter(torch.ones(1, in_channels, 1, 1))
         self.beta = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
         self.gamma = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
+
+    def reset_parameters(self) -> None:
+        """Set a unit scale ``alpha`` and zero ``beta`` and ``gamma``."""
+        nn.init.ones_(self.alpha)
+        nn.init.zeros_(self.beta)
+        nn.init.zeros_(self.gamma)
 
     def forward(self, x: torch.Tensor, eps: float = 1e-5) -> torch.Tensor:
         """
@@ -733,6 +743,15 @@ class CAT(nn.Module):
         self.c_w = nn.Parameter(torch.zeros(1))
         self.s_w = nn.Parameter(torch.zeros(1))
 
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the mixing weights to zero and restore the fixed Gaussian kernel."""
+        self.gauss_filter.weight.copy_(_get_gaussian_kernel1d(5, 1.0))
+        for weight in (self.c_alpha, self.c_beta, self.c_gamma, self.c_w):
+            nn.init.zeros_(weight)
+        for weight in (self.s_alpha, self.s_beta, self.s_gamma, self.s_w):
+            nn.init.zeros_(weight)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the CAT block to the input tensor.
@@ -825,6 +844,13 @@ class CATLite(nn.Module):
         self.c_alpha = nn.Parameter(torch.zeros(1))
         self.c_beta = nn.Parameter(torch.zeros(1))
         self.c_gamma = nn.Parameter(torch.zeros(1))
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the mixing weights to zero and restore the fixed Gaussian kernel."""
+        self.gauss_filter.weight.copy_(_get_gaussian_kernel1d(5, 1.0))
+        for weight in (self.c_alpha, self.c_beta, self.c_gamma):
+            nn.init.zeros_(weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -950,6 +976,12 @@ class TimmAttention(nn.Module):
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(all_head_dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
+
+    def reset_parameters(self) -> None:
+        """Set the query and value biases to zero."""
+        for bias in (self.q_bias, self.v_bias):
+            if bias is not None:
+                nn.init.zeros_(bias)
 
     def _heads(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         qkv = self.qkv(x)

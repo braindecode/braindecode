@@ -763,6 +763,10 @@ class _ZUNAEncoder(nn.Module):
             persistent=False,
         )
 
+    def reset_parameters(self) -> None:
+        """Set the registers to zero."""
+        nn.init.zeros_(self.registers)
+
     def forward(self, patch_tokens: torch.Tensor) -> torch.Tensor:
         if not self.use_registers:
             hidden_states = self.tok_embeddings(patch_tokens)

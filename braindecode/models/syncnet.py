@@ -185,6 +185,18 @@ class SyncNet(EEGModuleMixin, nn.Module):
 
         self.final_layer = nn.Linear(self.classifier_input_size, self.n_outputs)
 
+    @torch.no_grad()
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``); the
+        constructor draws the filter parameters as it builds them."""
+        nn.init.uniform_(self.amplitude, *self.ampli_init_values)
+        nn.init.uniform_(self.omega, *self.omega_init_values)
+        nn.init.zeros_(self.bias)
+        half = self.filter_width // 2
+        self.t.copy_(torch.arange(-half, self.filter_width - half).view_as(self.t))
+        nn.init.normal_(self.phi_ini, *self.phase_init_values)
+        nn.init.uniform_(self.beta, *self.beta_init_values)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass of the SyncNet model.
 

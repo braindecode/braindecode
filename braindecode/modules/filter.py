@@ -608,6 +608,10 @@ class GeneralizedGaussianFilter(nn.Module):
        https://www.ipo.gov.uk/p-ipsum/Case/ApplicationNumber/GB2113420.0
     """
 
+    # f_mean, bandwidth, shape and group_delay, for models pickled before the
+    # attribute existed
+    initial_values = ((23.0,), (44.0,), (2.0,), (20.0,))
+
     def __init__(
         self,
         in_channels: int,
@@ -668,6 +672,18 @@ class GeneralizedGaussianFilter(nn.Module):
             torch.tensor(group_delay * in_channels) / 1000,
             requires_grad=affine_group_delay,
         )
+        self.initial_values = (f_mean, bandwidth, shape, group_delay)
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the filters to the values given to the constructor."""
+        parameters = (self.f_mean, self.bandwidth, self.shape, self.group_delay)
+        for parameter, values in zip(parameters, self.initial_values):
+            n_repeats = parameter.numel() // len(values)
+            parameter.copy_(torch.tensor(values).repeat(n_repeats))
+        self.f_mean /= self.sample_rate / 2
+        self.bandwidth /= self.sample_rate / 2
+        self.group_delay /= 1000
 
     @staticmethod
     def exponential_power(
