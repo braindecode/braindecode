@@ -1225,6 +1225,10 @@ Code health
 Bugs
 ====
 
+- :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
+  no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
+  ordinary input in ``float16`` or ``bfloat16`` (by `Sinhal Joshi`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
@@ -4092,3 +4096,4 @@ Authors
 .. _Ilia Semenkov: https://github.com/ivsemenkov
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
 .. _Ranjan Sharma: https://github.com/Konseptt
+.. _Sinhal Joshi: https://github.com/Zephyr4772

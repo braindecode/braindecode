@@ -677,6 +677,14 @@ class CBAM(nn.Module):
         return x * spatial_attention
 
 
+def _min_max_scale(x: torch.Tensor) -> torch.Tensor:
+    """Scale each sample of ``x`` to [0, 1]; one without spread becomes 0."""
+    low = torch.amin(x, dim=(1, 2, 3), keepdim=True)
+    span = torch.amax(x, dim=(1, 2, 3), keepdim=True) - low
+    # a span that rounding hides next to 1 is no spread (scriptable, unlike finfo)
+    return (x - low) / span.masked_fill(1 + span == 1, 1.0)
+
+
 class CAT(nn.Module):
     """
     Attention Mechanism from [Wu2023]_.
@@ -769,11 +777,10 @@ class CAT(nn.Module):
 
         c_gap = self.mlp(x.mean(dim=(-2, -1), keepdim=True))
         c_gmp = self.mlp(torch.amax(x_blurred, dim=(-2, -1), keepdim=True))
-        pi = torch.softmax(x, dim=-1)
-        c_gep = -1 * (pi * torch.log(pi)).sum(dim=(-2, -1), keepdim=True)
-        c_gep_min = torch.amin(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep_max = torch.amax(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep = self.mlp((c_gep - c_gep_min) / (c_gep_max - c_gep_min))
+        # entropy over time, one value per channel: (b, c, 1, 1)
+        log_pi = torch.log_softmax(x, dim=-1)
+        c_gep = -(log_pi.exp() * log_pi).sum(dim=(-2, -1), keepdim=True)
+        c_gep = self.mlp(_min_max_scale(c_gep))
         channel_score = torch.sigmoid(
             c_gap * self.c_alpha + c_gmp * self.c_beta + c_gep * self.c_gamma
         )
@@ -781,11 +788,9 @@ class CAT(nn.Module):
 
         s_gap = x.mean(dim=1, keepdim=True)
         s_gmp = torch.amax(x_blurred, dim=(-2, -1), keepdim=True)
-        pi = torch.softmax(x, dim=1)
-        s_gep = -1 * (pi * torch.log(pi)).sum(dim=1, keepdim=True)
-        s_gep_min = torch.amin(s_gep, dim=(-2, -1), keepdim=True)
-        s_gep_max = torch.amax(s_gep, dim=(-2, -1), keepdim=True)
-        s_gep = (s_gep - s_gep_min) / (s_gep_max - s_gep_min)
+        # entropy over channels, one value per position: (b, 1, h, w)
+        log_pi = torch.log_softmax(x, dim=1)
+        s_gep = _min_max_scale(-(log_pi.exp() * log_pi).sum(dim=1, keepdim=True))
         spatial_score = (
             -s_gap * self.s_alpha + s_gmp * self.s_beta + s_gep * self.s_gamma
         )
@@ -869,11 +874,10 @@ class CATLite(nn.Module):
 
         c_gap = self.mlp(x.mean(dim=(-2, -1), keepdim=True))
         c_gmp = self.mlp(torch.amax(x_blurred, dim=(-2, -1), keepdim=True))
-        pi = torch.softmax(x, dim=-1)
-        c_gep = -1 * (pi * torch.log(pi)).sum(dim=(-2, -1), keepdim=True)
-        c_gep_min = torch.amin(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep_max = torch.amax(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep = self.mlp((c_gep - c_gep_min) / (c_gep_max - c_gep_min))
+        # entropy over time, one value per channel: (b, c, 1, 1)
+        log_pi = torch.log_softmax(x, dim=-1)
+        c_gep = -(log_pi.exp() * log_pi).sum(dim=(-2, -1), keepdim=True)
+        c_gep = self.mlp(_min_max_scale(c_gep))
         channel_score = torch.sigmoid(
             c_gap * self.c_alpha + c_gmp * self.c_beta + c_gep * self.c_gamma
         )
