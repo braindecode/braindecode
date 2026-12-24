@@ -15,7 +15,7 @@ from torch import Tensor, from_numpy, nn
 from torch.fft import fftfreq
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.functional._lfilter import filtfilt, lfilter
+from braindecode.functional._lfilter import filtfilt, lfilter, scan_iir_bank
 from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 
 
@@ -319,11 +319,10 @@ class FilterBankLayer(nn.Module):
         torch.Tensor
             Filtered output tensor of shape (batch_size, n_bands, n_chans, filtered_time_points).
         """
-        if not torch.jit.is_scripting():
-            if _is_onnx_export(x):
-                if self.method_iir:
-                    return self._apply_iir_bank_scan(x)
-                return self._apply_fir_bank_direct(x)
+        if _is_onnx_export(x):
+            if self.method_iir:
+                return scan_iir_bank(x, self.a_list, self.b_list, self.forward_filter)
+            return self._apply_fir_bank_direct(x)
 
         outs = []
         if self.method_iir:
@@ -479,43 +478,11 @@ class FilterBankLayer(nn.Module):
         if self.method_iir and (
             torch.__version__ < "2.9"
             or find_spec("torch._higher_order_ops.scan") is None
-            or not callable(getattr(torch._higher_order_ops, "scan", None))
         ):
             raise RuntimeError(
                 "IIR ONNX export requires a PyTorch build with ONNX Scan support. "
                 "Install PyTorch 2.9.1 or newer."
             )
-
-    def _apply_iir_bank_scan(self, x: Tensor) -> Tensor:
-        """Apply the zero-state IIR recurrence in ONNX Scan with float64 state."""
-        from torch._higher_order_ops.scan import scan
-
-        x64 = spectral_input(x, torch.float64)
-        # Keep one history slot for order-zero filters.
-        n_taps = max(2, max(a.numel() for a in self.a_list))
-        numerators, denominators = [], []
-        for b, a in zip(self.b_list, self.a_list):
-            b, a = b.to(x64), a.to(x64)
-            numerators.append(nn.functional.pad(b / a[0], (0, n_taps - b.numel())))
-            denominators.append(nn.functional.pad(a / a[0], (0, n_taps - a.numel())))
-        b_bank = torch.stack(numerators)
-        a_bank = torch.stack(denominators)[:, 1:]
-        signal = x64.unsqueeze(1).expand(-1, self.n_bands, -1, -1)
-        initial = x64.new_zeros((x.shape[0], self.n_bands, x.shape[1], n_taps - 1))
-
-        def step(state, sample):
-            past_inputs, past_outputs = state
-            inputs = torch.cat((sample.unsqueeze(-1), past_inputs), dim=-1)
-            output = (inputs * b_bank.unsqueeze(1)).sum(dim=-1) - (
-                past_outputs * a_bank.unsqueeze(1)
-            ).sum(dim=-1)
-            outputs = torch.cat((output.unsqueeze(-1), past_outputs[..., :-1]), dim=-1)
-            return (inputs[..., :-1].contiguous(), outputs), output
-
-        _, signal = scan(step, (initial, initial.clone()), signal.movedim(-1, 0))
-        if not self.forward_filter:
-            _, signal = scan(step, (initial, initial.clone()), signal, reverse=True)
-        return signal.movedim(0, -1).to(x)
 
     @staticmethod
     def _apply_iir(

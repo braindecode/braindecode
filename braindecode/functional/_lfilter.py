@@ -19,11 +19,15 @@ needs real annotations, and ``filter.py`` uses ``from __future__ import
 annotations``.
 """
 
+from functools import partial
+
 import torch
 import torch.nn.functional as F
 from torch import Tensor
 from torchaudio.functional import filtfilt as _torchaudio_filtfilt
 from torchaudio.functional import lfilter as _torchaudio_lfilter
+
+from .functions import spectral_input
 
 
 def _generic_lfilter_core_loop(
@@ -118,3 +122,42 @@ def filtfilt(waveform: Tensor, a_coeffs: Tensor, b_coeffs: Tensor) -> Tensor:
     if torch.jit.is_scripting():
         return _scripted_filtfilt(waveform, a_coeffs, b_coeffs)
     return _eager_filtfilt(waveform, a_coeffs, b_coeffs)
+
+
+def _iir_step(coeffs: Tensor, state: Tensor, sample: Tensor) -> tuple[Tensor, Tensor]:
+    """Transposed direct form II uses one delay line per band."""
+    b, a = coeffs.unbind()
+    # Output for each (batch, channel, band).
+    output = b[:, 0] * sample + state[..., 0]
+    # Shift the delays and accumulate the feedforward and feedback terms.
+    delay = F.pad(state[..., 1:], (0, 1))
+    delay = delay + b[:, 1:] * sample.unsqueeze(-1)
+    return delay - a[:, 1:] * output.unsqueeze(-1), output
+
+
+@torch.jit.unused
+def scan_iir_bank(
+    x: Tensor, a: list[Tensor], b: list[Tensor], forward_only: bool
+) -> Tensor:
+    """Filter (batch, channels, time) in one ONNX Scan per direction across all bands."""
+    from torch._higher_order_ops.scan import scan
+
+    signal = spectral_input(x, torch.float64)
+    # Pad shorter bands and keep a zero delay slot for order-zero filters.
+    taps = max(2, max(den.numel() for den in a))
+    coeffs = torch.stack(
+        [
+            F.pad(torch.stack((num, den)), (0, taps - den.numel()))
+            for num, den in zip(b, a)
+        ],
+        dim=1,
+    ).to(signal)
+    # Normalize each transfer function by a[0] (2, bands, taps).
+    step = partial(_iir_step, coeffs / coeffs[1, :, :1])
+    initial = signal.new_zeros((*signal.shape[:-1], len(a), taps - 1))
+    # Scan expects time first. Each direction starts at rest.
+    samples = signal.movedim(-1, 0).unsqueeze(-1).expand(-1, -1, -1, len(a))
+    _, y = scan(step, initial, samples)
+    if not forward_only:
+        _, y = scan(step, initial, y, reverse=True)
+    return y.permute(1, 3, 2, 0).to(x)

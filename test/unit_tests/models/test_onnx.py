@@ -5,6 +5,9 @@ import stat
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from functools import partialmethod
+from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -65,6 +68,34 @@ def previous_graph(tmp_path):
     assert list(tmp_path.iterdir()) == [path]
 
 
+def _fail_capture(model, args, **kwargs):
+    model(*args)
+    torch.rand(1)
+    args[0].zero_()
+    raise RuntimeError("injected capture failure")
+
+
+def _fail_after_save(program, save, destination, **kwargs):
+    save(program, destination, **kwargs)
+    raise RuntimeError("injected save failure")
+
+
+def _save_external(program, save, destination, **kwargs):
+    kwargs["external_data"] = True
+    save(program, destination, **kwargs)
+
+
+def _patch_save(monkeypatch, replacement=_fail_after_save):
+    program = torch.onnx.ONNXProgram
+    monkeypatch.setattr(program, "save", partialmethod(replacement, program.save))
+
+
+def _fail_publication(source, graph, destination):
+    if destination == graph:
+        raise RuntimeError("injected publication failure")
+    return Path.replace(source, destination)
+
+
 def test_export_onnx_failure_restores_state(model, previous_graph, monkeypatch):
     x = torch.randn(2, 3, 1000)
     original = x.clone()
@@ -72,13 +103,7 @@ def test_export_onnx_failure_restores_state(model, previous_graph, monkeypatch):
     rng = torch.get_rng_state()
     before = deepcopy(model.state_dict())
 
-    def fail(model, args, **kwargs):
-        model(*args)
-        torch.rand(1)
-        args[0].zero_()
-        raise RuntimeError("injected capture failure")
-
-    monkeypatch.setattr(torch.onnx, "export", fail)
+    monkeypatch.setattr(torch.onnx, "export", _fail_capture)
     with pytest.raises(RuntimeError, match="injected capture failure"):
         models.export_onnx(model, previous_graph, x)
     assert [module.training for module in model.modules()] == modes
@@ -87,29 +112,22 @@ def test_export_onnx_failure_restores_state(model, previous_graph, monkeypatch):
     torch.testing.assert_close(model.state_dict(), before, atol=0, rtol=0)
 
 
-@pytest.mark.parametrize("failure", ["save", "replace"])
+@pytest.mark.parametrize("failure", ["save", "replace", "missing_program"])
 @requires_onnx_export
 def test_export_onnx_save_failure_preserves_previous_file(
     model, previous_graph, monkeypatch, failure
 ):
     if failure == "save":
-        save = torch.onnx.ONNXProgram.save
-
-        def fail_save(program, destination, **kwargs):
-            save(program, destination, **kwargs)
-            raise RuntimeError("injected save failure")
-
-        monkeypatch.setattr(torch.onnx.ONNXProgram, "save", fail_save)
+        _patch_save(monkeypatch)
+    elif failure == "replace":
+        monkeypatch.setattr(
+            type(previous_graph),
+            "replace",
+            partialmethod(_fail_publication, previous_graph),
+        )
     else:
-        replace = type(previous_graph).replace
-
-        def fail_publication(source, destination):
-            if destination == previous_graph:
-                raise RuntimeError("injected publication failure")
-            return replace(source, destination)
-
-        monkeypatch.setattr(type(previous_graph), "replace", fail_publication)
-    with pytest.raises(RuntimeError, match="injected"):
+        monkeypatch.setattr(torch.onnx, "export", Mock(return_value=None))
+    with pytest.raises(RuntimeError, match="injected|did not return an ONNX program"):
         models.export_onnx(model, previous_graph, external_data=True)
 
 
@@ -238,11 +256,7 @@ def test_onnx_fitted_state(name, fail_save, tmp_path, monkeypatch):
     rng = torch.get_rng_state()
     path = tmp_path / "model.onnx"
     if fail_save:
-
-        def fail(*args, **kwargs):
-            raise RuntimeError("injected save failure")
-
-        monkeypatch.setattr(torch.onnx.ONNXProgram, "save", fail)
+        _patch_save(monkeypatch)
         with pytest.raises(RuntimeError, match="injected save failure"):
             models.export_onnx(model, path, x)
     else:
@@ -265,24 +279,31 @@ def test_onnx_fitted_state(name, fail_save, tmp_path, monkeypatch):
         check_onnx(model, x, tmp_path)
 
 
+class _ExportOutputs(torch.nn.Module):
+    """Select tokens or an ordered tuple of feature tensors for export."""
+
+    def __init__(self, model, keys=()):
+        super().__init__()
+        self.model = model
+        self.keys = keys
+
+    def forward(self, x):
+        if not self.keys:
+            return self.model.tokenize(x)
+        out = self.model(x, return_features=True)
+        return tuple(out[key] for key in self.keys if out.get(key) is not None)
+
+
 @pytest.mark.parametrize(
     "name", ["BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"]
 )
 @requires_onnx_export
 def test_onnx_tokenize(name, tmp_path):
-    class Tokenization(torch.nn.Module):
-        def __init__(self, model):
-            super().__init__()
-            self.model = model
-
-        def forward(self, x):
-            return self.model.tokenize(x)
-
     model, x = _onnx_model_case(name)
     with torch.no_grad():
         if name != "TFMTokenizer":
             model.tokenize(torch.randn(128, *x.shape[1:]))
-        wrapper = Tokenization(model).eval()
+        wrapper = _ExportOutputs(model).eval()
         assert any(t.dtype == torch.long for t in _tensor_leaves(wrapper(x)))
     check_onnx(wrapper, x, tmp_path)
 
@@ -337,19 +358,6 @@ def test_onnx_adapt_input(eegnet_onnx_case, tmp_path):
 def test_onnx_features(name, count, eegnet_onnx_case, tmp_path):
     from braindecode.models.util import _get_labram_chs_info
 
-    class Features(torch.nn.Module):
-        def __init__(self, model):
-            super().__init__()
-            self.model = model
-
-        def forward(self, x):
-            out = self.model(x, return_features=True)
-            return tuple(
-                out[key]
-                for key in ("features", "embedding", "cls_token", "tokens")
-                if out.get(key) is not None
-            )
-
     model, x = eegnet_onnx_case
     if name == "Labram":
         model, x = _build_case(
@@ -357,7 +365,9 @@ def test_onnx_features(name, count, eegnet_onnx_case, tmp_path):
             ["n_outputs"],
             {"chs_info": _get_labram_chs_info(), "n_times": 200, "num_layers": 1},
         )
-    wrapper = Features(model).eval()
+    wrapper = _ExportOutputs(
+        model, ("features", "embedding", "cls_token", "tokens")
+    ).eval()
     with torch.no_grad():
         assert len(wrapper(x)) == count
     check_onnx(wrapper, x, tmp_path)
@@ -436,19 +446,13 @@ def test_onnx_external_data(tmp_path):
 @requires_onnx_export
 @pytest.mark.parametrize("failure", ["sidecar", "protobuf"])
 def test_onnx_oversized_single_file(model, previous_graph, monkeypatch, failure):
-    save = torch.onnx.ONNXProgram.save
     limit = ValueError(
-        "The proto size is larger than the 2 GB limit. "
-        "Please use save_as_external_data to save tensors separately from the model file."
+        "The proto size is larger than the 2 GB limit. Use save_as_external_data."
     )
-
-    def oversized(program, destination, **kwargs):
-        if failure == "protobuf":
-            raise limit
-        kwargs["external_data"] = True
-        save(program, destination, **kwargs)
-
-    monkeypatch.setattr(torch.onnx.ONNXProgram, "save", oversized)
+    if failure == "protobuf":
+        monkeypatch.setattr(torch.onnx.ONNXProgram, "save", Mock(side_effect=limit))
+    else:
+        _patch_save(monkeypatch, _save_external)
     with pytest.raises(ValueError, match="external_data") as exc:
         models.export_onnx(model, previous_graph)
     if failure == "protobuf":
@@ -507,7 +511,7 @@ def test_onnx_explicit_weight_inputs(tmp_path):
 
 def test_onnx_capture_does_not_leak_to_training(monkeypatch):
     # Simulate the process-global flag while a separate thread runs an export.
-    monkeypatch.setattr(torch.onnx, "is_in_onnx_export", lambda: True)
+    monkeypatch.setattr(torch.onnx, "is_in_onnx_export", Mock(return_value=True))
     model, x = _onnx_model_case("NeuroRVQTokenizer")
     with ThreadPoolExecutor(max_workers=1) as executor:
         executor.submit(model.tokenize, x).result()

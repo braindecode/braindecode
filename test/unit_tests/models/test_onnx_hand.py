@@ -67,6 +67,14 @@ def test_onnx_hand_emissions(hand, tmp_path, portable):
             check_onnx(model, x, tmp_path, probes=probes)
 
 
+def test_onnx_hand_odd_channels(tmp_path):
+    require_onnx_loop()
+    model = MetaNeuromotorHand(
+        n_chans=3, num_adjacent_cov=1, n_times=32000, portable_matrix_log=True
+    ).eval()
+    check_onnx(model, torch.randn(*model.input_shape), tmp_path)
+
+
 @requires_onnx_export
 def test_onnx_hand_ill_conditioned_emissions(tmp_path):
     torch.manual_seed(42)

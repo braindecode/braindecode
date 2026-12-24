@@ -84,10 +84,7 @@ def model(request):
         return all_models_dict[name](**sp).eval()
 
 
-_ONNX_EXTRAS = {
-    "HybridNet": lambda: models.HybridNet(n_chans=3, n_outputs=2, n_times=1000),
-    "TCN": lambda: models.TCN(n_chans=3, n_outputs=2),
-}
+_ONNX_EXTRAS = {"HybridNet": {"n_times": 1000}, "TCN": {}}
 
 
 def test_onnx_catalog():
@@ -140,7 +137,8 @@ def test_model_onnx(model, tmp_path):
 @requires_onnx_export
 @pytest.mark.parametrize("name", _ONNX_EXTRAS)
 def test_public_module_onnx(name, tmp_path):
-    check_onnx(_ONNX_EXTRAS[name]().eval(), torch.randn(2, 3, 1000), tmp_path)
+    model = getattr(models, name)(n_chans=3, n_outputs=2, **_ONNX_EXTRAS[name])
+    check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):

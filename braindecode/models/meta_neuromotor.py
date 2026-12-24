@@ -14,6 +14,7 @@ import warnings
 from collections import OrderedDict
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import Literal
 
 import torch
@@ -837,7 +838,32 @@ def _portable_log_values(values: torch.Tensor, n_chans: int) -> torch.Tensor:
     return weight * torch.where(values > 0, values, 1.0).log()
 
 
-def _onnx_matrix_log(inputs: torch.Tensor, portable: bool) -> torch.Tensor:
+def _jacobi_unfinished(off_diag, step, matrix, vectors):
+    """Stop when every off-diagonal entry is at roundoff or the sweep limit is reached."""
+    size = matrix.size(-1)
+    residual = (matrix * off_diag).abs().amax(dim=tuple(range(matrix.ndim)))
+    return (residual > size * torch.finfo(matrix.dtype).eps) & (
+        step < max(8, size) * (size - 1)
+    )
+
+
+def _jacobi_rotate(eye, cycle, step, matrix, vectors):
+    """Rotate disjoint pairs of columns and cycle the pairings for the next round."""
+    size = matrix.size(-1)
+    diag = matrix.diagonal(dim1=-2, dim2=-1)
+    delta = (diag.flip(-1) - diag)[..., : size // 2] / 2
+    b = matrix.flip(-1).diagonal(dim1=-2, dim2=-1)[..., : size // 2]
+    # The smaller tangent avoids cancellation and leaves orthogonal axes intact.
+    tau = delta / torch.where(b == 0, 1.0, b)
+    t = torch.where(tau < 0, -1.0, 1.0) / (tau.abs() + (1 + tau.square()).sqrt())
+    t = torch.where(b == 0, 0.0, t)
+    t = torch.cat((t, -t.flip(-1)), dim=-1).unsqueeze(-1)
+    rotation = (eye + t * eye.flip(-1)) * (1 + t.square()).rsqrt()
+    rotation = rotation.index_select(-1, cycle)
+    return step + 1, rotation.mT @ matrix @ rotation, vectors @ rotation
+
+
+def _jacobi_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """Diagonalize symmetric matrices with cyclic Jacobi rotations in an ONNX Loop."""
     n = inputs.size(-1)
     x = inputs.double()
@@ -852,39 +878,14 @@ def _onnx_matrix_log(inputs: torch.Tensor, portable: bool) -> torch.Tensor:
     # Opposite columns form independent pairs. Cycling all but the first
     # column visits every pair in size - 1 rounds.
     cycle = torch.tensor([0, size - 1, *range(1, size - 1)], device=x.device)
-    off_diag = 1 - eye
-
-    def unfinished(step, matrix, vectors):
-        residual = (matrix * off_diag).abs().amax(dim=tuple(range(matrix.ndim)))
-        return (residual > size * torch.finfo(x.dtype).eps) & (
-            step < max(8, size) * (size - 1)
-        )
-
-    def rotate(step, matrix, vectors):
-        diag = matrix.diagonal(dim1=-2, dim2=-1)
-        delta = (diag.flip(-1) - diag)[..., : size // 2] / 2
-        b = matrix.flip(-1).diagonal(dim1=-2, dim2=-1)[..., : size // 2]
-        # The smaller tangent avoids cancellation and leaves orthogonal axes intact.
-        tau = delta / torch.where(b == 0, 1.0, b)
-        t = torch.where(tau < 0, -1.0, 1.0) / (tau.abs() + (1 + tau.square()).sqrt())
-        t = torch.where(b == 0, 0.0, t)
-        t = torch.cat((t, -t.flip(-1)), dim=-1).unsqueeze(-1)
-        rotation = (eye + t * eye.flip(-1)) * (1 + t.square()).rsqrt()
-        rotation = rotation.index_select(-1, cycle)
-        return step + 1, rotation.mT @ matrix @ rotation, vectors @ rotation
-
     _, x, vectors = torch.while_loop(
-        unfinished,
-        rotate,
+        partial(_jacobi_unfinished, 1 - eye),
+        partial(_jacobi_rotate, eye, cycle),
         (x.new_zeros((), dtype=torch.long), x, eye.expand_as(x).contiguous()),
     )
     values = x.diagonal(dim1=-2, dim2=-1) * scale.squeeze(-1)
-    logs = (
-        _portable_log_values(values, n)
-        if portable
-        else torch.where(values > 0, values.log(), 0.0)
-    )
-    return ((vectors * logs.unsqueeze(-2)) @ vectors.mT)[..., :n, :n].to(inputs)
+    # Discard the padding row. The extra eigenvalue contributes zero to the log.
+    return values, vectors[..., :n, :]
 
 
 class _SPDMatrixLog(nn.Module):
@@ -924,20 +925,24 @@ class _SPDMatrixLog(nn.Module):
         self.transpose_eigvecs = Rearrange("... row col -> ... col row")
 
     def forward(self, inputs: torch.Tensor, portable: bool = False) -> torch.Tensor:
-        if not torch.jit.is_scripting():
-            if _is_onnx_export(inputs):
-                return _onnx_matrix_log(inputs, portable)
-        if not torch.jit.is_scripting() and inputs.device.type == "cpu":
+        exporting = _is_onnx_export(inputs)
+        if not torch.jit.is_scripting() and exporting:
+            eigvals, eigvecs = _jacobi_eigh(inputs)
+        elif not torch.jit.is_scripting() and inputs.device.type == "cpu":
             eigvals, eigvecs = _cpu_eigh(inputs)
         else:
             eigvals, eigvecs = torch.linalg.eigh(inputs)
         if portable:
             eigvals = _portable_log_values(eigvals, inputs.size(-1))
+        elif exporting:
+            # ONNX narrows the float64 limits used by nan_to_num.
+            eigvals = torch.where(eigvals > 0, eigvals.log(), 0.0)
         else:
             eigvals = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
-        return (eigvecs * self.broadcast_eigvals(eigvals)) @ self.transpose_eigvecs(
+        result = (eigvecs * self.broadcast_eigvals(eigvals)) @ self.transpose_eigvecs(
             eigvecs
         )
+        return result.to(inputs)
 
 
 class _MultivariatePowerFrequencyFeatures(nn.Module):
