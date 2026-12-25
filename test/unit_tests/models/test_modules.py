@@ -22,10 +22,12 @@ from braindecode.models.ifnet import _SpatioTemporalFeatureBlock
 from braindecode.models.labram import _SegmentPatch
 from braindecode.models.tidnet import _BatchNormZG, _DenseSpatialFilter
 from braindecode.modules import (
+    CAT,
     CBAM,
     ECA,
     MLP,
     AvgPool2dWithConv,
+    CATLite,
     CausalConv1d,
     ChannelMerger,
     ChebyshevGraphConv,
@@ -2802,6 +2804,21 @@ def test_seanet_resblock_matches_encodec_padding(causal):
     conv = SEANetConv1d(4, 3, 4, 2, causal=True)
     expected = conv.conv(torch.nn.functional.pad(x, (2, 1), mode="reflect"))
     assert torch.equal(conv(x), expected)
+
+
+@pytest.mark.parametrize("cat", [CAT(8, 2, 3), CATLite(8, 2)], ids=["CAT", "CATLite"])
+@pytest.mark.parametrize("peak, n_times", [(1000, 32), (100, 32), (0, 1)])
+def test_cat_entropy_is_finite_without_spread(cat, peak, n_times):
+    """A one-sample artifact or a single time step leaves (almost) no entropy."""
+    with torch.no_grad():
+        for weight in (p for p in cat.parameters() if p.shape == (1,)):
+            weight.fill_(0.5)  # they start at 0, which ignores the entropy
+    x = torch.zeros(2, 8, 1, n_times)
+    x[..., 0] = peak * (1 + torch.arange(8)[:, None] / 8)
+    x.requires_grad_()
+    out = cat(x)
+    out.sum().backward()
+    assert out.isfinite().all() and x.grad.isfinite().all()
 
 
 def test_iir_filter_bank_built_on_meta_device_runs_after_to_empty():
