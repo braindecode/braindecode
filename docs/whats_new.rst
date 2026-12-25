@@ -108,6 +108,9 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
+  no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
+  ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
 - ``reset_parameters`` and :func:`~braindecode.visualization.cascading_layer_reset` now redraw weight-normalized layers
   (for example in :class:`~braindecode.models.BDTCN` and :class:`~braindecode.models.TIDNet`) and any max-norm layer;
   before, these kept trained values (:gh:`1978` by `Bruno Aristimunha`_).
@@ -1224,10 +1227,6 @@ Code health
 
 Bugs
 ====
-
-- :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
-  no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
-  ordinary input in ``float16`` or ``bfloat16`` (by `Sinhal Joshi`_).
 
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).

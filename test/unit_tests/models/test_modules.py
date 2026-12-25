@@ -2814,7 +2814,7 @@ def test_cat_entropy_is_finite_without_spread(cat, peak, n_times):
         for weight in (p for p in cat.parameters() if p.shape == (1,)):
             weight.fill_(0.5)  # they start at 0, which ignores the entropy
     x = torch.zeros(2, 8, 1, n_times)
-    x[..., 0] = peak + torch.arange(8)[:, None] / 8
+    x[..., 0] = peak * (1 + torch.arange(8)[:, None] / 8)
     x.requires_grad_()
     out = cat(x)
     out.sum().backward()
