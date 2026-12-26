@@ -71,10 +71,10 @@ class TestBENDRPretrained:
         )
 
     @pytest.mark.skipif(torch.__version__ < "2.9", reason="Requires Dynamo ONNX export")
-    def test_onnx_released(self, model, tmp_path):
+    def test_onnx_released(self, model):
         from test.unit_tests.models._onnx import check_onnx
 
-        check_onnx(model.eval(), torch.randn(2, 20, 1280), tmp_path, external_data=True)
+        check_onnx(model.eval(), torch.randn(2, 20, 1280), external_data=True)
 
     def test_input_projection_is_the_released_one(self, model):
         """Values of ``input_conditioning.4`` in the authors' contextualizer.pt."""

@@ -16,6 +16,9 @@ All architectures in Braindecode are implemented as PyTorch :py:class:`torch.nn.
 classes for classification, regression, sleep staging, seizure detection, and
 representation learning across EEG, iEEG, MEG, fNIRS, and sEMG.
 
+You can :ref:`export any model in the catalog to ONNX <onnx_export>` and run it with
+ONNX Runtime on devices without PyTorch.
+
 Every model uses standardized signal-geometry parameters:
 
 - :fa:`shapes` ``n_outputs``: Number of labels or outputs of the model.
@@ -303,7 +306,8 @@ Export a model to ONNX
 ======================
 
 Use PyTorch 2.11 or later for the full catalog. Install the exporter with ``pip install
-onnx onnxscript`` and add ``onnxruntime`` to run the saved graph.
+onnx onnxscript`` and add ``onnxruntime`` to run the saved graph. Load your trained
+checkpoint before calling :func:`export_onnx` to include its weights.
 
 .. code-block:: python
 

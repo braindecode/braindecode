@@ -19,7 +19,7 @@ from braindecode import models
 from braindecode.models import export_onnx, util
 from braindecode.models._summary import _TOKENIZERS, _resolve_kwargs
 from braindecode.modules import FilterBankLayer
-from test.unit_tests.models import _onnx
+from test.unit_tests.models import _onnx, test_brainomni, test_models
 from test.unit_tests.models._fixtures import (
     _architecture_kwargs,
     _build_case,
@@ -27,6 +27,8 @@ from test.unit_tests.models._fixtures import (
     _tensor_leaves,
 )
 from test.unit_tests.models._onnx import NEEDS_FIT, check_onnx, requires_onnx_export
+
+_EEG = dict(n_chans=3, n_times=1000, n_outputs=2)
 
 
 @pytest.fixture(autouse=True)
@@ -43,9 +45,7 @@ def path(tmp_path):
 
 @pytest.fixture
 def model():
-    net = models.EEGNet(
-        n_chans=3, n_times=1000, n_outputs=2, final_layer_with_constraint=True
-    )
+    net = models.EEGNet(**_EEG, final_layer_with_constraint=True)
     net.train().final_layer.eval()
     return net
 
@@ -173,8 +173,11 @@ def test_onnx_comparison():
 
 
 def _small_case(name):
-    from test.unit_tests.models import test_brainomni, test_models
-
+    if name == "EEGNet":
+        return _build_case(name, ["n_outputs", "n_times", "chs_info"], None)
+    if name == "Labram":
+        params = dict(chs_info=util._get_labram_chs_info(), n_times=200, num_layers=1)
+        return _build_case(name, ["n_outputs"], params)
     if name == "GCNsNet":
         model = models.GCNsNet(n_chans=3, n_times=32, n_outputs=2)
     elif name == "BrainOmni":
@@ -246,8 +249,8 @@ def signal():
     return x
 
 
-_FIR = "forward causal zero zero-double minimum minimum-half".split()
-_IIR = {
+_PHASES = {
+    None: ("forward", "causal", "zero", "zero-double", "minimum", "minimum-half"),
     0: ("forward", "zero"),
     1: ("causal", "zero-double"),
     2: ("forward", "zero-double"),
@@ -279,45 +282,37 @@ class TestONNX:
             assert target.shape == reconstruction.shape
 
     @pytest.mark.parametrize("name", ["EEGNet", "Labram", *sorted(_TOKENIZERS)])
-    def test_outputs(self, name, tmp_path):
-        if name in _TOKENIZERS:
-            model, x = _small_case(name)
-            if name in NEEDS_FIT:
-                model.tokenize(torch.randn(128, *x.shape[1:]))
-        else:
-            kwargs = None
-            if name == "Labram":
-                kwargs = dict(
-                    chs_info=util._get_labram_chs_info(), n_times=200, num_layers=1
-                )
-            model, x = _build_case(name, ["n_outputs", "n_times", "chs_info"], kwargs)
+    def test_outputs(self, name):
+        model, x = _small_case(name)
+        if name in NEEDS_FIT:
+            model.tokenize(torch.randn(128, *x.shape[1:]))
         wrapper = _Outputs(model).eval()
         outputs = list(_tensor_leaves(wrapper(x)))
         if name in _TOKENIZERS:
             assert any(t.dtype == torch.long for t in outputs)
         else:
             assert len(outputs) == (4 if name == "Labram" else 2)
-        check_onnx(wrapper, x, tmp_path)
+        check_onnx(wrapper, x)
 
-    def test_dynamic_batch(self, eegnet, tmp_path):
+    def test_dynamic_batch(self, eegnet):
         model, x = eegnet
         dynamic = ({0: torch.export.Dim("batch")},)
         probes = [torch.randn(n, *x.shape[1:]) for n in (3, 1)]
-        check_onnx(model, x, tmp_path, dynamic_shapes=dynamic, probes=probes)
+        check_onnx(model, x, dynamic_shapes=dynamic, probes=probes)
 
-    def test_adapt_input(self, eegnet, tmp_path):
+    def test_adapt_input(self, eegnet, path):
         model, x = eegnet
         model.adapt_input(chs_info=model.chs_info[::-1], sfreq=500)
-        _reject(model, tmp_path / "model.onnx", None, "example_input")
-        check_onnx(model, torch.randn(*x.shape[:-1], 2 * x.shape[-1]), tmp_path)
+        _reject(model, path, None, "example_input")
+        check_onnx(model, torch.randn(*x.shape[:-1], 2 * x.shape[-1]))
 
     @pytest.mark.parametrize("device", ["cuda", "mps", "xpu", "hpu"])
-    def test_accelerator(self, device, eegnet, tmp_path):
+    def test_accelerator(self, device, eegnet):
         backend = getattr(torch, device, None)
         if backend is None or not backend.is_available():
             pytest.skip(f"{device} is unavailable")
         model, x = eegnet
-        check_onnx(model.to(device), x.to(device), tmp_path)
+        check_onnx(model.to(device), x.to(device))
         assert next(model.parameters()).device.type == device
 
     @pytest.mark.slow
@@ -329,7 +324,7 @@ class TestONNX:
             if _architecture_kwargs(name)
         ],
     )
-    def test_full_size(self, name, required, signal, tmp_path):
+    def test_full_size(self, name, required, signal):
         kwargs, _, shape = _resolve_kwargs(name, required, signal)
         if name == "MEGXL":
             # Keep the registry window to fit all eight layers in memory.
@@ -340,18 +335,14 @@ class TestONNX:
         model = util.models_dict[name](**kwargs).eval()
         x = torch.randn(2, *shape)
         _onnx.prepare_onnx_case(model, torch.randn_like(x))
-        check_onnx(model, x, tmp_path, external_data=True)
+        check_onnx(model, x, external_data=True)
 
     @pytest.mark.parametrize("external_data", [False, True])
     def test_replacement(self, model, path, external_data):
         import onnx
 
         path.touch(mode=0o600)
-        x = (
-            torch.randn(*model.input_shape)
-            if external_data
-            else torch.randn(2, 3, 1000)
-        )
+        x = torch.randn(1 if external_data else 2, 3, 1000)
         example = None if external_data else x
         with _unchanged(model):
             export_onnx(model, path, example, external_data=external_data)
@@ -376,15 +367,13 @@ class TestONNX:
         assert [d.dim_value for d in signal.type.tensor_type.shape.dim] == [1, 3, 1000]
         assert list(path.parent.iterdir()) == [path]
 
-    def test_syncnet_negative_beta(self, tmp_path):
-        model = models.SyncNet(
-            n_chans=3, n_times=1000, n_outputs=2, beta_init_values=(-0.001, -0.001)
-        )
+    def test_syncnet_negative_beta(self, path):
+        model = models.SyncNet(**_EEG, beta_init_values=(-0.001, -0.001))
         x = torch.randn(2, 3, 1000)
-        _reject(model, tmp_path / "model.onnx", x, "beta.*eval")
+        _reject(model, path, x, "beta.*eval")
 
         model.eval()(x)
-        check_onnx(model, x, tmp_path)
+        check_onnx(model, x)
 
     def test_explicit_weight_inputs(self, path):
         linear = torch.nn.Linear(3, 2)
@@ -396,18 +385,17 @@ class TestONNX:
         _onnx.assert_outputs(session.run(None, {"x": x.numpy(), **feed}), linear(x))
 
     @pytest.mark.parametrize("name", ["FBCNet", "FBMSNet", "FBLightConvNet", "IFNet"])
-    def test_iir_predictions(self, name, tmp_path):
+    def test_iir_predictions(self, name):
         # The catalog already exports each of these models with its default FIR bank.
         params = dict(sfreq=200.0, filter_parameters=dict(method="iir"))
         model, x = _build_case(name, ["n_chans", "n_times", "n_outputs"], params)
-        check_onnx(model, x, tmp_path)
+        check_onnx(model, x)
 
     @pytest.mark.parametrize(
         "phase,order",
-        [(phase, None) for phase in _FIR]
-        + [(phase, order) for order, phases in _IIR.items() for phase in phases],
+        [(phase, order) for order, phases in _PHASES.items() for phase in phases],
     )
-    def test_filter_response(self, phase, order, signal, tmp_path):
+    def test_filter_response(self, phase, order, signal):
         if order is None:
             layer = FilterBankLayer(**_BANK, phase=phase)
         else:
@@ -420,19 +408,18 @@ class TestONNX:
             if phase.startswith("zero"):
                 reference = lfilter(b, a, reference[..., ::-1])[..., ::-1].copy()
             expected = torch.from_numpy(reference).to(signal)
-            torch.testing.assert_close(
-                layer(signal)[:, 0], expected, atol=1e-4, rtol=1e-4
-            )
-        check_onnx(layer, signal, tmp_path, probes=[signal, torch.randn_like(signal)])
+            actual = layer(signal)[:, 0]
+            torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
+        check_onnx(layer, signal, probes=[signal, torch.randn_like(signal)])
 
-    def test_iir_missing_scan(self, signal, tmp_path, monkeypatch):
+    def test_iir_missing_scan(self, signal, path, monkeypatch):
         layer = FilterBankLayer(**_BANK, method="iir")
         monkeypatch.setitem(sys.modules, "torch._higher_order_ops.scan", None)
         with pytest.raises(RuntimeError, match="IIR.*PyTorch.*Scan"):
-            export_onnx(layer, tmp_path / "model.onnx", signal)
+            export_onnx(layer, path, signal)
 
     @pytest.mark.parametrize("batch", [1, 2])
-    def test_luna_spectral_phase(self, batch, tmp_path):
+    def test_luna_spectral_phase(self, batch):
         size = 40
         model, x = _build_case(
             "LUNA",
@@ -448,20 +435,14 @@ class TestONNX:
         waves = (period_four, harmonics[:size].repeat(4), harmonics)
         gain = torch.arange(1, batch * 3 + 1).reshape(batch, 3, 1) / 4
         probes = [torch.randn_like(x), centered, *(gain * wave for wave in waves)]
-        check_onnx(model, x, tmp_path, probes=probes)
+        check_onnx(model, x, probes=probes)
 
 
 def _ill_conditioned_signals(x, extra=()):
     periodic = x.new_tensor([0, 1, 0, -1]).repeat(x.size(-1) // 4).expand_as(x)
-    channels = (
-        0,
-        x[:, 1] * 0.01,
-        1,
-        periodic[:, 1],
-        x[:, 0],
-        x[:, 0] + 1e-5 * torch.randn_like(x[:, 1]),
-        *extra,
-    )
+    duplicate = x[:, 0]
+    near = duplicate + 1e-5 * torch.randn_like(duplicate)
+    channels = (0, x[:, 1] * 0.01, 1, periodic[:, 1], duplicate, near, *extra)
     yield torch.ones_like(x)
     yield periodic
     for channel in channels:
@@ -476,7 +457,7 @@ def _hand(**kwargs):
 
 
 @pytest.mark.parametrize("portable", [False, True])
-def test_onnx_hand_emissions(tmp_path, portable):
+def test_onnx_hand_emissions(portable):
     _onnx.require_onnx_loop()
     model, x = _hand(portable_matrix_log=portable)
     assert model(x).shape == (1, 38, 100)
@@ -486,32 +467,29 @@ def test_onnx_hand_emissions(tmp_path, portable):
         gain = x[:, 1] * torch.linspace(0.01, 0.2, x.size(-1))
         probes.extend(_ill_conditioned_signals(x, (gain, x[:, 0] + 0.01 * x[:, 1])))
     with nullcontext() if portable else pytest.warns(UserWarning, match="collinear"):
-        check_onnx(model, x, tmp_path, probes=probes)
+        check_onnx(model, x, probes=probes)
 
 
-def test_onnx_hand_odd_channels(tmp_path):
+def test_onnx_hand_odd_channels():
     _onnx.require_onnx_loop()
     model, x = _hand(n_chans=3, num_adjacent_cov=1, portable_matrix_log=True)
-    check_onnx(model, x, tmp_path)
+    check_onnx(model, x)
 
 
 @requires_onnx_export
-def test_onnx_hand_ill_conditioned_emissions(tmp_path):
-    model, x = _hand()
-    model.log_softmax = True
+def test_onnx_hand_ill_conditioned_emissions():
+    model, x = _hand(log_softmax=True)
     tail = nn.Sequential(*list(model.children())[1:], nn.LogSoftmax(-1)).eval()
     probes = []
     for signal in _ill_conditioned_signals(x):
         features = model.featurizer(signal)
         torch.testing.assert_close(tail(features), model(signal), atol=0, rtol=0)
         probes.append(features)
-    check_onnx(tail, model.featurizer(x), tmp_path, probes=probes)
+    check_onnx(tail, model.featurizer(x), probes=probes)
 
 
 def test_hand_portable_matrix_log_config():
-    from test.unit_tests.models.test_models import _small_gni
-
-    model = _small_gni(portable_matrix_log=True).eval()
+    model = test_models._small_gni(portable_matrix_log=True).eval()
     x = torch.randn(*model.input_shape)
     x[:, 1] = 0
     config = model.get_config()

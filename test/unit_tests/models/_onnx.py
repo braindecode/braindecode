@@ -61,9 +61,9 @@ def check_predictions(path, model, x, probes=None):
         assert_outputs(actual, model(probe))
 
 
-def check_onnx(model, x, tmp_path, *, probes=None, **kwargs):
+def check_onnx(model, x, *, probes=None, **kwargs):
     # Release large weights immediately, including when a comparison fails.
-    with TemporaryDirectory(dir=tmp_path) as directory:
+    with TemporaryDirectory() as directory:
         path = Path(directory) / "model.onnx"
         export_onnx(model, path, x, **kwargs)
         check_predictions(path, model, x, probes)

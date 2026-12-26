@@ -96,7 +96,7 @@ def test_onnx_catalog():
 
 
 @_onnx.requires_onnx_export
-def test_model_onnx(model, tmp_path):
+def test_model_onnx(model):
     name = type(model).__name__
     if name == "MetaNeuromotorHand":
         _onnx.require_onnx_loop()
@@ -120,20 +120,15 @@ def test_model_onnx(model, tmp_path):
             alternating[..., 1::2] = 1
             probes.extend([-torch.ones_like(x), alternating])
         _onnx.check_onnx(
-            model,
-            x,
-            tmp_path,
-            probes=probes,
-            external_data=True,
-            optimize=name != "VEMG2Pose",
+            model, x, probes=probes, external_data=True, optimize=name != "VEMG2Pose"
         )
 
 
 @_onnx.requires_onnx_export
 @pytest.mark.parametrize("name", _ONNX_EXTRAS)
-def test_public_module_onnx(name, tmp_path):
+def test_public_module_onnx(name):
     model = getattr(models, name)(n_chans=3, n_outputs=2, **_ONNX_EXTRAS[name])
-    _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000), tmp_path)
+    _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000))
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):
