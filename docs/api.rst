@@ -314,9 +314,9 @@ onnx onnxscript`` and add ``onnxruntime`` to run the saved graph.
 
 Shapes are fixed by default. After ``adapt_input``, pass a representative
 ``example_input``. Initialize codebooks and fit GCNsNet's graph and classifier before
-export. For flat or collinear signals, MetaNeuromotorHand offers
-``model.portable_matrix_log = True``. This can change predictions, so compare the saved
-graph with PyTorch on your own signals.
+export. For flat or collinear signals, construct ``MetaNeuromotorHand`` with
+``portable_matrix_log=True`` before loading weights. This can change predictions.
+Compare the graph with PyTorch on your own signals.
 
 .. autosummary::
     :toctree: generated/

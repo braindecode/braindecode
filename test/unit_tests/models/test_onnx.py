@@ -470,17 +470,15 @@ def _ill_conditioned_signals(x, extra=()):
         yield signal
 
 
-@pytest.fixture
-def hand():
-    model = models.MetaNeuromotorHand(n_times=32000).eval()
+def _hand(**kwargs):
+    model = models.MetaNeuromotorHand(n_times=32000, **kwargs).eval()
     return model, torch.randn(*model.input_shape)
 
 
 @pytest.mark.parametrize("portable", [False, True])
-def test_onnx_hand_emissions(hand, tmp_path, portable):
+def test_onnx_hand_emissions(tmp_path, portable):
     _onnx.require_onnx_loop()
-    model, x = hand
-    model.portable_matrix_log = portable
+    model, x = _hand(portable_matrix_log=portable)
     assert model(x).shape == (1, 38, 100)
     probes = [torch.randn_like(x), torch.zeros_like(x), x * 1e-6]
     if portable:
@@ -493,15 +491,13 @@ def test_onnx_hand_emissions(hand, tmp_path, portable):
 
 def test_onnx_hand_odd_channels(tmp_path):
     _onnx.require_onnx_loop()
-    model = models.MetaNeuromotorHand(
-        n_chans=3, num_adjacent_cov=1, n_times=32000, portable_matrix_log=True
-    ).eval()
-    check_onnx(model, torch.randn(*model.input_shape), tmp_path)
+    model, x = _hand(n_chans=3, num_adjacent_cov=1, portable_matrix_log=True)
+    check_onnx(model, x, tmp_path)
 
 
 @requires_onnx_export
-def test_onnx_hand_ill_conditioned_emissions(hand, tmp_path):
-    model, x = hand
+def test_onnx_hand_ill_conditioned_emissions(tmp_path):
+    model, x = _hand()
     model.log_softmax = True
     tail = nn.Sequential(*list(model.children())[1:], nn.LogSoftmax(-1)).eval()
     probes = []
@@ -512,20 +508,19 @@ def test_onnx_hand_ill_conditioned_emissions(hand, tmp_path):
     check_onnx(tail, model.featurizer(x), tmp_path, probes=probes)
 
 
-def test_hand_portable_matrix_log_toggle(hand):
-    model, x = hand
+def test_hand_portable_matrix_log_config():
+    from test.unit_tests.models.test_models import _small_gni
+
+    model = _small_gni(portable_matrix_log=True).eval()
+    x = torch.randn(*model.input_shape)
     x[:, 1] = 0
-    released = model(x)
-    # Older whole-model pickles lack the mode flag.
-    del model.featurizer.portable_matrix_log
-    model._hub_mixin_config.pop("portable_matrix_log", None)
-    assert torch.equal(model(x), released)
-    model.portable_matrix_log = True
-    restored = models.MetaNeuromotorHand.from_config(model.get_config())
-    assert restored.portable_matrix_log is True
-    assert not torch.allclose(model(x), released, rtol=1e-4, atol=1e-4)
-    model.portable_matrix_log = False
-    assert torch.equal(model(x), released)
+    config = model.get_config()
+    features = model.featurizer(x)
+    assert torch.equal(type(model).from_config(config).featurizer(x), features)
+    # Configs saved before ONNX support use the released featurizer.
+    del config["portable_matrix_log"]
+    released = type(model).from_config(config).featurizer(x)
+    assert not torch.allclose(released, features, rtol=1e-4, atol=1e-4)
 
 
 def test_hand_portable_matrix_log_requires_bool():

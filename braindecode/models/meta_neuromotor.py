@@ -239,7 +239,7 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         ``(low, high)`` Hz bands to average the cross-spectrum over.
         If ``None``, all FFT frequency bins are used.
     portable_matrix_log : bool
-        Opt into stable float64 raw ONNX features, including on loaded models.
+        Use float64 features in PyTorch and ONNX for ill-conditioned signals.
         Eigenvalue log weights rise linearly from zero to one between one and two
         times the per-frame cutoff (channels × float32 epsilon × largest eigenvalue).
         The default False preserves the released features.
@@ -431,8 +431,8 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             fft_stride=mpf_fft_stride,
             fs=self.sfreq,
             frequency_bins=mpf_frequency_bins,
+            portable_matrix_log=portable_matrix_log,
         )
-        self.portable_matrix_log = portable_matrix_log
 
         self.specaug = _MaskAug(
             max_num_masks=list(mask_max_num_masks),
@@ -489,23 +489,6 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             else:
                 lo = mid + 1
         self._min_n_times = lo
-
-    @property
-    def portable_matrix_log(self) -> bool:
-        """Whether the featurizer uses the portable numerical rank convention."""
-        return self.featurizer.portable_matrix_log
-
-    @portable_matrix_log.setter
-    @torch.jit.unused
-    def portable_matrix_log(self, enabled: bool) -> None:
-        if not isinstance(enabled, bool):
-            raise ValueError("portable_matrix_log must be a bool.")
-        self.featurizer.portable_matrix_log = enabled
-        # Insert the key even on whole-model pickles predating this option.
-        for name in ("_braindecode_init_kwargs", "_hub_mixin_config"):
-            config = getattr(self, name, None)
-            if config is not None:
-                config["portable_matrix_log"] = enabled
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the full pipeline.
@@ -908,7 +891,7 @@ class _SPDMatrixLog(nn.Module):
             if not portable:
                 warnings.warn(
                     "Raw ONNX can diverge for flat, low-gain, periodic or collinear "
-                    "signals. Set portable_matrix_log=True for stable raw inference "
+                    "signals. Construct the model with portable_matrix_log=True "
                     "or keep model.featurizer in PyTorch for released predictions.",
                     stacklevel=2,
                 )
@@ -919,17 +902,15 @@ class _SPDMatrixLog(nn.Module):
             eigvals, eigvecs = torch.linalg.eigh(inputs)
         if portable or exporting:
             logs = torch.where(eigvals > 0, eigvals, 1.0).log()
-            if portable:
-                # A frame-wide taper also rejects roundoff in unoccupied bands.
-                cutoff = eigvals.amax(dim=(-2, -1), keepdim=True) * (
-                    inputs.size(-1) * 2.0**-23
-                )
-                weight = (eigvals / torch.where(cutoff > 0, cutoff, 1.0) - 1).clamp(
-                    0, 1
-                )
-                logs = logs * weight
         else:
             logs = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
+        if portable:
+            # A frame-wide taper also rejects roundoff in unoccupied bands.
+            cutoff = eigvals.amax(dim=(-2, -1), keepdim=True) * (
+                inputs.size(-1) * 2.0**-23
+            )
+            ratio = eigvals / torch.where(cutoff > 0, cutoff, 1.0)
+            logs = logs * (ratio - 1).clamp(0, 1)
         vectors = eigvecs * self.broadcast_eigvals(logs)
         return (vectors @ self.transpose_eigvecs(eigvecs)).to(inputs)
 
@@ -1004,6 +985,8 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
         Sampling frequency of the input signal in Hz.
     frequency_bins : sequence of (float, float) or None
         Frequency bands to average over. ``None`` returns raw FFT bins.
+    portable_matrix_log : bool
+        Use the numerical rank convention of :class:`MetaNeuromotorHand`.
 
     Notes
     -----
@@ -1030,8 +1013,15 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
         fft_stride: int,
         fs: float = 2000.0,
         frequency_bins: Sequence[Sequence[float]] | None = None,
+        *,
+        portable_matrix_log: bool,
     ) -> None:
         super().__init__()
+        if not isinstance(portable_matrix_log, bool):
+            raise ValueError(
+                f"Expected bool for portable_matrix_log, got {portable_matrix_log!r}."
+            )
+        self.portable_matrix_log = portable_matrix_log
         if window_length < n_fft:
             raise ValueError("window_length must be greater than n_fft")
         if fft_stride > n_fft:
