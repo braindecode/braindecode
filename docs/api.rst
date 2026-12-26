@@ -219,6 +219,7 @@ interface for all EEG models and can derive variable names when needed.
      DeepSleepNet
      DeepSOZ
      EEGConformer
+     EEGDeformer
      EEGCLIP
      EEGDINO
      EEGInceptionERP

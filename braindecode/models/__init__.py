@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from .duin import DuIN
     from .eeg_clip import EEGCLIP
     from .eegconformer import EEGConformer
+    from .eegdeformer import EEGDeformer
     from .eegdino import EEGDINO
     from .eeginception_erp import EEGInceptionERP
     from .eeginception_mi import EEGInceptionMI
