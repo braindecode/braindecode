@@ -193,6 +193,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_times": 1024,
     },
     "EEGInceptionERP": {"n_chans": 8, "n_outputs": 2, "n_times": 128, "sfreq": 128},
+    "SepConv1D": {"n_chans": 6, "n_outputs": 1, "n_times": 206},
     "EEGInceptionMI": {
         "n_chans": 22,
         "n_outputs": 4,

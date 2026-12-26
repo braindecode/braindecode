@@ -274,6 +274,7 @@ interface for all EEG models and can derive variable names when needed.
      SCCNet
      SeizureTransformer
      SensingDynamics
+     SepConv1D
      ShallowFBCSPNet
      SignalJEPA
      SignalJEPA_Contextual

@@ -96,6 +96,7 @@ if TYPE_CHECKING:
     from .sccnet import SCCNet
     from .seizure_transformer import SeizureTransformer
     from .sensingdynamics import SensingDynamics
+    from .sepconv1d import SepConv1D
     from .shallow_fbcsp import ShallowFBCSPNet
     from .signal_jepa import (
         SignalJEPA,
