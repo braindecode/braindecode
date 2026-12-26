@@ -36,11 +36,35 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     .. versionadded:: 2.2.0
 
-    One transformer pretrained on EEG, MEG, iEEG, fNIRS and fMRI. Each modality has
-    its own tokenizer; an instance holds one of them. The code is adapted from the
+    UBM shares a transformer across EEG, MEG, iEEG, fNIRS and fMRI.
+    Each model instance uses one modality's tokenizer. Use **patch tokens** to
+    keep track of where and when a signal occurred, or **registers** to represent
+    an entire window with a fixed number of features. Adapted from the
     `authors' implementation <https://github.com/facebookresearch/universal-brain>`_.
 
     .. rubric:: Architecture Overview
+
+    .. figure:: ../_static/model/universal_brain_overview.webp
+        :width: 100%
+        :align: center
+        :alt: Each of five recording modalities has its own tokenizer. The
+            shared encoder was evaluated on visual, auditory, motor, executive,
+            state, clinical and trait tasks.
+
+        **From recording to evaluation.** Banville et al. [banville2026]_,
+        Figure 1. The percentages on the right average each model's score
+        relative to the best score on each task. They are not accuracies.
+
+    The authors trained UBM on 113,100 hours from 526 studies. Their
+    `interactive study map <https://aidemos.atmeta.com/universal-brain/blog/#data>`_
+    shows how much each study contributed. NeuralBench covers 74 tasks, some
+    evaluated on several devices. The paper reports the highest aggregate
+    score on each device for **Large** with a fine-tuned attentive probe.
+    Large has 308 million encoder parameters and was trained for 396,000 steps.
+    The four public sizes used a 90,000-step schedule on studies cleared for
+    release [banville2026]_ (Table S6).
+
+    **Inside Braindecode**, each window follows these steps.
 
     .. code-block:: text
 
@@ -50,13 +74,34 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
           -> flatten, append the registers
                          (batch, n_places * n_patches + n_registers, embed_dim)
           -> n_layers pre-norm transformer layers, RMSNorm
-          -> registers   (batch, n_registers * embed_dim)
-          -> final_layer (batch, n_outputs)
+             |-- tokens     (batch, n_places, n_patches, embed_dim)
+             `-- registers  (batch, n_registers, embed_dim)
+                 -> flatten, dropout, final_layer (batch, n_outputs)
 
     A place is an electrode, a MEG sensor, an iEEG contact, an fNIRS HbO/HbR pair or
-    one of 407 fMRI parcels (360 cortical, then 47 subcortical).
+    one of 407 fMRI parcels (360 cortical, then 47 subcortical). The patch count
+    is ``ceil(n_times / patch_size)``. Longer windows and denser montages both
+    increase the sequence length. Doubling the number of patch tokens roughly
+    quadruples the number of attention scores when registers are few.
 
     .. rubric:: Macro Components
+
+    .. figure:: ../_static/model/universal_brain_pretraining.png
+        :width: 100%
+        :align: center
+        :alt: Modality-specific projections add position, time and device
+            information. The encoder reads the visible quarter of patches.
+            The decoder predicts hidden signals and stimulus features.
+
+        **How UBM learned its representations.** Banville et al.
+        [banville2026]_, Figure 2a. The encoder saw a random 25% of brain
+        patches. A four-layer decoder predicted the remaining 75% and, where
+        available, features of the text, sounds or images presented to the
+        participant.
+
+    This class uses the encoder. The pretraining decoder and random masking
+    are absent at inference. For a visual explanation, see the authors'
+    `pretraining demonstration <https://aidemos.atmeta.com/universal-brain/blog/#model>`_.
 
     ``UniversalBrainModel.encoder.patch_projection`` **(Tokenizer)**
         **Operations.** EEG, MEG, iEEG: four ``Conv1d``, ``GroupNorm``, ``GELU``
@@ -71,7 +116,8 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     ``UniversalBrainModel.final_layer`` **(Head)**
         **Operations.** Linear layer on the concatenated registers. **Role.** Task
-        output. It is not part of the released weights.
+        output. The released checkpoints omit this layer. Train it on labeled
+        windows before interpreting the logits.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
@@ -80,34 +126,130 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
       meters. A place at exactly ``(0, 0, 0)`` gets a learned "unknown" vector. MEG
       adds a linear embedding of the sensor direction and coil class, iEEG and fNIRS
       add learned embeddings of the region and the channel type.
-    - **Spectral:** no explicit transform.
+    - **Spectral:** the waveform tokenizers learn filters directly from samples.
+      There is no explicit spectral transform.
+    - **Chromophores:** fNIRS uses adjacent HbO then HbR channels at each site.
+      Both signals contribute to the same token.
 
     .. rubric:: Additional Mechanisms
 
-    - **Input.** The signal has to be preprocessed as in the release (filters,
-      sampling rate, scaling); the authors' ``universal_brain.load_processor`` does
-      it for raw recordings. Sampling rates are 200 Hz (EEG, MEG), 500 Hz (iEEG),
-      5 Hz (fNIRS) and 1 Hz (fMRI). The last patch is padded with zeros.
+    - **Input.** Apply the release's filters, resampling and scaling before
+      calling the model. The authors' ``universal_brain.load_processor`` handles
+      raw recordings. EEG and MEG use 200 Hz, iEEG 500 Hz, fNIRS 5 Hz and fMRI
+      1 Hz. A short final patch is zero-padded and still contributes a token.
     - **EEG positions** come from ``chs_info``, moved from MNE's head frame to
       fsaverage (MNI305). As in the release, when some electrodes have a position
       the others are left out, and when none has, all get the "unknown" vector.
     - **Other modalities** need ``channel_positions`` in ``forward``, except fMRI,
       which takes the 59,412 cortical or all 91,282 fsLR grayordinates in HCP order.
-    - **Padding.** Channels that ``ch_mask`` excludes, or whose ``channel_positions``
-      are all -0.1, never reach the other tokens. An fNIRS pair needs both channels.
+    - **Missing channels.** Set ``ch_mask`` to ``False`` for missing channels.
+      Zeroing one EEG trace leaves it in attention. A metadata row filled with
+      -0.1 excludes the channel, whereas an EEG position of ``(0, 0, 0)`` keeps it
+      with unknown location. An fNIRS pair needs both channels.
     - **Precision.** A model in half precision still embeds positions and times in
       float32: their angles lose their phase otherwise.
 
     .. rubric:: Pretrained Weights
 
-    The Hugging Face Hub holds one checkpoint per size and modality, under
-    CC BY-NC 4.0, without a head::
+    The Hugging Face Hub provides one encoder per size and modality under
+    `CC BY-NC 4.0 <https://creativecommons.org/licenses/by-nc/4.0/>`_.
+    The **revision** selects the size. This example loads XTiny EEG and uses
+    synthetic windows to show the tensor shapes in the figure.
 
+    .. figure:: ../_static/model/universal_brain.svg
+        :width: 100%
+        :align: center
+        :alt: Three EEG channels split into four patches each. Twelve patch
+            tokens and four registers attend jointly. Only the registers
+            feed the linear head.
+
+        **Braindecode walkthrough.** Two seconds of EEG at 200 Hz with XTiny. Each
+        token covers 100 samples of one channel before attention. Afterwards,
+        its index still identifies that patch, but its representation can draw
+        on the whole window.
+
+    .. code-block:: python
+
+        import mne
+        import torch
+        from braindecode.models import UniversalBrainModel
+
+        info = mne.create_info(["C3", "Cz", "C4"], sfreq=200, ch_types="eeg")
+        info.set_montage("colin27_1020")
         model = UniversalBrainModel.from_pretrained(
-            "braindecode/universal-brain-base-meg", revision=..., n_outputs=2
-        )
+            "braindecode/universal-brain-base-eeg",
+            revision="2ae52cbf5de17df0305ebe69c2f0e052e1dfaa0b",
+            chs_info=info["chs"],
+            n_outputs=None,
+        ).eval()
+        x = torch.randn(2, 3, 400)
+        with torch.inference_mode():
+            tokens, registers = model.encode(x)
 
-    :doc:`/universal_brain_modalities` lists the revisions.
+        print(tuple(tokens.shape))  # (2, 12, 128)
+        print(tuple(registers.shape))  # (2, 4, 128)
+        print(tuple(registers.flatten(1).shape))  # (2, 512)
+
+    **For trial classification**, set ``n_outputs`` to the number of classes
+    when loading the model. The new linear head reads 512 features per window
+    with XTiny, regardless of the channel count or window length.
+
+    **For channel-wise analysis**, keep the channel and patch axes with
+    ``return_features=True``. The dictionary also contains the flattened
+    registers in ``features`` and ``None`` in ``cls_token``.
+
+    .. code-block:: python
+
+        # C4 is missing in the second window.
+        keep = torch.tensor([[True, True, True], [True, True, False]])
+        with torch.inference_mode():
+            out = model(x, ch_mask=keep, return_features=True)
+        patches = out["tokens"]  # (2, 3, 4, 128)
+        print(patches[1, 2].count_nonzero().item())  # 0
+
+        # For a mean over patches, exclude the four masked tokens.
+        valid = patches.ne(0).any(dim=-1)
+        count = valid.sum(dim=(1, 2)).clamp_min(1)
+        pooled = patches.sum(dim=(1, 2)) / count[:, None]  # (2, 128)
+
+    Averaging all twelve slots would shrink the second window's mean by a
+    factor of 8/12. Discard windows with no valid tokens before fitting a probe.
+
+    **Comparing with NeuralBench.** The paper's frozen linear probe reads a
+    token mean. Its headline protocol trains an attentive probe for three
+    epochs before fine-tuning the whole encoder [banville2026]_ (Section A.1.7).
+    Braindecode's linear head instead reads the concatenated registers.
+
+    .. rubric:: What can you decode from a patch?
+
+    .. figure:: ../_static/model/universal_brain_eeg.png
+        :width: 100%
+        :align: center
+        :alt: EEG results for image, speech and motor tasks. Each row compares
+            raw EEG with frozen UBM tokens by electrode, by time relative to
+            stimulus onset and across the whole window.
+
+        **Reading the speech row.** Banville et al. [banville2026]_, Figure 7b,
+        EEG panel. The maps show where a ridge regression could decode the task,
+        and the curves show when. Using all electrodes and times together, the
+        correlation between predictions and targets rose from 0.010 with raw
+        EEG to 0.079 with frozen tokens. Each row has its own colour scale.
+
+    The authors found higher decoding correlations with frozen tokens on
+    10 of 12 tasks across EEG, MEG, iEEG and fMRI. Explore the
+    `interactive maps and time courses <https://aidemos.atmeta.com/universal-brain/blog/#neuroscience>`_
+    to compare devices. These are paper results, independent of the XTiny
+    example above.
+
+    To ask a spatial question, fit a separate probe to each channel's
+    ``patches[:, channel]``. For a time course, use ``patches[:, :, time]``
+    at each patch index. Evaluate on held-out trials. Attention mixes
+    information across the window, so a peak at one electrode or time
+    cannot establish where or when the signal originated.
+
+    See the :doc:`EEG decoding example </auto_examples/applied_examples/plot_universal_brain_eeg>`
+    for filtering, calibration and classification on real recordings, and
+    :doc:`/universal_brain_modalities` for all 20 revisions and a MEG example.
 
     Parameters
     ----------
@@ -156,9 +298,11 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     References
     ----------
-    .. [banville2026] Banville, H., et al. (2026). Universal Brain Model: A unified
-       architecture to scale with human brain activity.
-       https://aidemos.atmeta.com/universal-brain/
+    .. [banville2026] Banville, H., d'Ascoli, S., Dahan, S., Gadonneix, J.,
+       Aristimunha, B., et al. (2026).
+       `Universal Brain Model: A unified architecture to scale with human
+       brain activity <https://github.com/facebookresearch/universal-brain/blob/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed/paper/universal_brain_model.pdf>`_.
+       The first five authors contributed equally.
     """
 
     _time_axis = "free"
@@ -415,7 +559,11 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         channel_types: Optional[Tensor] = None,
         **kwargs: Any,
     ) -> tuple[Tensor, Tensor]:
-        """Return the contextual tokens and registers; inputs as in :meth:`forward`.
+        """Extract patch and window representations before dropout and the task head.
+
+        Pass the same signal and sensor metadata as for :meth:`forward`. With
+        EEG, token index ``c * n_patches + p`` corresponds to channel ``c`` and
+        patch ``p``, using zero-based indices.
 
         Returns
         -------
@@ -449,7 +597,7 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         channel_regions: Optional[Tensor] = None,
         channel_types: Optional[Tensor] = None,
     ) -> Tensor | dict[str, Optional[Tensor]]:
-        """Forward pass.
+        """Predict from the registers or return the encoder representations.
 
         Parameters
         ----------
@@ -477,7 +625,9 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         Returns
         -------
         Tensor or dict
-            Logits ``(batch, n_outputs)``, or the dict above.
+            Logits of shape ``(batch, n_outputs)`` or the feature dictionary.
+            With ``n_outputs=None``, call the model with ``return_features=True``
+            or use :meth:`encode`. Both bypass dropout and the task head.
         """
         if not torch.jit.is_scripting():
             if channel_positions is not None and hasattr(self, "channel_layer"):
