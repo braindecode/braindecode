@@ -270,6 +270,7 @@ interface for all EEG models and can derive variable names when needed.
      Pratibha2
      ResBiLSTM
      REVE
+     RGNN
      SAMBA
      SCCNet
      SeizureTransformer

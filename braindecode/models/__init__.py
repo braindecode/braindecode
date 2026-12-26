@@ -92,6 +92,7 @@ if TYPE_CHECKING:
     from .pratibha2 import Pratibha2
     from .resbilstm import ResBiLSTM
     from .reve import REVE
+    from .rgnn import RGNN
     from .samba import SAMBA
     from .sccnet import SCCNet
     from .seizure_transformer import SeizureTransformer
