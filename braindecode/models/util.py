@@ -825,6 +825,11 @@ models_mandatory_parameters: list[
     ("IFNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("PBT", ["n_chans", "n_outputs", "n_times"], None),
     ("SSTDPN", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
+    (
+        "SSVEPformer",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        {"n_chans": 8, "n_times": 256, "sfreq": 256.0},
+    ),
     ("BrainModule", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("Brant", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
     # 3072 samples, the pretrained length: 12 s at 256 Hz or 3 s at 1024 Hz
