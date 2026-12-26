@@ -678,6 +678,11 @@ models_mandatory_parameters: list[
         },
     ),  # 1 channel
     ("TIDNet", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "TinySleepNet",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 1, "n_times": 3000, "sfreq": 100.0},
+    ),
     ("USleep", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 128.0}),
     ("BIOT", ["n_chans", "n_outputs", "sfreq", "n_times"], None),
     # The default 1000 samples leave 1 STFT frame; the centre pooling needs 10.

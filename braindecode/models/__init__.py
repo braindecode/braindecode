@@ -117,6 +117,7 @@ if TYPE_CHECKING:
     from .tfm_tokenizer import TFMTokenizer, TFMTokenizerOutput
     from .tidnet import TIDNet
     from .tinymyo import TinyMyo
+    from .tinysleepnet import TinySleepNet
     from .tmsanet import TMSANet
     from .tsinception import TSception
     from .universal_brain import UniversalBrainModel

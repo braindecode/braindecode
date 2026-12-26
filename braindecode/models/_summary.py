@@ -272,6 +272,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "EMG2QwertyNet": {"n_chans": 32, "n_outputs": 99, "n_times": 8000, "sfreq": 2000},
     "TCCNet": {"n_chans": 10, "n_outputs": 53},
     "TinyMyo": {"n_chans": 16, "n_outputs": 53, "n_times": 1000},
+    "TinySleepNet": {"n_chans": 1, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
     "VEMG2Pose": {"n_chans": 16, "n_outputs": 20, "n_times": 11790, "sfreq": 2000},
     "NeuroPose": {"n_chans": 16, "n_outputs": 20, "n_times": 10000, "sfreq": 2000},
     "SensingDynamics": {"n_chans": 16, "n_outputs": 20, "n_times": 480, "sfreq": 2000},

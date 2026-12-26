@@ -77,6 +77,8 @@ Enhancements
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
 - :class:`braindecode.samplers.GroupedBatchSampler` groups windows by metadata, takes a batch size per group,
   and shuffles and distributes complete batches across ranks (:gh:`1903` by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.TinySleepNet` for sleep staging from single
+  EEG epochs or sequences of consecutive epochs using a CNN and an LSTM.
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Add type annotations to :class:`braindecode.samplers.RelativePositioningSampler` and
   :class:`braindecode.samplers.DistributedRelativePositioningSampler`, part of the type-checking

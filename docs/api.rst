@@ -294,6 +294,7 @@ interface for all EEG models and can derive variable names when needed.
      TCFormer
      TIDNet
      TinyMyo
+     TinySleepNet
      TMSANet
      TSception
      USleep
