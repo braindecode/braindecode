@@ -705,7 +705,7 @@ class _TokenizerEncoder(nn.Module):
         sensor_embedding = sensor_embedding.unsqueeze(2).repeat(1, 1, tokens, 1)
         sensor_embedding = sensor_embedding.permute(0, 2, 1, 3).reshape(-1, chans, dim)
         x = x.permute(0, 2, 1, 3).reshape(-1, chans, dim)
-        neuros = self.neuros.type_as(x).unsqueeze(0).repeat(x.shape[0], 1, 1)
+        neuros = self.neuros.to(x.dtype).unsqueeze(0).repeat(x.shape[0], 1, 1)
         x = self.backwardsolution(neuros, self.k_proj(x + sensor_embedding), x)
         # (b w t) c d -> b c (w t) d -> b c w t d
         x = x.reshape(batch, nwin, -1, x.shape[1], dim).permute(0, 3, 1, 2, 4)

@@ -35,6 +35,7 @@ from braindecode.functional import (
     spectral_input,
     unpack_channels,
 )
+from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _in_model_resample, dkt_region_slots
 from braindecode.modules import FeedForwardBlock
@@ -924,10 +925,8 @@ class _SpectrogramFrontend(nn.Module):
             if self.normalization == "window":
                 # Robust z-score per contact and bin over time: median centre,
                 # MAD scale (x1.4826), zero the sub-floor bins.
-                median = band.median(dim=-1, keepdim=True).values
-                sigma = (
-                    1.4826 * (band - median).abs().median(dim=-1, keepdim=True).values
-                )
+                median = _lower_median(band, dim=-1)
+                sigma = 1.4826 * _lower_median((band - median).abs(), dim=-1)
                 z = (band - median) / sigma.clamp(min=1e-6)
                 band = torch.where(sigma >= 1e-6, z, torch.zeros_like(z))
             bands.append(band.reshape(batch, n_chans, k1 - k0 + 1, n_frames).to(x))

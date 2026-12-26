@@ -19,6 +19,8 @@ assert Labram.__module__ == "braindecode.models.labram"
 assert "braindecode.models.labram" in sys.modules
 assert "braindecode.models.eegnet" not in sys.modules
 assert "sklearn" not in sys.modules and "pandas" not in sys.modules
+from braindecode.models import export_onnx
+assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
 """
 
 # Every subpackage stays reachable as an attribute after a bare ``import braindecode``.

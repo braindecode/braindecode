@@ -16,7 +16,7 @@ from torch import nn
 from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.functional.functions import _next_fast_len
+from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
 
 # Cache of one-sided DFT cosine/sine bases keyed by (device, n_fft): the TUEG
@@ -580,13 +580,15 @@ class _GConv(nn.Module):
         # leave inference tensors in the buffers for a later training step.
         # The buffer decides, not the flag: a copy fed through its buffers (EMA)
         # or a DataParallel replica keeps the norm already set.
+        kernel_norm = self.kernel_norm
         if not self._kernel_norm_ready:
             norm = torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
-            self.kernel_norm.copy_(
-                torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
-            )
-            self.kernel_norm_initialized.fill_(True)
-            self._kernel_norm_ready = True
+            # ONNX reads the old buffer after an in-place update.
+            kernel_norm = torch.where(self.kernel_norm_initialized, kernel_norm, norm)
+            if not _is_onnx_export(x):
+                self.kernel_norm.copy_(kernel_norm)
+                self.kernel_norm_initialized.fill_(True)
+                self._kernel_norm_ready = True
 
         # Pad or truncate kernel to match seq_len
         if kernel.size(-1) > seq_len:
@@ -595,7 +597,7 @@ class _GConv(nn.Module):
             kernel = F.pad(kernel, (0, seq_len - kernel.size(-1)))
 
         # kernel: (channels, d_model, seq_len) — normalised
-        kernel = kernel / self.kernel_norm
+        kernel = kernel / kernel_norm
 
         if self.bidirectional:
             # (2 * channels, d_model, seq_len) -> 2 x (channels, d_model, seq_len)
@@ -620,10 +622,10 @@ class _GConv(nn.Module):
             # spectral_input(x) dtype: x's, at least float32 (the reference's .float()).
             x_in = spectral_input(x)
             kernel_freq = torch.fft.rfft(kernel.roll(start, -1).to(x_in), n=n_fft)
-            # x_freq: (batch, d_model, freq_bins)
-            x_freq = torch.fft.rfft(x_in, n=n_fft)
+            # x_freq: (batch, 1, d_model, freq_bins)
+            x_freq = torch.fft.rfft(x_in.unsqueeze(1), n=n_fft)
             # out_freq: (batch, channels, d_model, freq_bins)
-            out_freq = torch.einsum("bhl,chl->bchl", x_freq, kernel_freq)
+            out_freq = x_freq * kernel_freq
             # out: (batch, channels, d_model, seq_len)
             out = torch.fft.irfft(out_freq, n=n_fft)[..., start : start + seq_len].to(x)
 

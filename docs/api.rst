@@ -16,6 +16,9 @@ All architectures in Braindecode are implemented as PyTorch :py:class:`torch.nn.
 classes for classification, regression, sleep staging, seizure detection, and
 representation learning across EEG, iEEG, MEG, fNIRS, and sEMG.
 
+You can :ref:`export any model in the catalog to ONNX <onnx_export>` and run it with
+ONNX Runtime on devices without PyTorch.
+
 Every model uses standardized signal-geometry parameters:
 
 - :fa:`shapes` ``n_outputs``: Number of labels or outputs of the model.
@@ -296,6 +299,33 @@ interface for all EEG models and can derive variable names when needed.
      USleep
      VEMG2Pose
      ZUNA
+
+.. _onnx_export:
+
+Export a model to ONNX
+======================
+
+Use PyTorch 2.11 or later for the full catalog. Install the exporter with ``pip install
+onnx onnxscript`` and add ``onnxruntime`` to run the saved graph. Load your trained
+checkpoint before calling :func:`export_onnx` to include its weights.
+
+.. code-block:: python
+
+    from braindecode.models import EEGNet, export_onnx
+
+    model = EEGNet(n_chans=3, n_times=1000, n_outputs=2)
+    export_onnx(model, "eegnet.onnx")
+
+Shapes are fixed by default. After ``adapt_input``, pass a representative
+``example_input``. Initialize codebooks and fit GCNsNet's graph and classifier before
+export. For flat or collinear signals, construct ``MetaNeuromotorHand`` with
+``portable_matrix_log=True`` before loading weights. This can change predictions.
+Compare the graph with PyTorch on your own signals.
+
+.. autosummary::
+    :toctree: generated/
+
+    export_onnx
 
 DIVER-1 recording metadata
 ==========================
@@ -1101,10 +1131,10 @@ attribution-quality metrics, topographic projection, and confusion-matrix plotti
 
 The end-to-end workflow tracks the EEG-XAI benchmark of Sujatha Ravindran &
 Contreras-Vidal (Sci Rep 2023, DOI `10.1038/s41598-023-43871-8
-<https://doi.org/10.1038/s41598-023-43871-8>`_): compute attributions, randomize labels
-and weights, score the resulting maps against the trained-model reference, and decide
-which methods are trustworthy on your data. See the :ref:`interpretability tutorial
-<interpretability-tutorial>` for a worked example on BCI IV 2a.
+<https://pmc.ncbi.nlm.nih.gov/articles/PMC10584975/>`_): compute attributions, randomize
+labels and weights, score the resulting maps against the trained-model reference, and
+decide which methods are trustworthy on your data. See the :ref:`interpretability
+tutorial <interpretability-tutorial>` for a worked example on BCI IV 2a.
 
 :py:mod:`braindecode.visualization`:
 

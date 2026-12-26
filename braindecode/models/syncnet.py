@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from einops.layers.torch import Rearrange
 from numpy import arange
 
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 
 
@@ -197,6 +198,13 @@ class SyncNet(EEGModuleMixin, nn.Module):
         nn.init.normal_(self.phi_ini, *self.phase_init_values)
         nn.init.uniform_(self.beta, *self.beta_init_values)
 
+    def _check_onnx_export(self) -> None:
+        if (self.beta < 0).any():
+            raise ValueError(
+                "SyncNet has negative beta values. Run one forward pass in eval mode "
+                "to apply the constraint before ONNX export."
+            )
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass of the SyncNet model.
 
@@ -245,7 +253,8 @@ class SyncNet(EEGModuleMixin, nn.Module):
         res_flat = res_pooled.flatten(1)
 
         # Ensure beta remains non-negative
-        self.beta.data.clamp_(min=0)
+        if not _is_onnx_export(x):
+            self.beta.data.clamp_(min=0)
 
         # Apply activation
         out = self.activation(res_flat)

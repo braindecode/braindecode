@@ -14,6 +14,7 @@ from scipy.signal import butter
 from torch import nn
 
 from braindecode.functional import init_weights_, spectral_input
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 from braindecode.modules.activation import SmoothMaximumUnit
@@ -400,6 +401,18 @@ class _ButterworthLowpass(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x_in = spectral_input(x)
         n_times = x.shape[-1]
+        if _is_onnx_export(x):
+            coeffs = torch.stack((self.b_coeffs, self.a_coeffs)).to(
+                device=x_in.device, dtype=torch.float64
+            )
+            # Wrap taps when the periodic window is shorter than the filter.
+            delays = torch.arange(coeffs.shape[-1], device=x_in.device) % n_times
+            taps = coeffs.new_zeros((2, n_times)).index_add(-1, delays, coeffs)
+            power = torch.fft.rfft(taps).abs().square()
+            spectrum = torch.fft.rfft(x_in, dim=-1)
+            return torch.fft.irfft(
+                spectrum * (power[0] / power[1]).to(spectrum), n=n_times, dim=-1
+            ).to(x)
         n_freqs = n_times // 2 + 1
         frequency_indices = torch.arange(
             n_freqs,

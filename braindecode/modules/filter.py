@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from importlib.util import find_spec
 from typing import Optional
 
 import torch
@@ -14,8 +15,8 @@ from torch import Tensor, from_numpy, nn
 from torch.fft import fftfreq
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.functional._lfilter import filtfilt, lfilter
-from braindecode.functional.functions import _next_fast_len
+from braindecode.functional._lfilter import filtfilt, lfilter, scan_iir_bank
+from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 
 
 class FilterBankLayer(nn.Module):
@@ -318,6 +319,11 @@ class FilterBankLayer(nn.Module):
         torch.Tensor
             Filtered output tensor of shape (batch_size, n_bands, n_chans, filtered_time_points).
         """
+        if _is_onnx_export(x):
+            if self.method_iir:
+                return scan_iir_bank(x, self.a_list, self.b_list, self.forward_filter)
+            return self._apply_fir_bank_direct(x)
+
         outs = []
         if self.method_iir:
             for b, a in zip(self.b_list, self.a_list):
@@ -347,7 +353,7 @@ class FilterBankLayer(nn.Module):
 
     def _fir_delay(self, fir: Tensor) -> int:
         """Samples by which the output of ``fir`` is advanced to undo its delay."""
-        if self.fir_delay_compensated:
+        if self.fir_delay_compensated and not self.forward_filter:
             return (fir.shape[-1] - 1) // 2
         return 0
 
@@ -467,6 +473,16 @@ class FilterBankLayer(nn.Module):
         filt64 = spectral_input(filt, torch.float64)
         filtered = lfilter(x64, a64, filt64)
         return filtered.to(x).unsqueeze(1)
+
+    def _check_onnx_export(self) -> None:
+        if self.method_iir and (
+            torch.__version__ < "2.9"
+            or find_spec("torch._higher_order_ops.scan") is None
+        ):
+            raise RuntimeError(
+                "IIR ONNX export requires a PyTorch build with ONNX Scan support. "
+                "Install PyTorch 2.9.1 or newer."
+            )
 
     @staticmethod
     def _apply_iir(

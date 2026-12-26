@@ -217,6 +217,7 @@ def test_full_suite_4_shard_partition_completeness_on_real_checkout(
     slow_lists = [f for s in ("0", "1", "2", "3") for f in slow_by_shard[s]]
     assert len(slow_lists) == len(set(slow_lists)), "Duplicate slow test file!"
     assert set(slow_lists) == {
+        "test/unit_tests/models/test_onnx.py",
         "test/unit_tests/test_compile_estimator.py",
         "test/integration_tests/test_distributed_windows.py",
     }
@@ -240,9 +241,9 @@ def test_full_suite_4_shard_partition_completeness_on_real_checkout(
     actual_union = set().union(*per_shard_unions)
     assert actual_union == expected_all
 
-    # 5. Mixed-tier test_compile_estimator.py runs both its non-slow eager tests
-    # and its @pytest.mark.slow inductor tests, while 100%-slow distributed_windows
-    # runs only in -m slow.
+    # 5. The compile and ONNX files mix regular and slow cases. Distributed
+    # windows runs only in -m slow.
+    assert "test/unit_tests/models/test_onnx.py" in set(default_lists)
     assert "test/unit_tests/test_compile_estimator.py" in set(default_lists)
     assert "test/integration_tests/test_distributed_windows.py" not in set(
         default_lists

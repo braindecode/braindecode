@@ -19,6 +19,7 @@ import torch.nn.functional as F
 from mne.io.constants import FIFF
 from torch import nn
 
+from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.signal_jepa import _pos_encode_time
 from braindecode.models.util import has_valid_locations, warn_if_sfreq_differs
@@ -736,7 +737,7 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         x = x.to(torch.promote_types(dtype, torch.float32)) * self.input_scale
         if self.normalization == "median_std_clip":
             std = x.std(dim=-1, keepdim=True, correction=0)
-            median = std.median(dim=-2, keepdim=True).values  # lower median
+            median = _lower_median(std, dim=-2)
             x = x / (median + 1e-6)
             x = x.clamp(-self.clip_sigma, self.clip_sigma)
         return x.to(dtype)

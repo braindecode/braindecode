@@ -10,9 +10,11 @@
 
 from __future__ import annotations
 
+import warnings
 from collections import OrderedDict
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import Literal
 
 import torch
@@ -24,6 +26,7 @@ from einops.layers.torch import Rearrange
 from torch import nn
 
 from braindecode.functional import spectral_input
+from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
 
 _LPadType = int | Literal["none", "steady", "full"]
@@ -235,6 +238,11 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     mpf_frequency_bins : sequence of (float, float) or None
         ``(low, high)`` Hz bands to average the cross-spectrum over.
         If ``None``, all FFT frequency bins are used.
+    portable_matrix_log : bool
+        Use float64 features in PyTorch and ONNX for ill-conditioned signals.
+        Eigenvalue log weights rise linearly from zero to one between one and two
+        times the per-frame cutoff (channels × float32 epsilon × largest eigenvalue).
+        The default False preserves the released features.
     mask_max_num_masks : sequence of int
         Max number of SpecAugment masks per dim (order matches
         ``mask_dims``).
@@ -394,6 +402,8 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         chs_info: list[dict] | None = None,
+        *,
+        portable_matrix_log: bool = False,
     ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 2000.0
@@ -421,6 +431,7 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             fft_stride=mpf_fft_stride,
             fs=self.sfreq,
             frequency_bins=mpf_frequency_bins,
+            portable_matrix_log=portable_matrix_log,
         )
 
         self.specaug = _MaskAug(
@@ -795,6 +806,49 @@ def _cpu_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return eigvals, eigvecs
 
 
+def _jacobi_unfinished(off_diag, step, matrix, vectors):
+    """Stop when every off-diagonal entry is at roundoff or the sweep limit is reached."""
+    n = matrix.size(-1)
+    residual = (matrix * off_diag).abs().max()
+    return (residual > n * torch.finfo(matrix.dtype).eps) & (step < max(8, n) * (n - 1))
+
+
+def _jacobi_rotate(eye, cycle, step, matrix, vectors):
+    """Rotate disjoint pairs of columns and cycle the pairings for the next round."""
+    size = matrix.size(-1)
+    diag = matrix.diagonal(dim1=-2, dim2=-1)
+    delta = (diag.flip(-1) - diag)[..., : size // 2] / 2
+    b = matrix.flip(-1).diagonal(dim1=-2, dim2=-1)[..., : size // 2]
+    # The smaller tangent avoids cancellation and leaves orthogonal axes intact.
+    tau = delta / torch.where(b == 0, 1.0, b)
+    t = torch.where(tau < 0, -1.0, 1.0) / (tau.abs() + (1 + tau.square()).sqrt())
+    t = torch.where(b == 0, 0.0, t)
+    t = torch.cat((t, -t.flip(-1)), dim=-1).unsqueeze(-1)
+    rotation = (eye + t * eye.flip(-1)) * (1 + t.square()).rsqrt()
+    rotation = rotation.index_select(-1, cycle)
+    return step + 1, rotation.mT @ matrix @ rotation, vectors @ rotation
+
+
+def _jacobi_eigh(inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Diagonalize symmetric matrices with cyclic Jacobi rotations in an ONNX Loop."""
+    n = inputs.size(-1)
+    x = F.pad(inputs.double(), (0, n % 2, 0, n % 2))
+    scale = x.abs().amax(dim=(-2, -1), keepdim=True)
+    scale = torch.where(scale == 0, 1.0, scale)
+    x = (x / scale).contiguous()
+    size = x.size(-1)
+    eye = torch.eye(size, dtype=x.dtype, device=x.device)
+    # Cycle all but the first column to visit each pair once per sweep.
+    cycle = torch.tensor([0, size - 1, *range(1, size - 1)], device=x.device)
+    _, x, vectors = torch.while_loop(
+        partial(_jacobi_unfinished, 1 - eye),
+        partial(_jacobi_rotate, eye, cycle),
+        (x.new_zeros((), dtype=torch.long), x, eye.expand_as(x).contiguous()),
+    )
+    values = x.diagonal(dim1=-2, dim2=-1) * scale.squeeze(-1)
+    return values, vectors[..., :n, :]
+
+
 class _SPDMatrixLog(nn.Module):
     """SPD matrix logarithm via eigendecomposition (Log-Euclidean framework).
 
@@ -810,7 +864,8 @@ class _SPDMatrixLog(nn.Module):
     eigenvalues enough to diverge from the pretrained checkpoints - see
     the paper's `facebookresearch/generic-neuromotor-interface
     <https://github.com/facebookresearch/generic-neuromotor-interface>`_
-    reference code.
+    reference code. The opt-in portable mode uses the numerical rank convention
+    documented on :class:`MetaNeuromotorHand`.
 
     See Also
     --------
@@ -830,15 +885,34 @@ class _SPDMatrixLog(nn.Module):
         self.broadcast_eigvals = Rearrange("... channels -> ... 1 channels")
         self.transpose_eigvecs = Rearrange("... row col -> ... col row")
 
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        if not torch.jit.is_scripting() and inputs.device.type == "cpu":
+    def forward(self, inputs: torch.Tensor, portable: bool = False) -> torch.Tensor:
+        exporting = _is_onnx_export(inputs)
+        if not torch.jit.is_scripting() and exporting:
+            if not portable:
+                warnings.warn(
+                    "Raw ONNX can diverge for flat, low-gain, periodic or collinear "
+                    "signals. Construct the model with portable_matrix_log=True "
+                    "or keep model.featurizer in PyTorch for released predictions.",
+                    stacklevel=2,
+                )
+            eigvals, eigvecs = _jacobi_eigh(inputs)
+        elif not torch.jit.is_scripting() and inputs.device.type == "cpu":
             eigvals, eigvecs = _cpu_eigh(inputs)
         else:
             eigvals, eigvecs = torch.linalg.eigh(inputs)
-        eigvals = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
-        return (eigvecs * self.broadcast_eigvals(eigvals)) @ self.transpose_eigvecs(
-            eigvecs
-        )
+        if portable or exporting:
+            logs = torch.where(eigvals > 0, eigvals, 1.0).log()
+        else:
+            logs = eigvals.log().nan_to_num(nan=0.0, neginf=0.0)
+        if portable:
+            # A frame-wide taper also rejects roundoff in unoccupied bands.
+            cutoff = eigvals.amax(dim=(-2, -1), keepdim=True) * (
+                inputs.size(-1) * 2.0**-23
+            )
+            ratio = eigvals / torch.where(cutoff > 0, cutoff, 1.0)
+            logs = logs * (ratio - 1).clamp(0, 1)
+        vectors = eigvecs * self.broadcast_eigvals(logs)
+        return (vectors @ self.transpose_eigvecs(eigvecs)).to(inputs)
 
 
 class _MultivariatePowerFrequencyFeatures(nn.Module):
@@ -911,6 +985,8 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
         Sampling frequency of the input signal in Hz.
     frequency_bins : sequence of (float, float) or None
         Frequency bands to average over. ``None`` returns raw FFT bins.
+    portable_matrix_log : bool
+        Use the numerical rank convention of :class:`MetaNeuromotorHand`.
 
     Notes
     -----
@@ -926,6 +1002,9 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
     freq_masks``) but contains *no trainable parameters*.
     """
 
+    # Whole-model pickles predating this option use the released featurizer.
+    portable_matrix_log = False
+
     def __init__(
         self,
         window_length: int,
@@ -934,8 +1013,15 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
         fft_stride: int,
         fs: float = 2000.0,
         frequency_bins: Sequence[Sequence[float]] | None = None,
+        *,
+        portable_matrix_log: bool,
     ) -> None:
         super().__init__()
+        if not isinstance(portable_matrix_log, bool):
+            raise ValueError(
+                f"Expected bool for portable_matrix_log, got {portable_matrix_log!r}."
+            )
+        self.portable_matrix_log = portable_matrix_log
         if window_length < n_fft:
             raise ValueError("window_length must be greater than n_fft")
         if fft_stride > n_fft:
@@ -1007,12 +1093,18 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
         )
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        x = self.stft(inputs)
-        x = self.frame(x)
+        portable = self.portable_matrix_log
+        x = self.stft(spectral_input(inputs, torch.float64) if portable else inputs)
+        if not torch.jit.is_scripting() and _is_onnx_export(inputs):
+            # ONNX im2col accepts real tensors only.
+            real, imag = torch.view_as_real(x).unbind(-1)
+            x = torch.complex(self.frame(real), self.frame(imag))
+        else:
+            x = self.frame(x)
         x = self.frame_layout(x)
         x = self.csd(x)
         x = self.band_averager(x)
-        x = self.spd_log(x)
+        x = self.spd_log(x, portable)
         # STFT to matrix log ran in spectral_input(inputs) (see _ChannelwiseSTFT).
         return self.time_last_layout(x).to(inputs)
 

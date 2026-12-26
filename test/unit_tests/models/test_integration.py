@@ -9,6 +9,7 @@ from __future__ import annotations
 import inspect
 import os
 import sys
+from copy import deepcopy
 from io import BytesIO
 
 import mne
@@ -19,7 +20,7 @@ from skorch.dataset import ValidSplit
 from torch import nn
 from torch.export import ExportedProgram, export
 
-from braindecode import EEGClassifier
+from braindecode import EEGClassifier, models
 from braindecode.models import (
     BBL,
     EEGPT,
@@ -47,6 +48,7 @@ from braindecode.models.util import (
     models_dict,
     models_mandatory_parameters,
 )
+from test.unit_tests.models import _onnx
 from test.unit_tests.models._fixtures import (
     _get_possible_signal_params,
     default_signal_params,
@@ -70,10 +72,63 @@ def model(request):
     """Instantiated model."""
     name, req, sig_params = request.param
     sp = get_sp(sig_params, req)
-    model = all_models_dict[name](**sp)
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        return all_models_dict[name](**sp).eval()
 
-    model.eval()
-    return model
+
+_ONNX_EXTRAS = {"HybridNet": {"n_times": 1000}, "TCN": {}}
+
+
+def test_onnx_catalog():
+    registered = set(_MODEL_CASES)
+    public = {
+        name
+        for name in models.__all__
+        if inspect.isclass(cls := getattr(models, name))
+        and cls is not models.EEGModuleMixin
+        and issubclass(cls, nn.Module)
+    }
+    assert len(registered) == len(models_mandatory_parameters)
+    assert registered == set(models_dict) == set(_summary_table.index)
+    assert registered.isdisjoint(_ONNX_EXTRAS)
+    assert public == registered | set(_ONNX_EXTRAS)
+
+
+@_onnx.requires_onnx_export
+def test_model_onnx(model):
+    name = type(model).__name__
+    if name == "MetaNeuromotorHand":
+        _onnx.require_onnx_loop()
+    signal = get_sp(_MODEL_CASES[name][1])
+    # Older Dynamo exporters specialize the LSTM batch dimension to one.
+    batch = (
+        1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
+    )
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        x = torch.randn(batch, signal["n_chans"], signal["n_times"])
+        if name in _onnx.NEEDS_FIT:
+            # Fitting must not initialize the fixture used by torch.compile and torch.export.
+            model = deepcopy(model)
+            _onnx.prepare_onnx_case(model, torch.randn_like(x))
+        probes = [torch.randn_like(x), torch.randn_like(x)]
+        if name == "NeuroRVQTokenizer":
+            probes.extend([torch.ones_like(x), 1 + 1e-5 * torch.randn_like(x)])
+        if name == "LUNA":
+            alternating = -torch.ones_like(x)
+            alternating[..., 1::2] = 1
+            probes.extend([-torch.ones_like(x), alternating])
+        _onnx.check_onnx(
+            model, x, probes=probes, external_data=True, optimize=name != "VEMG2Pose"
+        )
+
+
+@_onnx.requires_onnx_export
+@pytest.mark.parametrize("name", _ONNX_EXTRAS)
+def test_public_module_onnx(name):
+    model = getattr(models, name)(n_chans=3, n_outputs=2, **_ONNX_EXTRAS[name])
+    _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000))
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):

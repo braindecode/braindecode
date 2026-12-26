@@ -140,6 +140,12 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
 
         self.register_load_state_dict_pre_hook(self._prepare_graph_state)
 
+    def _check_onnx_export(self) -> None:
+        if not self.graph_initialized:
+            raise ValueError(
+                "Call fit_graph on training windows or load a fitted GCNsNet checkpoint before ONNX export."
+            )
+
     @torch.no_grad()
     def fit_graph(self, X: torch.Tensor) -> None:
         """Fit the electrode graph on training windows.
