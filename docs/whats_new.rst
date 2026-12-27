@@ -48,8 +48,6 @@ Enhancements
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
   :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
-- :class:`braindecode.modules.ChannelLayer` now builds each channel map at most once per mixed batch,
-  even when more than 16 montages recur (by `Bruno Aristimunha`_).
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
@@ -74,6 +72,8 @@ Enhancements
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- :class:`braindecode.modules.ChannelLayer` now builds each channel map at most once per mixed batch,
+  even when more than 16 montages recur (by `Bruno Aristimunha`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
