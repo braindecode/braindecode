@@ -275,7 +275,9 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
     def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
         return bool(self._call_arg(args, kwargs, "return_features", False))
 
-    def forward(self, x: torch.Tensor, return_features: bool = False):
+    def forward(
+        self, x: torch.Tensor, return_features: bool = False
+    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
         """Encode independent EEG channels or return classification logits."""
         # Scale and segment into (batch, channels, tokens, samples).
         windows = (x * self.input_scale).unfold(-1, self.token_size, self.stride)
