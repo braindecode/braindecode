@@ -734,6 +734,12 @@ models_mandatory_parameters: list[
         {"n_times": 6000, "sfreq": 100.0},
     ),
     (
+        "LSeqSleepNet",
+        ["n_chans", "n_outputs", "n_times"],
+        # One complete block for shared tests. The reference uses ten.
+        {"n_chans": 1, "n_times": 60000, "sfreq": 100.0},
+    ),
+    (
         "SeqSleepNet",
         ["n_chans", "n_outputs", "n_times"],
         {"n_times": 6000, "sfreq": 100.0},

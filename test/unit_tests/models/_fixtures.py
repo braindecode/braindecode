@@ -34,6 +34,7 @@ non_classification_models = [
     "SleepFMStager",
     # Emits one prediction per sleep epoch (batch, n_outputs, n_epochs).
     "CareSleepNet",
+    "LSeqSleepNet",
     "SeqSleepNet",
     "SleepTransformer",
     "CoReSleep",

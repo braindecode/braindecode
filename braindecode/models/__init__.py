@@ -73,6 +73,7 @@ if TYPE_CHECKING:
     from .jung_mae import JungMAE
     from .labram import Labram
     from .lisa import LISA
+    from .lseqsleepnet import LSeqSleepNet
     from .luna import LUNA
     from .mapa import MAPA
     from .medformer import MEDFormer

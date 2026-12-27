@@ -13,6 +13,11 @@ import torch
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.modules._seqsleepnet import (
+    _frame_attention,
+    _init_frame_parameters,
+    _sleep_filterbank,
+)
 from braindecode.modules._sleep_spectrum import _SleepSpectrum
 
 
@@ -180,19 +185,8 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
             )
 
         self.spectrum = _SleepSpectrum(n_fft=n_fft)
-        # One interior bin per peak keeps adjacent knots distinct.
-        if n_filters >= n_fft // 2:
-            raise ValueError(
-                f"n_filters={n_filters} must be less than n_fft // 2 ({n_fft // 2})."
-            )
+        self.register_buffer("triangles", _sleep_filterbank(n_fft, n_filters))
         n_bins = n_fft // 2 + 1
-        # Quantize equally spaced knots in [0, 50] Hz to FFT bins.
-        knots = torch.floor((n_fft + 1) * torch.linspace(0, 50, n_filters + 2) / 100)
-        bins = torch.arange(n_bins)[:, None]
-        left, center, right = knots[:-2], knots[1:-1], knots[2:]
-        rising = (bins - left) / (center - left)
-        falling = (right - bins) / (right - center)
-        self.register_buffer("triangles", torch.minimum(rising, falling).clamp_min(0))
         self.filter_weights = nn.Parameter(torch.empty(self.n_chans, n_bins, n_filters))
         self.epoch_encoder = nn.LSTM(
             self.n_chans * n_filters,
@@ -201,11 +195,8 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
             batch_first=True,
             bidirectional=True,
         )
-        self.attention = nn.Sequential(
-            nn.Linear(2 * epoch_hidden_size, attention_size),
-            activation(),
-            nn.Linear(attention_size, 1, bias=False),
-            nn.Softmax(dim=1),
+        self.attention = _frame_attention(
+            2 * epoch_hidden_size, attention_size, activation
         )
         self.sequence_encoder = nn.GRU(
             2 * epoch_hidden_size,
@@ -220,12 +211,9 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
         self._init_parameters()
 
     def _init_parameters(self) -> None:
-        nn.init.normal_(self.filter_weights)
-        for layer in self.attention:
-            if isinstance(layer, nn.Linear):
-                nn.init.normal_(layer.weight, std=self.attention_init_std)
-                if layer.bias is not None:
-                    nn.init.normal_(layer.bias, std=self.attention_init_std)
+        _init_frame_parameters(
+            self.filter_weights, self.attention, self.attention_init_std
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Split into epochs and compute log spectra (B, E, C, 29, bins).
