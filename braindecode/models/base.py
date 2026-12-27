@@ -1098,15 +1098,19 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         return (1, self.n_chans, self.n_times)
 
     def __dir__(self) -> list[str]:
-        # torch.jit.trace probes every name of dir() with hasattr(), which lets a
-        # property's ValueError through: list a signal parameter only when its
-        # value is stored (reading a missing one still raises the same error).
-        # ponytail: values derived from others (n_chans from chs_info, sfreq from
-        # n_times and the window) are left out too.
-        stored = {n for n in _EEG_PARAMS if self.__dict__.get(f"_{n}") is not None}
-        if {"n_chans", "n_times"} <= stored:  # input_shape reads both
-            stored.add("input_shape")
-        hidden = {*_EEG_PARAMS, "input_shape"} - stored
+        # torch.jit.trace probes dir() with hasattr(), which propagates property errors.
+        hidden = set()
+        win = self.__dict__.get("_input_window_seconds")
+        sfreq = self.__dict__.get("_sfreq")
+        if win == 0 and sfreq is None:
+            hidden.add("sfreq")
+        if sfreq == 0 and win is None:
+            hidden.add("input_window_seconds")
+        if win is not None and sfreq is not None and not math.isfinite(win * sfreq):
+            hidden.add("n_times")
+        hidden.update(n for n in _EEG_PARAMS - hidden if self._signal_param(n) is None)
+        if {"n_chans", "n_times"} & hidden:
+            hidden.add("input_shape")
         return [n for n in super().__dir__() if n not in hidden]
 
     #: The true deprecated constructor flag that decides the output (deprecated_init_flags).

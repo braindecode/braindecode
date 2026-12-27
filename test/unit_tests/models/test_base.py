@@ -264,6 +264,16 @@ def test_all_params(
     assert module.n_times == 200
     assert module.input_window_seconds == 2.0
     assert module.sfreq == 100.0
+    assert {"n_chans", "n_times", "input_shape", "input_window_seconds", "sfreq"} <= set(
+        dir(module)
+    )
+
+
+def test_dir_hides_undefined_signal_parameters():
+    assert "input_window_seconds" not in dir(DummyModule(n_times=200, sfreq=0))
+    assert "sfreq" not in dir(DummyModule(n_times=200, input_window_seconds=0))
+    module = DummyModule(n_chans=1, sfreq=100, input_window_seconds=float("nan"))
+    assert {"n_times", "input_shape"}.isdisjoint(dir(module))
 
 
 @pytest.mark.parametrize(
