@@ -158,7 +158,7 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
         activation: type[nn.Module] = nn.GELU,
         norm_eps: float = 1e-5,
         init_std: float = 0.02,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -421,7 +421,7 @@ class _ScaleUpdate(nn.Module):
         has_previous,
         sigma_init,
         scale_init,
-    ):
+    ) -> None:
         super().__init__()
         hidden = width * expansion
         self.expand = nn.Sequential(
