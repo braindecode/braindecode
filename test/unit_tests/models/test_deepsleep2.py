@@ -81,6 +81,8 @@ def test_deepsleep2_single_window():
         n_chans=2, n_outputs=3, n_times=8, n_filters=(2, 4), pool_sizes=(2, 4)
     )
     assert model(torch.randn(1, 2, 8)).shape == (1, 3, 8)
+    out = model(torch.randn(1, 2, 8), return_features=True)
+    torch.testing.assert_close(out["embedding"], out["features"].mean(-1))
     with pytest.raises(ValueError, match="n_times=8"):
         model(torch.randn(1, 2, 9))
 

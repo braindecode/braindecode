@@ -112,6 +112,7 @@ class DeepSleep2(EEGModuleMixin, nn.Module, license="mit"):
 
     _time_axis = "fixed"  # A declared window must align all four pooling levels.
     _channel_axis = "fixed"  # First convolution mixes the montage.
+    _feature_axis = 1  # Pool the decoder features over samples.
 
     def __init__(
         self,
