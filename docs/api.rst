@@ -759,6 +759,22 @@ Core Functions
      exponential_moving_standardize
      filterbank
 
+Reviewing independent components
+================================
+
+.. autosummary::
+    :toctree: generated/
+
+     ICLabel
+
+Use :class:`ICLabel` to review seven probabilities per EEG component before windowing.
+For the default network, MNE-ICALabel also provides ``iclabel_label_components(inst,
+ica, inplace=False)``. For a specific eye or heart artifact with a reference channel,
+MNE's ``ICA.find_bads_eog`` or ``ICA.find_bads_ecg`` can instead rank components against
+the reference. Inspect candidates before applying exclusions. Keep the ICA fit and any
+data-driven selection of thresholds within the training split when evaluating an
+inductive decoder.
+
 .. _channel_scaling_preprocessing:
 
 Scaling EEG epochs
