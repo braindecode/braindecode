@@ -67,6 +67,13 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
     event matching is performed. Single-trial batches use running batch
     normalization statistics to support one-sample bottlenecks.
 
+    .. rubric:: Pretrained Weights
+
+    This class initializes random parameters. The authors' trained
+    ``output/final.ckpt`` is available with their
+    `prediction script <https://github.com/dslaborg/sumo/tree/1f1a61c1f576245cb82be39e7548fba4fda79db5#readme>`_.
+    Braindecode does not load that checkpoint directly.
+
     Parameters
     ----------
     n_filters : int, default=16
