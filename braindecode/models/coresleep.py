@@ -84,7 +84,7 @@ class CoReSleep(EEGModuleMixin, nn.Module):
     n_fft : int, default=256
         Even transform length of at least 200 samples.
     d_model : int, default=128
-        Token dimension, divisible by ``n_heads``.
+        Token dimension, at least two and divisible by ``n_heads``.
     n_heads : int, default=8
         Heads in self-attention and cross-attention.
     n_inner_layers : int, default=4
@@ -165,6 +165,10 @@ class CoReSleep(EEGModuleMixin, nn.Module):
         ):
             if not isinstance(value, Integral) or value <= 0:
                 raise ValueError(f"{key}={value} must be a positive integer.")
+        if d_model < 2:
+            raise ValueError(
+                f"d_model must be at least 2 for layer normalization, got {d_model}."
+            )
         if d_model % n_heads:
             raise ValueError(f"n_heads={n_heads} must divide d_model={d_model}.")
         if not 0 <= drop_prob <= 1:
@@ -206,6 +210,13 @@ class CoReSleep(EEGModuleMixin, nn.Module):
                 if stage.token is not None:
                     nn.init.normal_(stage.token, std=self.init_std)
 
+    def _map_channels(self, x: torch.Tensor, missing: str | None = None, **kwargs):
+        """Keep all-NaN placeholders out of the montage matrix product."""
+        if missing is not None:
+            # A zero mapping coefficient still propagates NaNs (B, C, samples).
+            x = x.masked_fill(x.isnan().all(dim=-1, keepdim=True), 0)
+        return super()._map_channels(x, missing=missing, **kwargs)
+
     def forward(self, x: torch.Tensor, missing: str | None = None) -> torch.Tensor:
         """Return stage logits of shape ``(batch, n_outputs, n_epochs)``.
 
@@ -215,8 +226,9 @@ class CoReSleep(EEGModuleMixin, nn.Module):
             Continuous recordings of shape ``(batch, n_chans, n_times)``.
         missing : str | None, default=None
             Pass ``"eog"`` or ``"eeg"`` to ignore that channel for the entire
-            batch. Keep the input shape unchanged. With a single EEG input
-            the EOG stream is already absent.
+            batch. Keep the input shape unchanged. When adapting the
+            montage, use zeros or an entirely NaN row for a missing channel.
+            With a single EEG input the EOG stream is already absent.
         """
         omit_eeg = missing is not None and missing == "eeg"
         omit_eog = missing is not None and missing == "eog"

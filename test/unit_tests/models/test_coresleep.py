@@ -1,5 +1,6 @@
 """Numerical controls for CoReSleep's spectral and cross-modal paths."""
 
+import numpy as np
 import pytest
 import torch
 
@@ -66,6 +67,27 @@ def test_coresleep_absence(absent, channel):
     alone.sum().backward()
     assert x.grad[:, channel].count_nonzero() == 0
     assert x.grad[:, 1 - channel].abs().max() > 0
+
+
+def test_coresleep_rejects_scalar_tokens():
+    """Single-stream decoding needs more than one feature per token."""
+    with pytest.raises(ValueError, match="d_model"):
+        _model(d_model=1, n_heads=1)
+
+
+@pytest.mark.parametrize("missing, channel", [("eeg", 0), ("eog", 1)])
+def test_coresleep_missing_after_reordering(missing, channel):
+    """A NaN placeholder cannot contaminate the retained channel on adaptation."""
+    chs = [
+        {"ch_name": "C3", "loc": np.array([-0.06, 0.0, 0.08])},
+        {"ch_name": "C4", "loc": np.array([0.06, 0.0, 0.08])},
+    ]
+    model = _model(chs_info=chs)
+    x = torch.randn(1, 2, 6000)
+    x[:, channel] = float("nan")
+    expected = model(x, missing=missing)
+    model.adapt_input(chs_info=chs[::-1])
+    torch.testing.assert_close(model(x.flip(1), missing), expected)
 
 
 def test_coresleep_eeg_only():

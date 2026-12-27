@@ -9,6 +9,12 @@ from torch import nn
 from braindecode.models import SleepTransformer
 
 
+def test_sleeptransformer_rejects_scalar_tokens():
+    """Layer normalization of one scalar would erase the input."""
+    with pytest.raises(ValueError, match="n_freq_bins"):
+        make_model(n_chans=1, n_heads=1, n_freq_bins=1)
+
+
 def make_model(**kwargs):
     params = dict(
         n_chans=2,

@@ -80,6 +80,7 @@ class SleepTransformer(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         Even transform length of at least 200 samples.
     n_freq_bins : int, default=128
         Number of consecutive bins retained per channel (PhysioEx d_model).
+        The concatenated width must be at least two for layer normalization.
     drop_dc : bool, default=True
         Start at bin one if true, otherwise start at bin zero. With the
         default widths these choices exclude DC or Nyquist respectively.
@@ -187,6 +188,8 @@ class SleepTransformer(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                 f"n_freq_bins={n_freq_bins} exceeds {n_fft // 2 + 1 - self.first_bin} available bins."
             )
         dim = self.n_chans * n_freq_bins
+        if dim < 2:
+            raise ValueError(f"n_chans * n_freq_bins must be at least 2, got {dim}.")
         if dim % n_heads:
             raise ValueError(
                 f"n_heads={n_heads} must divide n_chans * n_freq_bins={dim}."
