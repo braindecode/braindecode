@@ -733,6 +733,21 @@ models_mandatory_parameters: list[
         # the reference uses 30 s epochs, n_times=60000. 1 EEG + 2 EOG channels.
         {"n_times": 6000, "sfreq": 100.0},
     ),
+    (
+        "SeqSleepNet",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_times": 6000, "sfreq": 100.0},
+    ),
+    (
+        "SleepTransformer",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 1, "n_times": 6000, "sfreq": 100.0},
+    ),
+    (
+        "CoReSleep",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 2, "n_times": 6000, "sfreq": 100.0},
+    ),
     ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),

@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from .cbramod import CBraMod
     from .codebrain import CodeBrain
     from .contrawr import ContraWR
+    from .coresleep import CoReSleep
     from .corteg import CORTEG
     from .csbrain import CSBrain
     from .ctnet import CTNet
@@ -96,6 +97,7 @@ if TYPE_CHECKING:
     from .sccnet import SCCNet
     from .seizure_transformer import SeizureTransformer
     from .sensingdynamics import SensingDynamics
+    from .seqsleepnet import SeqSleepNet
     from .shallow_fbcsp import ShallowFBCSPNet
     from .signal_jepa import (
         SignalJEPA,
@@ -107,6 +109,7 @@ if TYPE_CHECKING:
     from .sleep_stager_blanco_2020 import SleepStagerBlanco2020
     from .sleep_stager_chambon_2018 import SleepStagerChambon2018
     from .sleepfm import SleepFM, SleepFMStager
+    from .sleeptransformer import SleepTransformer
     from .sparcnet import SPARCNet
     from .sstdpn import SSTDPN
     from .steegformer import STEEGFormer

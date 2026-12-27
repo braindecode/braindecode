@@ -205,6 +205,7 @@ interface for all EEG models and can derive variable names when needed.
      BrainTokenizer
      Brant
      CareSleepNet
+     CoReSleep
      CBraMod
      CodeBrain
      ContraWR
@@ -274,6 +275,7 @@ interface for all EEG models and can derive variable names when needed.
      SCCNet
      SeizureTransformer
      SensingDynamics
+     SeqSleepNet
      ShallowFBCSPNet
      SignalJEPA
      SignalJEPA_Contextual
@@ -284,6 +286,7 @@ interface for all EEG models and can derive variable names when needed.
      SleepFMStager
      SleepStagerBlanco2020
      SleepStagerChambon2018
+     SleepTransformer
      SPARCNet
      SSTDPN
      STEEGFormer
