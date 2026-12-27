@@ -12,6 +12,7 @@ _LAZY: dict[str, str]  # public name -> submodule, read below from the imports
 # ruff: noqa: F401
 if TYPE_CHECKING:
     from ._onnx import export_onnx
+    from .apnealenet import ApneaLeNet
     from .atcnet import ATCNet
     from .atms import ATMS
     from .attentionbasenet import AttentionBaseNet

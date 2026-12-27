@@ -14,7 +14,7 @@
 
 All architectures in Braindecode are implemented as PyTorch :py:class:`torch.nn.Module`
 classes for classification, regression, sleep staging, seizure detection, and
-representation learning across EEG, iEEG, MEG, fNIRS, and sEMG.
+representation learning across EEG, iEEG, MEG, fNIRS, sEMG, and ECG.
 
 You can :ref:`export any model in the catalog to ONNX <onnx_export>` and run it with
 ONNX Runtime on devices without PyTorch.
@@ -188,6 +188,7 @@ interface for all EEG models and can derive variable names when needed.
 .. autosummary::
     :toctree: generated/
 
+     ApneaLeNet
      ATCNet
      ATMS
      AXON

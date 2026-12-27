@@ -100,6 +100,9 @@ whose average-over-time and context-attention layers come from
 
 The following components are licensed under the Apache License 2.0:
 
+- `braindecode/models/apnealenet.py` (PyTorch adaptation of `LeNet.py` from
+  `JackAndCole/Sleep-apnea-detection-through-a-modified-LeNet-5-convolutional-neural-network`,
+  revision `4428b965536528b3bf468b7e15f243c81de84a04`)
 - `braindecode/models/axon.py`
 - `braindecode/models/brainof.py`
 - `braindecode/models/pratibha2.py`

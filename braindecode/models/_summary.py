@@ -142,6 +142,7 @@ _TEN_TWENTY_19: tuple[str, ...] = (
 # ("_chs", kind, n_chans) builds deterministic channel metadata of length n_chans
 # and renders cleanly as ``chs_info=chs_info`` in ``get_#Parameters``.
 _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
+    "ApneaLeNet": {"n_chans": 2, "n_outputs": 2, "n_times": 900},
     "AXON": {
         "n_chans": 22,
         "chs_info": ("_chs", "eeg", 22),
