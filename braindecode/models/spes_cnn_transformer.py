@@ -11,6 +11,7 @@ from torch import nn
 
 from braindecode.functional import check_ch_mask, pack_channels, unpack_channels
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 
 
 class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
@@ -68,8 +69,8 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
     Masked responses bypass the CNN, including its batch normalization.
     To reproduce PyHealth's training augmentation, set ``noise_std=0.1`` and
     ``max_channel_dropout=0.5``. Both are opt-in so a training pipeline can
-    supply its own augmentation. Batch normalization needs more than one
-    value per filter across retained responses and downsampled time points.
+    supply its own augmentation. When only one response remains and it
+    reduces to one time point, the CNN uses running batch statistics.
 
     Parameters
     ----------
@@ -80,7 +81,7 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
     strides : tuple of int, default=(4, 2, 2, 2)
         Temporal stride at each width.
     embedding_dim : int, default=16
-        Response and CLS token width.
+        Response and CLS token width, at least two for layer normalization.
     num_layers : int, default=2
         Transformer depth.
     num_heads : int or None, default=None
@@ -165,6 +166,8 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
             )
         if any(k % 2 == 0 for k in kernel_sizes):
             raise ValueError(f"kernel_sizes must be odd, got {kernel_sizes}.")
+        if embedding_dim == 1:
+            raise ValueError("embedding_dim must be at least 2 for LayerNorm.")
         if embedding_dim % num_heads:
             raise ValueError(
                 f"num_heads={num_heads} must divide embedding_dim={embedding_dim}."
@@ -189,6 +192,8 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
         self._min_n_times = (
             1  # Symmetric padding keeps one sample through every stride.
         )
+        self._check_declared_n_times()
+        self._downsample = math.prod(strides)
         self.noise_std = float(noise_std)
         self.max_channel_dropout = float(max_channel_dropout)
         self.branches = nn.ModuleList()
@@ -232,6 +237,14 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
     def _init_parameters(self) -> None:
         nn.init.normal_(self.cls_token, std=self.cls_std)
 
+    def _pool_responses(self, x: torch.Tensor) -> torch.Tensor:
+        # Concatenate time averages across scales (N, scales * last width).
+        return torch.cat([branch(x).mean(-1) for branch in self.branches], dim=1)
+
+    @_disable_batch_norm_training_if_batch_size_one
+    def _single_response(self, x: torch.Tensor) -> torch.Tensor:
+        return self._pool_responses(x)
+
     def forward(
         self, x: torch.Tensor, ch_mask: torch.Tensor | None = None
     ) -> torch.Tensor:
@@ -271,8 +284,10 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
             )
         # Exclude padding before temporal convolutions (N, 1, T).
         x = pack_channels(x, mask).unsqueeze(1)
-        # Concatenate time averages across scales (N, scales * last width).
-        x = torch.cat([branch(x).mean(-1) for branch in self.branches], dim=1)
+        if self.training and x.size(0) == 1 and x.size(-1) <= self._downsample:
+            x = self._single_response(x)
+        else:
+            x = self._pool_responses(x)
         # Project each response and restore padding (B, C, E).
         tokens = unpack_channels(self.proj(x), mask, n_chans)
         # Prepend the summary token (B, C+1, E).

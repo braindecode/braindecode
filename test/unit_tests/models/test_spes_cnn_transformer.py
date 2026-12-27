@@ -67,6 +67,7 @@ def test_spes_noise():
         ("kernel_sizes", (0,), "positive integers"),
         ("kernel_sizes", (2,), "odd"),
         ("embedding_dim", 0, "positive integers"),
+        ("embedding_dim", 1, "at least 2"),
         ("num_layers", 0, "positive integers"),
         ("num_heads", 0, "positive integers"),
         ("num_heads", 3, "divide"),
@@ -94,3 +95,28 @@ def test_spes_pyhealth_logits():
     valid = torch.tensor([[True, True, False], [False, True, False]])
     expected = torch.tensor([[1.5375124], [1.5381285]])
     torch.testing.assert_close(model(x, ch_mask=valid), expected)
+
+
+def test_spes_short_singleton():
+    model = SPESCNNTransformer(n_outputs=1)
+    x = torch.randn(1, 3, 17, requires_grad=True)
+    model(x, ch_mask=torch.tensor([[False, True, False]])).sum().backward()
+    assert torch.isfinite(x.grad).all()
+    assert model.branches[0][-1].main[1].num_batches_tracked == 0
+    model(torch.randn(1, 1, 33))
+    assert model.branches[0][-1].main[1].num_batches_tracked == 1
+
+
+def test_spes_zero_samples():
+    with pytest.raises(ValueError, match="at least 1 time"):
+        SPESCNNTransformer(n_outputs=1, n_times=0)
+
+
+def test_spes_minimum_embedding_dim():
+    torch.manual_seed(5)
+    model = SPESCNNTransformer(
+        n_outputs=1, n_chans=3, n_times=73, embedding_dim=2, num_heads=1
+    ).eval()
+    x = torch.randn(4, 3, 73, requires_grad=True)
+    model(x).sum().backward()
+    assert x.grad.abs().max() > 0
