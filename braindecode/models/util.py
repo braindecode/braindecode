@@ -598,6 +598,16 @@ def _fnirs_chs_info(n_pairs: int, interleaved: bool = False) -> list[dict]:
 
 _barista_rng = np.random.default_rng(12)
 
+
+def _strnn_signal_params() -> dict[str, Any]:
+    from braindecode.models.strnn import STRNN
+
+    return {
+        "chs_info": [{"ch_name": n, "kind": "eeg"} for n in STRNN.channel_names],
+        "n_times": 45,
+    }
+
+
 # Braindecode exports these ordered triples. Config generation reads the name
 # and required signal arguments. The third field supplies example constructor
 # arguments for models that use different settings from the default example
@@ -735,6 +745,7 @@ models_mandatory_parameters: list[
     ),
     ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
+    ("STRNN", ["chs_info", "n_outputs", "n_times"], _strnn_signal_params),
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),
     ("ATMS", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
