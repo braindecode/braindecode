@@ -718,6 +718,7 @@ models_mandatory_parameters: list[
     ),
     ("EEGSym", ["chs_info", "n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("TSception", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
+    ("EEGWaveNet", ["n_chans", "n_outputs"], None),
     ("EEGTCNet", ["n_chans", "n_outputs", "n_times"], None),
     (
         "TCCNet",

@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from .eegsimpleconv import EEGSimpleConv
     from .eegsym import EEGSym
     from .eegtcnet import EEGTCNet
+    from .eegwavenet import EEGWaveNet
     from .eegx import EEGX
     from .emg2qwerty import EMG2QwertyNet
     from .epint import EpiNT

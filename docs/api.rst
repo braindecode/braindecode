@@ -231,6 +231,7 @@ interface for all EEG models and can derive variable names when needed.
      EEGSimpleConv
      EEGSym
      EEGTCNet
+     EEGWaveNet
      EEGX
      EMG2QwertyNet
      EpiNT
