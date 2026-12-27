@@ -67,7 +67,8 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
     power means and nonnegative standard deviations into ``spectral_mean`` and
     ``spectral_std``, both shaped ``(n_chans, 129)``. Their defaults of zero
     and one leave the spectra unchanged. Bins with zero training standard
-    deviation are set to zero. The model never estimates statistics
+    deviation or values outside the input dtype’s finite range are set to
+    zero. The model never estimates statistics
     on test windows. It returns per-window logits before overlap aggregation.
     The full model's DOD checkpoints require the omitted position features.
 
@@ -252,7 +253,9 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
         centered = power - self.spectral_mean.to(power).unsqueeze(1)
         # Constant bins have no scale. Exclude them before the precision cast.
         std = self.spectral_std.to(power).unsqueeze(1)
-        return (centered.masked_fill(std == 0, 0) / (std + self.norm_eps)).to(x)
+        normalized = (centered.masked_fill(std == 0, 0) / (std + self.norm_eps)).to(x)
+        # Tiny positive scales can also overflow when casting back to half precision.
+        return normalized.masked_fill(normalized.isinf(), 0)
 
 
 class _SequenceGRU(nn.Module):
