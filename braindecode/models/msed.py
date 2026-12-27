@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from numbers import Integral
 
 import torch
 from torch import nn
@@ -145,31 +146,38 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         self.group_sizes = (5, 2, 3)  # EEG/EOG/chin, legs, respiratory signals
-        if self.n_chans != sum(self.group_sizes):
+        if not isinstance(self.n_chans, Integral) or self.n_chans != sum(
+            self.group_sizes
+        ):
             raise ValueError(
                 f"n_chans must be 10 for the three PSG groups, got {self.n_chans}."
             )
-        if self._n_outputs is not None and self.n_outputs < 2:
+        if self._n_outputs is not None and (
+            not isinstance(self.n_outputs, Integral) or self.n_outputs < 2
+        ):
             raise ValueError(
                 f"n_outputs must include background and at least one event, got {self.n_outputs}."
             )
         if not encoder_widths or any(
-            not isinstance(w, int) or w < 1 for w in encoder_widths
+            not isinstance(w, Integral) or isinstance(w, bool) or w < 1
+            for w in encoder_widths
         ):
             raise ValueError(
                 f"encoder_widths must contain positive integers, got {encoder_widths}."
             )
-        if not isinstance(kernel_size, int) or kernel_size < 1 or kernel_size % 2 == 0:
-            raise ValueError(
-                f"kernel_size must be positive and odd, got {kernel_size}."
-            )
         for name, width in (
+            ("n_times", self.n_times),
+            ("kernel_size", kernel_size),
             ("stride", stride),
             ("recurrent_n_hidden", recurrent_n_hidden),
             ("attention_n_hidden", attention_n_hidden),
         ):
-            if not isinstance(width, int) or width < 1:
+            if not isinstance(width, Integral) or isinstance(width, bool) or width < 1:
                 raise ValueError(f"{name} must be a positive integer, got {width}.")
+        if kernel_size % 2 == 0:
+            raise ValueError(
+                f"kernel_size must be positive and odd, got {kernel_size}."
+            )
         for name, value in (
             ("sfreq", self.sfreq),
             ("factor_overlap", factor_overlap),
@@ -227,8 +235,8 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
                 channels = width
             self.streams.append(nn.Sequential(*layers))
         self.recurrent = nn.GRU(
-            len(self.streams) * encoder_widths[-1],
-            recurrent_n_hidden,
+            len(self.streams) * int(encoder_widths[-1]),
+            int(recurrent_n_hidden),
             batch_first=True,
             bidirectional=True,
         )
@@ -290,7 +298,8 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
         Within each class, suppress lower scores when intersection over union exceeds
         ``max_iou``. Each result is a list of ``(start, end, event_id)``
         tuples in class order, then descending score. Boundaries are fractions
-        of the window and may extend beyond it. Event IDs exclude background
+        of the window and may extend beyond it. Foreground offsets must
+        decode to finite, positive widths. Event IDs exclude background
         (0 arousal, 1 leg movement, 2 breathing event in the reference).
         """
         thresholds = (
@@ -314,6 +323,8 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(
                 f"offsets must have shape {(*logits.shape[:2], 2)}, got {offsets.shape}."
             )
+        # Exponentiate log widths in at least float32 to avoid half-precision overflow.
+        offsets = offsets.to(torch.promote_types(offsets.dtype, torch.float32))
         centers = self.anchors[:, 0] + offsets[..., 0] * self.anchors[:, 1]
         half_widths = self.anchors[:, 1] * offsets[..., 1].exp() / 2
         starts, ends = (centers - half_widths).cpu(), (centers + half_widths).cpu()
@@ -324,6 +335,11 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
             lengths = end - start
             for label, score in enumerate(probabilities.T):
                 selected = torch.where(score > thresholds[label])[0]
+                widths = lengths[selected]
+                if not (torch.isfinite(widths) & (widths > 0)).all():
+                    raise ValueError(
+                        "offsets must decode to finite, positive event widths."
+                    )
                 order = selected[score[selected].argsort(descending=True)]
                 while order.numel():
                     i, order = order[0], order[1:]

@@ -2,6 +2,7 @@
 
 import math
 
+import numpy as np
 import pytest
 import torch
 
@@ -33,6 +34,13 @@ def test_msed_multiscale_predictions():
     )
 
 
+def test_msed_numpy_widths():
+    """The GRU accepts native integer sizes even for NumPy-derived widths."""
+    model = _detector(encoder_widths=(np.int64(4),), recurrent_n_hidden=np.int64(3))
+    logits, _ = model(torch.zeros(1, 10, 120))
+    assert logits.shape == (1, 104, 4)
+
+
 def test_msed_decode():
     """Keep the stronger duplicate and a different class at the same time."""
     model = _detector(n_times=8, default_event_sizes=(2,), factor_overlap=1)
@@ -48,6 +56,28 @@ def test_msed_decode():
         [(0.0625, 0.5625, 0), (0.0625, 0.5625, 1)],
         [],
     ]
+
+
+def test_msed_half_precision_decode():
+    """An exponent of 12 overflows float16 before multiplying by the anchor width."""
+    model = _detector(n_times=4, n_outputs=2, default_event_sizes=(2,))
+    logits = torch.tensor([[[0, 3], [3, 0], [3, 0], [3, 0]]], dtype=torch.float16)
+    offsets = torch.zeros(1, 4, 2, dtype=torch.float16)
+    offsets[0, 0, 1] = 12
+    (events,) = model.decode(logits, offsets)
+    start, end, _ = events[0]
+    assert end - start == pytest.approx(0.5 * math.exp(12))
+
+
+@pytest.mark.parametrize("log_width", [float("nan"), 100.0, -100.0])
+def test_msed_invalid_event_width(log_width):
+    """Reject nonfinite or collapsed foreground intervals before suppression."""
+    model = _detector(n_times=4, n_outputs=2, default_event_sizes=(2,))
+    logits = torch.tensor([[[0.0, 3.0], [3.0, 0.0], [3.0, 0.0], [3.0, 0.0]]])
+    offsets = torch.zeros(1, 4, 2)
+    offsets[0, 0, 1] = log_width
+    with pytest.raises(ValueError, match="offsets"):
+        model.decode(logits, offsets)
 
 
 def test_msed_class_thresholds():
@@ -80,6 +110,11 @@ def test_msed_threshold_boundaries():
     "name,value",
     [
         ("n_chans", 9),
+        ("n_chans", 10.0),
+        ("n_times", 120.4),
+        ("n_outputs", 2.5),
+        ("stride", True),
+        ("encoder_widths", (True,)),
         ("n_outputs", 1),
         ("sfreq", 0),
         ("n_times", 14),
