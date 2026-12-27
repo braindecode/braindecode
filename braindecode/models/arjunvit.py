@@ -83,9 +83,9 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
         Select the class token or use "mean" over all tokens including CLS
         (``pool_func``).
     embed_drop_prob : float, default=0.0
-        Dropout after adding positions (``embed_dropout``).
+        Dropout probability in [0, 1) after adding positions (``embed_dropout``).
     drop_prob : float, default=0.0
-        Attention and feed-forward dropout (``dropout``).
+        Attention and feed-forward dropout probability in [0, 1) (``dropout``).
     activation : type of nn.Module, default=nn.GELU
         Feed-forward activation.
     norm_eps : float, default=1e-5
@@ -144,7 +144,7 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
             ("head_dim", head_dim),
             ("mlp_dim", mlp_dim),
         ):
-            if not isinstance(size, int) or size < 1:
+            if not isinstance(size, int) or isinstance(size, bool) or size < 1:
                 raise ValueError(f"{name} must be a positive integer, got {size}.")
         if embed_dim == 1:
             raise ValueError(
@@ -160,8 +160,8 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
             ("embed_drop_prob", embed_drop_prob),
             ("drop_prob", drop_prob),
         ):
-            if not 0 <= value <= 1:
-                raise ValueError(f"{name} must be in [0, 1], got {value}.")
+            if not 0 <= value < 1:
+                raise ValueError(f"{name} must be in [0, 1), got {value}.")
         if not math.isfinite(norm_eps) or norm_eps <= 0:
             raise ValueError(f"norm_eps must be finite and positive, got {norm_eps}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
