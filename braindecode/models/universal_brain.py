@@ -138,14 +138,17 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
       raw recordings. EEG and MEG use 200 Hz, iEEG 500 Hz, fNIRS 5 Hz and fMRI
       1 Hz. A short final patch is zero-padded and still contributes a token.
     - **EEG positions** come from ``chs_info``, moved from MNE's head frame to
-      fsaverage (MNI305). As in the release, when some electrodes have a position
-      the others are left out, and when none has, all get the "unknown" vector.
+      fsaverage (MNI305). In ``chs_info``, a zero or missing location excludes
+      that electrode if at least one other electrode has a valid position.
+      If none has a position, all receive the unknown location embedding.
     - **Other modalities** need ``channel_positions`` in ``forward``, except fMRI,
       which takes the 59,412 cortical or all 91,282 fsLR grayordinates in HCP order.
     - **Missing channels.** Set ``ch_mask`` to ``False`` for missing channels.
-      Zeroing one EEG trace leaves it in attention. A metadata row filled with
-      -0.1 excludes the channel, whereas an EEG position of ``(0, 0, 0)`` keeps it
-      with unknown location. An fNIRS pair needs both channels.
+      Passing ``channel_positions`` overrides the EEG positions from ``chs_info``.
+      Here ``(0, 0, 0)`` keeps an EEG channel with unknown location, and a row
+      filled with -0.1 excludes it. A silent EEG trace still participates in
+      attention unless all unmasked traces are silent, in which case the window
+      has no valid patch tokens. An fNIRS pair needs both channels.
     - **Precision.** A model in half precision still embeds positions and times in
       float32: their angles lose their phase otherwise.
 
