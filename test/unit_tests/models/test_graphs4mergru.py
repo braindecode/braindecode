@@ -101,6 +101,7 @@ def test_graphs4mergru_edge_updates_and_losses():
         ("n_neighbors", 0),
         ("n_neighbors", 5),
         ("n_layers", 0),
+        ("n_layers", True),
         ("hidden_size", 0),
         ("activation", None),
         ("threshold", -1.0),
@@ -118,3 +119,45 @@ def test_graphs4mergru_invalid(name, value):
     )
     with pytest.raises(ValueError, match=error):
         _model(**{name: value})
+
+
+@pytest.mark.parametrize("k", [1, 2])
+def test_graphs4mergru_tied_neighbors(k):
+    model = _model(n_neighbors=k, residual_weight=1.0, threshold=0.0)
+    out = model(torch.zeros(1, 4, 24), return_graph=True)
+    expected = torch.full((4, 4), (k - 1) / 3).fill_diagonal_(1.0)
+    torch.testing.assert_close(out["adjacency"], expected.expand(1, 3, -1, -1))
+
+
+@torch.no_grad()
+def test_graphs4mergru_close_neighbors():
+    torch.manual_seed(2026)
+    model = models.GraphS4merGRU(n_chans=19, n_times=1200, n_outputs=2).eval()
+    x = torch.randn(2, 19, 1200)
+    p = torch.randperm(19)
+    out = model(x, return_graph=True)
+    shuffled = model(x[:, p], return_graph=True)
+    torch.testing.assert_close(
+        shuffled["adjacency"], out["adjacency"][:, :, p][:, :, :, p]
+    )
+    torch.testing.assert_close(shuffled["logits"], out["logits"])
+
+
+def test_graphs4mergru_script_graph(tmp_path):
+    model = _model()
+    path = str(tmp_path / "graph.pt")
+    scripted = torch.jit.script(model)
+    torch.jit.save(scripted, path)
+    scripted = torch.jit.load(path)
+    x = torch.randn(2, 4, 24)
+    torch.testing.assert_close(scripted(x, True), model(x, return_graph=True))
+    torch.testing.assert_close(scripted(x), model(x))
+
+
+def test_graphs4mergru_zero_nodes():
+    model = _model(n_neighbors=2, residual_weight=1.0, threshold=0.0)
+    nodes = torch.zeros(1, 4, 8, requires_grad=True)
+    _, adjacency = model._graph(nodes)
+    torch.testing.assert_close(adjacency[0], torch.eye(4))
+    adjacency.sum().backward()
+    assert torch.isfinite(nodes.grad).all()

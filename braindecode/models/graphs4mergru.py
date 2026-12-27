@@ -8,7 +8,6 @@ from typing import Dict, Union
 
 import torch
 from torch import nn
-from torch.nn import functional as F
 
 from braindecode.models.base import EEGModuleMixin
 
@@ -61,6 +60,13 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
     states. No Fourier transform is applied.
 
     .. rubric:: Additional Mechanisms
+
+    Each electrode counts itself first. For unit vectors we rank by
+    squared distance to distinguish cosines close to one. Neighbors tied
+    at the cutoff share the remaining weight equally. This avoids using
+    channel order to break ties and can change edges relative to the
+    reference implementation for equal or nearly equal similarities,
+    particularly in float32 on long EEG clips.
 
     Edges below or equal to the threshold are removed. Unit self-loops
     are restored only for message passing. Dense tensor operations avoid
@@ -144,7 +150,7 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
             ("n_layers", n_layers),
             ("n_neighbors", n_neighbors),
         ):
-            if not isinstance(value, Integral) or value < 1:
+            if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
                 raise ValueError(f"{name} must be a positive integer, got {value!r}")
         if self.n_times % n_graphs:
             raise ValueError(f"n_times={self.n_times} must be divisible by {n_graphs=}")
@@ -233,25 +239,38 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
         )
         # Score the whole clip (B, n_outputs).
         logits = self.final_layer(pooled)
-        if not torch.jit.is_scripting() and return_graph:
+        if return_graph:
             out = _penalties(nodes, adj, self.norm_eps)
-            out.update(
-                logits=logits,
-                features=pooled,
-                attention=attention.reshape(batch, self.n_graphs, channels, channels),
-                adjacency=adj.reshape(batch, self.n_graphs, channels, channels),
+            out["logits"] = logits
+            out["features"] = pooled
+            out["attention"] = attention.reshape(
+                batch, self.n_graphs, channels, channels
             )
+            out["adjacency"] = adj.reshape(batch, self.n_graphs, channels, channels)
             return out
         return logits
 
     def _graph(self, nodes: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Form two (B*G, C, C) edge matrices from (B*G, C, H) nodes."""
         # Normalize before computing cosine similarities (B*G, C, H).
-        unit = F.normalize(nodes, dim=-1, eps=self.norm_eps)
+        norm = torch.linalg.vector_norm(nodes, dim=-1, keepdim=True)
+        unit = nodes / norm.clamp_min(self.norm_eps)
         # Keep the strongest nonnegative similarities (B*G, C, C).
         similarity = unit @ unit.transpose(1, 2)
-        values, indices = similarity.topk(self.n_neighbors, dim=-1)
-        nearest = torch.zeros_like(similarity).scatter(-1, indices, values.clamp_min(0))
+        # Squared distance equals 2 - 2*cosine only for unit vectors.
+        normalized = norm >= self.norm_eps
+        ranked = -(unit.unsqueeze(2) - unit.unsqueeze(1)).square().sum(-1)
+        ranked = torch.where(
+            normalized & normalized.transpose(1, 2), ranked, 2 * (similarity - 1)
+        )
+        # Reserve the self-loop and divide remaining slots across cutoff ties.
+        ranked = ranked.masked_fill(self.self_loops, 1.0)
+        cutoff = ranked.topk(self.n_neighbors, dim=-1).values[..., -1:]
+        better, tied = ranked > cutoff, ranked == cutoff
+        share = (self.n_neighbors - better.sum(-1, keepdim=True)).to(nodes) / tied.sum(
+            -1, keepdim=True
+        ).clamp_min(1)
+        nearest = similarity.clamp_min(0) * (better + tied * share)
         # Symmetrize before restoring unit self-similarity (B*G, C, C).
         nearest = ((nearest + nearest.transpose(1, 2)) * 0.5).masked_fill(
             self.self_loops, 1.0
