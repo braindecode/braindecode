@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from numbers import Integral
+from operator import index
 
 import torch
 from torch import nn
@@ -82,7 +83,8 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
     kernel_size : int, default=31
         Odd spectral convolution width (reference ``attention_kernal_length``).
     head_multiplier : int, default=6
-        Hidden units per class in the classifier.
+        Hidden units per class in the classifier. The product with
+        ``n_outputs`` must be at least two for layer normalization.
     drop_prob : float, default=0.5
         Dropout probability in the mixer, encoder and classifier input.
     final_drop_prob : float, default=0.5
@@ -141,13 +143,14 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
 
         for name, value in (
             ("n_chans", self.n_chans),
+            ("n_times", self.n_times),
             ("n_outputs", self.n_outputs),
             ("channel_multiplier", channel_multiplier),
             ("head_multiplier", head_multiplier),
             ("depth", depth),
             ("kernel_size", kernel_size),
         ):
-            if not isinstance(value, Integral) or value <= 0:
+            if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
                 raise ValueError(f"{name}={value} must be a positive integer.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
@@ -161,6 +164,7 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
                 raise ValueError(f"{name}={value} must be in [0, 1].")
         for name, value in (
             ("norm_eps", norm_eps),
+            ("sfreq", self.sfreq),
             ("init_std", init_std),
             ("resolution", resolution),
         ):
@@ -217,11 +221,20 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
         self.drop_prob = drop_prob
         self.final_drop_prob = final_drop_prob
         self.init_std = init_std
-        self.final_layer = self._make_head()
+        self.final_layer = (
+            nn.Identity()
+            if self._n_outputs is None
+            else self._make_head(self.n_outputs)
+        )
         self._init_parameters()
 
-    def _make_head(self) -> nn.Sequential:
-        hidden = self.head_multiplier * self.n_outputs
+    def _make_head(self, n_outputs: int) -> nn.Sequential:
+        hidden = self.head_multiplier * n_outputs
+        if hidden < 2:
+            raise ValueError(
+                f"head_multiplier={self.head_multiplier} times n_outputs={n_outputs} "
+                "must be at least 2 for layer normalization."
+            )
         return nn.Sequential(
             nn.Flatten(),
             nn.Dropout(self.drop_prob),
@@ -229,7 +242,7 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
             nn.LayerNorm(hidden, eps=self.norm_eps),
             self.activation(),
             nn.Dropout(self.final_drop_prob),
-            nn.Linear(hidden, self.n_outputs),
+            nn.Linear(hidden, n_outputs),
         )
 
     def _init_weights(self, module: nn.Module) -> None:
@@ -241,8 +254,10 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Rebuild both classifier projections for the new class count."""
+        n_outputs = index(n_outputs)
+        head = self._make_head(n_outputs).apply(self._init_weights)
         self._set_n_outputs(n_outputs)
-        self.final_layer = self._make_head().apply(self._init_weights)
+        self.final_layer = head
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return one vector of SSVEP class logits per EEG window."""

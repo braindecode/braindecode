@@ -54,6 +54,8 @@ def test_ssvepformer_rounded_edges_and_head_reset():
     [
         ("n_outputs", 0),
         ("n_chans", 0),
+        ("sfreq", float("inf")),
+        ("n_times", 32.5),
         ("activation", None),
         ("depth", 0),
         ("kernel_size", 0),
@@ -77,3 +79,22 @@ def test_ssvepformer_invalid(name, value):
         models.SSVEPformer(
             **{"n_chans": 2, "n_outputs": 2, "n_times": 64, "sfreq": 128, name: value}
         )
+
+
+def test_ssvepformer_normalized_width():
+    """One hidden value has zero variance for every input."""
+    args = dict(n_chans=2, n_times=32, sfreq=128, head_multiplier=1)
+    with pytest.raises(ValueError, match="head_multiplier"):
+        models.SSVEPformer(n_outputs=1, **args)
+    model = models.SSVEPformer(n_outputs=2, **args).eval()
+    x = torch.randn(2, 2, 32)
+    expected = model(x)
+    with pytest.raises(ValueError, match="head_multiplier"):
+        model.reset_head(1)
+    assert model.n_outputs == 2
+    torch.testing.assert_close(model(x), expected)
+    headless = models.SSVEPformer(n_outputs=None, **args).eval()
+    headless.reset_head(torch.tensor(3))
+    assert headless(x).shape == (2, 3)
+    model.reset_head(torch.tensor(3))
+    assert model(x).shape == (2, 3)
