@@ -69,9 +69,11 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
 
     The paper uses spectral normalization of weights and label smoothing
     during training. Both are external to the standalone model. Apply
-    :func:`torch.nn.utils.parametrizations.spectral_norm` to the convolution
-    and linear layers before creating the optimizer, and set
-    ``label_smoothing`` on :class:`torch.nn.CrossEntropyLoss`.
+    :func:`torch.nn.utils.parametrizations.spectral_norm` to the temporal
+    convolution and linear layers before creating the optimizer, and set
+    ``label_smoothing`` on :class:`torch.nn.CrossEntropyLoss`. The spatial
+    convolution already enforces ``max_norm``. Adding spectral normalization
+    after that constraint can increase the filter norms above this bound.
 
     Parameters
     ----------
