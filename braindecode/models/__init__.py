@@ -108,6 +108,7 @@ if TYPE_CHECKING:
     from .sleep_stager_chambon_2018 import SleepStagerChambon2018
     from .sleepfm import SleepFM, SleepFMStager
     from .sparcnet import SPARCNet
+    from .spes_cnn_transformer import SPESCNNTransformer
     from .sstdpn import SSTDPN
     from .steegformer import STEEGFormer
     from .syncnet import SyncNet

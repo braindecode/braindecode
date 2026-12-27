@@ -701,6 +701,7 @@ models_mandatory_parameters: list[
         lambda: {"chs_info": _get_labram_chs_info()},
     ),
     ("EEGSimpleConv", ["n_chans", "n_outputs", "sfreq"], None),
+    ("SPESCNNTransformer", ["n_outputs"], None),
     ("SPARCNet", ["n_chans", "n_outputs", "n_times"], None),
     ("ContraWR", ["n_chans", "n_outputs", "sfreq", "n_times"], {"sfreq": 200.0}),
     ("EEGNeX", ["n_chans", "n_outputs", "n_times"], None),
