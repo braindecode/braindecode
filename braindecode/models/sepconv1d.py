@@ -63,7 +63,8 @@ class SepConv1D(EEGModuleMixin, nn.Module):
     kernel_size : int, default=16
         Temporal kernel length in samples.
     stride : int, default=8
-        Step between consecutive temporal windows in samples.
+        Step between consecutive temporal windows in samples. At least
+        one window must intersect the input epoch.
     padding : int, default=4
         Zero samples added to each end of the epoch.
     activation : type[nn.Module], default=nn.Tanh
@@ -112,6 +113,7 @@ class SepConv1D(EEGModuleMixin, nn.Module):
 
         for name, size in (
             ("n_chans", self.n_chans),
+            ("n_times", self.n_times),
             ("n_outputs", self.n_outputs),
             ("n_filters", n_filters),
             ("kernel_size", kernel_size),
@@ -136,6 +138,13 @@ class SepConv1D(EEGModuleMixin, nn.Module):
         self._min_n_times = max(1, kernel_size - 2 * padding)
         self._check_declared_n_times()
         n_steps = (self.n_times + 2 * padding - kernel_size) // stride + 1
+        # First step whose end extends beyond the left padding.
+        first = max(0, (padding - kernel_size) // stride + 1)
+        if first * stride >= padding + self.n_times:
+            raise ValueError(
+                f"stride={stride} skips the entire signal with padding={padding}, "
+                f"kernel_size={kernel_size} and n_times={self.n_times}."
+            )
 
         self.depthwise = nn.Conv1d(
             self.n_chans,

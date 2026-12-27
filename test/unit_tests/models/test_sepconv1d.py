@@ -45,6 +45,7 @@ def test_sepconv1d_time_major_logit():
     "name, value",
     [
         ("n_chans", 0),
+        ("n_times", 32.5),
         ("n_outputs", 0),
         ("n_filters", 0),
         ("n_filters", True),
@@ -63,3 +64,10 @@ def test_sepconv1d_rejects_invalid_geometry_or_layer(name, value):
     kwargs[name] = value
     with pytest.raises(ValueError, match=name):
         models.SepConv1D(**kwargs)
+
+
+def test_sepconv1d_rejects_padding_only():
+    """The first kernel stops at the epoch boundary and the next starts after it."""
+    args = dict(n_chans=2, n_outputs=1, n_times=64, padding=8, kernel_size=8)
+    with pytest.raises(ValueError, match="stride"):
+        models.SepConv1D(stride=72, **args)
