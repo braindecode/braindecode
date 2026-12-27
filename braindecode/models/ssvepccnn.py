@@ -72,7 +72,8 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
     start_freq : float, default=3
         Lower frequency edge in Hz.
     end_freq : float, default=35
-        Upper frequency edge in Hz, up to Nyquist.
+        Upper frequency edge in Hz, up to Nyquist. For odd transform
+        lengths the last available bin lies just below Nyquist.
     channel_multiplier : int, default=2
         Number of spatial filters per electrode.
     kernel_size : int, default=10
@@ -132,7 +133,7 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
             ("kernel_size", kernel_size),
             ("channel_multiplier", channel_multiplier),
         ):
-            if not isinstance(value, Integral) or value <= 0:
+            if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
                 raise ValueError(f"{name}={value} must be a positive integer.")
         for name, value in (
             ("sfreq", self.sfreq),
@@ -153,8 +154,9 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
                 f"n_times={self.n_times} exceeds the {self.n_fft}-point transform at resolution={resolution}."
             )
         self.first_bin = round(start_freq / resolution)
-        last_bin = round(end_freq / resolution)
-        if self.first_bin >= last_bin or last_bin > self.n_fft // 2:
+        # For odd N the nearest nominal Nyquist bin can lie outside rfft.
+        last_bin = min(round(end_freq / resolution), self.n_fft // 2)
+        if self.first_bin >= last_bin:
             raise ValueError(
                 "start_freq and end_freq must select distinct one-sided bins at this resolution."
             )

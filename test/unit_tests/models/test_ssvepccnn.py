@@ -98,3 +98,17 @@ def test_ssvepccnn_bounds(key, value):
         SSVEPCCNN(
             **{"n_chans": 3, "n_outputs": 2, "n_times": 128, "sfreq": 128, key: value}
         )
+
+
+def test_ssvepccnn_odd_nyquist():
+    """An odd FFT ends just below Nyquist. Retain the last positive bin."""
+    model = SSVEPCCNN(
+        n_chans=2, n_outputs=2, n_times=128, sfreq=250, end_freq=125
+    ).eval()
+    x = torch.randn(2, 2, 128)
+    z = np.fft.rfft(x.numpy(), n=853)[..., 10:]
+    seen = []
+    with model.spatial.register_forward_pre_hook(lambda _, args: seen.append(args[0])):
+        model(x)
+    expected = np.concatenate([z.real, z.imag], axis=-1) / 64
+    np.testing.assert_allclose(seen[0].numpy(), expected, atol=1e-6)
