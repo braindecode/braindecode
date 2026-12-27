@@ -11,7 +11,7 @@ from braindecode.models.base import EEGModuleMixin
 
 
 class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
-    r"""FNIRSCNN2a from Trakoolwilaiwan et al. (2018) :footcite:`trakoolwilaiwan2018cnn`.
+    r"""FNIRSCNN2a from Trakoolwilaiwan et al. (2018).
 
     :bdg-success:`Convolution`
 
@@ -19,7 +19,7 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
 
     CNN2-a classifies fixed windows of haemoglobin concentration changes.
     The original experiment distinguished rest and left- and right-hand
-    movements. This implementation follows
+    movements :footcite:`trakoolwilaiwan2018cnn`. This implementation follows
     `fNIRSAtlas CNN2a <https://github.com/kalomak/fNIRSAtlas/blob/1f347de3106ea995cdab997516cd790ed94bcb48/fnirsatlas/pipelines/dl/cnn2a.py>`_.
     Unlike :class:`~braindecode.models.FNIRSCNN1D`, it retains the position
     of each pooled response in the classifier.
