@@ -93,6 +93,8 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("luna", "_CrossAttentionBlock"),
     ("luna", "_PatchEmbedNetwork"),
     ("mapa", "_WithinArrayBlock"),
+    ("mc2sleepnet", "_Attention"),  # no bias at all, optional context
+    ("mc2sleepnet", "_AttentionPooling"),  # no shared attention pooling
     ("medformer", "_ListPatchEmbedding"),
     ("medformer", "_AttentionLayer"),
     ("medformer", "_FullAttention"),

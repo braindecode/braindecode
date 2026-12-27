@@ -22,10 +22,14 @@ The following components are licensed under the Creative Commons Attribution-Non
 - `braindecode/models/brainmodule.py`
 - `braindecode/models/neurorvq.py`
 - `braindecode/models/neurorvq_tokenizer.py`
+- `braindecode/models/mc2sleepnet.py`
+- `docs/_static/model/mc2sleepnet_arch.png` (younghoonNa/MC2SleepNet `assets/model.png`)
 
 The `meta_neuromotor.py` file is a derivative of
 `facebookresearch/generic-neuromotor-interface`, released by Meta Platforms,
 Inc. under CC BY-NC 4.0, and inherits the same noncommercial terms.
+
+The `mc2sleepnet.py` file is a port of `younghoonNa/MC2SleepNet` (CC BY-NC 4.0).
 
 ### CC BY-NC-SA 4.0 Licensed Files
 

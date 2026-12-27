@@ -34,6 +34,7 @@ non_classification_models = [
     "SleepFMStager",
     # Emits one prediction per sleep epoch (batch, n_outputs, n_epochs).
     "CareSleepNet",
+    "MC2SleepNet",
     # Emits a (batch, T_out, vocab) sequence for CTC, not class logits.
     "MetaNeuromotorHand",
     "EMG2QwertyNet",

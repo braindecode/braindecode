@@ -74,6 +74,7 @@ if TYPE_CHECKING:
     from .lisa import LISA
     from .luna import LUNA
     from .mapa import MAPA
+    from .mc2sleepnet import MC2SleepNet
     from .medformer import MEDFormer
     from .meggpt import MEGGPT
     from .megxl import MEGXL

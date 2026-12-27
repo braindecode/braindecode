@@ -33,6 +33,8 @@ Enhancements
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
+- Add :class:`braindecode.models.MC2SleepNet` (Na et al., 2025), a single-channel sleep stager that joins
+  the raw signal and its spectrogram and labels 21 consecutive epochs in one pass (by `Younghoon Na`_).
 - Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
   decoding (:gh:`1964` by `Ilia Semenkov`_).
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
@@ -4099,3 +4101,4 @@ Authors
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
 .. _Ranjan Sharma: https://github.com/Konseptt
 .. _Sinhal Joshi: https://github.com/Zephyr4772
+.. _Younghoon Na: https://github.com/younghoonNa
