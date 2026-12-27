@@ -109,7 +109,7 @@ class CDCN(EEGModuleMixin, nn.Module, license="mit"):
         dense_drop_prob: float = 0.5,
         drop_prob: float = 0.5,
         activation: type[nn.Module] = nn.ReLU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
