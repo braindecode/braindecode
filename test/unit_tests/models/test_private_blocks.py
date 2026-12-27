@@ -47,7 +47,6 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("brainof", "_DintAttention"),  # two attention maps per head
     ("brainof", "_ARNESSBlock"),  # tokens and latents: two inputs
     ("caresleepnet", "_CrossModalBlock"),  # queries from the other signal
-    ("cbramod", "_PatchEmbedding"),
     ("cbramod", "_TransformerEncoder"),
     ("codebrain", "_RMSNorm"),
     ("codebrain", "_ResidualBlock"),

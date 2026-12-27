@@ -20,8 +20,8 @@ from torch import Tensor, nn
 
 from braindecode.functional import init_weights_, patch_count
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.cbramod import _PatchEmbedding
 from braindecode.modules import FeedForwardBlock
+from braindecode.modules._time_spectral import _PatchEmbedding
 from braindecode.modules.blocks import PatchTokenizer
 
 log = logging.getLogger(__name__)
@@ -359,6 +359,9 @@ class CSBrain(EEGModuleMixin, nn.Module):
                 (25, 3, 1, 1, (5, 25)),
             ),
             drop_prob=drop_prob,
+            pos_kernel=(19, 7),
+            bias=True,
+            activation=nn.GELU,
         )
         d_model = self.patch_embedding.d_model
 

@@ -81,7 +81,6 @@ _KNOWN_VENDOR_REFERENCES: set[tuple[str, str]] = {
 
 # C7: private cross-model imports from non-infra model modules.
 _KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = {
-    ("csbrain", "cbramod._PatchEmbedding"),
     ("fbmsnet", "fbcnet._valid_layers"),
     ("guetschel2026", "signal_jepa._pos_encode_time"),
     ("neurorvq", "labram._Attention"),
@@ -174,7 +173,6 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("brainmodule", "_ConvSequence.glu_context"),
     ("brainmodule", "_ConvSequence.kernel_size"),
     ("brainmodule", "_ScaledEmbedding.scale"),
-    ("cbramod", "_PatchEmbedding.drop_prob"),
     ("codebrain", "_Conv.dilation"),
     ("codebrain", "_Conv.kernel_size"),
     ("codebrain", "_GConv.channels"),
