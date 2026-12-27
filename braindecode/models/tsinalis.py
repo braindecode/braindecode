@@ -119,7 +119,7 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
         fc_size: int = 500,
         drop_prob: float = 0.5,
         activation: type[nn.Module] = nn.ReLU,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
