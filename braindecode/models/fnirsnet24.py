@@ -153,7 +153,7 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
         max_norm: float = 2.0,
         spatial_max_norm: float = 1.0,
         head_max_norm: float = 0.5,
-    ):
+    ) -> None:
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
