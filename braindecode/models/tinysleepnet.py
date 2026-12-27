@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
+from numbers import Integral
 
 import torch
 from torch import nn
@@ -36,10 +38,13 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
           -> three convolutions and pooling (B*S, 128, 16)
           -> flattened epoch vectors (B, S, 2048)
           -> unidirectional LSTM (B, S, 128)
-          -> stage logits (B, S, n_outputs)
+          -> stage logits (B, n_outputs, S)
 
     A single epoch per example, shaped ``(B, n_chans, n_times)``, gives
-    ``(B, n_outputs)`` without context from other examples.
+    ``(B, n_outputs)`` without context from other examples. For sequences,
+    pass labels shaped ``(B, S)`` to :class:`braindecode.EEGClassifier`.
+    The class axis precedes the epoch axis, reversing the last two axes
+    of the PhysioEx output.
 
     .. rubric:: Macro Components
 
@@ -64,8 +69,9 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
     The first kernel and stride use explicit sample counts corresponding to
     PhysioEx's ``sf=100``. Padding and the LSTM input width are derived from
     the epoch length. During training, batch normalization pools statistics
-    across epochs in the batch. Evaluate in ``eval()`` mode when testing
-    dependence on past epochs only.
+    across epochs, including multiple epochs from one night. With only
+    one epoch in the batch, it uses running statistics. Use
+    ``eval()`` mode when testing dependence on past epochs only.
 
     Parameters
     ----------
@@ -82,7 +88,7 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
     drop_prob : float, default=0.5
         Dropout probability after each pool and after the LSTM.
     batch_norm_eps : float, default=0.001
-        Positive constant added to the variance in batch normalization.
+        Finite positive constant added to the variance in batch normalization.
     batch_norm_momentum : float, default=0.01
         Weight of the current batch in running statistics.
     activation : type[nn.Module], default=nn.ReLU
@@ -139,24 +145,29 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
             ("first_stride", first_stride),
             ("n_rnn_units", n_rnn_units),
         ):
-            if value < 1:
-                raise ValueError(f"{name} must be positive, got {value}.")
+            if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
+                raise ValueError(f"{name} must be a positive integer, got {value}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
             )
-        if len(kernel_sizes) != 4 or min(kernel_sizes) < 1:
-            raise ValueError(
-                f"kernel_sizes must contain four positive widths, got {kernel_sizes}."
-            )
-        if len(pool_sizes) != 2 or min(pool_sizes) < 1:
-            raise ValueError(
-                f"pool_sizes must contain two positive widths, got {pool_sizes}."
-            )
+        for name, sizes, count in (
+            ("kernel_sizes", kernel_sizes, 4),
+            ("pool_sizes", pool_sizes, 2),
+        ):
+            if len(sizes) != count or any(
+                not isinstance(size, Integral) or isinstance(size, bool) or size < 1
+                for size in sizes
+            ):
+                raise ValueError(
+                    f"{name} must contain {count} positive integers, got {sizes}."
+                )
         if not 0 <= drop_prob < 1:
             raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not batch_norm_eps > 0:
-            raise ValueError(f"batch_norm_eps must be positive, got {batch_norm_eps}.")
+        if not 0 < batch_norm_eps < math.inf:
+            raise ValueError(
+                f"batch_norm_eps must be finite and positive, got {batch_norm_eps}."
+            )
         if not 0 <= batch_norm_momentum <= 1:
             raise ValueError(
                 f"batch_norm_momentum must be in [0, 1], got {batch_norm_momentum}."
@@ -201,6 +212,10 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
         return fn(x.contiguous())
 
     @_disable_batch_norm_training_if_batch_size_one
+    def _encode_epochs(self, x: torch.Tensor) -> torch.Tensor:
+        """Apply the singleton guard to the flattened batch of epochs."""
+        return self.feature_extractor(x)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return logits for each epoch, preserving an optional sequence axis."""
         single = x.ndim == 3
@@ -208,13 +223,15 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
             x = x.unsqueeze(1)  # Add an epoch axis (B, 1, C, T).
         batch, epochs, channels, times = x.shape
         x = x.reshape(batch * epochs, channels, times)  # Pool epochs (B*S, C, T).
-        x = self.feature_extractor(x)  # Encode each epoch (B*S, features).
+        x = self._encode_epochs(x)  # Encode each epoch (B*S, features).
         x = x.reshape(batch, epochs, -1)  # Restore night boundaries (B, S, features).
         x, _ = self.lstm(x)  # Accumulate temporal context (B, S, n_rnn_units).
         x = self.dropout(x)  # Regularize contextual vectors (B, S, n_rnn_units).
         if single:
             x = x.squeeze(1)  # Remove the added axis (B, n_rnn_units).
-        return self.final_layer(x)  # Score stages (B, [S,] n_outputs).
+        logits = self.final_layer(x)  # Score stages (B, [S,] n_outputs).
+        # Keep classes on axis one for cross entropy (B, n_outputs, [S]).
+        return logits if single else logits.transpose(1, 2)
 
 
 def _same_padding(length: int, kernel: int, stride: int) -> tuple[nn.ZeroPad1d, int]:
