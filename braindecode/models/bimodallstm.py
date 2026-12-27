@@ -66,7 +66,7 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
 
     Parameters
     ----------
-    eeg_feature_dim : int
+    eeg_feature_dim : int, default=160
         Number of leading EEG rows. The remaining ``n_chans - eeg_feature_dim``
         rows give LibEMER's ``bio_feature_dim``. Both must be positive.
     eeg_hidden_size : int, default=64
@@ -103,7 +103,7 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        eeg_feature_dim: int,
+        eeg_feature_dim: int = 160,
         eeg_hidden_size: int = 64,
         bio_hidden_size: int = 32,
         num_layers: int = 2,
