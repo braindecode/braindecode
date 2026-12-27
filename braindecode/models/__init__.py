@@ -90,6 +90,7 @@ if TYPE_CHECKING:
     from .patchedtransformer import PBT
     from .popt import PopulationTransformer
     from .pratibha2 import Pratibha2
+    from .redv2time import REDv2Time
     from .resbilstm import ResBiLSTM
     from .reve import REVE
     from .samba import SAMBA

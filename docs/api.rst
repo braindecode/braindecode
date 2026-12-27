@@ -268,6 +268,7 @@ interface for all EEG models and can derive variable names when needed.
      PBT
     PopulationTransformer
      Pratibha2
+     REDv2Time
      ResBiLSTM
      REVE
      SAMBA

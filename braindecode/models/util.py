@@ -979,6 +979,11 @@ models_mandatory_parameters: list[
         },
     ),
     (
+        "REDv2Time",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 1, "n_outputs": 2, "n_times": 1120, "sfreq": 200.0},
+    ),
+    (
         "SeizureTransformer",
         ["n_chans", "n_outputs", "n_times"],
         {
