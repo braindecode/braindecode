@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from .guetschel2026 import Guetschel2026
     from .hybrid import HybridNet
     from .ifnet import IFNet
+    from .iitnet import IITNet
     from .jung_mae import JungMAE
     from .labram import Labram
     from .lisa import LISA

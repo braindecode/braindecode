@@ -247,6 +247,7 @@ interface for all EEG models and can derive variable names when needed.
      Guetschel2026
      UniversalBrainModel
      IFNet
+     IITNet
      JungMAE
      Labram
      LISA

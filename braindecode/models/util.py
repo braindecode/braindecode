@@ -644,6 +644,12 @@ models_mandatory_parameters: list[
     ("BDTCN", ["n_chans", "n_outputs"], None),
     ("Deep4Net", ["n_chans", "n_outputs", "n_times"], None),
     ("DeepSleepNet", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "IITNet",
+        ["n_chans", "n_outputs", "n_times"],
+        # Two short epochs preserve the sequence path while keeping CI small.
+        {"n_chans": 1, "n_times": 600, "sfreq": 100.0, "n_epochs": 2},
+    ),
     ("EEGConformer", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGCLIP", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGInceptionERP", ["n_chans", "n_outputs", "n_times", "sfreq"], None),

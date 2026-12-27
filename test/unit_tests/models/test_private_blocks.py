@@ -83,6 +83,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("guetschel2026", "_TransformerEncoderLayer"),
     ("guetschel2026", "_TransformerEncoder"),
     ("ifnet", "_SpatioTemporalFeatureBlock"),
+    ("iitnet", "_BottleneckBlock"),  # projected, strided residual shortcut
     ("labram", "_PatchEmbed"),
     ("labram", "_Attention"),
     ("labram", "_WindowsAttentionBlock"),

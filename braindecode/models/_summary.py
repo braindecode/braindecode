@@ -185,6 +185,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "embed_dim": 16,
     },
     "DeepSleepNet": {"n_chans": 1, "n_outputs": 5, "n_times": 7680, "sfreq": 256},
+    "IITNet": {"n_chans": 1, "n_outputs": 5, "n_times": 30000, "sfreq": 100},
     "EEGCLIP": {"n_chans": 21, "n_outputs": 64, "n_times": 1000},
     "EEGPT": {
         "n_chans": 58,
