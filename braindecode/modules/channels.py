@@ -426,8 +426,7 @@ class ChannelLayer(nn.Module):
         if self.trainable:
             nn.init.zeros_(self.parcel_mix)
 
-    def _use(self, chs: list[dict]) -> None:
-        """Select the cached map for the current channel metadata, or build one."""
+    def _map_key(self, chs: list[dict]) -> tuple:
         metadata = tuple(
             (
                 str(c["ch_name"]),
@@ -436,11 +435,15 @@ class ChannelLayer(nn.Module):
             )
             for c in chs
         )
-        key = (self.drop_non_eeg, metadata)
+        return self.drop_non_eeg, metadata
+
+    def _use(self, chs: list[dict], key: tuple | None = None) -> None:
+        """Select the cached map for the current channel metadata, or build one."""
+        if key is None:
+            key = self._map_key(chs)
         if key != self._key:
             maps = self._cache.pop(key, None) or self._build(chs)
             self._cache[key] = maps  # most recent last
-            # shortcut: keep 16 maps; revisit if mixed batches repeatedly rebuild evicted maps.
             if len(self._cache) > 16:
                 self._cache.popitem(last=False)
             for name, t in maps.items():
@@ -673,24 +676,36 @@ class ChannelLayer(nn.Module):
             ch_mask = check_ch_mask(ch_mask, x)
             # real: the mask on the host, one read per batch instead of a sync per sample
             real = None if ch_mask is None else ch_mask.cpu().numpy()
-            signals, observed = [], []
-            for b, montage in enumerate(cast(list[list[dict]], chs)):
-                signal = (  # x[b]: (C, T) -> the real channels (len(montage), T)
-                    x[b, : len(montage)]
-                    if real is None
-                    else x[b, torch.as_tensor(np.flatnonzero(real[b]), device=x.device)]
-                )
-                if signal.shape[0] != len(montage):
-                    raise ValueError(
-                        f"Sample {b}: ch_mask has {signal.shape[0]} channels, "
-                        f"its montage {len(montage)}."
+            montages = cast(list[list[dict]], chs)
+            groups: OrderedDict[tuple, list[int]] = OrderedDict()
+            for b, montage in enumerate(montages):
+                key = self._map_key(montage)
+                groups.setdefault(key, []).append(b)
+                groups.move_to_end(key)  # leave the last sample's map in the buffers
+            signals, observed = {}, {}
+            for key, indices in groups.items():
+                montage = montages[indices[0]]
+                for b in indices:
+                    signal = (  # x[b]: (C, T) -> the real channels (len(montage), T)
+                        x[b, : len(montage)]
+                        if real is None
+                        else x[
+                            b, torch.as_tensor(np.flatnonzero(real[b]), device=x.device)
+                        ]
                     )
-                self._use(montage)
-                if self.drop_non_eeg:
-                    signal = signal.masked_fill(~self.electrode_mask[:, None], 0)
-                signals.append(self.weight @ signal)
-                observed.append(self.observed)
-            return torch.stack(signals), torch.stack(observed)
+                    if signal.shape[0] != len(montage):
+                        raise ValueError(
+                            f"Sample {b}: ch_mask has {signal.shape[0]} channels, "
+                            f"its montage {len(montage)}."
+                        )
+                    self._use(montage, key)
+                    if self.drop_non_eeg:
+                        signal = signal.masked_fill(~self.electrode_mask[:, None], 0)
+                    signals[b] = self.weight @ signal
+                    observed[b] = self.observed
+            return torch.stack([signals[i] for i in range(len(x))]), torch.stack(
+                [observed[i] for i in range(len(x))]
+            )
         if ch_mask is not None:
             raise ValueError("ch_mask needs one montage per sample in chs_info.")
         if x.shape[1] != len(chs):
