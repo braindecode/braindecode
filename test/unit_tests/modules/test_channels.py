@@ -526,6 +526,17 @@ def test_spline_matches_mne_interpolate_to(inputs, recorded, targets, reg):
     np.testing.assert_allclose(out[0].numpy(), expected, atol=1e-6, rtol=0)
 
 
+def test_mne_channels_with_same_kind_and_different_types():
+    names = ["C3", "C4"]
+    eeg = mne.create_info(names, 100, ["eeg", "eeg"])["chs"]
+    csd = mne.create_info(names, 100, ["csd", "eeg"])["chs"]
+    layer = ChannelLayer(chs(names), "zero", drop_non_eeg=True)
+    y, observed = layer(torch.ones(2, 2, 1), [eeg, csd])
+    expected = torch.tensor([[True, True], [False, True]])
+    torch.testing.assert_close(observed, expected)
+    torch.testing.assert_close(y[..., 0], expected.float())
+
+
 def test_repeated_montages_beyond_cache_capacity():
     layer = ChannelLayer(chs(["Fp1", "SCALE"]), "zero")
     orders = [TEN_TWENTY[i:] + TEN_TWENTY[:i] for i in range(len(TEN_TWENTY))]

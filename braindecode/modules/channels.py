@@ -430,7 +430,8 @@ class ChannelLayer(nn.Module):
         metadata = tuple(
             (
                 str(c["ch_name"]),
-                c.get("kind") or c.get("ch_type") or "eeg",
+                # MNE distinguishes EEG and CSD by unit despite their shared kind.
+                c.get("ch_type", (c.get("kind"), c.get("coil_type"), c.get("unit"))),
                 np.asarray(c.get("loc"), dtype=np.float64).tobytes(),
             )
             for c in chs
@@ -678,32 +679,31 @@ class ChannelLayer(nn.Module):
             real = None if ch_mask is None else ch_mask.cpu().numpy()
             montages = cast(list[list[dict]], chs)
             groups: OrderedDict[tuple, list[int]] = OrderedDict()
+            signals, observed = [], {}
             for b, montage in enumerate(montages):
+                signal = (
+                    x[b, : len(montage)]
+                    if real is None
+                    else x[b, torch.as_tensor(np.flatnonzero(real[b]), device=x.device)]
+                )
+                if signal.shape[0] != len(montage):
+                    raise ValueError(
+                        f"Sample {b}: ch_mask has {signal.shape[0]} channels, "
+                        f"its montage {len(montage)}."
+                    )
+                signals.append(signal)
                 key = self._map_key(montage)
                 groups.setdefault(key, []).append(b)
                 groups.move_to_end(key)  # leave the last sample's map in the buffers
-            signals, observed = {}, {}
             for key, indices in groups.items():
-                montage = montages[indices[0]]
+                self._use(montages[indices[0]], key)
                 for b in indices:
-                    signal = (  # x[b]: (C, T) -> the real channels (len(montage), T)
-                        x[b, : len(montage)]
-                        if real is None
-                        else x[
-                            b, torch.as_tensor(np.flatnonzero(real[b]), device=x.device)
-                        ]
-                    )
-                    if signal.shape[0] != len(montage):
-                        raise ValueError(
-                            f"Sample {b}: ch_mask has {signal.shape[0]} channels, "
-                            f"its montage {len(montage)}."
-                        )
-                    self._use(montage, key)
+                    signal = signals[b]
                     if self.drop_non_eeg:
                         signal = signal.masked_fill(~self.electrode_mask[:, None], 0)
                     signals[b] = self.weight @ signal
                     observed[b] = self.observed
-            return torch.stack([signals[i] for i in range(len(x))]), torch.stack(
+            return torch.stack(signals), torch.stack(
                 [observed[i] for i in range(len(x))]
             )
         if ch_mask is not None:
