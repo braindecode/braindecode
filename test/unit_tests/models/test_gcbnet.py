@@ -6,6 +6,20 @@ import torch
 from braindecode import models
 
 
+def test_gcbnet_graph_learns_after_negative_bias(monkeypatch):
+    """A single negative bias draw must not shut off all graph gradients."""
+    monkeypatch.setattr(
+        torch.nn.init,
+        "trunc_normal_",
+        lambda tensor, **kw: torch.nn.init.constant_(tensor, -1),
+    )
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(43)
+        model = models.GCBNet(n_chans=8, n_times=2, n_outputs=2, n_filters=4).eval()
+        model(torch.randn(2, 8, 2)).sum().backward()
+        assert model.adjacency.grad.abs().max() > 0
+
+
 @pytest.mark.parametrize("n_chans", [31, 62])
 def test_gcbnet_scales(n_chans):
     # With self-loops alone, L=I/2 and T2(L)=-I/2 at eps=1.

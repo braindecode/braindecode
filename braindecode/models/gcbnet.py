@@ -82,6 +82,8 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         Positive offset before the reciprocal square root.
     adj_bias_std : float, default=0.1
         Standard deviation for truncated normal adjacency bias initialization.
+        If the draw disables every edge, center the initial edge weights
+        before ReLU so the graph can learn.
     activation : type[nn.Module], default=nn.ReLU
         Activation after the graph projection and each convolution.
     drop_prob : float, default=0.5
@@ -187,10 +189,16 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         self.final_layer = nn.Linear(width, self.n_outputs)
         self._init_parameters()
 
+    @torch.no_grad()
     def _init_parameters(self) -> None:
         """Initialize both graph projections as slices of the four-term filter."""
         nn.init.xavier_uniform_(self.adjacency)
         nn.init.trunc_normal_(self.adj_bias, std=self.adj_bias_std)
+        # A fully inactive graph has zero gradients for both weights and bias.
+        inactive = self.adjacency.max() + self.adj_bias <= 0
+        self.adj_bias.copy_(
+            torch.where(inactive, -self.adjacency.mean(), self.adj_bias)
+        )
         nn.init.zeros_(self.graph_bias)
         # Xavier bound using the reference's four terms for the fan-in.
         limit = math.sqrt(6 / (4 * self.n_times + self.residual.out_features))
