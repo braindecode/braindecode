@@ -44,8 +44,9 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
     - Temporal. Each column must describe the same interval in both
-      streams. The DEAP example uses five one-second steps. Set ``sfreq``
-      to the frame rate when providing it.
+      streams. Supply exactly ``n_times`` frames because the classifier uses
+      the last frame of each stream. The DEAP example uses five one-second
+      steps. Set ``sfreq`` to the frame rate when providing it.
     - Spatial. Here ``n_chans`` counts feature rows. Flatten each modality
       in channel-major order with feature index varying fastest.
       Keep this order across examples. Electrode interpolation does
@@ -57,6 +58,11 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
       Set ``n_chans=208`` and ``eeg_feature_dim=160`` for that layout.
 
     .. rubric:: Additional Mechanisms
+
+    For evaluation on unseen participants, split by participant before
+    scaling either stream. Fit each scaler on training data alone and reuse
+    it for validation and test. The LibEMER recipe includes validation data
+    when fitting the scalers.
 
     Each stream has dropout between recurrent layers and on the final
     output. With EEG and peripheral tensors shaped (batch, frames,
@@ -146,6 +152,8 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
                 f"activation must be an nn.Module class, got {activation!r}."
             )
 
+        # Padding or cropping would change the final state of each stream.
+        self.on_non_divisible = "error"
         self.eeg_feature_dim = eeg_feature_dim
         self.eeglstm = nn.LSTM(
             eeg_feature_dim,
