@@ -700,6 +700,8 @@ models_mandatory_parameters: list[
         # avoid a circular import (util.py is loaded by base.py before labram.py).
         lambda: {"chs_info": _get_labram_chs_info()},
     ),
+    ("EEGResNetAttention", ["n_chans", "n_outputs", "n_times"], None),
+    ("EEGResNetTransformer", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGSimpleConv", ["n_chans", "n_outputs", "sfreq"], None),
     ("SPARCNet", ["n_chans", "n_outputs", "n_times"], None),
     ("ContraWR", ["n_chans", "n_outputs", "sfreq", "n_times"], {"sfreq": 200.0}),

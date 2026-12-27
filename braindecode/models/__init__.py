@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from .diver1 import DIVER1
     from .duin import DuIN
     from .eeg_clip import EEGCLIP
+    from .eeg_resnet import EEGResNetAttention, EEGResNetTransformer
     from .eegconformer import EEGConformer
     from .eegdino import EEGDINO
     from .eeginception_erp import EEGInceptionERP
