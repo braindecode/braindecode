@@ -90,7 +90,7 @@ Enhancements
 - :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
   (by `Bruno Aristimunha`_).
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
-  stride of 1, ``lazy_metadata=True`` and a random sampler (by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+  stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 
 API and behavior changes
 ========================
