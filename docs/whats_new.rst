@@ -41,6 +41,8 @@ Enhancements
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).
+- Add :class:`braindecode.models.SingLEM` for channel-wise EEG feature extraction
+  and supervised classification.
 - Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
   on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
   (by `Bruno Aristimunha`_).

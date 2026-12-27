@@ -744,6 +744,7 @@ models_mandatory_parameters: list[
     ("TMSANet", ["n_chans", "n_outputs", "n_times"], None),
     ("TCFormer", ["n_chans", "n_outputs", "n_times"], None),
     ("SincShallowNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 250.0}),
+    ("SingLEM", ["n_chans", "n_outputs", "n_times"], {"sfreq": 128.0, "n_times": 512}),
     ("SCCNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("SignalJEPA", ["chs_info"], None),
     ("SignalJEPA_Contextual", ["chs_info", "n_times", "n_outputs"], None),

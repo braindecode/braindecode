@@ -280,6 +280,7 @@ interface for all EEG models and can derive variable names when needed.
      SignalJEPA_PostLocal
      SignalJEPA_PreLocal
      SincShallowNet
+     SingLEM
      SleepFM
      SleepFMStager
      SleepStagerBlanco2020

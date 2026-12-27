@@ -104,6 +104,7 @@ if TYPE_CHECKING:
         SignalJEPA_PreLocal,
     )
     from .sinc_shallow import SincShallowNet
+    from .singlem import SingLEM
     from .sleep_stager_blanco_2020 import SleepStagerBlanco2020
     from .sleep_stager_chambon_2018 import SleepStagerChambon2018
     from .sleepfm import SleepFM, SleepFMStager
