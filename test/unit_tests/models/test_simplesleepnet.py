@@ -69,6 +69,19 @@ def test_simplesleepnet_reference():
     torch.testing.assert_close(model(x), expected, atol=2e-6, rtol=0)
 
 
+@pytest.mark.parametrize("std", [0.0, 1e-5])
+def test_simplesleepnet_constant_spectral_bins(std):
+    """A flat training bin contributes zero even when half precision would overflow."""
+    model = SimpleSleepNet(n_chans=1, n_times=3000, n_outputs=5).half().eval()
+    model.spectral_std[0, 0] = std
+    x = torch.zeros(1, 1, 3000, dtype=torch.float16)
+    logits = model(x)
+    # Set the mean to the log-power floor so that DC contributes zero.
+    model.spectral_mean[0, 0] = -20
+    model.spectral_std[0, 0] = 1
+    torch.testing.assert_close(logits, model(x), rtol=0, atol=0)
+
+
 def test_simplesleepnet_clipping_and_silence():
     model = SimpleSleepNet(
         n_outputs=5,

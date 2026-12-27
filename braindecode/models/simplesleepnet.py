@@ -66,7 +66,8 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
     base-10 log power. For Dreem's standardization, copy training-set log
     power means and nonnegative standard deviations into ``spectral_mean`` and
     ``spectral_std``, both shaped ``(n_chans, 129)``. Their defaults of zero
-    and one leave the spectra unchanged. The model never estimates statistics
+    and one leave the spectra unchanged. Bins with zero training standard
+    deviation are set to zero. The model never estimates statistics
     on test windows. It returns per-window logits before overlap aggregation.
     The full model's DOD checkpoints require the omitted position features.
 
@@ -248,10 +249,10 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
             torch.fft.rfft(frames).abs().square().clamp_min(self.power_floor).log10()
         )
         # Broadcast training statistics over time (N * E, C, 28, 129).
-        return (
-            (power - self.spectral_mean.to(power).unsqueeze(1))
-            / (self.spectral_std.to(power).unsqueeze(1) + self.norm_eps)
-        ).to(x)
+        centered = power - self.spectral_mean.to(power).unsqueeze(1)
+        # Constant bins have no scale. Exclude them before the precision cast.
+        std = self.spectral_std.to(power).unsqueeze(1)
+        return (centered.masked_fill(std == 0, 0) / (std + self.norm_eps)).to(x)
 
 
 class _SequenceGRU(nn.Module):
