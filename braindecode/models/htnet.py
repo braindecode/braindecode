@@ -158,8 +158,8 @@ class HTNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
             if not isinstance(size, int) or isinstance(size, bool) or size < 1:
                 raise ValueError(f"{name} must use positive integers, got {size}.")
         stride = math.prod(pool_sizes)
-        if self.n_times < stride:
-            raise ValueError(f"n_times must be at least {stride}, got {self.n_times}.")
+        self._min_n_times = stride
+        self._check_declared_n_times()
         if not 0 <= drop_prob < 1:
             raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not 0 <= batch_norm_momentum <= 1:

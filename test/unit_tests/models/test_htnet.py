@@ -95,3 +95,10 @@ def test_htnet_headless_constraints():
     model.apply_max_norm_constraints()
     weight = model.spatial_depthwise.weight
     torch.testing.assert_close(weight, torch.full_like(weight, 0.5))
+
+
+def test_htnet_minimum_window_before_snapping():
+    """A near miss still needs a complete pooling window."""
+    model = HTNet(n_chans=2, n_times=6, n_outputs=2, pool_sizes=(2, 3))
+    with pytest.raises(ValueError, match="at least 6"):
+        model(torch.ones(1, 2, 5))
