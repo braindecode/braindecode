@@ -114,3 +114,9 @@ def test_medgnn_scale_average():
         m.final_layer.weight.zero_()
         m.final_layer.weight[0, 3] = 1
     torch.testing.assert_close(m(torch.ones(1, 3, 23)), torch.tensor([[4.0]]))
+
+
+def test_medgnn_normalized_width():
+    """Normalizing one feature would remove all input variation."""
+    with pytest.raises(ValueError, match="embed_dim"):
+        _make(embed_dim=1, num_heads=1)

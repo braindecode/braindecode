@@ -81,7 +81,7 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
     resolutions : tuple of int, default=(2, 4, 6, 8)
         Positive convolution widths and strides in samples (``resolution_list``).
     embed_dim : int, default=128
-        Feature width D (``d_model``), divisible by ``num_heads``.
+        Feature width D (``d_model``), at least two and divisible by ``num_heads``.
     num_heads : int, default=8
         Number of heads per resolution (``n_heads``).
     num_layers : int, default=6
@@ -148,6 +148,10 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
         if not resolutions or any(not isinstance(r, int) or r < 1 for r in resolutions):
             raise ValueError(
                 f"resolutions must contain positive integers, got {resolutions}."
+            )
+        if embed_dim < 2:
+            raise ValueError(
+                f"embed_dim must be at least 2 for layer normalization, got {embed_dim}."
             )
         if embed_dim % num_heads:
             raise ValueError(
