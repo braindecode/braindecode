@@ -57,6 +57,15 @@ def test_fnirsnet24_silent_window():
 
 
 @pytest.mark.parametrize(
+    "name", ["temporal_filters", "spatial_filters", "fusion_filters"]
+)
+def test_fnirsnet24_scalar_normalization(name):
+    """A scalar LayerNorm erases the signal from a view or the whole model."""
+    with pytest.raises(ValueError, match=name):
+        models.FNIRSNet24(n_chans=4, n_times=5, n_outputs=2, pool_kernel=1, **{name: 1})
+
+
+@pytest.mark.parametrize(
     "name,bad",
     [
         ("n_chans", 3),
@@ -72,6 +81,7 @@ def test_fnirsnet24_silent_window():
         ("pool_kernel", 0),
         ("pool_stride", 0),
         ("drop_prob", -0.1),
+        ("drop_prob", 1.0),
         ("drop_prob", 1.1),
         ("log_eps", 0),
         ("norm_eps", 0),

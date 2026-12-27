@@ -70,7 +70,9 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
     - **Time**. Valid temporal filters shorten the window. At least 29
-      samples are needed with the defaults.
+      samples are needed with the defaults. If the temporal filter spans
+      the full window, each filter count must exceed one so that layer
+      normalization retains variation.
     - **Space**. The spatial kernels span every site.
     - **Frequency**. Learned filters precede log-power pooling.
     - **Chromophores**. Two ordered rows per site become the input planes.
@@ -99,7 +101,7 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
     activation : type[nn.Module], default=Square
         Nonlinearity after each layer normalization.
     drop_prob : float, default=0.3
-        Probability of dropping a log-power value.
+        Probability of dropping a log-power value, in [0, 1).
     log_eps : float, default=1e-6
         Minimum input to the logarithm.
     norm_eps : float, default=1e-5
@@ -195,14 +197,21 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
             )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        if not 0 <= drop_prob < 1:
+            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
 
         # Valid convolution must leave at least one complete pooling window.
         self._min_n_times = temporal_kernel + pool_kernel - 1
         self._check_declared_n_times()
         sites = self.n_chans // 2
         width = self.n_times - temporal_kernel + 1
+        if width == 1 and min(temporal_filters, spatial_filters, fusion_filters) == 1:
+            raise ValueError(
+                "Layer normalization needs at least two values per view and at fusion. "
+                f"When n_times=temporal_kernel={temporal_kernel}, temporal_filters="
+                f"{temporal_filters}, spatial_filters={spatial_filters} and "
+                f"fusion_filters={fusion_filters} must each exceed one."
+            )
         pooled_width = (width - pool_kernel) // pool_stride + 1
         self.view1 = nn.Sequential(
             Conv2dWithConstraint(
