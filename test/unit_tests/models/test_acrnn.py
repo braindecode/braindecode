@@ -21,6 +21,10 @@ from braindecode.models import ACRNN
         ("hidden_size", 0),
         ("drop_prob", -0.1),
         ("drop_prob", 1),
+        ("activation", None),
+        ("activation", nn.Identity()),
+        ("activation", lambda: nn.Identity()),
+        ("activation", str),
     ],
 )
 def test_acrnn_invalid_configuration(name, value):
@@ -64,3 +68,6 @@ def test_acrnn_single_step():
     # Pooled values (0.63150642, -0.74479487) give the second layer states
     # (0.20766392, 0.14131212), with attention weight 0.52618989 on the first.
     torch.testing.assert_close(model(x).item(), 0.2605788864682795, atol=1e-10, rtol=0)
+    restored = ACRNN.from_config(model.get_config()).double()
+    restored.load_state_dict(model.state_dict())
+    torch.testing.assert_close(restored(x), model(x), atol=0, rtol=0)

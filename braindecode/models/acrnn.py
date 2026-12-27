@@ -59,8 +59,11 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
     - Temporal. The default kernel and pool require at least 119 samples.
       LibEER's DEAP recipes use 128 or 384 samples at 128 Hz. Keep the
       sampling rate fixed because kernel widths are measured in samples.
-    - Spatial. Keep electrode order and signal units consistent. Apply
-      sample normalization upstream as in the LibEER training script.
+    - Spatial. Keep electrode order and signal units consistent. LibEER
+      standardizes the inputs before training. To evaluate on unseen
+      participants, split by participant first. Fit the scaler on the
+      training fold alone and reuse it unchanged for validation and test.
+      The linked recipe includes validation data when fitting the scaler.
     - Spectral. Filters operate on time-domain samples without an explicit
       frequency transform.
 
@@ -149,6 +152,10 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(f"n_times must be at least {minimum}, got {self.n_times}.")
         if not 0 <= drop_prob < 1:
             raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
+        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
+            raise ValueError(
+                f"activation must be an nn.Module class, got {activation!r}."
+            )
 
         self.channel_attention = nn.Sequential(
             nn.Linear(self.n_chans, attention_size),
