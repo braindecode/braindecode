@@ -48,7 +48,6 @@ Enhancements
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
   :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
-- Add :class:`braindecode.models.HTNet` for single-session EEG and iEEG decoding from Hilbert envelopes.
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
@@ -82,6 +81,7 @@ Enhancements
 - Add type annotations to :class:`braindecode.samplers.RelativePositioningSampler` and
   :class:`braindecode.samplers.DistributedRelativePositioningSampler`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add :class:`braindecode.models.HTNet` for single-session EEG and iEEG decoding from Hilbert envelopes.
 - Add :class:`braindecode.models.ATMS`, the EEG/MEG encoder of the ATM-S image-decoding framework
   (Li et al., NeurIPS 2024): a channel-token transformer with a subject token, followed by NICE's
   TSConv and a projector into the CLIP image space (:gh:`1914` by `Dongyang Li`_).
