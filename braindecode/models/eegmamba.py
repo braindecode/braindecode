@@ -67,6 +67,10 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
     projection by an identity for classification. The shared PyTorch scan
     carries the state between chunks. Reversal and group normalization require
     the entire window. Each pair of layers restores the original token order.
+    With odd depth the classifier reads reversed tokens as in the reference.
+    Returned features always follow the input channel and patch order.
+    Exactly zero token vectors receive zero gradient through the final
+    normalization to avoid overflow on silent or fully masked inputs.
 
     Parameters
     ----------
@@ -79,7 +83,8 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
     temporal_stride : int, default=25
         Temporal stride in samples.
     norm_groups : int, default=5
-        Number of groups dividing the temporal filters.
+        Number of groups dividing the temporal filters. Each group needs at
+        least two values per example across filters, electrodes and time.
     pos_kernel : tuple of int, default=(7, 7)
         Odd positional kernel sizes along channels and patches.
     n_layer : int, default=12
@@ -212,8 +217,8 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
         for name, value in (("dt_init_floor", dt_init_floor), ("norm_eps", norm_eps)):
             if not 0 < value < math.inf:
                 raise ValueError(f"{name} must be finite and positive, got {value}.")
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        if not 0 <= drop_prob < 1:
+            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
@@ -241,6 +246,13 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
             activation=activation,
         )
         width = self.patch_embedding.d_model
+        n_tokens = self.n_chans * self.tokenizer.n_patches(self.n_times)
+        # GroupNorm pools temporal features over all channel-patch pairs.
+        if n_tokens * width == norm_groups:
+            raise ValueError(
+                f"norm_groups={norm_groups} leaves only one value per group. "
+                "Reduce norm_groups or increase the number of patch features."
+            )
         if (width * expand) % head_dim:
             raise ValueError(
                 f"head_dim ({head_dim}) must divide expanded token width ({width * expand})."
@@ -270,7 +282,6 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
         self._init_parameters()
 
         # The flattened classifier reads every token of each channel.
-        n_tokens = self.n_chans * self.tokenizer.n_patches(self.n_times)
         first, second = hidden_widths
         self.readout = nn.Sequential(
             nn.Linear(n_tokens * width, first),
@@ -312,6 +323,12 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
         """
         # Divide each channel into temporal patches (B, C, P, samples).
         patches = self.tokenizer(x)
+        if mask is not None and (
+            mask.dtype != torch.bool or mask.shape != patches.shape[:3]
+        ):
+            raise ValueError(
+                "mask must be boolean with shape (batch, channels, patches)."
+            )
         # Combine time, frequency and position (B, C, P, width).
         tokens = self.patch_embedding(patches, mask)
         # Group consecutive patches of the same electrode (B, C*P, width).
@@ -321,9 +338,14 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
             sequence = layer(sequence)
             # Change direction for both branches of the residual (B, C*P, width).
             sequence = sequence.flip(1)
+        # At zero, repeated RMS normalization can overflow the backward pass.
+        silent = (sequence == 0).all(dim=-1, keepdim=True)
         # Normalize and restore the channel and patch axes (B, C, P, width).
-        features = self.norm_f(sequence).reshape_as(tokens)
+        features = self.norm_f(sequence).masked_fill(silent, 0).reshape_as(tokens)
         if return_features:
+            # Undo the last reversal for features indexed by channel and patch.
+            if len(self.layers) % 2:
+                features = features.flip((1, 2))
             return {"features": features, "cls_token": None}
         # Combine all patch features (B, hidden_widths[1]).
         hidden = self.readout(features.flatten(1))

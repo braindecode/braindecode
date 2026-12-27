@@ -84,6 +84,7 @@ def test_eegmamba_mask():
         ("hidden_widths", (1, 0)),
         ("activation", None),
         ("drop_prob", -0.1),
+        ("drop_prob", 1.0),
         ("drop_prob", 1.1),
     ],
 )
@@ -92,3 +93,76 @@ def test_eegmamba_invalid(name, bad):
     kwargs[name] = bad
     with pytest.raises(ValueError, match=name):
         models.EEGMamba(**kwargs)
+
+
+def test_eegmamba_empty_recordings_have_finite_gradients():
+    """At full depth a silent or fully masked example can poison the batch."""
+    torch.manual_seed(2026)
+    model = models.EEGMamba(
+        n_chans=2,
+        n_times=16,
+        n_outputs=2,
+        patch_size=8,
+        temporal_filters=2,
+        temporal_stride=2,
+        norm_groups=1,
+        head_dim=2,
+        d_state=4,
+        hidden_widths=(8, 4),
+    )
+    x = torch.randn(3, 2, 16)
+    x[0].zero_()
+    x.requires_grad_()
+    mask = torch.zeros(3, 2, 2, dtype=torch.bool)
+    mask[1] = True
+    model(x, mask=mask).sum().backward()
+    assert x.grad[:2].count_nonzero() == 0
+    assert x.grad[2].abs().max() > 0
+    for p in model.parameters():
+        if p.requires_grad:
+            assert p.grad.isfinite().all()
+
+
+@pytest.mark.parametrize("depth", [1, 2])
+def test_eegmamba_patch_coordinates_and_readout(depth):
+    """With pointwise embeddings only the first electrode's first patch is live."""
+    model = models.EEGMamba(
+        n_chans=2, n_times=400, n_outputs=2, n_layer=depth, pos_kernel=(1, 1)
+    ).eval()
+    # Keep only the spectral path and the residual.
+    with torch.no_grad():
+        for p in model.patch_embedding.proj_in.parameters():
+            p.zero_()
+        for p in model.layers.parameters():
+            p.zero_()
+    x = torch.zeros(1, 2, 400)
+    x[0, 0, 0] = 1
+    features = model(x, return_features=True)["features"]
+    active = features.ne(0).any(dim=-1)
+    assert torch.equal(active, torch.tensor([[[True, False], [False, False]]]))
+    # The reference classifier reads the scan order, reversed at odd depths.
+    inputs = []
+    with model.readout.register_forward_pre_hook(
+        lambda _, args: inputs.append(args[0])
+    ):
+        model(x)
+    active = inputs[0].reshape(4, -1).ne(0).any(dim=-1)
+    assert active.nonzero().flatten().tolist() == ([3] if depth == 1 else [0])
+
+
+def test_eegmamba_singleton_group_rejected():
+    """A single channel with one patch still needs two values per group."""
+    with pytest.raises(ValueError, match="norm_groups"):
+        models.EEGMamba(
+            n_chans=1, n_times=20, n_outputs=2, patch_size=20, norm_groups=25
+        )
+
+
+@pytest.mark.parametrize(
+    "mask", [torch.ones(1, 2, dtype=torch.bool), torch.ones(1, 2, 2)]
+)
+def test_eegmamba_invalid_mask(mask):
+    """A per-channel mask must not silently replace every patch."""
+    model = models.EEGMamba(n_chans=2, n_times=400, n_outputs=2, n_layer=1)
+    with pytest.raises(ValueError, match="mask"):
+        model(torch.randn(1, 2, 400), mask=mask)
