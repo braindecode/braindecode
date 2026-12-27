@@ -740,6 +740,11 @@ models_mandatory_parameters: list[
     ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("CTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSCFormer", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "SSVEPNet",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 8, "n_times": 128, "sfreq": 256.0},
+    ),
     ("ResBiLSTM", ["n_chans", "n_outputs", "n_times"], None),
     ("TMSANet", ["n_chans", "n_outputs", "n_times"], None),
     ("TCFormer", ["n_chans", "n_outputs", "n_times"], None),
