@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from .fnirs_cnn1d import FNIRSCNN1D
     from .fnirs_t import FNIRST, FNIRSPreT
     from .fnirsnet import FNIRSNet
+    from .fnirsnet24 import FNIRSNet24
     from .gcnsnet import GCNsNet
     from .geonirs import GeoNIRS
     from .guetschel2026 import Guetschel2026
