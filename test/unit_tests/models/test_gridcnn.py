@@ -144,9 +144,10 @@ def test_gridcnn_invalid_stage(cls, key, value):
         cls(n_chans=3, n_times=2, n_outputs=2, **{key: value})
 
 
-def test_gridcnn_unknown_deap_channel():
-    with pytest.raises(ValueError, match="C1"):
-        CCNN(chs_info=[{"ch_name": "C1"}], grid_indices="deap", n_times=4, n_outputs=2)
+@pytest.mark.parametrize("name", ["C1", None, 3])
+def test_gridcnn_unknown_deap_channel(name):
+    with pytest.raises(ValueError, match=str(name)):
+        CCNN(chs_info=[{"ch_name": name}], grid_indices="deap", n_times=4, n_outputs=2)
 
 
 def test_gridcnn_batch_norm_sites():

@@ -560,12 +560,14 @@ def _grid_indices(
                 )
             indices = tuple(_DEAP.values())
         else:
-            names = [ch.get("ch_name", "").upper() for ch in chs_info]
-            if any(name not in _DEAP for name in names):
+            names = [ch.get("ch_name") for ch in chs_info]
+            if any(
+                not isinstance(name, str) or name.upper() not in _DEAP for name in names
+            ):
                 raise ValueError(
                     f"grid_indices='deap' needs known DEAP names, got {names}."
                 )
-            indices = tuple(_DEAP[name] for name in names)
+            indices = tuple(_DEAP[name.upper()] for name in names)
     else:
         indices = tuple(grid_indices)
     if (
