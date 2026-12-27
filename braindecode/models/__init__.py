@@ -88,6 +88,7 @@ if TYPE_CHECKING:
     from .neurorvq_tokenizer import NeuroRVQTokenizer
     from .nice import NICE
     from .patchedtransformer import PBT
+    from .physiowave import PhysioWave
     from .popt import PopulationTransformer
     from .pratibha2 import Pratibha2
     from .resbilstm import ResBiLSTM

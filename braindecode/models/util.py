@@ -807,6 +807,11 @@ models_mandatory_parameters: list[
         },
     ),
     (
+        "PhysioWave",
+        ["n_chans", "n_outputs"],
+        {"n_chans": 8, "n_times": 256, "sfreq": 2000.0},
+    ),
+    (
         "TinyMyo",
         ["n_chans", "n_outputs", "n_times"],
         {

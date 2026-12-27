@@ -267,6 +267,7 @@ interface for all EEG models and can derive variable names when needed.
      NICE
      PBT
     PopulationTransformer
+     PhysioWave
      Pratibha2
      ResBiLSTM
      REVE
