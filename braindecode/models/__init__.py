@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from .luna import LUNA
     from .mapa import MAPA
     from .medformer import MEDFormer
+    from .medgnn import MedGNN
     from .meggpt import MEGGPT
     from .megxl import MEGXL
     from .meta_neuromotor import MetaNeuromotorHand

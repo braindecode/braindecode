@@ -861,6 +861,7 @@ models_mandatory_parameters: list[
     ),
     ("SAMBA", ["chs_info", "n_outputs"], {"n_times": 128, "sfreq": 128.0}),
     ("MEDFormer", ["n_chans", "n_outputs", "n_times"], None),
+    ("MedGNN", ["n_chans", "n_outputs", "n_times"], {"n_chans": 8, "n_times": 200}),
     ("MEGGPT", ["n_chans", "n_outputs"], None),
     ("MIRepNet", ["n_chans", "n_outputs"], None),
     (

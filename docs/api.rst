@@ -253,6 +253,7 @@ interface for all EEG models and can derive variable names when needed.
      LUNA
      MAPA
      MEDFormer
+     MedGNN
      MEGGPT
      MEGXL
      MetaNeuromotorHand
