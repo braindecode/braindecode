@@ -210,6 +210,7 @@ interface for all EEG models and can derive variable names when needed.
      ContraWR
      CORTEG
      CSBrain
+     CCNN
      CTNet
      DANCE
      DGCNN
@@ -234,6 +235,7 @@ interface for all EEG models and can derive variable names when needed.
      EEGX
      EMG2QwertyNet
      EpiNT
+     FBCCNN
      FBCNet
      FBLightConvNet
      FBMSNet
@@ -287,6 +289,7 @@ interface for all EEG models and can derive variable names when needed.
      SPARCNet
      SSTDPN
      STEEGFormer
+     STNet
      SyncNet
      TCCNet
      TFMTokenizer

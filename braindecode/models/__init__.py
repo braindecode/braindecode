@@ -66,6 +66,7 @@ if TYPE_CHECKING:
     from .fnirsnet import FNIRSNet
     from .gcnsnet import GCNsNet
     from .geonirs import GeoNIRS
+    from .gridcnn import CCNN, FBCCNN, STNet
     from .guetschel2026 import Guetschel2026
     from .hybrid import HybridNet
     from .ifnet import IFNet
