@@ -906,6 +906,11 @@ models_mandatory_parameters: list[
     ),
     ("DGCNN", ["n_chans", "n_outputs", "n_times", "chs_info"], None),
     ("GCNsNet", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "GraphS4merGRU",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 6, "sfreq": 200.0, "n_times": 120},
+    ),
     ("BrainOmni", ["chs_info", "n_outputs", "n_times", "sfreq"], None),
     # 10 s at 200 Hz, the EEG windows of the release: 19 x 32 tokens
     (

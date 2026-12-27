@@ -243,6 +243,7 @@ interface for all EEG models and can derive variable names when needed.
      FNIRSPreT
      FNIRST
      GCNsNet
+     GraphS4merGRU
      GeoNIRS
      Guetschel2026
      UniversalBrainModel
