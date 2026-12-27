@@ -720,6 +720,11 @@ models_mandatory_parameters: list[
     ("TSception", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("EEGTCNet", ["n_chans", "n_outputs", "n_times"], None),
     (
+        "MyoCrossUser",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 8, "n_outputs": 2, "n_times": 250, "sfreq": 200.0},
+    ),
+    (
         "TCCNet",
         ["n_chans", "n_outputs"],
         # NinaPro DB1: 10 channels at 100 Hz. TCCNet takes whole gestures of
