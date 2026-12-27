@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from .meta_neuromotor import MetaNeuromotorHand
     from .mirepnet import MIRepNet
     from .mscformer import MSCFormer
+    from .msed import MSED
     from .msvtnet import MSVTNet
     from .mtrenirs import MtReNIRS
     from .mvpformer import MVPFormer

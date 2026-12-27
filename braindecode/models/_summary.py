@@ -261,6 +261,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "TSception": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
     "USleep": {"n_chans": 2, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
     "CareSleepNet": {"n_chans": 8, "n_outputs": 5, "n_times": 60000, "sfreq": 100},
+    "MSED": {"n_chans": 10, "n_outputs": 4, "n_times": 15360, "sfreq": 128},
     "FBCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
     "FBMSNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
     "MetaNeuromotorHand": {
@@ -556,6 +557,8 @@ def _parse_categorization(name: str, cls: type[EEGModuleMixin]) -> str:
 def _output_kind(name: str) -> str:
     if name in _TOKENIZERS:
         return "reconstruction"
+    if name == "MSED":
+        return "(batch, anchors, outputs), (batch, anchors, 2)"
     if name == "SignalJEPA":
         return "(batch, tokens, dim)"
     if name in _OUTPUT_B_OUT_TIME:

@@ -733,6 +733,12 @@ models_mandatory_parameters: list[
         # the reference uses 30 s epochs, n_times=60000. 1 EEG + 2 EOG channels.
         {"n_times": 6000, "sfreq": 100.0},
     ),
+    (
+        "MSED",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        # A 15 s window includes all three anchor sizes.
+        {"n_chans": 10, "n_times": 1920, "n_outputs": 4, "sfreq": 128.0},
+    ),
     ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),

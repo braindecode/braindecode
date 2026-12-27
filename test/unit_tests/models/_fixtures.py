@@ -32,6 +32,8 @@ non_classification_models = [
     "SignalJEPA",
     # Emits token-wise logits (batch, n_outputs, n_patches).
     "SleepFMStager",
+    # Emits class logits and localization offsets for each candidate interval.
+    "MSED",
     # Emits one prediction per sleep epoch (batch, n_outputs, n_epochs).
     "CareSleepNet",
     # Emits a (batch, T_out, vocab) sequence for CTC, not class logits.
