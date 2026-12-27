@@ -1,5 +1,6 @@
 # Authors: Braindecode developers
 # Adapted from XJTU-EEG/LibEER (MIT), Copyright (c) 2024 xjtu-eeg.
+# Broad projections follow LibEER/models/GCBNet_BLS.py at dddff977.
 # License: MIT
 
 from __future__ import annotations
@@ -33,7 +34,9 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         Graph feature mixing (batch, C, H)
         Convolution and pool  (batch, H/2, P)
         Second convolution    (batch, H/4, P)
-        Concatenate and read  (batch, n_outputs)
+        Concatenate scales    (batch, C*H + P*(H/2 + H/4))
+        Optional broad layer  (batch, groups * (1 + enhancements) * nodes)
+        Dropout and readout   (batch, n_outputs)
 
     .. rubric:: Macro Components
 
@@ -46,9 +49,13 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
     - ``GCBNet.conv1`` and ``GCBNet.conv2``. *Operations.* Convolve over
       electrodes with pairwise max pooling between layers. *Role.* Mix
       nearby entries of the ordered montage.
-    - ``GCBNet.final_layer``. *Operations.* Classify the concatenation of
-      graph, pooled and final convolution features. *Role.* Retain all
-      three scales, including on odd montages where pooling drops one slot.
+    - ``GCBNet.broad``. *Operations.* Optionally project the concatenated
+      scales into groups of feature nodes. Apply each learned enhancement
+      map to every group, followed by tanh. *Role.* Combine linear features
+      with nonlinear responses shared across groups.
+    - ``GCBNet.final_layer``. *Operations.* Classify the concatenated
+      scales or their broad representation. *Role.* Retain all three
+      scales, including on odd montages where pooling drops one slot.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
@@ -58,8 +65,12 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
 
     .. rubric:: Additional Mechanisms
 
-    A trainable per-filter bias precedes the graph activation. The broad
-    learning system variant and loss penalties are outside this model.
+    A trainable per-filter bias precedes the graph activation. For
+    `LibEER's GCB-Net-BLS <https://github.com/XJTU-EEG/LibEER/blob/dddff9776dbdae21195fe320dff0a5ba61628a18/LibEER/models/GCBNet_BLS.py>`_,
+    set ``broad_shape=(10, 10, 10)``. Its 100 linear features precede
+    1,000 enhancement features. Both projections train by backpropagation.
+    To match the `training objective <https://github.com/XJTU-EEG/LibEER/blob/dddff9776dbdae21195fe320dff0a5ba61628a18/LibEER/GCBNet_BLS_train.py>`_,
+    add ``0.001 * model.final_layer.weight.norm()`` to cross entropy.
 
     Parameters
     ----------
@@ -75,6 +86,10 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         Activation after the graph projection and each convolution.
     drop_prob : float, default=0.5
         Dropout after graph projection and before classification.
+    broad_shape : tuple of three int or None, default=None
+        Feature groups, nodes per group and enhancement maps, respectively.
+        All three counts must be positive. By default the classifier reads
+        the multiscale features directly.
 
     References
     ----------
@@ -102,6 +117,7 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         adj_bias_std: float = 0.1,
         activation: type[nn.Module] = nn.ReLU,
         drop_prob: float = 0.5,
+        broad_shape: tuple[int, int, int] | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -153,6 +169,21 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         self.pool = nn.MaxPool1d(2)
         self.conv2 = nn.Conv1d(half, quarter, kernel_size, padding=kernel_size // 2)
         width = self.n_chans * n_filters + (self.n_chans // 2) * (half + quarter)
+        if broad_shape is None:
+            self.broad = nn.Identity()
+        else:
+            if (
+                not isinstance(broad_shape, (tuple, list))
+                or len(broad_shape) != 3
+                or any(type(n) is not int or n < 1 for n in broad_shape)
+            ):
+                raise ValueError(
+                    f"broad_shape={broad_shape} must contain three positive integers."
+                )
+            groups, nodes, enhancements = broad_shape
+            self.broad = _BroadProjection(width, groups, nodes, enhancements)
+            # Each enhancement adds one vector per feature group.
+            width = groups * nodes * (1 + enhancements)
         self.final_layer = nn.Linear(width, self.n_outputs)
         self._init_parameters()
 
@@ -168,6 +199,16 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         for layer in (self.conv1, self.conv2):
             nn.init.kaiming_uniform_(layer.weight, nonlinearity="relu")
             nn.init.zeros_(layer.bias)
+
+        if isinstance(self.broad, _BroadProjection):
+            for layer in (
+                *self.broad.features,
+                *self.broad.enhancements,
+                self.final_layer,
+            ):
+                if isinstance(layer, nn.Linear):
+                    nn.init.xavier_uniform_(layer.weight)
+                    nn.init.zeros_(layer.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Map (batch, electrodes, bands) to (batch, n_outputs) logits."""
@@ -191,5 +232,29 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         features = torch.cat(
             (graph.flatten(1), pooled.flatten(1), coarse.flatten(1)), dim=1
         )
+        # Optional broad projection before dropout (batch, classifier width).
+        features = self.broad(features)
         # Class logits (batch, n_outputs).
         return self.final_layer(self.dropout(features))
+
+
+class _BroadProjection(nn.Module):
+    """Map (batch, width) to (batch, groups * nodes * (1 + enhancements)).
+
+    Every enhancement sees the same linear feature groups, in original order.
+    """
+
+    def __init__(self, width: int, groups: int, nodes: int, enhancements: int) -> None:
+        super().__init__()
+        self.features = nn.ModuleList(nn.Linear(width, nodes) for _ in range(groups))
+        self.enhancements = nn.ModuleList(
+            nn.Linear(nodes, nodes) for _ in range(enhancements)
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # Project each group independently (batch, groups, nodes).
+        features = torch.stack([layer(x) for layer in self.features], dim=1)
+        # Share each enhancement across groups (batch, groups, nodes) per map.
+        extra = [torch.tanh(layer(features)) for layer in self.enhancements]
+        # Keep feature groups first (batch, groups * nodes * (1 + enhancements)).
+        return torch.cat([features] + extra, dim=1).flatten(1)

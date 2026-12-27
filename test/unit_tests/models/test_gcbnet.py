@@ -59,3 +59,55 @@ def test_gcbnet_missing_band():
     model = models.GCBNet(n_chans=32, n_times=5, n_outputs=3)
     with pytest.raises(ValueError, match="n_times=5"):
         model(torch.ones(1, 32, 4))
+
+
+def test_gcbnet_broad_order():
+    """Two feature groups pass through each enhancement before classification."""
+    model = models.GCBNet(
+        n_chans=3, n_times=1, n_outputs=1, n_filters=4, broad_shape=(2, 1, 2)
+    ).eval()
+    with torch.no_grad():
+        for p in model.parameters():
+            p.zero_()
+        model.broad.features[0].bias.fill_(0.25)
+        model.broad.features[1].bias.fill_(-0.5)
+        model.broad.enhancements[0].weight.fill_(2)
+        model.broad.enhancements[1].weight.fill_(-1)
+        model.final_layer.weight.copy_(torch.arange(1.0, 7.0).view(1, 6))
+    # Linear groups, then tanh(2 * group), then tanh(-group).
+    expected = torch.tensor(
+        [0.25, -0.5, 0.46211716, -0.76159416, -0.24491866, 0.46211716]
+    )
+    logits = model(torch.ones(1, 3, 1))
+    torch.testing.assert_close(logits.squeeze(), expected @ torch.arange(1.0, 7.0))
+
+
+def test_gcbnet_broad_config():
+    model = models.GCBNet(
+        n_chans=7, n_times=2, n_outputs=3, n_filters=4, broad_shape=(2, 3, 4)
+    ).eval()
+    restored = models.GCBNet.from_config(model.get_config()).eval()
+    restored.load_state_dict(model.state_dict())
+    x = torch.randn(2, 7, 2)
+    torch.testing.assert_close(restored(x), model(x), atol=0, rtol=0)
+    model.reset_head(5)
+    assert model(x).shape == (2, 5)
+
+
+@pytest.mark.parametrize(
+    "shape", [(1, 1), (0, 1, 1), (1, 0, 1), (1, 1, 0), (True, 1, 1), 1]
+)
+def test_gcbnet_broad_invalid_shape(shape):
+    with pytest.raises(ValueError, match="broad_shape"):
+        models.GCBNet(n_chans=32, n_times=5, n_outputs=3, broad_shape=shape)
+
+
+def test_gcbnet_broad_headless_reset():
+    model = models.GCBNet(
+        n_chans=7, n_times=2, n_outputs=None, n_filters=4, broad_shape=(2, 3, 4)
+    )
+    model.reset_parameters()
+    assert model(torch.randn(2, 7, 2), return_features=True)["embedding"].shape == (
+        2,
+        30,
+    )
