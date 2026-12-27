@@ -84,7 +84,8 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
     electrode_dim : int, default=8
         Width of electrode tokens (``De``).
     region_dim : int, default=16
-        Width of region tokens (``Dr``).
+        Width of region tokens (``Dr``). At least two features are needed
+        for layer normalization to retain input information.
     electrode_depth : int, default=2
         Number of local blocks per region (``Le``).
     region_depth : int, default=2
@@ -159,7 +160,6 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
             ("n_times", self.n_times),
             ("n_outputs", self.n_outputs),
             ("electrode_dim", electrode_dim),
-            ("region_dim", region_dim),
             ("electrode_depth", electrode_depth),
             ("region_depth", region_depth),
             ("region_tokens", region_tokens),
@@ -169,6 +169,8 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
         ):
             if not isinstance(size, int) or size < 1:
                 raise ValueError(f"{name} must be a positive integer, got {size}.")
+        if not isinstance(region_dim, int) or region_dim < 2:
+            raise ValueError(f"region_dim must be an integer >= 2, got {region_dim}.")
         if attention_dim % n_heads:
             raise ValueError(
                 f"attention_dim={attention_dim} must be divisible by n_heads={n_heads}."

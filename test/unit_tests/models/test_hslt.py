@@ -68,6 +68,7 @@ def test_hslt_invalid_montage(names):
         ("n_times", 0),
         ("electrode_dim", 0),
         ("region_dim", 0),
+        ("region_dim", 1),
         ("electrode_depth", 0),
         ("region_depth", 0),
         ("region_tokens", 0),
