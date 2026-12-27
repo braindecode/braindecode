@@ -22,6 +22,7 @@ EEGInceptionMI,Motor Imagery,Prediction,250,"n_chans, n_outputs, n_times, sfreq"
 EEGITNet,Motor Imagery,Prediction,125,"n_chans, n_outputs, n_times",3686,"EEGITNet(n_chans=22, n_outputs=4, n_times=500)","Convolution,Recurrent",EEG,fixed,fixed,"(batch, outputs)",no,yes,no,yes
 EEGNet,General,Prediction,128,"n_chans, n_outputs, n_times",2484,"EEGNet(n_chans=22, n_outputs=4, n_times=512)",Convolution,EEG,dense,fixed,"(batch, outputs)",yes,yes,yes,yes
 EEGNeX,Motor Imagery,Prediction,125,"n_chans, n_outputs, n_times",55940,"EEGNeX(n_chans=22, n_outputs=4, n_times=500)",Convolution,EEG,fixed,fixed,"(batch, outputs)",no,yes,no,yes
+HSLT,Emotion Recognition,Prediction,precomputed,"chs_info, n_outputs, n_times",373330,"HSLT(n_chans=32, chs_info=chs_info, n_outputs=2, n_times=5)","Attention/Transformer,Channel",EEG,fixed,fixed,"(batch, outputs)",no,yes,yes,yes
 EEGSym,Motor Imagery,Prediction,250,"chs_info, n_chans, n_outputs, n_times, sfreq",32474,"EEGSym(n_chans=22, chs_info=chs_info, n_outputs=4, n_times=1000, sfreq=250)","Convolution,Channel",EEG,fixed,fixed,"(batch, outputs)",no,yes,yes,yes
 EEGMiner,Emotion Recognition,Prediction,128,"n_chans, n_outputs, n_times, sfreq",8855,"EEGMiner(n_chans=62, n_outputs=2, n_times=2560, sfreq=128)","Convolution,Interpretability",EEG,fixed,fixed,"(batch, outputs)",no,yes,yes,yes
 EEGSimpleConv,Motor Imagery,Prediction,80,"n_chans, n_outputs, sfreq",730404,"EEGSimpleConv(n_chans=22, n_outputs=4, n_times=320, sfreq=80)",Convolution,EEG,free,fixed,"(batch, outputs)",no,yes,yes,yes

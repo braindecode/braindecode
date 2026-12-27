@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from .gcnsnet import GCNsNet
     from .geonirs import GeoNIRS
     from .guetschel2026 import Guetschel2026
+    from .hslt import HSLT
     from .hybrid import HybridNet
     from .ifnet import IFNet
     from .jung_mae import JungMAE
