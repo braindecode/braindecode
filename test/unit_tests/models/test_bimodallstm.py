@@ -1,0 +1,50 @@
+"""Aligned EEG and peripheral feature sequences."""
+
+import pytest
+import torch
+
+from braindecode.models import BimodalLSTM
+
+
+def test_bimodallstm_feature_order():
+    """A peripheral time shift changes only the peripheral state."""
+    torch.manual_seed(43)
+    model = BimodalLSTM(
+        n_chans=5,
+        n_outputs=2,
+        n_times=4,
+        eeg_feature_dim=3,
+        eeg_hidden_size=3,
+        bio_hidden_size=2,
+    ).eval()
+    x = torch.randn(2, 5, 4)
+    shifted = x.clone()
+    shifted[:, 3:] = x[:, 3:].roll(1, -1)
+    features = model(x, return_features=True)["features"]
+    other = model(shifted, return_features=True)["features"]
+    torch.testing.assert_close(features[:, :3], other[:, :3], atol=0, rtol=0)
+    assert not torch.allclose(features[:, 3:], other[:, 3:])
+    torch.testing.assert_close(model.final_layer(features), model(x))
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("n_outputs", 0),
+        ("n_times", 0),
+        ("n_chans", 3),
+        ("eeg_feature_dim", 0),
+        ("eeg_feature_dim", 5),
+        ("eeg_hidden_size", 0),
+        ("bio_hidden_size", 0),
+        ("num_layers", 0),
+        ("eeg_drop_prob", 1),
+        ("bio_drop_prob", -1),
+        ("activation", None),
+    ],
+)
+def test_bimodallstm_invalid_config(name, value):
+    kwargs = dict(n_chans=5, n_outputs=2, n_times=4, eeg_feature_dim=3)
+    kwargs[name] = value
+    with pytest.raises(ValueError, match=name):
+        BimodalLSTM(**kwargs)

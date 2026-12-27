@@ -163,6 +163,13 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_filters": 55,
         "kernel_size": 16,
     },
+    "BimodalLSTM": {
+        "n_chans": 208,
+        "n_outputs": 2,
+        "n_times": 5,
+        "sfreq": 1.0,
+        "eeg_feature_dim": 160,
+    },
     "BIOT": {"n_chans": 2, "n_outputs": 5, "n_times": 6000, "sfreq": 200},
     "BrainBERT": {"n_chans": 2, "n_outputs": 5, "n_times": 2048},
     "CBraMod": {"n_chans": 19, "n_outputs": 2, "n_times": 1000},
