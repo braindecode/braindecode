@@ -49,6 +49,7 @@ non_classification_models = [
     "DANCE",
     # forward returns (batch, n_outputs, n_times) per-sample logits, not
     # window logits.
+    "DeepSleep2",
     "SeizureTransformer",
     # forward returns (batch, n_outputs, n_patches), one logit per second.
     "DeepSOZ",

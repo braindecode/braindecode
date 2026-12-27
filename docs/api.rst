@@ -216,6 +216,7 @@ interface for all EEG models and can derive variable names when needed.
      DIVER1
      DuIN
      Deep4Net
+     DeepSleep2
      DeepSleepNet
      DeepSOZ
      EEGConformer

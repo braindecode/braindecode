@@ -643,6 +643,11 @@ models_mandatory_parameters: list[
     ),
     ("BDTCN", ["n_chans", "n_outputs"], None),
     ("Deep4Net", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "DeepSleep2",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_times": 16384, "sfreq": 200.0},
+    ),
     ("DeepSleepNet", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGConformer", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGCLIP", ["n_chans", "n_outputs", "n_times"], None),

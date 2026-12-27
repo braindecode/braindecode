@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from .ctnet import CTNet
     from .dance import DANCE
     from .deep4 import Deep4Net
+    from .deepsleep2 import DeepSleep2
     from .deepsleepnet import DeepSleepNet
     from .deepsoz import DeepSOZ
     from .dgcnn import DGCNN

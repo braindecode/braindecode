@@ -79,7 +79,7 @@ _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
-    {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}
+    {"CareSleepNet", "DeepSleep2", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}
 )
 _OUTPUT_B_TIME_OUT: frozenset[str] = frozenset(
     {
@@ -184,6 +184,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "num_heads": 2,
         "embed_dim": 16,
     },
+    "DeepSleep2": {"n_chans": 13, "n_outputs": 1, "n_times": 8388608, "sfreq": 200},
     "DeepSleepNet": {"n_chans": 1, "n_outputs": 5, "n_times": 7680, "sfreq": 256},
     "EEGCLIP": {"n_chans": 21, "n_outputs": 64, "n_times": 1000},
     "EEGPT": {
