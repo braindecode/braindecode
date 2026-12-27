@@ -691,7 +691,7 @@
           </div>
         </a>
 
-        <a class="venue-card tone-sage" href="https://doi.org/10.1038/s42003-025-08464-3" target="_blank" rel="noopener">
+        <a class="venue-card tone-sage" href="https://openalex.org/works/W4412164873" target="_blank" rel="noopener">
           <svg class="venue-art" viewBox="0 0 396 432" fill="none" aria-hidden="true">
             <rect x="44" y="106" width="308" height="114" rx="8" stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 4"/>
             <path d="M24 162 L98 162 L114 112 L128 206 L144 140 L160 178 L178 162 L372 162" stroke="rgba(155,224,171,0.48)" stroke-width="1.8"/>
@@ -707,7 +707,7 @@
           </div>
         </a>
 
-        <a class="venue-card tone-copper" href="https://pure.ulster.ac.uk/en/publications/9f9d76be-d102-42a9-aa17-300b5df0451a" target="_blank" rel="noopener">
+        <a class="venue-card tone-copper" href="https://openalex.org/works/W4200085313" target="_blank" rel="noopener">
           <svg class="venue-art" viewBox="0 0 396 432" fill="none" aria-hidden="true">
             <path d="M18 176 Q68 124 118 176 T218 176 T318 176 T396 176" stroke="rgba(242,176,119,0.36)" stroke-width="1.6"/>
             <path d="M18 212 Q68 164 118 212 T218 212 T318 212 T396 212" stroke="rgba(137,200,247,0.28)" stroke-width="1.3"/>

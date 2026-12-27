@@ -111,6 +111,8 @@ Requirements
 Bug fixes
 ==========
 
+- Link the homepage EEG preprocessing and bimodal speech studies to their
+  OpenAlex records so readers can choose a publication source (by `Bruno Aristimunha`_).
 - Start alarms at the end of each input window in the :ref:`seizure-alarm-chbmit`
   tutorial and homepage example. The tutorial now selects the threshold on a
   separate patient and includes seizure-free recordings (by `Bruno Aristimunha`_).
