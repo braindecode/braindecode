@@ -738,6 +738,16 @@ models_mandatory_parameters: list[
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),
     ("ATMS", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
+    (
+        "ConvCA",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        {
+            "n_chans": 8,
+            "n_times": 256,
+            "sfreq": 256.0,
+            "reference_frequencies": (10.0, 12.0),
+        },
+    ),
     ("CTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSCFormer", ["n_chans", "n_outputs", "n_times"], None),
     ("ResBiLSTM", ["n_chans", "n_outputs", "n_times"], None),

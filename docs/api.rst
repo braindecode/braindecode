@@ -208,6 +208,7 @@ interface for all EEG models and can derive variable names when needed.
      CBraMod
      CodeBrain
      ContraWR
+     ConvCA
      CORTEG
      CSBrain
      CTNet
