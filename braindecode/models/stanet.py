@@ -152,9 +152,11 @@ class STAnet(EEGModuleMixin, nn.Module, license="mit"):
         ):
             if not isinstance(value, int) or isinstance(value, bool) or value < 1:
                 raise ValueError(f"{name} must be a positive integer, got {value}.")
-        if self.n_times < pool_length:
+        self._min_n_times = pool_length
+        self._check_declared_n_times()
+        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
-                f"n_times must be at least {pool_length}, got {self.n_times}."
+                f"activation must be an nn.Module class, got {activation!r}."
             )
         if not 0 <= drop_prob < 1:
             raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")

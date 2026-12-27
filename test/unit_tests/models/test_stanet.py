@@ -21,6 +21,8 @@ from braindecode.models import STAnet
         ("kernel_length", 0),
         ("pool_length", 0),
         ("attention_size", 0),
+        ("activation", None),
+        ("activation", nn.ELU()),
         ("drop_prob", -0.1),
         ("drop_prob", 1),
         ("batch_norm_eps", 0),
@@ -77,3 +79,10 @@ def test_stanet_time_normalization():
     )
     x = torch.tensor([[[-4.0, -4.0, -2.0, -2.0, 0.0, 0.0]]], dtype=torch.float64)
     torch.testing.assert_close(model(x).item(), expected, rtol=0, atol=1e-10)
+
+
+def test_stanet_minimum_window_before_snapping():
+    """A near miss still needs a complete pooling window."""
+    model = STAnet(n_chans=2, n_times=6, n_outputs=2, pool_length=6)
+    with pytest.raises(ValueError, match="at least 6"):
+        model(torch.ones(1, 2, 5))
