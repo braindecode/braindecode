@@ -89,6 +89,8 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
         Hidden units in the filter selector.
     gate_heads : int, default=4
         Heads over pooled channel statistics. Must divide the channel count.
+        With one head, the attention weight is always one. Only the value
+        projection runs. The frozen query and key keep their checkpoint keys.
     scale_heads : int, default=4
         Heads attending to earlier levels. Must divide twice the channel count.
     scale_expansion : int, default=4
@@ -111,7 +113,7 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
     mlp_ratio : int, default=4
         Expansion of the encoder hidden dimension.
     drop_prob : float, default=0.1
-        Dropout probability for level updates, encoder and readout.
+        Dropout probability for level updates, encoder and readout, in [0, 1).
     activation : type[nn.Module], default=nn.GELU
         Activation in level updates, patch projection, encoder and readout.
     norm_eps : float, default=1e-5
@@ -212,8 +214,8 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
                 raise ValueError(
                     f"{name} must be finite and epsilons and deviations positive, got {value}."
                 )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        if not 0 <= drop_prob < 1:
+            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
@@ -241,6 +243,8 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
             nn.Softmax(dim=-1),
         )
         self.gate = nn.ModuleList(nn.Linear(channels, channels) for _ in range(3))
+        if gate_heads == 1:
+            self.gate[:2].requires_grad_(False)
         self.levels = nn.ModuleList(
             _ScaleUpdate(
                 2 * channels,
@@ -340,16 +344,21 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
             mixed = F.interpolate(
                 (responses * weights).sum(2), size=(2, times), mode="nearest"
             )
-            # Attend over groups of channel statistics (B, heads, channels/heads).
-            q, k, v = [
-                proj(stats).reshape(batch, self.gate_heads, -1) for proj in self.gate
-            ]
+            if self.gate_heads == 1:
+                # Singleton attention passes the values through (B, C).
+                gated = self.gate[2](stats)
+            else:
+                # Attend over groups of channel statistics (B, heads, channels/heads).
+                q, k, v = [
+                    proj(stats).reshape(batch, self.gate_heads, -1)
+                    for proj in self.gate
+                ]
+                # Merge the groups (B, C).
+                gated = scaled_dot_product_attention(q, k, v, exact=True).reshape(
+                    batch, channels
+                )
             # Convert attention output to per-channel retention (B, C, 1).
-            keep = (
-                scaled_dot_product_attention(q, k, v, exact=True)
-                .reshape(batch, channels, 1)
-                .sigmoid()
-            )
+            keep = gated.sigmoid().unsqueeze(-1)
             # Blend both streams before refinement (B, 2*C, T).
             pair = torch.cat(
                 (

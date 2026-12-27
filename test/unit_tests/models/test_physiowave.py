@@ -50,6 +50,31 @@ def test_physiowave_active_classifier():
     assert all(p.grad is not None for p in model.parameters())
 
 
+def test_physiowave_single_gate_head():
+    """A singleton softmax passes values through even if QK would overflow."""
+    model = models.PhysioWave(
+        n_chans=1,
+        n_outputs=2,
+        n_levels=1,
+        patch_size=8,
+        gate_heads=1,
+        scale_heads=1,
+        embed_dim=8,
+        depth=1,
+        n_heads=1,
+    ).eval()
+    x = torch.ones(1, 1, 8)
+    expected = model(x)
+    with torch.no_grad():
+        model.gate[0].weight.fill_(1e25)
+        model.gate[1].weight.fill_(1e25)
+    actual = model(x)
+    torch.testing.assert_close(actual, expected)
+    actual.sum().backward()
+    assert not any(p.requires_grad for p in model.gate[:2].parameters())
+    assert model.gate[2].weight.grad is not None
+
+
 @pytest.mark.parametrize(
     "name,bad",
     [
@@ -75,6 +100,7 @@ def test_physiowave_active_classifier():
         ("n_heads", 0),
         ("mlp_ratio", 0),
         ("drop_prob", -0.1),
+        ("drop_prob", 1.0),
         ("drop_prob", 1.1),
         ("norm_eps", 0),
         ("init_std", 0),
