@@ -111,6 +111,7 @@ Requirements
 Bug fixes
 ==========
 
+- The model browser and API descriptions distinguish precomputed features from sampling rates.
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
