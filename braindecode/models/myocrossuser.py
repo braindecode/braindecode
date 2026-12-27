@@ -235,6 +235,7 @@ class MyoCrossUser(EEGModuleMixin, nn.Module, license="mit"):
         lengths : torch.Tensor | None, default=None
             Int64 window counts of shape (batch,) on the input device,
             from one to the number of complete windows. Omit for full templates.
+            Validate counts before calling a compiled or exported model.
         """
         # Extract complete windows, (batch, W, channels, window_size).
         x = x.unfold(-1, self.window_size, self.window_increment).transpose(1, 2)
@@ -247,6 +248,13 @@ class MyoCrossUser(EEGModuleMixin, nn.Module, license="mit"):
                 raise ValueError(
                     "lengths must contain one int64 window count per template."
                 )
+            if lengths.device != x.device:
+                raise ValueError("lengths must be on the input device.")
+            # Check before updating batch statistics. Export cannot branch on values.
+            if not torch.compiler.is_compiling() and bool(
+                ((lengths < 1) | (lengths > self.n_windows)).any()
+            ):
+                raise ValueError(f"lengths must be between 1 and {self.n_windows}.")
             # Replace whole padded windows before normalization, same shape.
             valid = torch.arange(self.n_windows, device=x.device) < lengths[:, None]
             x = x.masked_fill(~valid[:, :, None, None], 0)

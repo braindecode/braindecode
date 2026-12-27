@@ -62,13 +62,23 @@ def test_myocrossuser_invalid_config(name, value):
 
 
 @pytest.mark.parametrize(
-    "lengths", [torch.tensor([1]), torch.tensor([1.0, 2.0]), torch.tensor([[1], [2]])]
+    "lengths",
+    [
+        torch.tensor([1]),
+        torch.tensor([1.0, 2.0]),
+        torch.tensor([[1], [2]]),
+        torch.tensor([0, 2]),
+        torch.tensor([1, 3]),
+        torch.empty(2, dtype=torch.long, device="meta"),
+    ],
 )
 def test_myocrossuser_invalid_lengths(lengths):
-    """An invalid count vector must not silently drop batch members."""
+    """Reject invalid counts before updating the batch statistics."""
     model = MyoCrossUser(n_chans=2, n_times=15, n_outputs=2)
+    before = {name: buf.clone() for name, buf in model.named_buffers()}
     with pytest.raises(ValueError, match="lengths"):
         model(torch.randn(2, 2, 15), lengths)
+    torch.testing.assert_close(dict(model.named_buffers()), before)
 
 
 def test_myocrossuser_libemg_logits():
