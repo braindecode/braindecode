@@ -296,6 +296,7 @@ interface for all EEG models and can derive variable names when needed.
      TinyMyo
      TMSANet
      TSception
+     TsinalisCNN
      USleep
      VEMG2Pose
      ZUNA

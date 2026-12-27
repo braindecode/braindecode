@@ -118,6 +118,7 @@ if TYPE_CHECKING:
     from .tidnet import TIDNet
     from .tinymyo import TinyMyo
     from .tmsanet import TMSANet
+    from .tsinalis import TsinalisCNN
     from .tsinception import TSception
     from .universal_brain import UniversalBrainModel
     from .usleep import USleep

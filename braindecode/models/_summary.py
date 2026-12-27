@@ -259,6 +259,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "SPARCNet": {"n_chans": 16, "n_outputs": 6, "n_times": 2000, "sfreq": 200},
     "SyncNet": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
     "TSception": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
+    "TsinalisCNN": {"n_chans": 1, "n_outputs": 5, "n_times": 15000, "sfreq": 100},
     "USleep": {"n_chans": 2, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
     "CareSleepNet": {"n_chans": 8, "n_outputs": 5, "n_times": 60000, "sfreq": 100},
     "FBCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
