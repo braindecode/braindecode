@@ -31,6 +31,13 @@ def test_tsinalis_receptive_field():
 @pytest.mark.parametrize(
     "name,value",
     [
+        ("n_chans", 0),
+        ("n_outputs", 0),
+        ("n_filters", (True, 1)),
+        ("pool_strides", (True, 2)),
+        ("kernel_seconds", float("inf")),
+        ("kernel_seconds", float("nan")),
+        ("kernel_size", True),
         ("n_filters", (1,)),
         ("pool_sizes", (0, 10)),
         ("pool_strides", (10, 0)),

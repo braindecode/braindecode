@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
+from numbers import Integral, Real
 
 from torch import Tensor, nn
 
@@ -135,10 +137,18 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
             ("pool_sizes", pool_sizes),
             ("pool_strides", pool_strides),
         ):
-            if len(pair) != 2 or any(not isinstance(n, int) or n < 1 for n in pair):
+            if len(pair) != 2 or any(
+                not isinstance(n, Integral) or isinstance(n, bool) or n < 1
+                for n in pair
+            ):
                 raise ValueError(f"{name} must have two positive integers, got {pair}.")
-        for name, value in (("kernel_size", kernel_size), ("fc_size", fc_size)):
-            if not isinstance(value, int) or value < 1:
+        for name, value in (
+            ("n_chans", self.n_chans),
+            ("n_outputs", self.n_outputs),
+            ("kernel_size", kernel_size),
+            ("fc_size", fc_size),
+        ):
+            if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
                 raise ValueError(f"{name} must be a positive integer, got {value}.")
         if not 0 <= drop_prob <= 1:
             raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
@@ -147,6 +157,12 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
                 f"activation must be an nn.Module class, got {activation}."
             )
 
+        if not isinstance(kernel_seconds, Real) or not math.isfinite(
+            kernel_seconds * self.sfreq
+        ):
+            raise ValueError(
+                f"kernel_seconds must give a finite sample count, got {kernel_seconds}."
+            )
         first_kernel = round(kernel_seconds * self.sfreq)
         if first_kernel < 1:
             raise ValueError(
