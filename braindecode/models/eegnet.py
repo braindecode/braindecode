@@ -9,6 +9,7 @@ import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
 from torch import nn
+from torch.nn import functional as F
 
 from braindecode.functional import glorot_weight_zero_bias
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
@@ -18,6 +19,7 @@ from braindecode.modules import (
     LinearWithConstraint,
     SqueezeFinalOutput,
 )
+from braindecode.modules.convolution import _spatial_first
 
 
 class EEGNet(EEGModuleMixin, nn.Sequential):
@@ -385,9 +387,46 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
     @deprecated_forward_kwargs(input="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
+        if not torch.jit.is_scripting():
+            if self._use_spatial_first(x):
+                x = self.dimshuffle(self.ensuredims(x))
+                # A zero in front turns an even kernel's k // 2 padding into "same".
+                x = F.pad(x, (1 - self.kernel_length % 2, 0))
+                x = _spatial_first(
+                    x, self.conv_temporal, self.bnorm_temporal, self.conv_spatial
+                )
+                for module in list(self)[5:]:
+                    x = module(x)
+                return x
         for module in self:
             x = module(x)
         return x
+
+    def _use_spatial_first(self, x: torch.Tensor) -> bool:
+        """Whether a training step is faster with the spatial weights first.
+
+        :func:`_spatial_first` filters F1 * D projections in time instead of
+        F1 * chans signals, and has a fixed cost. On CPU, the only device measured,
+        it pays off from 8 channels per spatial filter and 2**20 elements in the
+        (batch, F1, chans, times) tensor that it avoids. The layers run as they are
+        if they were replaced or have hooks, which it would skip.
+        """
+        layers = (self.conv_temporal, self.bnorm_temporal, self.conv_spatial)
+        return (
+            self.bnorm_temporal.training
+            and x.device.type == "cpu"
+            and self.n_chans >= 8 * self.D
+            and x.numel() * self.F1 >= 2**20
+            and not torch.is_autocast_enabled("cpu")
+            and isinstance(self.conv_temporal, nn.Conv2d)
+            and isinstance(self.bnorm_temporal, nn.BatchNorm2d)
+            and self.bnorm_temporal.affine
+            and isinstance(self.conv_spatial, Conv2dWithConstraint)
+            and not any(
+                m._forward_hooks or m._forward_pre_hooks or m._backward_hooks
+                for m in layers
+            )
+        )
 
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""

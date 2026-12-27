@@ -89,6 +89,9 @@ Enhancements
   for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
   (by `Bruno Aristimunha`_).
+- Train :class:`braindecode.models.EEGNet` faster on CPU with many channels, by applying the spatial weights before the
+  temporal kernels like :class:`braindecode.models.MSVTNet` does: about 1.7x at 22 channels, 4x at 128 and 6x at 306
+  (1000 samples). Outputs, gradients and batch-norm statistics change by rounding only (:gh:`1958` by `manobhisriram`_).
 
 API and behavior changes
 ========================
@@ -4099,3 +4102,4 @@ Authors
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
 .. _Ranjan Sharma: https://github.com/Konseptt
 .. _Sinhal Joshi: https://github.com/Zephyr4772
+.. _manobhisriram: https://github.com/manobhisriram
