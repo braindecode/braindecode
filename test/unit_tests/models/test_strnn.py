@@ -111,3 +111,14 @@ def test_strnn_scan_directions():
     x[0, :3] = torch.tensor([[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]])
     # First chronological window sums to 6, first reversed window to 15.
     torch.testing.assert_close(m(x), torch.tensor([[75.0]]))
+
+
+def test_strnn_first_update():
+    """Summing up to three predecessor states must not destabilize the first step."""
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(4)
+        model = models.STRNN(chs_info=_channels(), n_times=45, n_outputs=2)
+        x = torch.randn(2, 62, 45)
+        model(x).square().mean().backward()
+        torch.optim.SGD(model.parameters(), lr=1e-3).step()
+        assert torch.isfinite(model.eval()(x)).all()

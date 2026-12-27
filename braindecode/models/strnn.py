@@ -66,6 +66,9 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     The two temporal directions use the same hidden width as the spatial
     scans. The optional classifier dropout is off in the reference.
+    Each spatial update adds up to three earlier states. To limit growth
+    at initialization, the spatial recurrent matrices use one third of
+    their Xavier-normal scale. Loading weights replaces these matrices.
 
     Parameters
     ----------
@@ -190,6 +193,8 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
         for param in (self.spatial_input, self.spatial_recurrent, self.spatial_read):
             for weight in param.unbind():
                 nn.init.xavier_normal_(weight)
+        # Each spatial scan sums up to three predecessor states.
+        self.spatial_recurrent.div_(3)
         nn.init.zeros_(self.spatial_bias)
         nn.init.zeros_(self.read_bias)
         nn.init.xavier_normal_(self.fusion.weight)
