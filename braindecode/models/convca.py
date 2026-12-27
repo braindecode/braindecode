@@ -8,6 +8,7 @@ import math
 from functools import partial
 
 import torch
+from numpy.typing import ArrayLike
 from torch import nn
 from torch.nn import functional as F
 
@@ -251,7 +252,9 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
         init_weights_(self.final_layer, weights={nn.Linear: rule})
 
     @torch.no_grad()
-    def fit_templates(self, X, y) -> ConvCA:
+    def fit_templates(
+        self, X: torch.Tensor | ArrayLike, y: torch.Tensor | ArrayLike
+    ) -> ConvCA:
         """Compute one class mean from the training portion of a single fold.
 
         Parameters
