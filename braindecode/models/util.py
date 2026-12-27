@@ -979,6 +979,11 @@ models_mandatory_parameters: list[
         },
     ),
     (
+        "SUMO",
+        ["n_chans", "n_outputs"],
+        {"n_chans": 1, "n_outputs": 2, "n_times": 3001, "sfreq": 100.0},
+    ),
+    (
         "SeizureTransformer",
         ["n_chans", "n_outputs", "n_times"],
         {

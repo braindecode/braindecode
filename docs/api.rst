@@ -287,6 +287,7 @@ interface for all EEG models and can derive variable names when needed.
      SPARCNet
      SSTDPN
      STEEGFormer
+     SUMO
      SyncNet
      TCCNet
      TFMTokenizer
