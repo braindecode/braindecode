@@ -46,5 +46,5 @@ def test_bimodallstm_feature_order():
 def test_bimodallstm_invalid_config(name, value):
     kwargs = dict(n_chans=5, n_outputs=2, n_times=4, eeg_feature_dim=3)
     kwargs[name] = value
-    with pytest.raises(ValueError, match=name):
+    with pytest.raises(ValueError, match=rf"{name}.*{value}"):
         BimodalLSTM(**kwargs)
