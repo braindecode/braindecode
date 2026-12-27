@@ -111,8 +111,6 @@ Requirements
 Bug fixes
 ==========
 
-- The distributed windows benchmark now stops stalled Gloo workers and raises
-  ``TimeoutError`` after waiting 120 seconds for the group to finish.
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
@@ -137,6 +135,8 @@ Bug fixes
 - The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
   ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
+- The distributed windows benchmark now stops stalled Gloo workers and raises
+  ``TimeoutError`` after waiting 120 seconds for the group to finish.
 - :func:`braindecode.preprocessing.create_windows_from_events` applies ``accepted_bads_ratio`` to all trials of a recording also with
   per-event offsets or strides, and warns when an event type loses all its trials; with ``use_mne_epochs=True`` that case
   raised an ``on_missing`` error (:gh:`1826` by `Bruno Aristimunha`_).
