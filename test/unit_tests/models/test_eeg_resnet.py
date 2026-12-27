@@ -66,3 +66,48 @@ def test_eegresnet_transformer_invalid(key):
 def test_eegresnet_short_window(cls):
     with pytest.raises(ValueError, match="at least 2 time samples"):
         cls(n_outputs=2, n_chans=3, n_times=1)
+
+
+def test_eegresnet_transformer_scalar_norm():
+    with pytest.raises(ValueError, match="widths"):
+        EEGResNetTransformer(
+            n_outputs=2,
+            n_chans=3,
+            n_times=73,
+            widths=(1,),
+            depths=(1,),
+            strides=(1,),
+            kernel_sizes=(3,),
+            num_heads=1,
+            reduction=1,
+        )
+
+
+@pytest.mark.parametrize("cls", [EEGResNetAttention, EEGResNetTransformer])
+def test_eegresnet_short_singleton(cls):
+    model = cls(n_outputs=2, n_chans=3, n_times=2)
+    x = torch.randn(1, 3, 2, requires_grad=True)
+    model(x).sum().backward()
+    assert torch.isfinite(x.grad).all()
+    assert model.backbone[-1].main[1].num_batches_tracked == 0
+    model = cls(n_outputs=2, n_chans=3, n_times=18)
+    model(torch.randn(1, 3, 18))
+    assert model.backbone[-1].main[1].num_batches_tracked == 1
+
+
+def test_eegresnet_minimum_transformer_width():
+    torch.manual_seed(9)
+    model = EEGResNetTransformer(
+        n_outputs=1,
+        n_chans=3,
+        n_times=73,
+        widths=(2,),
+        depths=(1,),
+        strides=(1,),
+        kernel_sizes=(3,),
+        num_heads=1,
+        reduction=1,
+    ).eval()
+    x = torch.randn(4, 3, 73, requires_grad=True)
+    model(x).sum().backward()
+    assert x.grad.abs().max() > 0

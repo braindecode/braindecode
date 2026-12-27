@@ -13,6 +13,7 @@ from torch.nn import functional as F
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 from braindecode.modules import SqueezeAndExcitation, TimmAttention
 
 
@@ -60,6 +61,9 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
     - Spectral. Learned temporal kernels operate on waveforms directly.
 
     .. rubric:: Additional Mechanisms
+
+    When a single training window reduces to one token, the backbone
+    uses running batch statistics.
 
     The SenuaLab pipeline filters from 1 to 45 Hz, applies a common average
     reference, resamples to 250 Hz and standardizes across all channels and
@@ -221,6 +225,9 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     .. rubric:: Additional Mechanisms
 
+    When a single training window reduces to one token, the backbone
+    uses running batch statistics.
+
     The learned table has one row per full downsampling interval in the
     declared window, with a minimum of one. Linear interpolation with
     unaligned corners matches the actual token count, including when the
@@ -231,7 +238,8 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
     kernel_sizes : tuple of int, default=(3, 5, 7, 11)
         Odd kernel sizes of the parallel branches in samples.
     widths : tuple of int, default=(64, 128, 256, 512)
-        Stage widths. The first is shared evenly across branches.
+        Stage widths. The first is shared evenly across branches. The last
+        must be at least two for layer normalization.
     depths : tuple of int, default=(2, 2, 2, 2)
         Number of residual units per stage.
     strides : tuple of int, default=(1, 2, 2, 2)
@@ -316,6 +324,8 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
         self._check_declared_n_times()
         self.init_std = init_std
         dim = widths[-1]
+        if dim == 1:
+            raise ValueError("widths must end in at least 2 for LayerNorm.")
         layer = nn.TransformerEncoderLayer(
             dim,
             num_heads,
@@ -449,7 +459,29 @@ def _backbone(
                 )
             )
             prev = width
-    return nn.Sequential(*layers)
+    return _Backbone(layers, pool_size * (math.prod(strides) + 1))
+
+
+class _Backbone(nn.Sequential):
+    """Use running statistics when a single window yields a single token."""
+
+    def __init__(self, layers, two_tokens):
+        super().__init__(*layers)
+        self.two_tokens = two_tokens
+
+    @_disable_batch_norm_training_if_batch_size_one
+    def _single_window(self, x: torch.Tensor) -> torch.Tensor:
+        return self._features(x)
+
+    def _features(self, x: torch.Tensor) -> torch.Tensor:
+        for layer in self:
+            x = layer(x)
+        return x
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.training and x.size(0) == 1 and x.size(-1) < self.two_tokens:
+            return self._single_window(x)
+        return self._features(x)
 
 
 class _MultiScaleStem(nn.ModuleList):
