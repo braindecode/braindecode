@@ -733,6 +733,7 @@ models_mandatory_parameters: list[
         # the reference uses 30 s epochs, n_times=60000. 1 EEG + 2 EOG channels.
         {"n_times": 6000, "sfreq": 100.0},
     ),
+    ("STAnet", ["n_chans", "n_outputs", "n_times"], None),
     ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),
