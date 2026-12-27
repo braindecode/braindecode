@@ -111,6 +111,9 @@ Requirements
 Bug fixes
 ==========
 
+- :func:`braindecode.preprocessing.create_windows_from_events` with per-event-type parameters keeps the windows of each
+  trial together, as with integers. It mixed the windows of overlapping trials without an error; such calls now raise, or
+  return the new order if ``on_overlapping_events`` is ``"warn"`` or ``"ignore"`` (:gh:`2034` by `Muhammad Hassaan`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
@@ -4099,3 +4102,4 @@ Authors
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
 .. _Ranjan Sharma: https://github.com/Konseptt
 .. _Sinhal Joshi: https://github.com/Zephyr4772
+.. _Muhammad Hassaan: https://github.com/hassaanch23
