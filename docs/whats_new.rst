@@ -111,6 +111,8 @@ Requirements
 Bug fixes
 ==========
 
+- Link the homepage EEG preprocessing and bimodal speech studies to their
+  OpenAlex records so readers can choose a publication source (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
