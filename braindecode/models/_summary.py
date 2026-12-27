@@ -79,7 +79,7 @@ _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
-    {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}
+    {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SimpleSleepNet", "SleepFMStager"}
 )
 _OUTPUT_B_TIME_OUT: frozenset[str] = frozenset(
     {
@@ -260,6 +260,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "SyncNet": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
     "TSception": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
     "USleep": {"n_chans": 2, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
+    "SimpleSleepNet": {"n_chans": 12, "n_outputs": 5, "n_times": 63000, "sfreq": 100},
     "CareSleepNet": {"n_chans": 8, "n_outputs": 5, "n_times": 60000, "sfreq": 100},
     "FBCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
     "FBMSNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},

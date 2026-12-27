@@ -43,6 +43,8 @@ same noncommercial ShareAlike terms.
 
 The following components are licensed under the MIT License:
 
+- `braindecode/models/simplesleepnet.py` adapts [Dreem Learning Open](https://github.com/Dreem-Organization/dreem-learning-open/blob/39286e2940bb75acf010b0992b69c61c6ccf5d66/LICENCE),
+  Copyright (c) 2019 Dreem (Antoine Guillot), Copyright (c) 2019 Dreem (Valentin Thorey).
 - `braindecode/models/caresleepnet.py`
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`

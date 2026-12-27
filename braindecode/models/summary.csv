@@ -47,6 +47,7 @@ SyncNet,"Emotion Recognition, Alcoholism",Prediction,256,"n_chans, n_outputs, n_
 TSception,Emotion Recognition,Prediction,256,"n_chans, n_outputs, n_times, sfreq",2187206,"TSception(n_chans=62, n_outputs=3, n_times=5120, sfreq=256)",Convolution,EEG,fixed,fixed,"(batch, outputs)",no,yes,yes,yes
 TIDNet,General,Prediction,250,"n_chans, n_outputs, n_times",240404,"TIDNet(n_chans=22, n_outputs=4, n_times=1000)",Convolution,EEG,free,fixed,"(batch, outputs)",no,yes,yes,yes
 USleep,Sleep Staging,Prediction,128,"n_chans, n_outputs, n_times, sfreq",2482011,"USleep(n_chans=2, n_outputs=5, n_times=3000, sfreq=100)",Convolution,EEG,dense,fixed,"(batch, outputs)",no,yes,no,yes
+SimpleSleepNet,Sleep Staging,Prediction,100,"n_chans, n_outputs, n_times",91861,"SimpleSleepNet(n_chans=12, n_outputs=5, n_times=63000, sfreq=100)","Recurrent,Attention/Transformer",EEG,fixed,fixed,"(batch, outputs, time)",no,yes,yes,yes
 CareSleepNet,Sleep Staging,Prediction,100,"n_chans, n_outputs, n_times",22761477,"CareSleepNet(n_chans=8, n_outputs=5, n_times=60000, sfreq=100)","Convolution,Attention/Transformer",EEG,free,fixed,"(batch, outputs, time)",no,yes,yes,yes
 FBCNet,Motor Imagery,Prediction,250,"n_chans, n_outputs, n_times, sfreq",15670,"FBCNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)","Convolution,Filterbank",EEG,free,fixed,"(batch, outputs)",no,yes,no,yes
 FBMSNet,Motor Imagery,Prediction,250,"n_chans, n_outputs, n_times, sfreq",20089,"FBMSNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)","Convolution,Filterbank",EEG,free,fixed,"(batch, outputs)",no,yes,no,yes
