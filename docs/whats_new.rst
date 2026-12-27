@@ -111,6 +111,9 @@ Requirements
 Bug fixes
 ==========
 
+- Start alarms at the end of each input window in the :ref:`seizure-alarm-chbmit`
+  tutorial and homepage example. The tutorial now selects the threshold on a
+  separate patient and includes seizure-free recordings (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
