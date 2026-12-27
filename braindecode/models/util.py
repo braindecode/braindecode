@@ -607,6 +607,7 @@ _barista_rng = np.random.default_rng(12)
 models_mandatory_parameters: list[
     tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
 ] = [
+    ("ACRNN", ["n_chans", "n_outputs", "n_times"], None),
     ("ATCNet", ["n_chans", "n_outputs", "n_times"], None),
     # 2 of the 22 released blocks (118.6M -> 10.9M parameters), here and below:
     # fewer identical blocks, every tensor keeps its released shape.
