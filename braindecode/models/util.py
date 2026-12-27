@@ -649,6 +649,11 @@ models_mandatory_parameters: list[
     ("EEGInceptionERP", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("EEGInceptionMI", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("EEGITNet", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "EEGMamba",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 3, "n_times": 400, "sfreq": 200.0},
+    ),
     ("EEGNet", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGPT", ["n_chans", "n_outputs", "n_times", "chs_info"], None),
     ("ShallowFBCSPNet", ["n_chans", "n_outputs", "n_times"], None),

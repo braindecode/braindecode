@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.EEGMamba` for EEG classification using
+  time and frequency patches and alternating Mamba-2 scans (Wang et al., 2025).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix

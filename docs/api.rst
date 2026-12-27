@@ -224,6 +224,7 @@ interface for all EEG models and can derive variable names when needed.
      EEGInceptionERP
      EEGInceptionMI
      EEGITNet
+     EEGMamba
      EEGMiner
      EEGNet
      EEGPT

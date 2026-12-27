@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from .eeginception_erp import EEGInceptionERP
     from .eeginception_mi import EEGInceptionMI
     from .eegitnet import EEGITNet
+    from .eegmamba import EEGMamba
     from .eegminer import EEGMiner
     from .eegnet import EEGNet
     from .eegnex import EEGNeX
