@@ -65,8 +65,15 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
     - **Spatial.** The first convolution mixes ordered features from one lead.
     - **Spectral.** The authors' `preprocessing <https://github.com/JackAndCole/Sleep-apnea-detection-through-a-modified-LeNet-5-convolutional-neural-network/blob/4428b965536528b3bf468b7e15f243c81de84a04/Preprocessing.py>`_
       bandpasses the 100 Hz ECG at 3–45 Hz before R-peak detection.
+    - **R-peaks.** For each five-minute window, the authors use BioSPPy's
+      ``hamilton_segmenter`` and refine peak locations with ``correct_rpeaks``
+      (``tol=0.1`` seconds). They keep windows with an average of 40–200
+      detected beats per minute. Changing the detector can change both
+      input features and which windows pass these checks.
     - **Features.** Use RR intervals in seconds at the later peak, median
       filtered over three intervals, followed by amplitudes at the peaks.
+      The authors require every rate computed as ``60 / RR`` after median
+      filtering to fall within 20–300 beats per minute, inclusive.
       Min-max scale each series separately within the window, then interpolate
       with cubic splines at 3 Hz, filling outside each series with zeros.
 
