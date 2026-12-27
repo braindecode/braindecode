@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Show how to :doc:`sample continuous sequences
+  <auto_examples/datasets_io/plot_sequences_with_gaps>` without joining windows
+  across a missing interval.
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
