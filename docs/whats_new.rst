@@ -30,8 +30,6 @@ Enhancements
 
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
-- Show how to :doc:`reconstruct a speech envelope from continuous EEG <auto_examples/applied_examples/plot_speech_envelope>`
-  with :class:`braindecode.EEGRegressor` and time-shift controls (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
@@ -72,6 +70,8 @@ Enhancements
 - Add type annotations to :class:`braindecode.training.CroppedLoss`, :class:`braindecode.training.TimeSeriesLoss`,
   :class:`braindecode.training.DanceLoss` and :func:`braindecode.training.mixup_criterion`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Show how to :doc:`reconstruct a speech envelope from continuous EEG <auto_examples/applied_examples/plot_speech_envelope>`
+  with :class:`braindecode.EEGRegressor` and time-shift controls (by `Bruno Aristimunha`_).
 - Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
