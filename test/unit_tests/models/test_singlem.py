@@ -111,6 +111,7 @@ def test_singlem_non_default_and_sampling_warning():
         ("expansion", 0),
         ("norm_eps", 0.0),
         ("drop_prob", -0.1),
+        ("drop_prob", 1.0),
         ("drop_prob", 1.1),
         ("input_scale", float("nan")),
         ("input_scale", 0.0),

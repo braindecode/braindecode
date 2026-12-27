@@ -206,8 +206,8 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
         for name, value in (("input_scale", input_scale), ("norm_eps", norm_eps)):
             if not isinstance(value, Real) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive, got {value!r}")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob <= 1:
-            raise ValueError(f"{drop_prob=} must be in [0, 1]")
+        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
+            raise ValueError(f"{drop_prob=} must be in [0, 1)")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"{activation=} must be an nn.Module class")
         if stride > token_size:
