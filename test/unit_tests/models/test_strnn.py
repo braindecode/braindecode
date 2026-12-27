@@ -36,6 +36,16 @@ def test_strnn_electrode_order():
     assert not torch.allclose(expected, model(x.view(2, 62, 3, 5).flip(2).flatten(2)))
 
 
+def test_strnn_default_dtype():
+    previous = torch.get_default_dtype()
+    try:
+        torch.set_default_dtype(torch.float64)
+        model = models.STRNN(chs_info=_channels(), n_times=9, n_outputs=2)
+        assert model(torch.randn(1, 62, 9)).dtype == torch.float64
+    finally:
+        torch.set_default_dtype(previous)
+
+
 def test_strnn_spatial_recurrence():
     m = models.STRNN(chs_info=_channels(), n_times=45, n_outputs=3)
     assert m.predecessors.sum((-2, -1)).tolist() == [146, 84, 99, 146]

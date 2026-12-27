@@ -165,7 +165,9 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
         self.channel_order = [slots.index(i) for i in range(len(slots))]
         order, neighbors, self.depth = _seed_scans()
         self.register_buffer("scan_order", torch.as_tensor(order))
-        self.register_buffer("predecessors", torch.as_tensor(neighbors))
+        self.register_buffer(
+            "predecessors", torch.as_tensor(neighbors, dtype=torch.get_default_dtype())
+        )
         d = len(order)
         self.spatial_input = nn.Parameter(torch.empty(d, self.n_bands, n_hidden))
         self.spatial_recurrent = nn.Parameter(torch.empty(d, n_hidden, n_hidden))
