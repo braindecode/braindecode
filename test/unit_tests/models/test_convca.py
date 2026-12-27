@@ -154,3 +154,79 @@ def test_convca_failed_refit():
         model.fit_templates(x, [0, 0])
     with pytest.raises(RuntimeError, match="fit_templates"):
         model(x)
+
+
+@pytest.mark.parametrize(
+    "change", [{"reference_frequencies": (2.0, 1.0)}, {"sfreq": 16.0}]
+)
+def test_convca_sine_checkpoint(change):
+    """The order and sampling rate determine the meaning of the learned scores."""
+    config = dict(reference_frequencies=(1.0, 2.0), sfreq=8.0)
+    source = _model(**config)
+    target = _model(**(config | change))
+    expected = target.templates.clone()
+    with pytest.raises(RuntimeError, match="reference_frequencies"):
+        target.load_state_dict(source.state_dict(), strict=True)
+    torch.testing.assert_close(target.templates, expected)
+
+
+def test_convca_mode_mismatch_keeps_sines():
+    """A rejected empirical checkpoint cannot overwrite a synthetic bank."""
+    source = _model().fit_templates(torch.randn(2, 2, 6), [0, 1])
+    target = _model(reference_frequencies=(1.0, 2.0), sfreq=8.0)
+    expected = target.templates.clone()
+    with pytest.raises(RuntimeError, match="reference_frequencies"):
+        target.load_state_dict(source.state_dict(), strict=True)
+    torch.testing.assert_close(target.templates, expected)
+
+
+def test_convca_unfitted_checkpoint():
+    """Reloading a fresh model must erase means from an earlier fold."""
+    x = torch.randn(2, 2, 6)
+    model = _model().fit_templates(x, [0, 1])
+    model.load_state_dict(_model().state_dict(), strict=True)
+    assert torch.count_nonzero(model.templates) == 0
+    with pytest.raises(RuntimeError, match="fit_templates"):
+        model(x)
+
+
+@pytest.mark.parametrize("frequencies", [None, (1.0, 2.0)])
+def test_convca_legacy_checkpoint_rejected(frequencies):
+    """The two flags in the draft format cannot establish the reference order."""
+    model = _model(reference_frequencies=frequencies, sfreq=8.0).eval()
+    x = torch.randn(2, 2, 6)
+    if frequencies is None:
+        model.fit_templates(x, [0, 1])
+    before = model(x)
+    old = _model().state_dict()
+    old["templates"] = torch.zeros_like(model.templates)
+    old["_extra_state"] = torch.tensor([frequencies is not None, frequencies is None])
+    with pytest.raises(RuntimeError, match="checkpoint"):
+        model.load_state_dict(old, strict=False)
+    torch.testing.assert_close(model(x), before)
+
+
+@pytest.mark.parametrize("frequencies", [None, (1.0, 2.0)])
+def test_convca_checkpoint_round_trip(tmp_path, frequencies):
+    """Rebuild both banks via a meta-device load and a local safetensors save."""
+    args = dict(reference_frequencies=frequencies, sfreq=8.0)
+    model = _model(**args).eval()
+    x = torch.randn(2, 2, 6)
+    if frequencies is None:
+        model.fit_templates(x, [0, 1])
+    with torch.device("meta"):
+        rebuilt = _model(**args).eval()
+    rebuilt.to_empty(device="cpu")
+    rebuilt.load_state_dict(model.state_dict(), strict=True)
+    torch.testing.assert_close(rebuilt(x), model(x))
+    model.save_pretrained(tmp_path)
+    assert (tmp_path / "model.safetensors").is_file()
+    restored = models.ConvCA.from_pretrained(tmp_path, strict=True).eval()
+    torch.testing.assert_close(restored(x), model(x))
+
+
+def test_convca_template_count():
+    source = _model().fit_templates(torch.randn(2, 2, 6), [0, 1])
+    target = _model(n_outputs=3)
+    with pytest.raises(RuntimeError, match="template count"):
+        target.load_state_dict(source.state_dict(), strict=True)

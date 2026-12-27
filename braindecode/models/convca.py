@@ -93,6 +93,8 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
         For a synthetic reference bank, supply distinct frequencies in Hz
         and ``sfreq``. Each reference is a sine wave repeated over electrodes.
         The number of frequencies fixes K even when replacing the classifier.
+        A checkpoint requires the same frequencies in the same order,
+        sampling rate and number of samples.
         Otherwise fit one training mean per output before the first forward.
 
     References
@@ -187,12 +189,16 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
                 raise ValueError(
                     f"reference_frequencies must contain distinct frequencies in (0, sfreq/2), got {freqs}."
                 )
-            phase = torch.arange(self.n_times) * (2 * math.pi / self.sfreq)
-            waves = torch.sin(torch.tensor(freqs)[:, None] * phase)
-            bank = waves[:, None].repeat(1, c, 1)
+            self._sine_spec = (
+                float(self.sfreq),
+                float(self.n_times),
+                *map(float, freqs),
+            )
+            bank = self._sine_bank()
         else:
             bank = torch.zeros(self.n_outputs, c, self.n_times)
-        self.register_buffer("templates", bank)
+        # Save the bank through get_extra_state so loading validates its mode first.
+        self.register_buffer("templates", bank, persistent=False)
         self.templates_fitted = False
         # Same padding splits the C-1 rows with the extra row at the bottom.
         spatial = ((c - 1) // 2, c // 2)
@@ -215,17 +221,44 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
         self.final_layer = nn.Linear(bank.size(0), self.n_outputs)
         self._init_parameters()
 
+    def _sine_bank(self) -> torch.Tensor:
+        """Construct the configured reference waveforms, including after to_empty."""
+        phase = torch.arange(self.n_times) * (2 * math.pi / self.sfreq)
+        waves = torch.sin(torch.tensor(self._sine_spec[2:])[:, None] * phase)
+        return waves[:, None].repeat(1, self.n_chans, 1)
+
     def get_extra_state(self) -> torch.Tensor:
-        """Keep the fitted flag in tensor-only checkpoints without a read in forward."""
-        return torch.tensor([self.use_sines, self.templates_fitted])
+        """Store a sine specification or the fitted means as a single tensor."""
+        if self.use_sines:
+            return torch.tensor(self._sine_spec, dtype=torch.float64)
+        # An empty bank denotes an unfitted model.
+        if self.templates_fitted:
+            return self.templates.detach()
+        return self.templates.new_empty(0, self.n_chans, self.n_times)
 
     def set_extra_state(self, state: torch.Tensor) -> None:
-        """Restore readiness only for a matching template mode."""
-        if bool(state[0]) != self.use_sines:
+        """Validate the reference geometry before replacing any training means."""
+        if state.dtype == torch.bool:
+            raise RuntimeError("The legacy ConvCA checkpoint lacks reference metadata.")
+        if self.use_sines:
+            if not torch.equal(state.cpu(), self.get_extra_state()):
+                raise RuntimeError(
+                    "Checkpoint and model must match reference_frequencies, sfreq and n_times."
+                )
+            self.templates.copy_(self._sine_bank())
+            return
+        if state.ndim != 3 or state.shape[1:] != self.templates.shape[1:]:
             raise RuntimeError(
-                "Checkpoint and model disagree on reference_frequencies mode."
+                "Checkpoint and model disagree on reference_frequencies mode or template shape."
             )
-        self.templates_fitted = bool(state[1])
+        if state.size(0) == 0:
+            self.templates.zero_()
+            self.templates_fitted = False
+            return
+        if state.shape != self.templates.shape:
+            raise RuntimeError("Checkpoint template count must match n_outputs.")
+        self.templates.copy_(state)
+        self.templates_fitted = True
 
     def _init_parameters(self) -> None:
         self.apply(
