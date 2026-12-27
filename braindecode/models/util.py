@@ -823,6 +823,11 @@ models_mandatory_parameters: list[
     ),
     ("FBLightConvNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
     ("IFNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
+    (
+        "SSVEPCCNN",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        {"n_chans": 8, "n_times": 256, "sfreq": 256.0},
+    ),
     ("PBT", ["n_chans", "n_outputs", "n_times"], None),
     ("SSTDPN", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
     ("BrainModule", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
