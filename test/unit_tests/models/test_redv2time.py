@@ -73,6 +73,25 @@ def test_redv2time_page():
     torch.testing.assert_close(scores.softmax(1)[:, 1], torch.full((1, 500), 0.1))
 
 
+def test_redv2time_attach_binary_head():
+    """Attaching the binary head preserves the encoder and its configured prior."""
+    model = REDv2Time(
+        n_chans=1,
+        n_times=1048,
+        n_filters=8,
+        lstm_sizes=(6, 5),
+        hidden_size=4,
+        positive_prior=0.3,
+    ).eval()
+    backbone = {k: v.clone() for k, v in model.state_dict().items()}
+    model.reset_head(2)
+    torch.testing.assert_close(model.final_layer.bias.softmax(0)[1], torch.tensor(0.3))
+    after = model.state_dict()
+    torch.testing.assert_close(
+        {key: after[key] for key in backbone}, backbone, rtol=0, atol=0
+    )
+
+
 def test_redv2time_branches():
     """Both multi-dilation stages halve the width until the last two branches."""
     model = REDv2Time(

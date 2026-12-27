@@ -67,6 +67,12 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
     positive bias starts at :math:`\log(p/(1-p))`. Filtering, normalization,
     threshold fitting and merging detections into events are external.
 
+    .. note::
+
+       On Apple Silicon with PyTorch 2.16.0, oneDNN can fail to create the
+       CPU LSTM primitive for the reference window. If this happens, run
+       inference inside ``with torch.backends.mkldnn.flags(enabled=False):``.
+
     Parameters
     ----------
     n_filters : int, default=64
@@ -264,9 +270,7 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
     def _init_parameters(self) -> None:
         for module in self.modules():
             if isinstance(module, nn.Conv1d):
-                nn.init.kaiming_normal_(module.weight)
-                if module.bias is not None:
-                    nn.init.zeros_(module.bias)
+                self._init_conv(module)
             elif isinstance(module, nn.LSTM):
                 for name, param in module.named_parameters():
                     if "bias" in name:
@@ -274,12 +278,19 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
                     if "bias_ih" in name:
                         # The reference CPU cell adds one to the forget gate.
                         nn.init.ones_(param.chunk(4)[1])
-        if (
-            isinstance(self.final_layer, nn.Conv1d)
-            and self.final_layer.out_channels == 2
-        ):
-            prior = self.positive_prior
-            nn.init.constant_(self.final_layer.bias[1], math.log(prior / (1 - prior)))
+
+    def _init_conv(self, module: nn.Conv1d) -> None:
+        nn.init.kaiming_normal_(module.weight)
+        if module.bias is not None:
+            nn.init.zeros_(module.bias)
+            if module is self.final_layer and module.out_channels == 2:
+                prior = self.positive_prior
+                nn.init.constant_(module.bias[1], math.log(prior / (1 - prior)))
+
+    def reset_head(self, n_outputs: int) -> None:
+        """Attach a new classifier and restore the event prior for binary output."""
+        super().reset_head(n_outputs)
+        self._init_conv(self.final_layer)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return (batch, outputs, central frames) logits for (batch, 1, time)."""
