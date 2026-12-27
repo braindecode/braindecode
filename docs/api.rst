@@ -239,6 +239,7 @@ interface for all EEG models and can derive variable names when needed.
      FBMSNet
      FNIRS4D
      FNIRSCNN1D
+     FNIRSCNN2a
      FNIRSNet
      FNIRSPreT
      FNIRST
