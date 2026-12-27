@@ -80,6 +80,10 @@ def test_dcrnn_coordinate_graph():
         ("drop_prob", 1.1),
         ("activation", None),
         ("log_eps", 0),
+        ("log_eps", 1e-80),
+        ("feature_std", [1e-50, 1, 1]),
+        ("feature_mean", [1e50, 0, 0]),
+        ("n_layers", True),
         ("init_gain", float("nan")),
         ("adjacency", None),
         ("adjacency", [[0, 1], [1, 0]]),
@@ -115,3 +119,36 @@ def test_dcrnn_padded_classification():
         model(x, seq_lengths=torch.tensor([3]))
     with pytest.raises(ValueError, match="seq_lengths"):
         model(x, seq_lengths=torch.tensor([2.0, 3.0]))
+
+
+def test_dcrnn_padding_gradients():
+    model = _model()
+    x = torch.randn(2, 3, 25)
+    lengths = torch.tensor([1, 3])
+    x[0, :, 8:] = 0
+    ref = model(x, seq_lengths=lengths)
+    grads = torch.autograd.grad(ref.sum(), tuple(model.parameters()))
+    x[0, :, 8:] = torch.nan
+    out = model(x, seq_lengths=lengths)
+    torch.testing.assert_close(out, ref)
+    torch.testing.assert_close(
+        torch.autograd.grad(out.sum(), tuple(model.parameters())), grads
+    )
+
+
+@pytest.mark.parametrize("count", [0, 4])
+def test_dcrnn_invalid_lengths(count):
+    with pytest.raises(ValueError, match="seq_lengths"):
+        _model()(torch.randn(2, 3, 25), seq_lengths=torch.tensor([count, 3]))
+
+
+def test_dcrnn_default_dtype():
+    previous = torch.get_default_dtype()
+    try:
+        torch.set_default_dtype(torch.float64)
+        model = _model()
+    finally:
+        torch.set_default_dtype(previous)
+    x = torch.zeros(1, 3, 25, dtype=torch.float64)
+    assert model(x).dtype == torch.float64
+    assert _model().double()(x).dtype == torch.float64

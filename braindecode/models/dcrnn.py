@@ -150,7 +150,11 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
             ("n_layers", n_layers, 1),
             ("max_diffusion_step", max_diffusion_step, 1),
         ):
-            if not isinstance(value, Integral) or value < minimum:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, Integral)
+                or value < minimum
+            ):
                 raise ValueError(
                     f"{name} must be an integer >= {minimum}, got {value!r}"
                 )
@@ -162,31 +166,36 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"{activation=} must be an nn.Module class")
         self.frame_size = self._min_n_times = frame_size
+        dtype = torch.get_default_dtype()
+        # rFFT uses at least float32, even for low-precision models.
+        spectral_dtype = torch.float64 if dtype == torch.float64 else torch.float32
+        eps = torch.tensor(log_eps, dtype=spectral_dtype, device="cpu").item()
+        if not math.isfinite(eps) or eps == 0:
+            raise ValueError(f"log_eps must be representable in {spectral_dtype}.")
         self.log_eps = log_eps
         self.hidden_size = hidden_size
         self.init_gain = init_gain
         laplacian = _scaled_laplacian(
             adjacency, self._signal_param("chs_info"), self.n_chans
         )
-        self.register_buffer("laplacian", torch.tensor(laplacian, dtype=torch.float32))
+        self.register_buffer("laplacian", torch.tensor(laplacian, dtype=dtype))
         for name, values, default in (
             ("feature_mean", feature_mean, 0.0),
             ("feature_std", feature_std, 1.0),
         ):
-            v = (
-                np.full(self.n_chans, default)
-                if values is None
-                else np.asarray(values, dtype=float)
+            # Validate after casting, including when constructing on meta.
+            v = torch.tensor(
+                [default] * self.n_chans if values is None else values,
+                dtype=dtype,
+                device="cpu",
             )
-            if v.shape != (self.n_chans,) or not np.isfinite(v).all():
+            if v.shape != (self.n_chans,) or not torch.isfinite(v).all():
                 raise ValueError(
                     f"{name} must contain {self.n_chans} finite values, got {values!r}"
                 )
-            if name == "feature_std" and np.any(v <= 0):
+            if name == "feature_std" and (v <= 0).any():
                 raise ValueError(f"feature_std must be positive, got {values!r}")
-            self.register_buffer(
-                "_" + name, torch.tensor(v, dtype=torch.float32).view(-1, 1, 1)
-            )
+            self.register_buffer("_" + name, v.to(self.laplacian.device).view(-1, 1, 1))
 
         self.cells = nn.ModuleList(
             _DiffusionGRU(
@@ -220,6 +229,21 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
         """
         # Split into complete frames (B, C, S, frame_size).
         frames = x.unfold(-1, self.frame_size, self.frame_size)
+        if seq_lengths is not None:
+            if seq_lengths.shape != (x.shape[0],) or seq_lengths.dtype != torch.long:
+                raise ValueError(
+                    "seq_lengths must contain one int64 frame count per clip"
+                )
+            if ((seq_lengths < 1) | (seq_lengths > frames.size(2))).any():
+                raise ValueError(
+                    "seq_lengths must be between one and the number of complete frames"
+                )
+            # Padding can be NaN. Exclude it before the FFT and backward pass.
+            seq_lengths = seq_lengths.to(x.device)
+            steps = torch.arange(frames.size(2), device=x.device)
+            frames = frames.masked_fill(
+                steps[None, None, :, None] >= seq_lengths[:, None, None, None], 0.0
+            )
         # Keep the first half of each spectrum (B, C, S, frame_size // 2).
         amp = torch.fft.rfft(spectral_input(frames), dim=-1)[
             ..., : self.frame_size // 2
@@ -241,13 +265,9 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
             # Feed the layer's whole trajectory to the next layer.
             sequence = outputs
         if seq_lengths is not None:
-            if seq_lengths.shape != (x.shape[0],) or seq_lengths.dtype != torch.long:
-                raise ValueError(
-                    "seq_lengths must contain one int64 frame count per clip"
-                )
             # Gather the last valid state from the final trajectory (B, S, C, H).
             index = (
-                (seq_lengths.to(x.device) - 1)
+                (seq_lengths - 1)
                 .view(-1, 1, 1, 1)
                 .expand(-1, 1, state.size(1), state.size(2))
             )
