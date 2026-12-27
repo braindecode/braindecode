@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from functools import partial
+from numbers import Integral
 
 import torch
 from torch import nn
@@ -145,6 +146,7 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         for name, values in (
             ("n_chans", (self.n_chans,)),
+            ("n_times", (self.n_times,)),
             ("n_outputs", (self.n_outputs,)),
             ("hidden_size", (hidden_size,)),
             ("n_filters", n_filters),
@@ -155,7 +157,10 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
             if (
                 not isinstance(values, (tuple, list))
                 or not values
-                or any(not isinstance(v, int) or v < 1 for v in values)
+                or any(
+                    isinstance(v, bool) or not isinstance(v, Integral) or v < 1
+                    for v in values
+                )
             ):
                 raise ValueError(f"{name} requires positive integers, got {values}.")
         if not len(n_filters) == len(kernel_sizes) == len(strides) == len(pool_sizes):

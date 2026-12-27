@@ -1,5 +1,6 @@
 """ApneaLeNet classifies the centre minute of an ECG feature window."""
 
+import numpy as np
 import pytest
 import torch
 from torch import nn
@@ -23,6 +24,12 @@ def test_apnealenet_reference():
     torch.testing.assert_close(logits, expected, rtol=1e-9, atol=1e-11)
     (gradient,) = torch.autograd.grad(logits[0, 0] - logits[1, 1], x)
     assert gradient.norm().item() == pytest.approx(0.030604010677, rel=1e-9)
+
+
+def test_apnealenet_numpy_dimensions():
+    """Accept counts derived from NumPy labels and signal shapes."""
+    model = ApneaLeNet(n_chans=np.int64(2), n_outputs=np.int64(2), n_times=np.int64(57))
+    assert model(torch.randn(1, 2, 57)).shape == (1, 2)
 
 
 def test_apnealenet_custom_window():
@@ -55,6 +62,8 @@ def test_apnealenet_custom_window():
         ("n_chans", 0),
         ("n_outputs", 0),
         ("n_times", 56),
+        ("n_times", 57.0),
+        ("strides", (True, 2)),
         ("n_filters", ()),
         ("n_filters", (0, 64)),
         ("kernel_sizes", (5,)),
