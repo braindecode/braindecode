@@ -904,6 +904,7 @@ models_mandatory_parameters: list[
         # 5 patches; test_foundation_models runs the pretraining 19 x 6000 geometry
         {"n_chans": 19, "n_times": 1000},
     ),
+    ("CDCN", ["n_chans", "n_outputs", "n_times"], {"n_chans": 62, "n_times": 5}),
     ("DGCNN", ["n_chans", "n_outputs", "n_times", "chs_info"], None),
     ("GCNsNet", ["n_chans", "n_outputs", "n_times"], None),
     ("BrainOmni", ["chs_info", "n_outputs", "n_times", "sfreq"], None),
