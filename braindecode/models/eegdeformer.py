@@ -186,8 +186,8 @@ class EEGDeformer(EEGModuleMixin, nn.Module, license="mit"):
         ):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive, got {value}.")
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        if not 0 <= drop_prob < 1:
+            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         # The stem and each stage pool once.
         self._min_n_times = pool_size ** (depth + 1)
         self._check_declared_n_times()

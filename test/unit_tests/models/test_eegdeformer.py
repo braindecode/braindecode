@@ -80,6 +80,7 @@ def test_eegdeformer_silent_filter():
         ("norm_eps", 0),
         ("log_eps", 0),
         ("drop_prob", -0.1),
+        ("drop_prob", 1.0),
         ("drop_prob", 1.1),
         ("n_times", 31),
     ],
