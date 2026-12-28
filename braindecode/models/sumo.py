@@ -67,6 +67,36 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
     event matching is performed. Single-trial batches use running batch
     normalization statistics to support one-sample bottlenecks.
 
+    .. rubric:: Long recordings
+
+    Independent windows restart pooling and smooth against zeros at each
+    cut. For the default model at 100 Hz, use 20 s chunks with 4 s of
+    context on each side where available. Both lengths are multiples of
+    the pooling factor. Given a trained ``model`` and preprocessed input
+    ``x`` of shape ``(batch, 1, time)``, reflect the ends once, retain each
+    chunk's center and smooth after removing the padding. Repeat
+    separately for each uninterrupted recording.
+
+    .. code-block:: python
+
+        import torch
+
+        model.eval()
+        step, context = 2000, 400
+        n = x.size(-1)
+        extra = -n % model.factor
+        left = extra // 2
+        padded = torch.nn.functional.pad(x, (left, extra - left), mode="reflect")
+        chunks = []
+        with torch.inference_mode():
+            for start in range(0, padded.size(-1), step):
+                lo = max(0, start - context)
+                window = padded[..., lo : start + step + context]
+                dense = model(window, smooth=False)
+                offset = start - lo
+                chunks.append(dense[..., offset : offset + step])
+            scores = model.smoothing(torch.cat(chunks, dim=-1)[..., left : left + n])
+
     .. rubric:: Pretrained Weights
 
     This class initializes random parameters. The authors' trained
