@@ -1194,6 +1194,10 @@ def create_windows_from_target_channels(
     last_target_only: bool = True,
     verbose: bool | str | int | None = "error",
 ) -> BaseConcatDataset[EEGWindowsDataset]:
+    # Every window ends at a target, so there is no size to infer from None.
+    if window_size_samples is None:
+        raise ValueError("window_size_samples must be an int, got None.")
+    _check_windowing_arguments(0, 0, window_size_samples, window_size_samples)
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(
             ds,

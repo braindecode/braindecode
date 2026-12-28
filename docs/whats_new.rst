@@ -1231,6 +1231,10 @@ Code health
 Bugs
 ====
 
+- :func:`braindecode.preprocessing.create_windows_from_target_channels` raises a ``ValueError`` for a ``window_size_samples`` that is
+  missing, not an int or below 1. It raised unrelated errors, some only when a window was read, and took ``True`` as 1 sample
+  (by `Sinhal Joshi`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
