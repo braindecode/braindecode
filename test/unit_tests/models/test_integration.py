@@ -241,6 +241,9 @@ def test_model_integration_full(model_name, required_params, signal_params):
         pytest.skip(f"Skipping {model_name} as not meant for classification")
 
     epo, y = get_epochs_y(signal_params, n_epochs=10)
+    if model_name in {"CoReSleep", "LSeqSleepNet", "SeqSleepNet", "SleepTransformer"}:
+        # One stage label per 30-second epoch at 100 Hz.
+        y = (y[:, None] + np.arange(len(epo.times) // 3000)) % 2
 
     LEARNING_RATE = 0.0625 * 0.01
     BATCH_SIZE = 2
@@ -268,6 +271,8 @@ def test_model_integration_full(model_name, required_params, signal_params):
     )
 
     clf.fit(X=epo, y=y)
+    if y.ndim == 2:
+        assert clf.predict(epo).shape == y.shape
     last_layers_name = list(clf.module_.named_children())[-2:]
 
     assert len([name for name, _ in last_layers_name if name == "final_layer"]) > 0

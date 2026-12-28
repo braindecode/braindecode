@@ -34,10 +34,6 @@ non_classification_models = [
     "SleepFMStager",
     # Emits one prediction per sleep epoch (batch, n_outputs, n_epochs).
     "CareSleepNet",
-    "LSeqSleepNet",
-    "SeqSleepNet",
-    "SleepTransformer",
-    "CoReSleep",
     # Emits a (batch, T_out, vocab) sequence for CTC, not class logits.
     "MetaNeuromotorHand",
     "EMG2QwertyNet",
