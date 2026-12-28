@@ -922,6 +922,20 @@ models_mandatory_parameters: list[
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
     ("LISA", ["chs_info", "n_outputs"], None),
     (
+        "NSP",
+        ["n_chans", "n_outputs"],
+        # 2 of the 8 blocks (42.0M -> 10.6M parameters); the pretraining montage.
+        lambda: {
+            "chs_info": [
+                {"ch_name": name, "kind": "eeg"}
+                for name in _get_model_class("NSP")._channel_target
+            ],
+            "n_times": 400,
+            "sfreq": 200.0,
+            "num_layers": 2,
+        },
+    ),
+    (
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         # 10 s at the released 50 Hz (42 tokens); 2 of the 8 released blocks.

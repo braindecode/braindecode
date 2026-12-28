@@ -1124,6 +1124,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "MVPFormer": "Constraints violated (time)",
     "NeuroPose": "Constraints violated (time)",
     "NeuroRVQTokenizer": "Could not guard on data-dependent expression zuf0",
+    "NSP": "Constraints violated (time)",
     "Pratibha2": "Constraints violated (time)",
     "SAMBA": "Constraints violated (time)",
     "SeizureTransformer": "Constraints violated (time)",

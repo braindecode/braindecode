@@ -114,6 +114,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("neuropose", "_ResBlock"),
     ("neuropose", "_DecoderBlock"),
     ("neurorvq_tokenizer", "_ResidualVectorQuantizer"),
+    ("nsp", "_CSTBlock"),  # attention over space, then over time, in one block
     ("patchedtransformer", "_LayerNorm"),
     ("patchedtransformer", "_MHSA"),
     ("patchedtransformer", "_FeedForward"),
