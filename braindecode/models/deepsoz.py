@@ -16,11 +16,19 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-secondary:`Recurrent`
 
-    .. versionadded:: 2.1
-
-    .. figure:: ../_static/model/deepsoz_arch.svg
+    .. figure:: ../_static/model/deepsoz_arch.png
        :align: center
-       :alt: DeepSOZ Architecture
+       :alt: DeepSOZ architecture
+       :width: 1000px
+
+       Schematic of DeepSOZ: (left) channel positional encoding and
+       Transformer encoder over one-second channel tokens and a global token;
+       (top right) bidirectional LSTM over the global tokens for seizure
+       detection; (bottom right) attention-weighted pooling of channel tokens
+       for seizure onset zone (SOZ) localization. Reproduced from Fig. 1 of
+       [Shama2023]_ (© 2023 Springer Nature Switzerland AG).
+
+    .. versionadded:: 2.1
 
     DeepSOZ detects seizures second by second in multichannel scalp EEG and
     localizes their onset zone (SOZ) channel by channel [Shama2023]_.
