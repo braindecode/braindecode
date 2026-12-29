@@ -4,23 +4,32 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, OddInt, check_bounds
 from braindecode.models.base import EEGModuleMixin
 
 
 class CDCN(EEGModuleMixin, nn.Module, license="mit"):
-    """CDCN from Gao et al. (2021) [gao2021cdcn]_.
+    r"""CDCN from Gao et al. (2021) [gao2021cdcn]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This channel-fused dense convolutional network follows LibEER [libeercdcn]_.
     Pass one ordered feature vector per electrode. Set ``n_times`` to its
     length (five in LibEER). Keep the electrode order, feature order and
     scaling consistent across examples.
+
+    .. figure:: ../_static/model/cdcn_arch.png
+       :align: center
+       :alt: CDCN Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -95,20 +104,20 @@ class CDCN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        growth_rate: int = 12,
-        block_layers: tuple[int, int, int] = (6, 6, 6),
-        kernel_size: int = 3,
-        pool_size: int = 2,
-        dense_drop_prob: float = 0.5,
-        drop_prob: float = 0.5,
-        activation: type[nn.Module] = nn.ReLU,
+        growth_rate: PositiveInt = 12,
+        block_layers: tuple[PositiveInt, PositiveInt, PositiveInt] = (6, 6, 6),
+        kernel_size: OddInt = 3,
+        pool_size: PositiveInt = 2,
+        dense_drop_prob: Fraction = 0.5,
+        drop_prob: Fraction = 0.5,
+        activation: Annotated[type[nn.Module], Field()] = nn.ReLU,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -119,30 +128,7 @@ class CDCN(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if not isinstance(block_layers, (list, tuple)) or len(block_layers) != 3:
-            raise ValueError(f"block_layers={block_layers} must have three entries.")
-        for name, size in (
-            ("growth_rate", growth_rate),
-            ("pool_size", pool_size),
-            ("kernel_size", kernel_size),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("n_chans", self.n_chans),
-            *(("block_layers", n) for n in block_layers),
-        ):
-            if not isinstance(size, int) or isinstance(size, bool) or size < 1:
-                raise ValueError(f"{name}={size} must be a positive integer.")
-        if kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size={kernel_size} must be odd.")
-        if self.n_chans < pool_size:
-            raise ValueError(
-                f"n_chans={self.n_chans} must be at least pool_size={pool_size}."
-            )
-        for name, p in (("dense_drop_prob", dense_drop_prob), ("drop_prob", drop_prob)):
-            if not isinstance(p, (int, float)) or not 0 <= p < 1:
-                raise ValueError(f"{name}={p} must be in [0, 1).")
-        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
-            raise ValueError(f"activation={activation} must be an nn.Module class.")
+        check_bounds(pool_size=pool_size, n_chans=self.n_chans)
 
         self.on_non_divisible = "error"
         # First pool drops incomplete windows, second pads by pool_size - 1.

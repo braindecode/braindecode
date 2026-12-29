@@ -80,7 +80,7 @@ def test_cdcn_rejects_feature_mismatch(features):
 )
 def test_cdcn_invalid_config(name, value):
     message = (
-        "kernel_size=0 must be a positive integer"
+        r"invalid kernel_size=0.*greater than 0"
         if (name, value) == ("kernel_size", 0)
         else name
     )

@@ -159,3 +159,11 @@ LogPowerLayer = partial(
     clamp_range=(1e-4, 1e4),
     apply_log=True,
 )
+
+STAT_LAYERS = {
+    "VarLayer": VarLayer,
+    "StdLayer": StdLayer,
+    "LogVarLayer": LogVarLayer,
+    "MeanLayer": MeanLayer,
+    "MaxLayer": MaxLayer,
+}

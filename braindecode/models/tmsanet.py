@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import scaled_dot_product_attention
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_bounds
 from braindecode.modules import FeedForwardBlock
 
 
@@ -82,6 +84,8 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
         for improved motor imagery EEG signal processing. Biomedical Signal
         Processing and Control 102, 107189 (2025).
         https://doi.org/10.1016/j.bspc.2024.107189
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.weight
@@ -97,15 +101,15 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model-specific arguments
-        embed_dim: int = 19,
-        pool_size: int = 50,
-        pool_stride: int = 15,
-        num_heads: int = 4,
-        fc_ratio: int = 2,
-        depth: int = 1,
-        drop_prob: float = 0.5,
-        att_drop_prob: float = 0.5,
-        fc_drop_prob: float = 0.5,
+        embed_dim: PositiveInt = 19,
+        pool_size: PositiveInt = 50,
+        pool_stride: PositiveInt = 15,
+        num_heads: PositiveInt = 4,
+        fc_ratio: PositiveInt = 2,
+        depth: NonNegativeInt = 1,
+        drop_prob: Probability = 0.5,
+        att_drop_prob: Probability = 0.5,
+        fc_drop_prob: Probability = 0.5,
         activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__(
@@ -117,11 +121,7 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if embed_dim < num_heads:
-            # embed_dim // num_heads would be 0: an attention without inputs.
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be at least num_heads ({num_heads})."
-            )
+        check_bounds(num_heads=num_heads, embed_dim=embed_dim)
 
         self.add_channel_dim = Rearrange("b c t -> b 1 c t")
         # Two temporal kernels (31 and 15 samples) summed, then one spatial
@@ -152,18 +152,8 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
         )
         # The reference flattens (embed_dim, tokens), embedding-major.
         self.flatten = Rearrange("b n d -> b (d n)")
-        if self.n_times is None:
-            raise ValueError(
-                "TMSANet needs to know the input length: pass n_times "
-                "(or input_window_seconds and sfreq)."
-            )
+        check_bounds(pool_size=pool_size, n_times=self.n_times)
         n_tokens = (self.n_times - pool_size) // pool_stride + 1
-        if n_tokens < 1:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be at least pool_size ({pool_size}) "
-                f"so the average pooling keeps at least one temporal token "
-                f"(would keep {n_tokens})."
-            )
         self.final_layer = nn.Linear(embed_dim * n_tokens, self.n_outputs)
 
     def forward(self, x: Tensor) -> Tensor:

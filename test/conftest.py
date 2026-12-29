@@ -10,15 +10,6 @@ _MODEL_PARAM_ALIASES = {
 }
 
 
-def _known_model_names() -> frozenset[str]:
-    try:
-        from braindecode import models
-
-        return frozenset(models._LAZY) | frozenset(_MODEL_PARAM_ALIASES)
-    except Exception:
-        return frozenset(_MODEL_PARAM_ALIASES)
-
-
 def _extract_item_model_name(item, known_models: frozenset[str]) -> str | None:
     """Return canonical model class name if ``item`` is parametrized over a model."""
     callspec = getattr(item, "callspec", None)
@@ -39,17 +30,6 @@ def _extract_item_model_name(item, known_models: frozenset[str]) -> str | None:
         if cand is not None:
             return _MODEL_PARAM_ALIASES.get(cand, cand)
     return None
-
-
-def selected_models_set(config) -> frozenset[str] | None:
-    """Return selected model names (+ ``EEGNet`` canary) when ``--select-models`` is set."""
-    raw = config.getoption("--select-models", default="") or os.environ.get(
-        "BRAINDECODE_SELECT_MODELS", ""
-    )
-    names = {m.strip() for m in raw.split(",") if m.strip()}
-    if not names:
-        return None
-    return frozenset(names | {"EEGNet"})
 
 
 def pytest_collection_finish(session):
@@ -140,21 +120,88 @@ def pytest_addoption(parser):
     parser.addoption(
         "--select-models",
         action="store",
-        default="",
+        default=None,
         help=(
             "comma-separated model class names to select in parametrized model tests "
             "(always includes EEGNet as a baseline canary and enables "
             "test_model_compiled for the selected models)"
         ),
     )
+    parser.addoption(
+        "--model-shard",
+        action="store",
+        default=None,
+        help=(
+            "deterministic model bucket shard 'k/N' (0 <= k < N) partitioning "
+            "model-parametrized tests across N shards (unparametrized tests run "
+            "on shard 0 only)"
+        ),
+    )
+
+
+_SELECTED_MODELS = pytest.StashKey[tuple[frozenset[str], frozenset[str]]]()
+_MODEL_SHARD = pytest.StashKey[tuple[int, frozenset[str], frozenset[str]]]()
+
+
+def _known_model_names() -> set[str]:
+    from braindecode import models
+
+    return {
+        n
+        for n, m in models._LAZY.items()
+        if m not in {"util", "_onnx", "base"} and n != "TFMTokenizerOutput"
+    }
 
 
 def pytest_configure(config):
-    raw_opt = config.getoption("--select-models", default="")
-    if raw_opt:
-        selected = selected_models_set(config)
-        if selected is not None:
-            os.environ["BRAINDECODE_SELECT_MODELS"] = ",".join(sorted(selected))
+    opt = config.getoption("--select-models")
+    raw = opt if opt is not None else os.environ.get("BRAINDECODE_SELECT_MODELS", "")
+    shard_opt = config.getoption("--model-shard")
+    if shard_opt is not None and (opt is not None or raw):
+        raise pytest.UsageError("--model-shard cannot be combined with --select-models")
+
+    if shard_opt is not None:
+        parts = shard_opt.split("/")
+        if len(parts) != 2 or not all(p.isdigit() for p in parts):
+            raise pytest.UsageError(
+                f"--model-shard must have the form 'k/N', got {shard_opt!r}"
+            )
+        shard_idx, shard_total = int(parts[0]), int(parts[1])
+        if shard_total < 1 or not (0 <= shard_idx < shard_total):
+            raise pytest.UsageError(
+                f"--model-shard requires 0 <= k < N and N >= 1, got {shard_opt!r}"
+            )
+        known = _known_model_names()
+        shard_models = frozenset(
+            name
+            for i, name in enumerate(sorted(known))
+            if i % shard_total == shard_idx
+        )
+        config.stash[_MODEL_SHARD] = (
+            shard_idx,
+            shard_models,
+            frozenset(known | _MODEL_PARAM_ALIASES.keys()),
+        )
+        return
+
+    if opt is None and not raw:
+        return
+    src = "--select-models" if opt is not None else "BRAINDECODE_SELECT_MODELS"
+    names = {n.strip() for n in raw.split(",") if n.strip()}
+    if not names:
+        raise pytest.UsageError(f"{src} needs at least one model class name")
+    known = _known_model_names()
+    selected = {_MODEL_PARAM_ALIASES.get(n, n) for n in names}
+    if bad := selected - known:
+        raise pytest.UsageError(f"Unknown model(s) in {src}: {', '.join(sorted(bad))}")
+    selected.add("EEGNet")
+    config.stash[_SELECTED_MODELS] = (
+        frozenset(selected),
+        frozenset(known | _MODEL_PARAM_ALIASES.keys()),
+    )
+    mp = pytest.MonkeyPatch()
+    mp.setenv("BRAINDECODE_SELECT_MODELS", ",".join(sorted(selected)))
+    config.add_cleanup(mp.undo)
 
 
 def pytest_collection_modifyitems(config, items):
@@ -163,14 +210,26 @@ def pytest_collection_modifyitems(config, items):
     )
     run_network = config.getoption("--run-network")
     run_slow = config.getoption("--run-slow") or "slow" in config.option.markexpr
-    selected_models = selected_models_set(config)
-    known_models = _known_model_names() if selected_models is not None else frozenset()
+    selected_models, known_models = config.stash.get(
+        _SELECTED_MODELS, (None, frozenset())
+    )
+    model_shard = config.stash.get(_MODEL_SHARD, None)
 
     deselected = []
     for item in items:
         if selected_models is not None:
             item_model = _extract_item_model_name(item, known_models)
             if item_model is not None and item_model not in selected_models:
+                deselected.append(item)
+                continue
+        elif model_shard is not None:
+            shard_idx, shard_models, shard_known = model_shard
+            item_model = _extract_item_model_name(item, shard_known)
+            if item_model is not None:
+                if item_model not in shard_models:
+                    deselected.append(item)
+                    continue
+            elif shard_idx != 0:
                 deselected.append(item)
                 continue
         # Network tests, even slow ones (the Hub module), follow --run-network alone.
