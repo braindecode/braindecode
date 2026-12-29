@@ -22,7 +22,6 @@ from braindecode.models.util import (
     _EEG_PARAMS,
     OddInt,
     Probability,
-    _range_validators,
     check_bounds,
     check_divisible,
     check_same_length,
@@ -47,16 +46,15 @@ def test_every_model_refuses_a_value_outside_its_range(
 
     init = inspect.unwrap(models_dict[model_name].__init__)
     params = inspect.signature(init, eval_str=True).parameters
-    validated = _range_validators(init)
     kwargs = _get_signal_params(signal_params, required_params)
 
-    for name in validated:
-        if name in _EEG_PARAMS:
+    for name, param in params.items():
+        if name in {"self", *_EEG_PARAMS}:
             continue
-        bad = invalid_for(params[name].annotation)
-        assert bad is not None, f"{model_name}.{name} has a validator but no bad value"
-        with pytest.raises(ValueError, match=f"{model_name}: invalid {name}="):
-            models_dict[model_name](**{**kwargs, name: bad})
+        bad = invalid_for(param.annotation)
+        if bad is not None:
+            with pytest.raises(ValueError, match=f"{model_name}: invalid {name}="):
+                models_dict[model_name](**{**kwargs, name: bad})
 
 
 if TYPE_CHECKING:

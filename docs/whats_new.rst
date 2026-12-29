@@ -95,7 +95,7 @@ API and behavior changes
 
 - All models declare the range of their parameters in the annotations and raise a ``ValueError`` before building for a value outside it.
   Newly refused: negative counts, zero widths, probabilities outside [0, 1]; :class:`braindecode.models.FBCNet` and :class:`braindecode.models.FBMSNet`
-  no longer raise ``NotImplementedError`` for an unknown ``temporal_layer`` (by `Bruno Aristimunha`_).
+  no longer raise ``NotImplementedError`` for an unknown ``temporal_layer`` (:gh:`2052` by `Bruno Aristimunha`_).
 - Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
   and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
   that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

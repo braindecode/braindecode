@@ -44,12 +44,12 @@ from braindecode.functional.patches import pad_or_crop_to_patches, patch_count
 from braindecode.models import util as model_util
 from braindecode.models.util import (
     _EEG_PARAMS,
-    _check_ranges,
     _in_model_resample,
     _is_jsonable,
     _modalities,
     _numpy_scalars_to_python,
     build_model_config,
+    check_ranges,
     resolve_config_type,
     resolve_type_kwargs,
     track_model_init_kwargs,
@@ -700,7 +700,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
     ) -> None:
-        _check_ranges(EEGModuleMixin.__init__, locals(), type(self).__name__)
+        check_ranges(EEGModuleMixin.__init__, locals(), type(self).__name__)
         # Deserialize chs_info if it comes as a list of dicts (from Hub)
         if chs_info is not None and isinstance(chs_info, list):
             if len(chs_info) > 0 and isinstance(chs_info[0], dict):
