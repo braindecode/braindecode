@@ -33,7 +33,13 @@ def lazy_getattr(
         if submod == "":
             value = importlib.import_module(f".{name}", package_name)
         else:
-            value = getattr(importlib.import_module(f".{submod}", package_name), name)
+            mod = importlib.import_module(f".{submod}", package_name)
+            # Python's import machinery binds the submodule on the parent
+            # package; drop that shadow when a lazy export shares its name
+            # (e.g. braindecode.preprocessing.preprocess).
+            if submod in lazy and submod != name and globals_dict.get(submod) is mod:
+                del globals_dict[submod]
+            value = getattr(mod, name)
     elif name in lazy.values():
         value = importlib.import_module(f".{name}", package_name)
     else:

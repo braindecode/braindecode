@@ -1308,8 +1308,9 @@ def _create_windows_from_target_channels(
 def _check_short_trials(durations, size, accepted_bads_ratio):
     """Mask of the trials shorter than ``size``; raise if there are too many."""
     bads_mask = size > durations
-    if sum(bads_mask) > accepted_bads_ratio * len(durations):
-        current_ratio = sum(bads_mask) / len(durations)
+    n_bads = int(bads_mask.sum())
+    if n_bads > accepted_bads_ratio * len(durations):
+        current_ratio = n_bads / len(durations)
         raise ValueError(
             f"Window size {size} exceeds trial duration "
             f"({durations.min()}) for too many trials "
@@ -1560,7 +1561,4 @@ def _check_and_set_fixed_length_window_arguments(
 
 
 def _get_windowing_kwargs(windowing_func_locals):
-    input_kwargs = windowing_func_locals
-    input_kwargs.pop("ds")
-    windowing_kwargs = {k: v for k, v in input_kwargs.items()}
-    return windowing_kwargs
+    return {k: v for k, v in windowing_func_locals.items() if k != "ds"}
