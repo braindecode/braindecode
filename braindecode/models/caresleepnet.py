@@ -13,9 +13,18 @@ from functools import partial
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import (
+    OddInt,
+    Probability,
+    Sizes,
+    check_bounds,
+    check_divisible,
+    check_same_length,
+)
 from braindecode.modules import LearnedPositionalEncoding, TimmMlp
 
 
@@ -185,23 +194,24 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model parameters.
-        n_epochs: int = 20,
-        n_eog_chans: int = 2,
-        n_heads: int = 8,
-        encoder_widths: Sequence[int] = (64, 128, 256, 512),
-        encoder_kernel_sizes: Sequence[int] = (49, 9, 9, 9),
-        encoder_strides: Sequence[int] = (12, 1, 1, 1),
-        encoder_pool_kernel_sizes: Sequence[int] = (9, 2, 2, 2),
-        encoder_pool_strides: Sequence[int] = (2, 2, 2, 2),
-        msd_dilations: Sequence[int] = (1, 2, 4),
-        transformer_n_heads: int = 8,
-        transformer_mlp_ratio: float = 4.0,
-        drop_prob: float = 0.1,
+        n_epochs: PositiveInt = 20,
+        n_eog_chans: PositiveInt = 2,
+        n_heads: PositiveInt = 8,
+        encoder_widths: Sizes = (64, 128, 256, 512),
+        # odd: the dilated branches then keep the length of the shortcut
+        encoder_kernel_sizes: Sequence[OddInt] = (49, 9, 9, 9),
+        encoder_strides: Sizes = (12, 1, 1, 1),
+        encoder_pool_kernel_sizes: Sizes = (9, 2, 2, 2),
+        encoder_pool_strides: Sizes = (2, 2, 2, 2),
+        msd_dilations: Sequence[PositiveInt] = (1, 2, 4),
+        transformer_n_heads: PositiveInt = 8,
+        transformer_mlp_ratio: PositiveFloat = 4.0,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
-        norm_eps: float = 1e-6,
-        transformer_norm_eps: float = 1e-12,
-        init_std: float = 0.02,
-        bias_init_std: float = 1e-6,
+        norm_eps: NonNegativeFloat = 1e-6,
+        transformer_norm_eps: NonNegativeFloat = 1e-12,
+        init_std: NonNegativeFloat = 0.02,
+        bias_init_std: NonNegativeFloat = 1e-6,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -213,49 +223,22 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if not 0 < n_eog_chans < self.n_chans:
-            raise ValueError(
-                f"n_eog_chans must be between 1 and n_chans - 1 = {self.n_chans - 1}, "
-                f"got {n_eog_chans}."
-            )
-        if n_epochs < 1:
-            raise ValueError(f"n_epochs must be at least 1, got {n_epochs}.")
-        if self.n_times % n_epochs:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be a positive multiple of n_epochs ({n_epochs})."
-            )
+        check_bounds(n_eog_chans=n_eog_chans, n_chans=self.n_chans, strict=True)
+        check_divisible(n_times=self.n_times, n_epochs=n_epochs)
         # The tuples of the epoch encoder have one entry per stage.
-        stage_tuples = (
-            encoder_widths,
-            encoder_kernel_sizes,
-            encoder_strides,
-            encoder_pool_kernel_sizes,
-            encoder_pool_strides,
+        check_same_length(
+            encoder_widths=encoder_widths,
+            encoder_kernel_sizes=encoder_kernel_sizes,
+            encoder_strides=encoder_strides,
+            encoder_pool_kernel_sizes=encoder_pool_kernel_sizes,
+            encoder_pool_strides=encoder_pool_strides,
         )
-        if len({len(stage) for stage in stage_tuples}) != 1:
-            raise ValueError(
-                "encoder_widths, encoder_kernel_sizes, encoder_strides, "
-                "encoder_pool_kernel_sizes and encoder_pool_strides must have one "
-                f"entry per stage, got lengths {[len(stage) for stage in stage_tuples]}."
-            )
-        if any(kernel_size % 2 == 0 for kernel_size in encoder_kernel_sizes):
-            raise ValueError(
-                f"encoder_kernel_sizes must be odd, got {tuple(encoder_kernel_sizes)}: "
-                "an even kernel leaves the dilated branches shorter than the shortcut."
-            )
-        if not encoder_widths:
-            raise ValueError("The epoch encoder needs at least one stage.")
-        if n_heads < 1 or encoder_widths[-1] % n_heads:
-            raise ValueError(
-                f"n_heads ({n_heads}) must divide encoder_widths[-1] "
-                f"({encoder_widths[-1]})."
-            )
-        if transformer_n_heads < 1 or any(
-            width % transformer_n_heads for width in encoder_widths[1:]
-        ):
-            raise ValueError(
-                f"transformer_n_heads ({transformer_n_heads}) must divide every "
-                f"entry of encoder_widths[1:], got {tuple(encoder_widths[1:])}."
+        check_divisible(
+            **{"encoder_widths[-1]": encoder_widths[-1], "n_heads": n_heads}
+        )
+        for width in encoder_widths[1:]:
+            check_divisible(
+                encoder_width=width, transformer_n_heads=transformer_n_heads
             )
         # Shortest epoch the epoch encoder accepts: walk its stages backwards from
         # one time step. A layer that gives n steps needs, at its input,
@@ -275,12 +258,10 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
                 - 2 * pool_padding
             )
             min_epoch_samples = (min_epoch_samples - 1) * stride + 1
-        if self.n_times // n_epochs < min_epoch_samples:
-            raise ValueError(
-                f"Each sleep epoch must have at least {min_epoch_samples} samples "
-                "for the epoch encoder, got n_times // n_epochs = "
-                f"{self.n_times // n_epochs}."
-            )
+        check_bounds(
+            min_epoch_samples=min_epoch_samples,
+            epoch_samples=self.n_times // n_epochs,
+        )
         self.n_epochs = n_epochs
         self.n_eog_chans = n_eog_chans
         self._n_times_step = n_epochs
@@ -369,14 +350,6 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
             nn.init.xavier_uniform_(linear.weight)
             nn.init.normal_(linear.bias, std=self.bias_init_std)
         nn.init.normal_(self.positional_encoding.encoding, std=self.init_std)
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the per-epoch classifier for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        old = self.final_layer
-        self.final_layer = nn.Linear(old.in_features, n_outputs).to(
-            device=old.weight.device, dtype=old.weight.dtype
-        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Predict a sleep stage for each epoch of a sequence.

@@ -10,9 +10,11 @@ import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import check_bounds
 from braindecode.modules import (
     FilterBankLayer,
     LogVarLayer,
@@ -101,6 +103,8 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
         Rehabilitation Engineering.
     .. [lightconvnetcode] Link to source-code:
         https://github.com/Ma-Xinzhi/LightConvNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: attn_conv.weight is sized by n_times // win_len
@@ -116,12 +120,12 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # models parameters
-        n_bands: int = 9,
-        n_filters_spat: int = 32,
-        n_dim: int = 3,
-        stride_factor: Optional[int] = None,
-        win_len: int = 250,
-        heads: int = 8,
+        n_bands: PositiveInt | list[tuple[float, float]] | None = 9,
+        n_filters_spat: PositiveInt = 32,
+        n_dim: PositiveInt = 3,
+        stride_factor: PositiveInt | None = None,
+        win_len: PositiveInt = 250,
+        heads: PositiveInt = 8,
         weight_softmax: bool = True,
         bias: bool = False,
         activation: type[nn.Module] = nn.ELU,
@@ -159,12 +163,7 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
         self.filter_parameters = filter_parameters or {}
 
         # Checkers
-        if self.n_times < self.win_len:
-            raise ValueError(
-                f"Time dimension ({self.n_times}) is shorter than win_len "
-                f"({self.win_len}), so the model cannot build a single "
-                f"temporal window. Pass a longer input or lower `win_len`."
-            )
+        check_bounds(win_len=self.win_len, n_times=self.n_times)
 
         self.n_times_truncated = self.n_times
         if self.n_times % self.win_len != 0:
@@ -305,10 +304,10 @@ class _LightweightConv1d(nn.Module):
         self.heads = heads
         self.padding = padding
         self.weight_softmax = weight_softmax
-        self.weight = nn.Parameter(torch.Tensor(heads, 1, kernel_size))
+        self.weight = nn.Parameter(torch.empty(heads, 1, kernel_size))
 
         if bias:
-            self.bias = nn.Parameter(torch.Tensor(input_size))
+            self.bias = nn.Parameter(torch.empty(input_size))
         else:
             self.bias = None
 

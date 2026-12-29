@@ -46,8 +46,20 @@ def test_all_summary_csv_models_produce_150_to_190_char_descriptions():
         assert desc.startswith(f"{name} is an open-source PyTorch ")
         assert "Braindecode" in desc
         assert "Examples using" not in desc
-        assert f"{row['Sampling Frequency (Hz)']} Hz" in desc
+        rate = row["Sampling Frequency (Hz)"]
+        if rate == "precomputed":
+            assert "precomputed features" in desc
+            assert "precomputed Hz" not in desc
+        else:
+            assert f"{rate} Hz" in desc
         assert model_seo.format_params(row["#Parameters"]) in desc
+
+
+def test_description_for_precomputed_features():
+    row = {"Model": "CCNN", "Sampling Frequency (Hz)": "precomputed"}
+    desc = model_seo.build_model_description(row)
+    assert "precomputed features" in desc
+    assert "precomputed Hz" not in desc
 
 
 def test_upsert_meta_tag_replaces_both_attribute_orders_without_duplicates():
