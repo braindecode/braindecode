@@ -365,7 +365,6 @@ class VEMG2Pose(
         ``n_outputs`` also rebuilds the recurrent stack; its weights are
         re-initialised.
         """
-        self._set_n_outputs(n_outputs)
         old = self.final_layer
         device, dtype = old.weight.device, old.weight.dtype
         self.final_layer = nn.Linear(

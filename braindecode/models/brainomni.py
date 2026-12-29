@@ -537,7 +537,6 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head for ``n_outputs`` classes."""
-        self._set_n_outputs(n_outputs)
         reference = next(self.parameters())
         self.final_layer = self._make_head(n_outputs)
         self.final_layer.to(device=reference.device, dtype=reference.dtype)

@@ -550,7 +550,6 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         if isinstance(self.final_layer, nn.Sequential) and isinstance(
             self.final_layer[0], nn.Linear
         ):
-            self._set_n_outputs(n_outputs)
             self.final_layer[-1] = nn.Linear(
                 self.final_layer[-1].in_features, n_outputs
             )

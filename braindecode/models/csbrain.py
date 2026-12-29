@@ -487,7 +487,6 @@ class CSBrain(EEGModuleMixin, nn.Module):
         )
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer = self._make_task_head()
 
     def _init_parameters(self):
