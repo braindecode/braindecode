@@ -94,6 +94,8 @@ def _input_chans_and_times(
         layout = getattr(model, "_four_d_layout", None)
         if layout == "b1ct" and x.shape[1] == 1:
             return x.shape[2], x.shape[3], True
+        if layout == "bect":
+            return x.shape[2], x.shape[3], True
         if layout == "bsct":
             return x.shape[2], x.shape[1] * x.shape[3], False
         if x.shape[3] == 1 and _uses_ensure4d(model):
