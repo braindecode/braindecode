@@ -5,11 +5,13 @@
 
 from __future__ import annotations
 
-import math
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_bounds, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import resolve_channel_indices
 from braindecode.modules import (
@@ -24,13 +26,18 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This implementation of LibEER's DEAP classifier [libeerhslt]_ expects
     one feature vector per electrode. Pass all 32 DEAP electrode names in
     ``chs_info``, in the same order as the input rows. Matching ignores case.
     Each of nine transformers sees a different scalp region. A final
     transformer combines the regions to predict emotion.
+
+    .. figure:: ../_static/model/hslt_arch.png
+        :align: center
+        :alt: HSLT Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -121,25 +128,25 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        electrode_dim: int = 8,
-        region_dim: int = 16,
-        electrode_depth: int = 2,
-        region_depth: int = 2,
-        region_tokens: int = 4,
-        attention_dim: int = 64,
-        n_heads: int = 16,
-        mlp_expansion: int = 4,
-        region_drop_prob: float = 0.1,
-        drop_prob: float = 0.4,
+        electrode_dim: PositiveInt = 8,
+        region_dim: Annotated[int, Field(ge=2)] = 16,
+        electrode_depth: PositiveInt = 2,
+        region_depth: PositiveInt = 2,
+        region_tokens: PositiveInt = 4,
+        attention_dim: PositiveInt = 64,
+        n_heads: PositiveInt = 16,
+        mlp_expansion: PositiveInt = 4,
+        region_drop_prob: Probability = 0.1,
+        drop_prob: Probability = 0.4,
         activation: type[nn.Module] = nn.GELU,
-        norm_eps: float = 1e-6,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-6,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -156,33 +163,8 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(
                 f"chs_info must contain each of the {len(names)} DEAP electrodes exactly once, got {[ch.get('ch_name') for ch in self.chs_info]}."
             )
-        for name, size in (
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("electrode_dim", electrode_dim),
-            ("electrode_depth", electrode_depth),
-            ("region_depth", region_depth),
-            ("region_tokens", region_tokens),
-            ("attention_dim", attention_dim),
-            ("n_heads", n_heads),
-            ("mlp_expansion", mlp_expansion),
-        ):
-            if not isinstance(size, int) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
-        if not isinstance(region_dim, int) or region_dim < 2:
-            raise ValueError(f"region_dim must be an integer >= 2, got {region_dim}.")
-        if attention_dim % n_heads:
-            raise ValueError(
-                f"attention_dim={attention_dim} must be divisible by n_heads={n_heads}."
-            )
-        for name, value in (
-            ("region_drop_prob", region_drop_prob),
-            ("drop_prob", drop_prob),
-        ):
-            if not 0 <= value <= 1:
-                raise ValueError(f"{name} must be in [0, 1], got {value}.")
-        if not math.isfinite(norm_eps) or norm_eps <= 0:
-            raise ValueError(f"norm_eps must be finite and positive, got {norm_eps}.")
+        check_bounds(min_times=1, n_times=self.n_times)
+        check_divisible(attention_dim=attention_dim, n_heads=n_heads)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."

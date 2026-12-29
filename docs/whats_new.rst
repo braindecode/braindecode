@@ -64,7 +64,6 @@ Enhancements
   across a missing interval.
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
-- Add :class:`braindecode.models.HSLT` for emotion classification from band features on the 32 DEAP electrodes.
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
   :func:`braindecode.preprocessing.create_windows_from_events` infers no longer numbers ``BAD`` and ``EDGE`` annotations, so
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
@@ -73,6 +72,7 @@ Enhancements
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add :class:`braindecode.models.HSLT` for emotion classification from band features on the 32 DEAP electrodes (:gh:`2003` by `Bruno Aristimunha`_).
 - Add type annotations to :class:`braindecode.EEGClassifier`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
