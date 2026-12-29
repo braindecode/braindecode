@@ -35,6 +35,10 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     .. versionadded:: 2.2
 
+    .. figure:: ../_static/model/eegx_arch.svg
+       :align: center
+       :alt: EEGX Architecture
+
     The downstream hybrid encoder and classifier from the NeurIPS 2026 EEG-X
     architecture (``eegx_hybrid_v2``, default ``d8w64``) [eegx]_ [eegx_v2]_.
     Inputs are expected at 128 Hz after a 0.5–45 Hz zero-phase Hamming FIR

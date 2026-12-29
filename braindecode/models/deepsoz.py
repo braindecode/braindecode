@@ -18,6 +18,10 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
 
     .. versionadded:: 2.1
 
+    .. figure:: ../_static/model/deepsoz_arch.svg
+       :align: center
+       :alt: DeepSOZ Architecture
+
     DeepSOZ detects seizures second by second in multichannel scalp EEG and
     localizes their onset zone (SOZ) channel by channel [Shama2023]_.
     DeepSOZ-HEM [Niranjan2025]_, the same network retrained with hard example

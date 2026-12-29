@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 270" width="880" height="270" role="img" aria-labelledby="title desc">
+  <title id="title">ResBiLSTM residual 1D CNN and bidirectional LSTM architecture</title>
+  <desc id="desc">Multichannel EEG passes through three 1D residual blocks with strides 2, 1, and 2 (widths 128, 128, 256), transposes to (B, T/4, 256), feeds a bidirectional LSTM (hidden size 64 per direction), concatenates the final forward and backward hidden states (B, 128), and predicts class logits via two fully connected layers.</desc>
+  <style>
+    text { font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #18344c }
+    .h { font-size: 18px; font-weight: 650 }
+    .sub { font-size: 12.5px; fill: #415971 }
+    .b { font-weight: 650 }
+    .w { fill: #fff }
+    .m { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #415971 }
+    .mw { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e6f2fb }
+    .edge { stroke: #62788b; stroke-width: 2; fill: none; marker-end: url(#arr) }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#62788b" d="M0 0 10 5 0 10Z"/></marker>
+  </defs>
+  <rect x="1" y="1" width="878" height="268" rx="16" fill="#f8fafc" stroke="#d8e3ec"/>
+  <text x="28" y="34" class="h">ResBiLSTM Architecture</text>
+  <text x="852" y="34" text-anchor="end" class="sub">3× 1D Residual Blocks + Bidirectional LSTM + 2-layer FC head</text>
+
+  <rect x="28" y="76" width="118" height="106" rx="10" fill="#fff" stroke="#cddbe6"/>
+  <text x="87" y="114" text-anchor="middle" class="b">EEG Window</text>
+  <text x="87" y="138" text-anchor="middle" class="m">(B, C, T)</text>
+
+  <path class="edge" d="M146 129H174"/>
+
+  <!-- 3 Residual blocks -->
+  <rect x="178" y="64" width="248" height="130" rx="12" fill="#d8ebfc" stroke="#1466a6"/>
+  <text x="302" y="86" text-anchor="middle" class="b">3× 1D Residual Blocks (blocks)</text>
+  <rect x="190" y="96" width="70" height="58" rx="6" fill="#fff" stroke="#1466a6"/>
+  <text x="225" y="118" text-anchor="middle" class="b">Res 1</text>
+  <text x="225" y="136" text-anchor="middle" class="m">128, s=2</text>
+  <rect x="267" y="96" width="70" height="58" rx="6" fill="#fff" stroke="#1466a6"/>
+  <text x="302" y="118" text-anchor="middle" class="b">Res 2</text>
+  <text x="302" y="136" text-anchor="middle" class="m">128, s=1</text>
+  <rect x="344" y="96" width="70" height="58" rx="6" fill="#fff" stroke="#1466a6"/>
+  <text x="379" y="118" text-anchor="middle" class="b">Res 3</text>
+  <text x="379" y="136" text-anchor="middle" class="m">256, s=2</text>
+  <text x="302" y="179" text-anchor="middle" class="m">(B, 256, T/4) → (B, T/4, 256)</text>
+
+  <path class="edge" d="M426 129H456"/>
+
+  <!-- BiLSTM -->
+  <rect x="460" y="76" width="186" height="106" rx="10" fill="#18344c"/>
+  <text x="553" y="106" text-anchor="middle" class="w b">Bidirectional LSTM</text>
+  <text x="553" y="128" text-anchor="middle" class="mw">hidden = 64 × 2 dirs</text>
+  <text x="553" y="148" text-anchor="middle" class="mw">concat last hidden</text>
+  <text x="553" y="168" text-anchor="middle" class="mw">(B, 128)</text>
+
+  <path class="edge" d="M646 129H678"/>
+
+  <!-- final_layer -->
+  <rect x="682" y="76" width="170" height="106" rx="10" fill="#a2550e"/>
+  <text x="767" y="106" text-anchor="middle" class="w b">final_layer</text>
+  <text x="767" y="128" text-anchor="middle" class="mw">Drop → FC1(128) + ReLU</text>
+  <text x="767" y="148" text-anchor="middle" class="mw">Drop → FC2</text>
+  <text x="767" y="168" text-anchor="middle" class="mw">(B, n_outputs)</text>
+
+  <text x="440" y="238" text-anchor="middle" class="sub">Default M5 configuration: widths (128, 128, 256), kernel_size=5, n_rnn_cells=64, n_fc=128</text>
+</svg>

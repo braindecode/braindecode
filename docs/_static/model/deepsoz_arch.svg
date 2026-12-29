@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">DeepSOZ seizure detection and onset-zone localization architecture</title>
+  <desc id="desc">Multichannel EEG is segmented into one-second patches with learned channel embeddings and a global token per second. A per-second Transformer encoder produces global tokens for a bidirectional LSTM and per-second seizure head, while channel tokens optionally feed the SOZ head weighted by seizure logits.</desc>
+  <style>
+    text { font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #18344c }
+    .h { font-size: 18px; font-weight: 650 }
+    .sub { font-size: 12.5px; fill: #415971 }
+    .b { font-weight: 650 }
+    .w { fill: #fff }
+    .m { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #415971 }
+    .mw { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e6f2fb }
+    .edge { stroke: #62788b; stroke-width: 2; fill: none; marker-end: url(#arr) }
+    .dash { stroke: #754c9c; stroke-width: 2; stroke-dasharray: 5 4; fill: none; marker-end: url(#arrp) }
+  </style>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#62788b" d="M0 0 10 5 0 10Z"/></marker>
+    <marker id="arrp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#754c9c" d="M0 0 10 5 0 10Z"/></marker>
+  </defs>
+  <rect x="1" y="1" width="878" height="338" rx="16" fill="#f8fafc" stroke="#d8e3ec"/>
+  <text x="28" y="34" class="h">DeepSOZ Architecture</text>
+  <text x="852" y="34" text-anchor="end" class="sub">Per-second channel Transformer + temporal BiLSTM + optional SOZ pooling</text>
+
+  <!-- Left: Input -> 1s Patches + Ch Embed -> Transformer Encoder -->
+  <rect x="28" y="96" width="128" height="92" rx="10" fill="#fff" stroke="#cddbe6"/>
+  <text x="92" y="128" text-anchor="middle" class="b">Scalp EEG</text>
+  <text x="92" y="150" text-anchor="middle" class="m">(B, C, T)</text>
+  <text x="92" y="170" text-anchor="middle" class="sub">1 s patches</text>
+
+  <path class="edge" d="M156 142H188"/>
+
+  <rect x="192" y="88" width="178" height="108" rx="10" fill="#d8ebfc" stroke="#1466a6"/>
+  <text x="281" y="114" text-anchor="middle" class="b">Patch + Channel Embed</text>
+  <text x="281" y="136" text-anchor="middle" class="sub">+ learned global token</text>
+  <text x="281" y="158" text-anchor="middle" class="m">(B, P, C+1, L)</text>
+  <text x="281" y="178" text-anchor="middle" class="sub">P = n_patches</text>
+
+  <path class="edge" d="M370 142H402"/>
+
+  <rect x="406" y="88" width="160" height="108" rx="10" fill="#18344c"/>
+  <text x="486" y="118" text-anchor="middle" class="w b">Transformer</text>
+  <text x="486" y="138" text-anchor="middle" class="mw">per-second attention</text>
+  <text x="486" y="158" text-anchor="middle" class="mw">over C+1 tokens</text>
+  <text x="486" y="178" text-anchor="middle" class="mw">(B, P, C+1, L)</text>
+
+  <!-- Upper branch: Global tokens -> BiLSTM -> final_layer -->
+  <path class="edge" d="M566 118H596V96H614"/>
+  <rect x="618" y="58" width="106" height="78" rx="10" fill="#d0f0e9" stroke="#00756f"/>
+  <text x="671" y="84" text-anchor="middle" class="b">BiLSTM</text>
+  <text x="671" y="103" text-anchor="middle" class="sub">global tokens</text>
+  <text x="671" y="122" text-anchor="middle" class="m">(B, P, 2H)</text>
+
+  <path class="edge" d="M724 97H748"/>
+  <rect x="752" y="58" width="104" height="78" rx="10" fill="#a2550e"/>
+  <text x="804" y="84" text-anchor="middle" class="w b">final_layer</text>
+  <text x="804" y="104" text-anchor="middle" class="mw">(B, O, P)</text>
+  <text x="804" y="123" text-anchor="middle" class="mw">seizure/s</text>
+
+  <!-- Lower branch (optional return_soz=True): Channel tokens -> soz_layer -> weighted pool -->
+  <path class="dash" d="M566 168H596V242H614"/>
+  <rect x="618" y="200" width="238" height="92" rx="10" fill="#ebe1f6" stroke="#754c9c"/>
+  <text x="737" y="226" text-anchor="middle" class="b">SOZ Head (return_soz=True)</text>
+  <text x="737" y="246" text-anchor="middle" class="sub">soz_layer(channel tokens) → (B, P, C)</text>
+  <text x="737" y="266" text-anchor="middle" class="sub">softmax-weighted pool over P</text>
+  <text x="737" y="283" text-anchor="middle" class="m">onset-zone logits (B, C)</text>
+
+  <!-- Seizure weight arrow down to SOZ head -->
+  <path class="dash" d="M804 136V196"/>
+</svg>

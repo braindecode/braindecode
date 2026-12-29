@@ -28,6 +28,10 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.2
 
+    .. figure:: ../_static/model/atms_arch.svg
+       :align: center
+       :alt: ATMS Architecture
+
     ATM-S (Adaptive Thinking Mapper, subject-aware) encodes an EEG/MEG window
     into an embedding aligned with the CLIP image embedding of the seen image
     by contrastive learning. The embedding serves zero-shot classification and

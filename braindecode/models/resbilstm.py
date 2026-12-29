@@ -24,6 +24,10 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
 
     .. versionadded:: 2.2.0
 
+    .. figure:: ../_static/model/resbilstm_arch.svg
+       :align: center
+       :alt: ResBiLSTM Architecture
+
     Residual and bidirectional LSTM for epileptic seizure detection.
 
     ResBiLSTM detects epileptic seizures from single- or multi-channel EEG
