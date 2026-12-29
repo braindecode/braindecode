@@ -16,12 +16,13 @@ the LICENSE Of this file is APACHE-2.0.
 import math
 import warnings
 from functools import partial
-from typing import Any, Dict, Optional, Tuple, Type, Union
+from typing import Annotated, Any, Dict, Optional, Tuple, Type, Union
 
 import torch
 import torch.fft as fft
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt
 
 from braindecode.functional import (
     apply_rotary,
@@ -34,7 +35,7 @@ from braindecode.functional import (
 )
 from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
-from braindecode.models.util import chs_info_positions
+from braindecode.models.util import Probability, chs_info_positions
 from braindecode.modules import PreNormBlock, TimmMlp
 from braindecode.modules.blocks import PatchTokenizer
 
@@ -156,16 +157,16 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         chs_info: Optional[Any] = None,
         input_window_seconds: Optional[float] = None,
         # Model-specific parameters
-        patch_size: int = 40,
-        num_queries: int = 4,
-        embed_dim: int = 64,
-        depth: int = 8,
-        num_heads: int = 2,
-        mlp_ratio: float = 4.0,
+        patch_size: Annotated[int, Field(gt=0, multiple_of=4)] = 40,
+        num_queries: PositiveInt = 4,
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=16)] = 64,
+        depth: NonNegativeInt = 8,
+        num_heads: PositiveInt = 2,
+        mlp_ratio: PositiveFloat = 4.0,
         norm_layer: Type[nn.Module] = nn.LayerNorm,
-        drop_path: float = 0.0,
-        drop_prob_chan: float = 0.0,
-        attn_drop: float = 0.0,
+        drop_path: Probability = 0.0,
+        drop_prob_chan: Probability = 0.0,
+        attn_drop: Probability = 0.0,
         activation: Type[nn.Module] = nn.GELU,
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
@@ -196,14 +197,6 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # The temporal stem flattens four positions per output channel and
         # splits its embed_dim // 4 channels into four normalization groups.
-        if patch_size < 4 or patch_size % 4:
-            raise ValueError(
-                f"patch_size must be a positive multiple of 4, got {patch_size}."
-            )
-        if embed_dim < 16 or embed_dim % 16:
-            raise ValueError(
-                f"embed_dim must be a positive multiple of 16, got {embed_dim}."
-            )
 
         # Model parameters
         self.num_classes = self.n_outputs if self.n_outputs else 0

@@ -4,10 +4,12 @@
 # License: BSD-3
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 from torch.nn.utils.parametrize import register_parametrization
 
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 from braindecode.modules import (
     DepthwiseConv2d,
     Ensure4d,
@@ -22,7 +24,7 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegitnet.jpg
+    .. figure:: ../_static/model/eegitnet.jpg
         :align: center
         :alt: EEG-ITNet Architecture
 
@@ -93,14 +95,14 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model parameters
-        n_filters_time: int = 2,
-        kernel_length: int = 16,
-        pool_kernel: int = 4,
-        tcn_in_channel: int = 14,
-        tcn_kernel_size: int = 4,
-        tcn_padding: int = 3,
-        drop_prob: float = 0.4,
-        tcn_dilatation: int = 1,
+        n_filters_time: PositiveInt = 2,
+        kernel_length: PositiveInt = 16,
+        pool_kernel: PositiveInt = 4,
+        tcn_in_channel: PositiveInt = 14,
+        tcn_kernel_size: PositiveInt = 4,
+        tcn_padding: NonNegativeInt = 3,
+        drop_prob: Probability = 0.4,
+        tcn_dilatation: PositiveInt = 1,
         activation: type[nn.Module] = nn.ELU,
     ) -> None:
         super().__init__(

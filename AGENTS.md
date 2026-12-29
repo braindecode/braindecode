@@ -43,7 +43,7 @@ model (`<Model>` is the class name):
 
 ```
 pytest -rfEs test/unit_tests/models/ --select-models=<Model> -k "<Model> or completeness or summary_csv or categorization"
-pytest -rfEs test/unit_tests/models/test_model_contract.py --select-models=<Model> -k <Model>
+pytest -rfEs test/unit_tests/models/contracts/test_model_contract.py --select-models=<Model> -k <Model>
 pytest -rfEs test/unit_tests/models/test_pretrained_compat.py --select-models=<Model> -k "<Model> or covers_every or no_strategy"
 pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model>.py>
 ```
@@ -66,15 +66,19 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
   your PR, and its `reason` says why.
 - Two rule files take no model parameter, so no line above selects them, and the plan
   lists them only once you have committed. Before the first commit of a new model, run
-  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/test_model_rules.py`
+  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/contracts/test_model_rules.py`
   and `python -m braindecode.models._summary --check`.
+- Before pushing any PR that moves/renames test files, adds `@pytest.mark.parametrize`,
+  or deletes a private `_Block` class in `braindecode/models/`:
+  1. Run `pytest --collect-only -q test/` (caught by `test_all_test_internal_imports_resolve`).
+  2. Never use unseeded `torch.randn`/`np.random` inside `@pytest.mark.parametrize`
+     without deterministic `ids=` (breaks `pytest-xdist` collection).
+  3. Run `pytest test/unit_tests/models/test_base.py -k v2` to verify v2.0 whole-model
+     pickle compatibility.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
-  and the path. `--select-models` matches the class name exactly, because
-  `test/conftest.py` looks it up in a set. With `--select-models=LaBraM` for the class
-  `Labram`, the tests parametrized over the model are deselected, and the first gate still
-  exits 0 on the tests that are not. A non-zero count does not show that your model ran:
-  its test ids contain `[<Model>`, as in `[EEGNeX]` or `[EEGNeX-required_params31-None]`
-  (`--collect-only -q` lists them).
+  and the path. `--select-models` and `BRAINDECODE_SELECT_MODELS` require exact class
+  names (unknown names such as `LaBraM` for `Labram` fail with pytest exit code 4);
+  verify `--collect-only -q` lists `[<Model>`, as in `[EEGNeX]`.
 - `-k` also matches marker names. A bare substring of a marker, such as `filter` (which
   matches `filterwarnings`), selects hundreds of heavy tests: 807 instead of 225 over
   `test/unit_tests/`.
@@ -87,13 +91,14 @@ What the gates enforce:
 |---|---|
 | `class X(EEGModuleMixin, nn.Module)`, mixin first; the six signal parameters (`n_outputs`, `n_chans`, `chs_info`, `n_times`, `input_window_seconds`, `sfreq`) default to `None` and are passed to `super().__init__`; no `*args` | `test_base.py`, `test_config.py` |
 | The output layer is named `final_layer`, among the last two children | `test_integration.py` |
-| An `activation` parameter whose default is a class, and a `drop_prob` parameter, unless the model is on a skip list | `test_integration.py` |
+| An `activation` parameter whose default is a class, and a `drop_prob` parameter, unless the model is on a skip list; a docstring `.. figure::`/`.. image::` directive with verified local file under `docs/` | `test_integration.py` |
 | `(batch, n_chans, n_times) -> (batch, n_outputs)`; foundation models return `{"features", "cls_token"}` with `return_features=True`; `reset_head` works | `test_return_features.py`, `test_integration.py` |
 | One import line in the `if TYPE_CHECKING:` block of `braindecode/models/__init__.py`, which also gives `__all__`; a `models_mandatory_parameters` entry; a `summary.csv` row; a docstring badge for each category | `test_completeness__models_test_cases`, `test_all_models_in_summary_csv`, `test_model_has_categorization_badges` |
 | Constructor parameters are JSON-serializable or a `type`, such as an activation class; config and Hugging Face round trips reproduce the outputs | `test_config.py`, `test_huggingface.py` |
 | `torch.export`, TorchScript and `torch.compile` pass, unless the model is on a skip list | `test_integration.py` |
 | A model that changes `embed_dim` alone still builds and runs | `test_integration.py::test_if_models_with_embedding_parameter` |
 | Runtime, serialization, training, device, host-sync, accelerator-gap, reset-head, `ch_mask` and fewer-channel contracts; every `mapping` value is a distinct `state_dict` key | `test_model_contract.py` |
+| Public model class before `_`-prefixed helpers; `del` of signal params after `super().__init__`; no `get_output_shape()` dummy forward in `__init__` | `test_model_rules.py` |
 | A model whose source mentions released weights has an entry in `COMPAT` or `EXCLUDED` | `test_pretrained_compat.py::test_compat_covers_every_pretrained_model` |
 
 Never add a skip or an exemption to make a test pass while the model could meet the
@@ -133,7 +138,7 @@ was before #1101.
   Never run the network on a dummy tensor to find a size. A dummy forward you remove was
   also validating the configuration: replace that validation (section 4).
 - **Delete the six signal parameters** after `super().__init__` and read them through
-  `self.n_chans`, `self.n_times` and `self.n_outputs`. No test checks this.
+  `self.n_chans`, `self.n_times` and `self.n_outputs` (enforced by `test_model_rules.py`).
 - **Put the public model class first.** Private blocks, helpers and tables go below it,
   each table with a comment saying what it is and where it comes from.
 - **Reuse** torch, MNE, `braindecode.modules` and `braindecode.functional` instead of
@@ -187,13 +192,27 @@ Convert a whole file in a PR of its own.
 A configuration error raises a `ValueError` in `__init__`, before any `forward` runs. The
 message names the parameter, its value and the bound, and each error has a test.
 
+- **Ranges live in the annotation.** `embed_dim: PositiveInt = 64`,
+  `pooling: Literal["mean", "max"] = "mean"`, never an `if` in `__init__`. The types are
+  `PositiveInt`, `NonNegativeInt`, `PositiveFloat`, `NonNegativeFloat` from `pydantic`,
+  `Probability` ([0, 1]), `Fraction` ([0, 1)) and `OddInt` from `braindecode.models.util`,
+  and `Annotated[int, Field(gt=0, multiple_of=8)]` for the rest. The base class checks them
+  before `__init__` runs, and `test/unit_tests/models/contracts/test_parameter_ranges.py`
+  tests every model, so they need no test of their own.
+- **Catalog-wide contracts live in `test/unit_tests/models/contracts/`.** Every registered
+  model must also construct on `torch.device("meta")`, leave caller inputs (`chs_info`,
+  lists/dicts) unmutated in `__init__`, produce finite gradients on backward, and reuse
+  canonical primitives from `braindecode.modules` rather than redefining private copies.
+- **Relations stay in `__init__`:** `check_divisible(embed_dim=embed_dim,
+  num_heads=num_heads)`, `check_same_length(widths=widths, strides=strides)`,
+  `check_bounds(patch_size=patch_size, n_times=self.n_times)`, or an `if` for
+  a rule that needs the signal (`n_times`, `n_chans`).
 - **Removed guards.** A `raise`, a `check_*` call or a dummy forward that you delete may be
   the only validation of an input. Run master's triggering input on your branch: it must
   raise the same error class at construction, or the changelog says what changed.
 - **Added parameters.** Build once with the smallest invalid value of each parameter you
   add (0, an empty tuple, an even kernel, a non-divisor), and run `forward` if it builds.
-  A divisibility check also rejects non-positive values: `n_heads=0` must not become a
-  `ZeroDivisionError`.
+  A divisor is a `PositiveInt`: `n_heads=0` must not become a `ZeroDivisionError`.
 - **Same PR.** A guard that your change needs goes in your PR.
 - **Outside `braindecode/models`.** A public function or class validates its arguments the
   same way (the first head of #1735 looped forever on `max_event_duration <= 0`).
@@ -204,7 +223,9 @@ The class docstring is the model's documentation page. Shorten it without losing
 precision. There is no line-count target.
 
 - **Order:** a header line (`"<Name> from <Author> et al (<year>) [key]_."`, or the
-  `:footcite:` form if the file uses it), the badges, `.. versionadded::`, a short paragraph
+  `:footcite:` form if the file uses it), the badges, an architecture figure
+  (`.. figure:: ../_static/model/<name>_arch.png`, checked by
+  `test_model_has_figure_in_docstring`), `.. versionadded::`, a short paragraph
   on what the model is and where the implementation comes from, then the rubrics
   `Architecture Overview` (with a steps block giving each shape), `Macro Components` (each
   `Model.attr` with *Operations* and *Role*), `Temporal, Spatial, and Spectral Encoding`

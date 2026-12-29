@@ -86,14 +86,14 @@ UTIL_CORE_SYMBOLS = frozenset(
 # Universal model-registry test files that dynamically exercise registered models.
 CROSS_MODEL_TEST_FILES = frozenset(
     {
-        "test/unit_tests/models/test_integration.py",
-        "test/unit_tests/models/test_input_contract.py",
-        "test/unit_tests/models/test_model_contract.py",
+        "test/unit_tests/models/contracts/test_integration.py",
+        "test/unit_tests/models/contracts/test_input_contract.py",
+        "test/unit_tests/models/contracts/test_model_contract.py",
         "test/unit_tests/models/test_pretrained_compat.py",
         "test/unit_tests/models/test_config.py",
-        "test/unit_tests/models/test_model_init.py",
+        "test/unit_tests/models/contracts/test_model_init.py",
         "test/unit_tests/models/test_huggingface.py",
-        "test/unit_tests/models/test_return_features.py",
+        "test/unit_tests/models/contracts/test_return_features.py",
         "test/unit_tests/models/test_ssl_contract.py",
         "test/unit_tests/models/test_models.py",
         "test/unit_tests/models/test_model_categorization.py",
@@ -103,13 +103,23 @@ CROSS_MODEL_TEST_FILES = frozenset(
     }
 )
 
+# Heavy O(N_models) contract suites that can be partitioned across shards via
+# ``pytest --model-shard=k/N`` during multi-shard runs without ``--select-models``.
+MODEL_SHARDABLE_TEST_FILES = frozenset(
+    {
+        "test/unit_tests/models/contracts/test_integration.py",
+        "test/unit_tests/models/test_pretrained_compat.py",
+        "test/unit_tests/models/contracts/test_model_contract.py",
+    }
+)
+
 # Additional test files parametrized over subsets of models where editing test
 # function logic must disable --select-models so all parametrized cases run.
 PARAMETRIZED_MODEL_TEST_FILES = CROSS_MODEL_TEST_FILES | frozenset(
     {
         "test/unit_tests/models/test_foundation_models.py",
-        "test/unit_tests/models/test_ch_mask.py",
-        "test/unit_tests/models/test_on_non_divisible.py",
+        "test/unit_tests/models/contracts/test_ch_mask.py",
+        "test/unit_tests/models/contracts/test_on_non_divisible.py",
     }
 )
 
@@ -127,14 +137,14 @@ DOCS_CONTRACT_TARGETS = frozenset(
 # Measured per-file CPU durations (seconds) on Ubuntu 2-vCPU GitHub runners;
 # newly added or unlisted test files default to 0.3 s.
 DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
-    "test/unit_tests/models/test_integration.py": 559.69,
+    "test/unit_tests/models/contracts/test_integration.py": 559.69,
     "test/unit_tests/models/test_pretrained_compat.py": 232.12,
-    "test/unit_tests/models/test_model_contract.py": 216.70,
+    "test/unit_tests/models/contracts/test_model_contract.py": 216.70,
     "test/unit_tests/models/test_models.py": 110.97,
     "test/unit_tests/models/test_foundation_models.py": 42.99,
-    "test/unit_tests/models/test_return_features.py": 36.28,
+    "test/unit_tests/models/contracts/test_return_features.py": 36.28,
     "test/unit_tests/models/test_huggingface.py": 29.79,
-    "test/unit_tests/models/test_model_init.py": 27.78,
+    "test/unit_tests/models/contracts/test_model_init.py": 27.78,
     "test/unit_tests/preprocessing/test_preprocess.py": 26.33,
     "test/unit_tests/datasets/test_zarr_to_memmap_concurrency.py": 24.78,
     "test/unit_tests/test_lazy_imports.py": 18.77,
@@ -143,7 +153,7 @@ DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
     "test/unit_tests/models/test_config.py": 16.00,
     "test/unit_tests/training/test_ch_mask_training.py": 15.59,
     "test/unit_tests/preprocessing/test_mne_preprocessor.py": 15.10,
-    "test/unit_tests/models/test_ch_mask.py": 14.01,
+    "test/unit_tests/models/contracts/test_ch_mask.py": 14.01,
     "test/unit_tests/datautil/test_serialization.py": 13.22,
     "test/unit_tests/datasets/test_hub_integration.py": 9.68,
     "test/unit_tests/preprocessing/test_windowers.py": 8.69,
@@ -167,7 +177,7 @@ DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
     "test/unit_tests/test_eegneuralnet.py": 1.68,
     "test/unit_tests/test_conftest_selection.py": 1.61,
     "test/unit_tests/datasets/test_moabb.py": 1.61,
-    "test/unit_tests/models/test_on_non_divisible.py": 1.57,
+    "test/unit_tests/models/contracts/test_on_non_divisible.py": 1.57,
     "test/unit_tests/training/test_scoring.py": 1.35,
     "test/unit_tests/datasets/test_bids.py": 1.24,
     "test/unit_tests/models/test_config_numpydantic_fallback.py": 1.19,
@@ -647,6 +657,7 @@ class CodebaseGraph:
         non_model_exports = {
             "EEGModuleMixin",
             "TFMTokenizerOutput",
+            "export_onnx",
             "_init_models_dict",
             "build_model_config",
             "extract_channel_locations_from_chs_info",
@@ -943,15 +954,15 @@ def compute_plan(
             if schema_chg:
                 disable_model_filter = True
             else:
-                impacted_models.update(csv_models)
+                impacted_models.update(csv_models & graph.known_model_names)
             impacted_tests.update(
                 {
-                    "test/unit_tests/models/test_input_contract.py",
+                    "test/unit_tests/models/contracts/test_input_contract.py",
                     "test/unit_tests/models/test_model_categorization.py",
                     "test/unit_tests/models/test_model_modality.py",
-                    "test/unit_tests/models/test_integration.py",
+                    "test/unit_tests/models/contracts/test_integration.py",
                     "test/unit_tests/models/test_pretrained_compat.py",
-                    "test/unit_tests/models/test_model_contract.py",
+                    "test/unit_tests/models/contracts/test_model_contract.py",
                     "test/unit_tests/test_lazy_imports.py",
                 }
             )
@@ -1080,11 +1091,11 @@ def compute_plan(
                     durations_map=durations,
                 )
             impacted_tests.add("test/unit_tests/models/test_util.py")
-            impacted_tests.add("test/unit_tests/models/test_model_rules.py")
+            impacted_tests.add("test/unit_tests/models/contracts/test_model_rules.py")
             impacted_tests.add("test/unit_tests/test_no_error_catching.py")
             impacted_tests.add("test/unit_tests/test_dependencies.py")
             if util_models:
-                impacted_models.update(util_models)
+                impacted_models.update(util_models & graph.known_model_names)
                 impacted_tests.update(CROSS_MODEL_TEST_FILES)
             for helper_name in util_helpers:
                 for imp_rel in graph.rev_symbol_imports.get(
@@ -1119,6 +1130,10 @@ def compute_plan(
         if m in visited_mods:
             continue
         visited_mods.add(m)
+        if m == "braindecode.models._onnx":
+            disable_model_filter = True
+            impacted_tests.add("test/unit_tests/models/contracts/test_integration.py")
+            reasons.append("shared model exporter changed")
         if m in graph.model_mod_to_classes:
             impacted_models.update(graph.model_mod_to_classes[m])
             impacted_tests.update(CROSS_MODEL_TEST_FILES)
@@ -1225,6 +1240,7 @@ def _pack_plan(
             "shard_count": 0,
             "shards": [],
             "shard_files": {},
+            "model_sharded_files": [],
             "slow_files_by_shard": {},
             "select_models": "",
             "run_acceptance": run_acceptance,
@@ -1243,7 +1259,7 @@ def _pack_plan(
         base = durations_map.get(f, {}).get(
             "fast_cpu", DEFAULT_FAST_CPU_SECONDS.get(f, 0.3)
         )
-        if f == "test/unit_tests/models/test_integration.py":
+        if f == "test/unit_tests/models/contracts/test_integration.py":
             base = max(10.0, base - 53.5)
         elif f == "test/unit_tests/models/test_config.py":
             base = max(1.0, base - 14.6)
@@ -1260,6 +1276,7 @@ def _pack_plan(
     )
     shards = list(range(shard_count))
     shard_files: dict[str, list[str]] = {str(s): [] for s in shards}
+    model_sharded_files: list[str] = []
     slow_by_shard: dict[str, list[str]] = {str(s): [] for s in shards}
 
     if shard_count == 1:
@@ -1267,9 +1284,10 @@ def _pack_plan(
         slow_by_shard["0"] = list(slow_files)
         est_max_wall = est_single_shard_wall
     else:
-        # LPT balancing across 4 shards; place slow_files on Shard 3 and keep
-        # mixed default+slow files on the same shard so shard file-unions are
-        # strictly pairwise disjoint across shards 0..3.
+        # LPT balancing across shards; place slow_files on the last shard and
+        # keep mixed default+slow files on the same shard so shard_files are
+        # strictly pairwise disjoint. Split heavy O(N_models) suites across all
+        # shards via ``--model-shard=k/N`` when no --select-models filter is active.
         loads = [0.0] * shard_count
         slow_set = set(slow_files)
         slow_shard_idx = shard_count - 1
@@ -1277,12 +1295,29 @@ def _pack_plan(
             slow_by_shard[str(slow_shard_idx)] = list(slow_files)
             loads[slow_shard_idx] += slow_serial_s
 
+        if not select_models:
+            model_sharded_files = sorted(
+                f
+                for f in suite_files
+                if f in MODEL_SHARDABLE_TEST_FILES and f not in slow_set
+            )
+            per_shard_model_wall = (
+                sum(_est_cpu(f) for f in model_sharded_files) / (2.0 * shard_count)
+            )
+            for s in range(shard_count):
+                loads[s] += per_shard_model_wall
+        model_sharded_set = set(model_sharded_files)
+
         pinned_mixed = [f for f in suite_files if f in slow_set]
         for f in pinned_mixed:
             shard_files[str(slow_shard_idx)].append(f)
             loads[slow_shard_idx] += _est_cpu(f) / 2.0
 
-        remaining = [f for f in suite_files if f not in slow_set]
+        remaining = [
+            f
+            for f in suite_files
+            if f not in slow_set and f not in model_sharded_set
+        ]
         for f in sorted(remaining, key=lambda x: (-_est_cpu(x), x)):
             best = min(range(shard_count), key=lambda s: loads[s])
             shard_files[str(best)].append(f)
@@ -1295,6 +1330,7 @@ def _pack_plan(
         "shard_count": shard_count,
         "shards": shards,
         "shard_files": shard_files,
+        "model_sharded_files": model_sharded_files,
         "slow_files_by_shard": slow_by_shard,
         "select_models": ",".join(sorted(select_models)),
         "run_acceptance": run_acceptance,

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
@@ -12,20 +13,8 @@ from braindecode.modules import (
     Conv2dWithConstraint,
     FilterBankLayer,
     LinearWithConstraint,
-    LogVarLayer,
-    MaxLayer,
-    MeanLayer,
-    StdLayer,
-    VarLayer,
 )
-
-_valid_layers = {
-    "VarLayer": VarLayer,
-    "StdLayer": StdLayer,
-    "LogVarLayer": LogVarLayer,
-    "MeanLayer": MeanLayer,
-    "MaxLayer": MaxLayer,
-}
+from braindecode.modules.stats import STAT_LAYERS
 
 
 class FBCNet(EEGModuleMixin, nn.Module):
@@ -95,14 +84,16 @@ class FBCNet(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # models parameters
-        n_bands: int = 9,
-        n_filters_spat: int = 32,
-        temporal_layer: str = "LogVarLayer",
-        n_dim: int = 3,
-        stride_factor: int = 4,
+        n_bands: PositiveInt | list[tuple[float, float]] | None = 9,
+        n_filters_spat: PositiveInt = 32,
+        temporal_layer: Literal[
+            "VarLayer", "StdLayer", "LogVarLayer", "MeanLayer", "MaxLayer"
+        ] = "LogVarLayer",
+        n_dim: PositiveInt = 3,
+        stride_factor: PositiveInt = 4,
         activation: type[nn.Module] = nn.SiLU,
-        linear_max_norm: float = 0.5,
-        cnn_max_norm: float = 2.0,
+        linear_max_norm: NonNegativeFloat = 0.5,
+        cnn_max_norm: NonNegativeFloat = 2.0,
         filter_parameters: dict[Any, Any] | None = None,
     ) -> None:
         super().__init__(
@@ -122,12 +113,6 @@ class FBCNet(EEGModuleMixin, nn.Module):
         self.stride_factor = stride_factor
         self.activation = activation
         self.filter_parameters = filter_parameters or {}
-
-        # Checkers
-        if temporal_layer not in _valid_layers:
-            raise NotImplementedError(
-                f"Temporal layer '{temporal_layer}' is not implemented."
-            )
 
         if self.n_times % self.stride_factor != 0:
             warn(
@@ -173,7 +158,7 @@ class FBCNet(EEGModuleMixin, nn.Module):
             self.n_times_padded = self.n_times
 
         # Temporal aggregator
-        self.temporal_layer = _valid_layers[temporal_layer](dim=self.n_dim)  # type: ignore
+        self.temporal_layer = STAT_LAYERS[temporal_layer](dim=self.n_dim)  # type: ignore
 
         # Flatten layer
         self.flatten_layer = Rearrange("batch ... -> batch (...)")

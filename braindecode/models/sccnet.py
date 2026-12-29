@@ -8,9 +8,11 @@ from warnings import warn
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import LogActivation
 
 
@@ -157,11 +159,11 @@ class SCCNet(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model related parameters
-        n_spatial_filters: int = 22,
-        n_spatial_filters_smooth: int = 20,
-        drop_prob: float = 0.5,
+        n_spatial_filters: PositiveInt = 22,
+        n_spatial_filters_smooth: PositiveInt = 20,
+        drop_prob: Probability = 0.5,
         activation: type[nn.Module] = LogActivation,
-        batch_norm_momentum: float = 0.1,
+        batch_norm_momentum: NonNegativeFloat | None = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

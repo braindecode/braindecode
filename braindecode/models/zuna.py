@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import math
 import warnings
-from typing import Optional
+from typing import Annotated, Optional
 
 import numpy as np
 import torch
 from einops import rearrange
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import scaled_dot_product_attention
@@ -233,19 +234,20 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: Optional[float] = None,
         # model-specific parameters
         *,
-        dim: int = 1024,
-        n_layers: int = 16,
-        n_heads: int = 8,
-        head_dim: int = 64,
-        fine_time_pts: int = 32,
-        latent_dim: int = 32,
-        max_seqlen: int = 256,
-        rope_theta: float = 10000.0,
-        pos_bins: int = 100,
-        pos_half_range: float = 0.12,
-        norm_eps: float = 1e-5,
-        multiple_of: int = 256,
-        ffn_dim_multiplier: Optional[float] = None,
+        dim: PositiveInt = 1024,
+        n_layers: NonNegativeInt = 16,
+        n_heads: PositiveInt = 8,
+        # a multiple of 8 for the 4D RoPE
+        head_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 64,
+        fine_time_pts: PositiveInt = 32,
+        latent_dim: PositiveInt = 32,
+        max_seqlen: PositiveInt = 256,
+        rope_theta: PositiveFloat = 10000.0,
+        pos_bins: PositiveInt = 100,
+        pos_half_range: PositiveFloat = 0.12,
+        norm_eps: NonNegativeFloat | None = 1e-5,
+        multiple_of: PositiveInt = 256,
+        ffn_dim_multiplier: PositiveFloat | None = None,
         sandwich_norm: bool = True,
         qk_norm: bool = True,
         activation: type[nn.Module] = nn.SiLU,
@@ -278,19 +280,17 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # Checks
         warn_if_sfreq_differs("ZUNA", self._sfreq, 256)
-        channel_positions = torch.as_tensor(
-            _channel_positions(self._chs_info, self.num_channels), dtype=torch.float32
-        )
-        if channel_positions.abs().max() > 1.0:  # a head is ~0.1 m across
+        raw_positions = _channel_positions(self._chs_info, self.num_channels)
+        max_coord = float(np.abs(raw_positions).max())
+        if max_coord > 1.0:  # a head is ~0.1 m across
             warnings.warn(
                 "ZUNA expects channel locations in metres (MNE head frame); got "
-                f"coordinates up to {float(channel_positions.abs().max()):g}, which "
+                f"coordinates up to {max_coord:g}, which "
                 f"are clipped to +/-{pos_half_range} m.",
                 UserWarning,
                 stacklevel=2,
             )
-        if head_dim % 8 != 0:
-            raise ValueError("head_dim must be divisible by eight for 4D RoPE.")
+        channel_positions = torch.as_tensor(raw_positions, dtype=torch.float32)
 
         # Layers
         self.patch_embedding = nn.Sequential(

@@ -7,8 +7,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import PositiveFloat, PositiveInt
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability, Sizes, check_same_length
 
 
 @deprecated_init_flags(
@@ -85,17 +87,17 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         chs_info: list[dict] | None = None,
         # Model's parameters
-        n_filters_list: tuple[int, ...] = (9, 9, 9, 9),
-        conv1_kernels_size: tuple[int, ...] = (15, 31, 63, 125),
-        conv2_kernel_size: int = 15,
-        depth_multiplier: int = 2,
-        pool1_size: int = 8,
-        pool2_size: int = 7,
-        drop_prob: float = 0.3,
-        num_heads: int = 8,
-        ffn_expansion_factor: float = 1,
-        att_drop_prob: float = 0.5,
-        num_layers: int = 2,
+        n_filters_list: Sizes = (9, 9, 9, 9),
+        conv1_kernels_size: Sizes = (15, 31, 63, 125),
+        conv2_kernel_size: PositiveInt = 15,
+        depth_multiplier: PositiveInt = 2,
+        pool1_size: PositiveInt = 8,
+        pool2_size: PositiveInt = 7,
+        drop_prob: Probability = 0.3,
+        num_heads: PositiveInt = 8,
+        ffn_expansion_factor: PositiveFloat = 1,
+        att_drop_prob: Probability = 0.5,
+        num_layers: PositiveInt = 2,
         activation: Type[nn.Module] = nn.ELU,
         return_features: bool = False,
     ) -> None:
@@ -109,14 +111,9 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        assert len(n_filters_list) == len(conv1_kernels_size), (
-            "The length of n_filters_list and conv1_kernel_sizes should be equal."
+        check_same_length(
+            n_filters_list=n_filters_list, conv1_kernels_size=conv1_kernels_size
         )
-        if pool1_size < 1 or pool2_size < 1:
-            raise ValueError(
-                f"pool1_size and pool2_size must be >= 1, got "
-                f"{pool1_size} and {pool2_size}."
-            )
 
         self.ensure_dim = Rearrange("batch chans time -> batch 1 chans time")
         self.mstsconv = nn.ModuleList(

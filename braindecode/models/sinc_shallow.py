@@ -1,11 +1,14 @@
 import math
+from typing import Literal
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import OddInt, Probability, check_bounds
 
 
 class SincShallowNet(EEGModuleMixin, nn.Module):
@@ -96,18 +99,18 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        num_time_filters: int = 32,
-        time_filter_len: int = 33,
-        depth_multiplier: int = 2,
+        num_time_filters: PositiveInt = 32,
+        time_filter_len: OddInt = 33,
+        depth_multiplier: PositiveInt = 2,
         activation: type[nn.Module] | None = nn.ELU,
-        drop_prob: float = 0.5,
-        first_freq: float = 5.0,
-        min_freq: float = 1.0,
-        freq_stride: float = 1.0,
-        padding: str = "same",
-        bandwidth: float = 4.0,
-        pool_size: int = 55,
-        pool_stride: int = 12,
+        drop_prob: Probability = 0.5,
+        first_freq: NonNegativeFloat = 5.0,
+        min_freq: NonNegativeFloat = 1.0,
+        freq_stride: PositiveFloat = 1.0,
+        padding: Literal["valid", "same"] = "same",
+        bandwidth: PositiveFloat = 4.0,
+        pool_size: PositiveInt = 55,
+        pool_stride: PositiveInt = 12,
         # braindecode parameters
         n_chans: int | None = None,
         n_outputs: int | None = None,
@@ -116,7 +119,7 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         chs_info: list[dict] | None = None,
         *,
-        batch_norm_momentum: float = 0.01,
+        batch_norm_momentum: NonNegativeFloat | None = 0.01,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -131,12 +134,6 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         # Checkers and creating variables
         if activation is None:
             activation = nn.ELU
-
-        if self.n_times is None:
-            raise ValueError(
-                "SincShallowNet needs to know the input length: pass n_times "
-                "(or input_window_seconds and sfreq)."
-            )
 
         self.num_time_filters = num_time_filters
         self.first_freq = first_freq
@@ -155,10 +152,6 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
         # A filter whose low cutoff reaches Nyquist has zero bandwidth: 0/0 -> NaN.
         # Mirror build_sinc_filters: the effective cutoff is min_freq + abs(low).
         # (Python floats: this must also run when built on the meta device.)
-        if bandwidth == 0:
-            raise ValueError(
-                "bandwidth must be non-zero: a zero bandwidth gives 0/0 -> NaN filters."
-            )
         highest_cutoff = min_freq + max(
             (abs(first_freq + i * freq_stride) for i in range(self.n_filters)),
             default=0.0,
@@ -173,21 +166,13 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
                 "num_time_filters."
             )
 
-        if padding.lower() == "valid":
-            n_times_after_sinc_filter = self.n_times - time_filter_len + 1
-        elif padding.lower() == "same":
-            n_times_after_sinc_filter = self.n_times
-        else:
-            raise ValueError("Padding must be 'valid' or 'same'.")
-
-        if n_times_after_sinc_filter < pool_size:
-            raise ValueError(
-                f"n_times ({self.n_times}) leaves only {n_times_after_sinc_filter} "
-                f"samples after the temporal sinc filter, fewer than pool_size "
-                f"({pool_size}): the average pooling would produce no temporal "
-                "position. Increase n_times, or decrease pool_size (and "
-                "time_filter_len for padding='valid')."
-            )
+        n_times_after_sinc_filter = (
+            self.n_times - time_filter_len + 1 if padding == "valid" else self.n_times
+        )
+        check_bounds(
+            pool_size=pool_size,
+            n_times_after_sinc_filter=n_times_after_sinc_filter,
+        )
 
         size_after_pooling = (
             (n_times_after_sinc_filter - pool_size) // pool_stride
@@ -312,11 +297,9 @@ class _SincFilter(nn.Module):
         sfreq: float,
         bandwidth: float = 4.0,
         min_freq: float = 1.0,
-        padding: str = "same",
+        padding: Literal["valid", "same"] = "same",
     ):
         super().__init__()
-        if kernel_size % 2 == 0:
-            raise ValueError("Kernel size must be odd.")
 
         self.num_filters = low_freqs.numel()
         self.kernel_size = kernel_size

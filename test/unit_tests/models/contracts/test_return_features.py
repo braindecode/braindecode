@@ -15,7 +15,7 @@ from braindecode.models import (
     Labram,
 )
 from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
-from braindecode.models.labram import _LABRAM_TARGET_CHS_INFO
+from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 from braindecode.models.util import (
     models_dict,
     models_mandatory_parameters,
@@ -199,7 +199,7 @@ def test_feature_fallback_refuses_repeated_heads():
 _LEGACY = [
     pytest.param(
         Labram,
-        {"patch_size": 200, "chs_info": _LABRAM_TARGET_CHS_INFO},
+        {"patch_size": 200, "chs_info": LABRAM_TARGET_CHS_INFO},
         {"return_all_tokens": True},
         lambda out: isinstance(out, torch.Tensor),
         id="Labram-all_tokens",

@@ -3,10 +3,11 @@ from warnings import warn
 
 import torch
 import torch.nn as nn
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import check_ch_mask, masked_mean, spectral_input
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import Probability, warn_if_sfreq_differs
 from braindecode.modules import SinusoidalPositionalEncoding
 from braindecode.modules.linear_attention import LinearAttentionTransformer
 
@@ -48,7 +49,7 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model`
 
-    .. figure:: https://braindecode.org/dev/_static/model/biot.jpg
+    .. figure:: ../_static/model/biot.jpg
        :align: center
        :alt: BioT
 
@@ -157,11 +158,11 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        embed_dim: int = 256,
-        num_heads: int = 8,
-        num_layers: int = 4,
+        embed_dim: PositiveInt = 256,
+        num_heads: PositiveInt = 8,
+        num_layers: NonNegativeInt = 4,
         sfreq: float | None = None,
-        hop_length: int = 100,
+        hop_length: PositiveInt = 100,
         return_feature: bool = False,
         n_outputs: int | None = None,
         n_chans: int | None = None,
@@ -169,11 +170,11 @@ class BIOT(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.5,
+        drop_prob: Probability = 0.5,
         # Parameters for the encoder
-        max_seq_len: int = 1024,
-        att_drop_prob: float = 0.2,
-        att_layer_drop_prob: float = 0.2,
+        max_seq_len: PositiveInt | None = 1024,
+        att_drop_prob: Probability | None = 0.2,
+        att_layer_drop_prob: Probability = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -189,7 +190,7 @@ class BIOT(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, chs_info, n_times, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.embed_dim = embed_dim
         self.hop_length = hop_length
         self.num_heads = num_heads

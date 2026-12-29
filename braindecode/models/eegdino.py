@@ -8,11 +8,12 @@ from __future__ import annotations
 from typing import Dict, Sequence, Union
 
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.functional import spectral_input
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import Probability, check_bounds, warn_if_sfreq_differs
 from braindecode.modules import PatchTokenizer, PreNormBlock, TimmAttention
 
 
@@ -26,7 +27,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegdino.png
+    .. figure:: ../_static/model/eegdino.png
         :align: center
         :alt: EEG-DINO Architecture
 
@@ -178,10 +179,10 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        patch_size: int = 200,
-        n_layer: int = 12,
-        nhead: int = 8,
-        dim_feedforward: int = 512,
+        patch_size: PositiveInt = 200,
+        n_layer: PositiveInt = 12,
+        nhead: PositiveInt = 8,
+        dim_feedforward: PositiveInt = 512,
         channels_kernel_stride_padding_norm: Sequence[
             tuple[int, int, int, int, tuple[int, int]]
         ] = (
@@ -189,12 +190,12 @@ class EEGDINO(EEGModuleMixin, nn.Module):
             (25, 3, 1, 1, (5, 25)),
             (25, 3, 1, 1, (5, 25)),
         ),
-        n_channel_embeddings: int = 19,
-        n_global_tokens: int = 1,
-        global_token_layer: int = 1,
+        n_channel_embeddings: PositiveInt = 19,
+        n_global_tokens: PositiveInt = 1,
+        global_token_layer: PositiveInt = 1,
         activation: type[nn.Module] = nn.GELU,
         patch_activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
         return_features: bool = False,
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
@@ -212,18 +213,8 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if not 1 <= global_token_layer <= n_layer:
-            raise ValueError(
-                f"global_token_layer must be in [1, n_layer={n_layer}], "
-                f"got {global_token_layer}."
-            )
-        if n_global_tokens < 1:
-            raise ValueError(f"n_global_tokens must be >= 1, got {n_global_tokens}.")
-        if self.n_chans > n_channel_embeddings:
-            raise ValueError(
-                f"n_chans ({self.n_chans}) must not exceed n_channel_embeddings "
-                f"({n_channel_embeddings}); the released weights use 19."
-            )
+        check_bounds(global_token_layer=global_token_layer, n_layer=n_layer)
+        check_bounds(n_chans=self.n_chans, n_channel_embeddings=n_channel_embeddings)
 
         warn_if_sfreq_differs("EEG-DINO", self._sfreq, 200)
 

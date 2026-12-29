@@ -644,14 +644,6 @@ def test_window_shorter_than_the_layers_raises_value_error_at_init(
         )
 
 
-@pytest.mark.parametrize("pool_size", [-1, 0, 2, 3])
-def test_tsception_pool_size_below_four_raises_value_error_at_init(pool_size):
-    from braindecode.models import TSception
-
-    with pytest.raises(ValueError, match=rf"pool_size must be >= 4, got {pool_size}"):
-        TSception(n_chans=2, n_outputs=2, n_times=500, sfreq=100.0, pool_size=pool_size)
-
-
 @pytest.mark.parametrize(
     "n_times, input_window_seconds, sfreq",
     [
@@ -1475,3 +1467,11 @@ def test_model_built_without_chs_info_traces():
     model = models_dict["BDTCN"](n_chans=3, n_outputs=2).eval()
     with torch.no_grad():
         torch.testing.assert_close(torch.jit.trace(model, x)(x), model(x))
+
+
+def test_reset_head_preserves_dtype_and_eval_mode():
+    model = models_dict["FNIRSNet"](n_chans=4, n_outputs=2, n_times=64).double().eval()
+    model.reset_head(5)
+    assert model.n_outputs == 5
+    assert model.final_layer.weight.dtype == torch.float64
+    assert not model.final_layer.training

@@ -34,6 +34,30 @@ from torch import nn
 from torchaudio.transforms import Resample
 
 from braindecode import modules as bd_modules
+from braindecode._validation import (
+    Fraction as Fraction,
+)
+from braindecode._validation import (
+    OddInt as OddInt,
+)
+from braindecode._validation import (
+    Probability as Probability,
+)
+from braindecode._validation import (
+    Sizes as Sizes,
+)
+from braindecode._validation import (
+    check_bounds as check_bounds,
+)
+from braindecode._validation import (
+    check_divisible as check_divisible,
+)
+from braindecode._validation import (
+    check_ranges as check_ranges,
+)
+from braindecode._validation import (
+    check_same_length as check_same_length,
+)
 from braindecode.functional import check_n_chans  # noqa: F401
 from braindecode.util import resolve_montage_name
 
@@ -198,7 +222,7 @@ def _numpy_scalars_to_python(val):
 
 
 def track_model_init_kwargs(cls) -> None:
-    """Instrument a model class so constructor kwargs are tracked."""
+    """Instrument a model class so constructor kwargs are checked and tracked."""
     init = cls.__init__
     if getattr(init, "_braindecode_tracks_init_kwargs", False):
         return
@@ -210,11 +234,8 @@ def track_model_init_kwargs(cls) -> None:
 
     @wraps(init)
     def wrapped(self, *args, **kwargs):
-        # Reached through super(): the subclass already captured its own kwargs,
-        # and this parent sees only the ones the subclass forwards.
-        if type(self).__init__ is not wrapped:
-            return init(self, *args, **kwargs)
-        if "channel_strategy" in kwargs and not accepts_channel_strategy:
+        outermost = type(self).__init__ is wrapped
+        if outermost and "channel_strategy" in kwargs and not accepts_channel_strategy:
             name = type(self).__name__
             raise TypeError(
                 f"{name} takes no channel_strategy: it reads its input "
@@ -223,6 +244,13 @@ def track_model_init_kwargs(cls) -> None:
         bound = init_signature.bind(self, *args, **kwargs)
         explicit_keys = frozenset(bound.arguments.keys() - {"self"})
         bound.apply_defaults()
+        check_ranges(
+            init, bound.arguments, type(self).__name__, allow_whole_float=_EEG_PARAMS
+        )
+        # Reached through super(): the subclass already captured its own kwargs,
+        # and this parent sees only the ones the subclass forwards.
+        if not outermost:
+            return init(self, *args, **kwargs)
 
         captured_kwargs = {}
         for name, param in init_signature.parameters.items():
@@ -474,16 +502,16 @@ def _canonical_example_channels(channels) -> list[dict]:
 
 def _get_labram_chs_info() -> list[dict]:
     # Import when the example is requested to avoid the model/base import cycle.
-    from braindecode.models.labram import _LABRAM_TARGET_CHS_INFO
+    from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 
-    return _canonical_example_channels(_LABRAM_TARGET_CHS_INFO)
+    return _canonical_example_channels(LABRAM_TARGET_CHS_INFO)
 
 
 def _get_bendr_chs_info() -> list[dict]:
     # Lazy import for the same model/base import cycle as LaBraM.
-    from braindecode.models.bendr import _BENDR_TARGET_CHS_INFO
+    from braindecode.models.bendr import BENDR_TARGET_CHS_INFO
 
-    return _canonical_example_channels(_BENDR_TARGET_CHS_INFO)
+    return _canonical_example_channels(BENDR_TARGET_CHS_INFO)
 
 
 # FreeSurfer's left-hemisphere Desikan-Killiany cortical gyri occupy the
@@ -1376,6 +1404,7 @@ def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.
     locations = torch.as_tensor(
         extract_channel_locations_from_chs_info(chs_info, fill_missing=True),
         dtype=torch.float32,
+        device="cpu",
     )
     placed = valid_location_mask(locations)[:, 0].tolist()
     if not any(placed):
@@ -1387,7 +1416,7 @@ def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.
             f"none for {names}; drop these channels, or pass the positions at each "
             "call."
         )
-    return locations
+    return locations.to(torch.get_default_device())
 
 
 def warn_if_sfreq_differs(

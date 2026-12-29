@@ -13,6 +13,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 
 from braindecode.functional import (
     apply_rotary,
@@ -25,6 +26,8 @@ from braindecode.functional import (
 )
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
+    Probability,
+    check_divisible,
     extract_channel_locations_from_chs_info,
     fnirs_chromophores_from_chs_info,
 )
@@ -38,7 +41,7 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/mtrenirs.png
+    .. figure:: ../_static/model/mtrenirs.png
        :align: center
        :alt: MtReNIRS preprocessing, montage harmonization, token embedding and pretraining
 
@@ -259,14 +262,14 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        window_samples: int = 100,
-        embed_dim: int = 128,
-        depth: int = 6,
-        num_heads: int = 4,
-        mlp_dim: int = 512,
-        n_fourier_bands: int = 6,
-        spatial_hidden_dim: int = 128,
-        rope_base: float = 500.0,
+        window_samples: PositiveInt = 100,
+        embed_dim: PositiveInt = 128,
+        depth: NonNegativeInt = 6,
+        num_heads: PositiveInt = 4,
+        mlp_dim: PositiveInt | None = 512,
+        n_fourier_bands: NonNegativeInt = 6,
+        spatial_hidden_dim: PositiveInt = 128,
+        rope_base: PositiveFloat = 500.0,
         qk_norm: bool = True,
         pool: Literal[
             "temporal_mean", "channel_temporal_mean", "flatten"
@@ -277,8 +280,8 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
             -0.022675372660160065,
             0.020025914534926414,
         ),
-        coordinate_scale: float = 0.09265176206827164,
-        drop_prob: float = 0.1,
+        coordinate_scale: PositiveFloat = 0.09265176206827164,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__(
@@ -294,17 +297,7 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         # Checkers
         # RoPE rotates pairs of features of each head, so every head needs an
         # even number of features.
-        if embed_dim % num_heads or (embed_dim // num_heads) % 2:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by num_heads "
-                f"({num_heads}) with an even head_dim for rotary position "
-                "embeddings."
-            )
-        # The readout is one of the three the paper's heads use; any other
-        # name has no defined feature size.
-        pools = ("temporal_mean", "channel_temporal_mean", "flatten")
-        if pool not in pools:
-            raise ValueError(f"pool must be one of {pools}, got {pool!r}.")
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads, factor=2)
 
         # Parameters
         self.window_samples = window_samples
@@ -363,7 +356,7 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.register_buffer(
             "default_coordinates",
-            torch.from_numpy(default_coordinates),
+            torch.as_tensor(default_coordinates),
             persistent=False,
         )
 
