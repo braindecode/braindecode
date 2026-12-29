@@ -6,12 +6,13 @@
 
 from __future__ import annotations
 
-import math
-from numbers import Integral, Real
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, check_bounds, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import Residual
 from braindecode.modules._seqsleepnet import (
@@ -27,7 +28,7 @@ class LSeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-primary:`Filterbank`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     L-SeqSleepNet scores every 30-second sleep epoch in a long window.
     A 100-minute window at 100 Hz contains 600,000 samples. The default
@@ -37,6 +38,11 @@ class LSeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
     Supply contiguous signals in microvolts. Multiply MNE data in volts
     by ``1e6`` to keep EEG power above the spectral noise floor. Apply any
     modality-specific bandpass filtering before calling the model.
+
+    .. figure:: ../_static/model/lseqsleepnet_arch.png
+        :align: center
+        :alt: LSeqSleepNet Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -132,25 +138,25 @@ class LSeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        block_size: int = 20,
-        n_fft: int = 256,
-        n_filters: int = 32,
-        epoch_hidden_size: int = 64,
-        attention_size: int = 64,
-        intra_hidden_size: int = 64,
-        inter_hidden_size: int = 64,
-        classifier_size: int = 512,
+        block_size: PositiveInt = 20,
+        n_fft: Annotated[int, Field(ge=200, multiple_of=2)] = 256,
+        n_filters: PositiveInt = 32,
+        epoch_hidden_size: PositiveInt = 64,
+        attention_size: PositiveInt = 64,
+        intra_hidden_size: PositiveInt = 64,
+        inter_hidden_size: PositiveInt = 64,
+        classifier_size: PositiveInt = 512,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.1,
-        attention_init_std: float = 0.1,
-        norm_eps: float = 1e-5,
+        drop_prob: Fraction = 0.1,
+        attention_init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.1,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -165,38 +171,16 @@ class LSeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
         rate = self._signal_param("sfreq")
         if rate is not None and rate != 100:
             raise ValueError(f"sfreq={rate} must be 100 Hz.")
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("block_size", block_size),
-            ("n_filters", n_filters),
-            ("epoch_hidden_size", epoch_hidden_size),
-            ("attention_size", attention_size),
-            ("intra_hidden_size", intra_hidden_size),
-            ("inter_hidden_size", inter_hidden_size),
-            ("classifier_size", classifier_size),
-        ):
-            if not isinstance(value, Integral) or isinstance(value, bool) or value <= 0:
-                raise ValueError(f"{name}={value!r} must be a positive integer.")
+        if isinstance(self.n_times, float):
+            raise ValueError(f"n_times={self.n_times!r} must be an integer.")
         # Each block holds K complete 30-second epochs sampled at 100 Hz.
         self.on_non_divisible = "error"
-        if self.n_times % (3000 * block_size):
-            raise ValueError(
-                f"n_times={self.n_times} must be a positive multiple of 3000 * block_size ({block_size=})."
-            )
+        check_divisible(n_times=self.n_times, block_size=block_size, factor=3000)
+        check_bounds(n_filters=n_filters, half_n_fft=n_fft // 2, strict=True)
         self.block_size = int(block_size)
         self.n_blocks = int(self.n_times) // (3000 * self.block_size)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob={drop_prob!r} must be in [0, 1).")
-        for name, value in (
-            ("attention_init_std", attention_init_std),
-            ("norm_eps", norm_eps),
-        ):
-            if not isinstance(value, Real) or not 0 < value < math.inf:
-                raise ValueError(f"{name}={value!r} must be positive and finite.")
 
         self.spectrum = _SleepSpectrum(n_fft=n_fft)
         self.register_buffer("triangles", _sleep_filterbank(n_fft, n_filters))

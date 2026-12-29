@@ -6,12 +6,13 @@
 
 from __future__ import annotations
 
-import math
-from numbers import Integral, Real
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, check_bounds, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules._seqsleepnet import (
     _frame_attention,
@@ -26,7 +27,7 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-primary:`Filterbank`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     SeqSleepNet assigns a sleep stage to each consecutive 30-second epoch.
     This implementation uses the PhysioEx variant [seqsleepnetphysioex]_
@@ -36,6 +37,11 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
     Supply signals in microvolts. Multiply MNE data in volts by ``1e6``
     before calling the model. In volts, typical EEG power densities fall
     below the fixed noise floor used before conversion to decibels.
+
+    .. figure:: ../_static/model/seqsleepnet_arch.png
+        :align: center
+        :alt: SeqSleepNet Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -123,23 +129,23 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_fft: int = 256,
-        n_filters: int = 32,
-        epoch_hidden_size: int = 64,
-        epoch_layers: int = 4,
-        attention_size: int = 32,
-        sequence_hidden_size: int = 64,
-        sequence_layers: int = 4,
+        n_fft: Annotated[int, Field(ge=200, multiple_of=2)] = 256,
+        n_filters: PositiveInt = 32,
+        epoch_hidden_size: PositiveInt = 64,
+        epoch_layers: PositiveInt = 4,
+        attention_size: PositiveInt = 32,
+        sequence_hidden_size: PositiveInt = 64,
+        sequence_layers: PositiveInt = 4,
         activation: type[nn.Module] = nn.Tanh,
-        attention_init_std: float = 0.1,
-        drop_prob: float = 0.0,
+        attention_init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.1,
+        drop_prob: Fraction = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -156,33 +162,10 @@ class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(f"sfreq={rate} must be 100 Hz.")
         # The sleep protocol fixes 30 seconds at 100 Hz per epoch.
         self.on_non_divisible = "error"
-        if self.n_times <= 0 or self.n_times % 3000:
-            raise ValueError(
-                f"n_times={self.n_times} must be a positive multiple of 3000."
-            )
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("epoch_hidden_size", epoch_hidden_size),
-            ("epoch_layers", epoch_layers),
-            ("attention_size", attention_size),
-            ("sequence_hidden_size", sequence_hidden_size),
-            ("sequence_layers", sequence_layers),
-        ):
-            if not isinstance(value, Integral) or isinstance(value, bool) or value <= 0:
-                raise ValueError(f"{name}={value!r} must be a positive integer.")
+        check_divisible(n_times=self.n_times, epoch_samples=3000)
+        check_bounds(n_filters=n_filters, half_n_fft=n_fft // 2, strict=True)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob={drop_prob!r} must be in [0, 1).")
-        if (
-            not isinstance(attention_init_std, Real)
-            or not 0 < attention_init_std < math.inf
-        ):
-            raise ValueError(
-                f"attention_init_std={attention_init_std!r} must be positive and finite."
-            )
 
         self.spectrum = _SleepSpectrum(n_fft=n_fft)
         self.register_buffer("triangles", _sleep_filterbank(n_fft, n_filters))

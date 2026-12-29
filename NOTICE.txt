@@ -52,6 +52,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/seqsleepnet.py`, `braindecode/models/lseqsleepnet.py` and
   `braindecode/modules/_seqsleepnet.py` follow `guidogagl/physioex` (3ae757acc558b7f7d9aaabd1f3cf699283db0553)
   Copyright (c) 2023 Guido Gagliardi
+- `docs/_static/model/sleeptransformer_arch.png` (Phan et al., IEEE TBME 2022 / arXiv:2105.11043, Fig. 2; MIT in pquochuy/SleepTransformer@26167f26dd)
 - `braindecode/models/tcformer.py`
 - `braindecode/models/ifnet.py`
 - `braindecode/models/mirepnet.py`
@@ -184,9 +185,19 @@ The following figures are reproduced from open-access papers under the
 Creative Commons Attribution 4.0 International License (each docstring
 cites the paper):
 
+- `docs/_static/model/coresleep_arch.png` (Kontras et al., IEEE TNSRE 2024 / arXiv:2304.06485, Fig. 1, cropped; CC BY 4.0)
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
+
+### arXiv.org Non-Exclusive License 1.0 Figures
+
+The following architecture figures are reproduced from arXiv preprints under
+the arXiv.org perpetual non-exclusive license 1.0 for scholarly documentation
+(each docstring cites the paper):
+
+- `docs/_static/model/seqsleepnet_arch.png` (Phan et al., IEEE TNSRE 2019 / arXiv:1809.10932, Fig. 2, cropped)
+- `docs/_static/model/lseqsleepnet_arch.png` (Phan et al., IEEE JBHI 2023 / arXiv:2301.03441, Fig. 2, cropped)
 
 ### USC Academic License Files
 
@@ -203,6 +214,7 @@ cites the paper):
 - [MIT License](https://opensource.org/licenses/MIT)
 - [Apache-2.0 License](https://www.apache.org/licenses/LICENSE-2.0)
 - [CC BY 4.0 License](https://creativecommons.org/licenses/by/4.0/)
+- [arXiv.org Non-Exclusive License 1.0](https://arxiv.org/licenses/nonexclusive-distrib/1.0/)
 - [USC Academic License](https://github.com/ShanechiLab/BaRISTA/blob/master/LICENSE.md)
 
 ## Note

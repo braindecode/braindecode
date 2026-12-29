@@ -80,11 +80,6 @@ Enhancements
 - :class:`braindecode.models.BrainModule` adds a 3-D sensor merger and learned temporal pooling.
   :class:`braindecode.models.MEGXL` supports mixed sensor layouts during encoding and can load the
   original paper weights from the Hub (:gh:`1900` by `Bruno Aristimunha`_).
-- Add :class:`braindecode.models.LSeqSleepNet` for sleep staging with bidirectional context
-  within and across blocks of 30-second epochs.
-- Add :class:`braindecode.models.SeqSleepNet`, :class:`braindecode.models.SleepTransformer` and
-  :class:`braindecode.models.CoReSleep` for sleep staging from 100 Hz signals, with one prediction
-  per 30-second epoch and an explicit missing-modality path in CoReSleep.
 - Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026) for EEG, MEG and fMRI windows of any channel count and length.
   The pretrained Base encoder is on the Hugging Face Hub at ``braindecode/brainof-base-pretrained``.
   :class:`braindecode.modules.ChannelScaler` provides robust and z-score scaling (:gh:`1881` by `Bruno Aristimunha`_).
@@ -101,6 +96,9 @@ Enhancements
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
+- Add :class:`braindecode.models.SeqSleepNet`, :class:`braindecode.models.LSeqSleepNet`,
+  :class:`braindecode.models.SleepTransformer` and :class:`braindecode.models.CoReSleep` for
+  multi-epoch 100 Hz sleep staging (:gh:`1997` by `Bruno Aristimunha`_).
 - :class:`braindecode.samplers.GroupedBatchSampler` groups windows by metadata, takes a batch size per group,
   and shuffles and distributes complete batches across ranks (:gh:`1903` by `Bruno Aristimunha`_).
 - Add ``depthwise=False`` to :class:`braindecode.models.SleepStagerBlanco2020` to build the full-convolution model of the paper (13,485 parameters for 1 channel). The default stays depthwise, so saved models are unchanged (:gh:`1853` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).

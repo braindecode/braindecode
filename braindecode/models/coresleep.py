@@ -5,12 +5,13 @@
 
 from __future__ import annotations
 
-import math
-from numbers import Integral, Real
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import LearnedPositionalEncoding
 from braindecode.modules._sleep_spectrum import _SleepSpectrum
@@ -21,7 +22,7 @@ class CoReSleep(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Predict sleep stages from one EEG channel, optionally paired with one EOG
     channel. Supply consecutive 30-second epochs at 100 Hz, in EEG, EOG order,
@@ -30,6 +31,11 @@ class CoReSleep(EEGModuleMixin, nn.Module):
     Supply signals in microvolts. Multiply MNE data in volts by ``1e6``
     before calling the model. In volts, typical EEG power densities fall
     below the fixed noise floor used before conversion to decibels.
+
+    .. figure:: ../_static/model/coresleep_arch.png
+        :align: center
+        :alt: CoReSleep Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -116,23 +122,23 @@ class CoReSleep(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Signal-related parameters.
-        n_outputs: int | None = None,
-        n_chans: int | None = None,
+        n_outputs: PositiveInt | None = None,
+        n_chans: Annotated[int, Field(ge=1, le=2)] | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
         # Model parameters.
-        n_fft: int = 256,
-        d_model: int = 128,
-        n_heads: int = 8,
-        n_inner_layers: int = 4,
-        n_outer_layers: int = 4,
-        d_ff: int = 1024,
-        drop_prob: float = 0.3,
+        n_fft: Annotated[int, Field(ge=200, multiple_of=2)] = 256,
+        d_model: Annotated[int, Field(ge=2)] = 128,
+        n_heads: PositiveInt = 8,
+        n_inner_layers: PositiveInt = 4,
+        n_outer_layers: PositiveInt = 4,
+        d_ff: PositiveInt = 1024,
+        drop_prob: Probability = 0.3,
         activation: type[nn.Module] = nn.ReLU,
-        init_std: float = 0.02,
+        init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.02,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -151,32 +157,10 @@ class CoReSleep(EEGModuleMixin, nn.Module):
             )
         if self._signal_param("sfreq") not in (None, 100):
             raise ValueError(f"sfreq={self.sfreq} must equal 100 Hz.")
-        if self.n_times <= 0 or self.n_times % 3000:
-            raise ValueError(
-                f"n_times={self.n_times} must be a positive multiple of 3000."
-            )
-        for key, value in (
-            ("n_outputs", self.n_outputs),
-            ("d_model", d_model),
-            ("n_heads", n_heads),
-            ("n_inner_layers", n_inner_layers),
-            ("n_outer_layers", n_outer_layers),
-            ("d_ff", d_ff),
-        ):
-            if not isinstance(value, Integral) or value <= 0:
-                raise ValueError(f"{key}={value} must be a positive integer.")
-        if d_model < 2:
-            raise ValueError(
-                f"d_model must be at least 2 for layer normalization, got {d_model}."
-            )
-        if d_model % n_heads:
-            raise ValueError(f"n_heads={n_heads} must divide d_model={d_model}.")
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob={drop_prob} must lie in [0, 1].")
+        check_divisible(n_times=self.n_times, epoch_samples=3000)
+        check_divisible(d_model=d_model, n_heads=n_heads)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
-        if not isinstance(init_std, Real) or not 0 < init_std < math.inf:
-            raise ValueError(f"init_std={init_std!r} must be positive and finite.")
 
         self.spectrum = _SleepSpectrum(n_fft=n_fft)
         self.n_epochs = self.n_times // 3000
@@ -210,12 +194,27 @@ class CoReSleep(EEGModuleMixin, nn.Module):
                 if stage.token is not None:
                     nn.init.normal_(stage.token, std=self.init_std)
 
-    def _map_channels(self, x: torch.Tensor, missing: str | None = None, **kwargs):
-        """Keep all-NaN placeholders out of the montage matrix product."""
-        if missing is not None:
-            # A zero mapping coefficient still propagates NaNs (B, C, samples).
-            x = x.masked_fill(x.isnan().all(dim=-1, keepdim=True), 0)
-        return super()._map_channels(x, missing=missing, **kwargs)
+    def adapt_input(
+        self,
+        *,
+        chs_info: list[dict] | None = None,
+        sfreq: float | None = None,
+        channel_strategy: str | None = None,
+        channel_strategy_kwargs: dict | None = None,
+    ) -> EEGModuleMixin:
+        out = super().adapt_input(
+            chs_info=chs_info,
+            sfreq=sfreq,
+            channel_strategy=channel_strategy,
+            channel_strategy_kwargs=channel_strategy_kwargs,
+        )
+        if not any(
+            h is _mask_missing_nan_channels for h in self._forward_pre_hooks.values()
+        ):
+            self.register_forward_pre_hook(
+                _mask_missing_nan_channels, with_kwargs=True, prepend=True
+            )
+        return out
 
     def forward(self, x: torch.Tensor, missing: str | None = None) -> torch.Tensor:
         """Return stage logits of shape ``(batch, n_outputs, n_epochs)``.
@@ -310,3 +309,18 @@ class _Context(nn.Module):
             update, _ = self.cross(self.query_norm(x), peer, peer)
             x = x + update
         return x
+
+
+def _mask_missing_nan_channels(
+    _model: nn.Module, args: tuple, kwargs: dict
+) -> tuple[tuple, dict]:
+    """Keep all-NaN placeholder rows out of channel-adaptation matrix products."""
+    missing = args[1] if len(args) > 1 else kwargs.get("missing")
+    if missing is None:
+        return args, kwargs
+    x = args[0] if args else kwargs["x"]
+    # A zero mapping coefficient still propagates NaNs (B, C, samples).
+    masked = x.masked_fill(x.isnan().all(dim=-1, keepdim=True), 0)
+    if args:
+        return (masked, *args[1:]), kwargs
+    return args, {**kwargs, "x": masked}
