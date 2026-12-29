@@ -49,6 +49,7 @@ Enhancements
 - Show how to train with rater vote distributions and evaluate KL divergence in the
   :doc:`MNE epochs tutorial <auto_examples/model_building/plot_basic_training_epochs>`
   (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.STRNN` for recurrent classification of SEED electrode features (:gh:`2000` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).
@@ -72,7 +73,6 @@ Enhancements
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
-- Add :class:`braindecode.models.STRNN` for recurrent classification of SEED electrode features.
 - Add type annotations to :class:`braindecode.EEGClassifier`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except

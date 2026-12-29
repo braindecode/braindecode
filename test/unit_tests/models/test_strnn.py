@@ -10,21 +10,21 @@ def _channels():
     return [{"ch_name": name} for name in models.STRNN.channel_names]
 
 
+def _build(info):
+    torch.manual_seed(20)
+    return models.STRNN(chs_info=info, n_outputs=3, n_times=15, n_windows=3).eval()
+
+
 def test_strnn_electrode_order():
     chs = _channels()
-
-    def build(info):
-        torch.manual_seed(20)
-        return models.STRNN(chs_info=info, n_outputs=3, n_times=15, n_windows=3).eval()
-
-    model = build(chs)
-    other = build(chs[::-1])
+    model = _build(chs)
+    other = _build(chs[::-1])
     x = torch.randn(2, 62, 15)
     expected = model(x)
     torch.testing.assert_close(expected, other(x.flip(1)))
     # A checkpoint must restore the scans but preserve the receiving montage.
     with torch.device("meta"):
-        other = build(chs[::-1])
+        other = _build(chs[::-1])
     other.to_empty(device="cpu")
     other.scan_order.zero_()
     other.predecessors.zero_()

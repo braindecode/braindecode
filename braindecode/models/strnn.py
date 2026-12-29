@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import numpy as np
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_bounds, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import resolve_channel_indices
 
@@ -17,7 +19,7 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-dark-line:`Channel`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This EEG emotion classifier follows the four SEED electrode scans in
     `LibEER <https://github.com/XJTU-EEG/LibEER/blob/dddff9776dbdae21195fe320dff0a5ba61628a18/LibEER/models/STRNN.py>`_.
@@ -27,6 +29,11 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
     ``x.transpose(1, 2).flatten(2)`` and set ``n_times`` to windows times
     bands (45 for nine windows with five bands each). Do not resample
     the feature axis.
+
+    .. figure:: ../_static/model/strnn_arch.png
+        :align: center
+        :alt: STRNN Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -108,19 +115,19 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_windows: int = 9,
-        n_hidden: int = 30,
-        spatial_projection: int = 10,
-        temporal_projection: int = 5,
+        n_windows: PositiveInt = 9,
+        n_hidden: PositiveInt = 30,
+        spatial_projection: PositiveInt = 10,
+        temporal_projection: PositiveInt = 5,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -131,22 +138,8 @@ class STRNN(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for key, value in (
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("n_windows", n_windows),
-            ("n_hidden", n_hidden),
-            ("spatial_projection", spatial_projection),
-            ("temporal_projection", temporal_projection),
-        ):
-            if not isinstance(value, int) or value < 1:
-                raise ValueError(f"{key} must be a positive integer, got {value}.")
-        if self.n_times % n_windows:
-            raise ValueError(
-                f"n_times={self.n_times} must be divisible by n_windows={n_windows}."
-            )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        check_bounds(min_times=1, n_times=self.n_times)
+        check_divisible(n_times=self.n_times, n_windows=n_windows)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
