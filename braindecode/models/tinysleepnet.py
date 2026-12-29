@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
-import math
-from collections.abc import Callable
-from numbers import Integral
+from typing import Annotated
 
 import torch
+from pydantic import BeforeValidator, Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, Probability
+from braindecode.models._adapt import _adapt_pre_hook
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 
@@ -21,13 +22,18 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Score a raw EEG epoch or a sequence of consecutive epochs from one night.
     This implementation follows the recurrent PhysioEx model [tinyphysioex]_.
     The defaults target 30-second epochs at 100 Hz. Supply samples in a
     consistent unit and channel order. The model performs no resampling or
     amplitude scaling. The signal parameters describe **one epoch**.
+
+    .. figure:: ../_static/model/tinysleepnet_arch.png
+       :align: center
+       :alt: TinySleepNet Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -109,7 +115,7 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -117,14 +123,16 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_filters: int = 128,
-        kernel_sizes: tuple[int, int, int, int] = (50, 8, 8, 8),
-        first_stride: int = 6,
-        pool_sizes: tuple[int, int] = (8, 4),
-        n_rnn_units: int = 128,
-        drop_prob: float = 0.5,
-        batch_norm_eps: float = 0.001,
-        batch_norm_momentum: float = 0.01,
+        n_filters: PositiveInt = 128,
+        kernel_sizes: tuple[
+            _PositiveSize, _PositiveSize, _PositiveSize, _PositiveSize
+        ] = (50, 8, 8, 8),
+        first_stride: PositiveInt = 6,
+        pool_sizes: tuple[_PositiveSize, _PositiveSize] = (8, 4),
+        n_rnn_units: PositiveInt = 128,
+        drop_prob: Fraction = 0.5,
+        batch_norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.001,
+        batch_norm_momentum: Probability = 0.01,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -137,40 +145,9 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("first_stride", first_stride),
-            ("n_rnn_units", n_rnn_units),
-        ):
-            if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
-            )
-        for name, sizes, count in (
-            ("kernel_sizes", kernel_sizes, 4),
-            ("pool_sizes", pool_sizes, 2),
-        ):
-            if len(sizes) != count or any(
-                not isinstance(size, Integral) or isinstance(size, bool) or size < 1
-                for size in sizes
-            ):
-                raise ValueError(
-                    f"{name} must contain {count} positive integers, got {sizes}."
-                )
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not 0 < batch_norm_eps < math.inf:
-            raise ValueError(
-                f"batch_norm_eps must be finite and positive, got {batch_norm_eps}."
-            )
-        if not 0 <= batch_norm_momentum <= 1:
-            raise ValueError(
-                f"batch_norm_momentum must be in [0, 1], got {batch_norm_momentum}."
             )
 
         layers: list[nn.Module] = []
@@ -204,12 +181,18 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
             return x.shape[2], x.shape[3], True
         return super()._input_chans_and_times(x)
 
-    def _on_3d(self, x: torch.Tensor, fn: Callable) -> torch.Tensor:
-        """Keep the batch of montages aligned while adapting each epoch."""
-        if x.ndim == 4:
-            # The resampler flattens batch and channel axes with a view.
-            return torch.stack([fn(epoch.contiguous()) for epoch in x.unbind(1)], dim=1)
-        return fn(x.contiguous())
+    def adapt_input(self, **kwargs) -> TinySleepNet:
+        super().adapt_input(**kwargs)
+        keys = [
+            k
+            for k, h in self._forward_pre_hooks.items()
+            if h in (_adapt_pre_hook, _adapt_epochs_pre_hook)
+        ]
+        for k in keys[1:]:
+            del self._forward_pre_hooks[k]
+        if keys:
+            self._forward_pre_hooks[keys[0]] = _adapt_epochs_pre_hook
+        return self
 
     @_disable_batch_norm_training_if_batch_size_one
     def _encode_epochs(self, x: torch.Tensor) -> torch.Tensor:
@@ -232,6 +215,33 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
         logits = self.final_layer(x)  # Score stages (B, [S,] n_outputs).
         # Keep classes on axis one for cross entropy (B, n_outputs, [S]).
         return logits if single else logits.transpose(1, 2)
+
+
+def _adapt_epochs_pre_hook(
+    model: TinySleepNet, args: tuple, kwargs: dict
+) -> tuple[tuple, dict]:
+    """Keep the batch of montages aligned while adapting each epoch."""
+    x = args[0] if args else kwargs.get("x")
+    if not isinstance(x, torch.Tensor):
+        return _adapt_pre_hook(model, args, kwargs)
+    slices = x.unbind(1) if x.ndim == 4 else (x,)
+    out = [
+        _adapt_pre_hook(model, (s.contiguous(), *args[1:]), kwargs)[0][0]
+        if args
+        else _adapt_pre_hook(model, (), {**kwargs, "x": s.contiguous()})[1]["x"]
+        for s in slices
+    ]
+    y = torch.stack(out, dim=1) if x.ndim == 4 else out[0]
+    return ((y, *args[1:]), kwargs) if args else (args, {**kwargs, "x": y})
+
+
+def _reject_bool(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("Input should be a valid integer")
+    return value
+
+
+_PositiveSize = Annotated[PositiveInt, BeforeValidator(_reject_bool)]
 
 
 def _same_padding(length: int, kernel: int, stride: int) -> tuple[nn.ZeroPad1d, int]:
