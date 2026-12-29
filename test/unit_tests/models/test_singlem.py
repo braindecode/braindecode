@@ -119,14 +119,12 @@ def test_singlem_non_default_and_sampling_warning():
     ],
 )
 def test_singlem_invalid(name, value):
-    # A later shape guard can mention the same parameter.
+    # Range errors fail before __init__ so a later shape guard cannot mask them.
     error = (
-        f"{name} must be a positive integer"
-        if isinstance(value, int) and value == 0
+        rf"SingLEM: invalid {name}="
+        if (isinstance(value, int) and value == 0) or value == (0, 3)
         else name
     )
-    if name == "kernel_sizes" and value == (0, 3):
-        error = "kernel_sizes must contain two positive integers"
     with pytest.raises(ValueError, match=error):
         _model(**{name: value})
 
@@ -134,5 +132,5 @@ def test_singlem_invalid(name, value):
 @pytest.mark.parametrize("width", ["n_filters", "d_model"])
 def test_singlem_rejects_constant_layer_norm(width):
     """Normalizing a single feature erases all input variation."""
-    with pytest.raises(ValueError, match=f"{width} must be at least 2"):
+    with pytest.raises(ValueError, match=rf"SingLEM: invalid {width}=1"):
         _model(local_heads=1, num_heads=1, **{width: 1})

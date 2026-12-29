@@ -187,6 +187,14 @@ cites the paper):
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 
+### arXiv.org Non-Exclusive License 1.0 Figures
+
+The following architecture figure is reproduced from an arXiv preprint under
+the arXiv.org perpetual non-exclusive license 1.0 for scholarly documentation
+(the docstring cites the paper):
+
+- `docs/_static/model/singlem_arch.png` (Sukhbaatar et al., IEEE JBHI 2026 / arXiv:2509.17920, Fig. 1, cropped)
+
 ### USC Academic License Files
 
 [License](https://github.com/ShanechiLab/BaRISTA/blob/master/LICENSE.md)
@@ -202,6 +210,7 @@ cites the paper):
 - [MIT License](https://opensource.org/licenses/MIT)
 - [Apache-2.0 License](https://www.apache.org/licenses/LICENSE-2.0)
 - [CC BY 4.0 License](https://creativecommons.org/licenses/by/4.0/)
+- [arXiv.org Non-Exclusive License 1.0](https://arxiv.org/licenses/nonexclusive-distrib/1.0/)
 - [USC Academic License](https://github.com/ShanechiLab/BaRISTA/blob/master/LICENSE.md)
 
 ## Note

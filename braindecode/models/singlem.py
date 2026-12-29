@@ -1,16 +1,20 @@
+# Authors: Braindecode contributors
 # Adapted from https://github.com/ttlabtuat/SingLEM (6db5b5af).
 # Copyright (c) 2025 TTLAB at TUAT
 # License: MIT (see NOTICE.txt)
 
-import math
+from __future__ import annotations
+
 from functools import partial
-from numbers import Integral, Real
+from typing import Annotated
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
+from braindecode._validation import Fraction, OddInt, check_bounds, check_divisible
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import warn_if_sfreq_differs
@@ -18,14 +22,19 @@ from braindecode.modules import PreNormTransformerBlock, TimmAttention
 
 
 class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
-    """SingLEM, a single-channel EEG model from Sukhbaatar et al. (2026) [singlem]_.
+    r"""SingLEM, a single-channel EEG model from Sukhbaatar et al. (2026) [singlem]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This implementation follows the authors' downstream EEGEncoder with
     masking disabled. The pretraining decoder is omitted.
+
+    .. figure:: ../_static/model/singlem_arch.png
+        :align: center
+        :alt: SingLEM Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -124,31 +133,31 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        token_size: int = 128,
-        stride: int = 96,
-        max_tokens: int = 16,
-        input_scale: float = 0.01,
-        n_filters: int = 32,
-        kernel_sizes: tuple[int, int] = (3, 61),
+        token_size: PositiveInt = 128,
+        stride: PositiveInt = 96,
+        max_tokens: PositiveInt = 16,
+        input_scale: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.01,
+        n_filters: Annotated[int, Field(ge=2)] = 32,
+        kernel_sizes: tuple[OddInt, OddInt] = (3, 61),
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.3,
-        context_size: int = 5,
-        d_model: int = 128,
-        local_depth: int = 4,
-        local_heads: int = 4,
-        projection_dims: tuple[int, int] = (64, 32),
-        depth: int = 12,
-        num_heads: int = 8,
-        expansion: int = 4,
-        rep_dim: int = 16,
-        norm_eps: float = 1e-5,
+        drop_prob: Fraction = 0.3,
+        context_size: OddInt = 5,
+        d_model: Annotated[int, Field(ge=2)] = 128,
+        local_depth: PositiveInt = 4,
+        local_heads: PositiveInt = 4,
+        projection_dims: tuple[PositiveInt, PositiveInt] = (64, 32),
+        depth: PositiveInt = 12,
+        num_heads: PositiveInt = 8,
+        expansion: PositiveInt = 4,
+        rep_dim: PositiveInt = 16,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -163,55 +172,11 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in dict(
-            n_chans=self.n_chans,
-            n_times=self.n_times,
-            n_outputs=self.n_outputs,
-            token_size=token_size,
-            stride=stride,
-            max_tokens=max_tokens,
-            n_filters=n_filters,
-            context_size=context_size,
-            d_model=d_model,
-            local_depth=local_depth,
-            local_heads=local_heads,
-            depth=depth,
-            num_heads=num_heads,
-            expansion=expansion,
-            rep_dim=rep_dim,
-        ).items():
-            if not isinstance(value, Integral) or value <= 0:
-                raise ValueError(f"{name} must be a positive integer, got {value!r}")
-            # LayerNorm over a single feature makes every input identical.
-            if name in ("n_filters", "d_model") and value < 2:
-                raise ValueError(f"{name} must be at least 2, got {value!r}")
-        for name, pair in (
-            ("kernel_sizes", kernel_sizes),
-            ("projection_dims", projection_dims),
-        ):
-            if (
-                not isinstance(pair, (tuple, list))
-                or len(pair) != 2
-                or any(not isinstance(n, Integral) or n < 1 for n in pair)
-            ):
-                raise ValueError(
-                    f"{name} must contain two positive integers, got {pair!r}"
-                )
-        if any(k % 2 == 0 for k in kernel_sizes) or context_size % 2 == 0:
-            raise ValueError(f"{kernel_sizes=} and {context_size=} must be odd")
-        if d_model % local_heads or d_model % num_heads:
-            raise ValueError(
-                f"{local_heads=} and {num_heads=} must both divide {d_model=}"
-            )
-        for name, value in (("input_scale", input_scale), ("norm_eps", norm_eps)):
-            if not isinstance(value, Real) or not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value!r}")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"{drop_prob=} must be in [0, 1)")
+        check_divisible(d_model=d_model, local_heads=local_heads)
+        check_divisible(d_model=d_model, num_heads=num_heads)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"{activation=} must be an nn.Module class")
-        if stride > token_size:
-            raise ValueError(f"{stride=} must not exceed {token_size=}")
+        check_bounds(stride=stride, token_size=token_size)
         n_tokens = 1 + (self.n_times - token_size) // stride
         if not 1 <= n_tokens <= max_tokens:
             raise ValueError(
