@@ -261,3 +261,44 @@ def test_invalid_model_shard_fails(pytester, monkeypatch, args):
     pytester.makeconftest(CONFTEST)
     res = pytester.runpytest_inprocess("-p", "no:xdist", *args)
     assert res.ret == pytest.ExitCode.USAGE_ERROR
+
+
+def test_parametrize_ids_are_deterministic_for_xdist():
+    """Guard against pytest-xdist collection divergence from unseeded random IDs."""
+    import ast
+    import subprocess  # nosec B404 - invokes pytest on a repo test file
+    import sys
+
+    test_root = Path(__file__).resolve().parents[1]
+    bad: list[str] = []
+    for path in sorted(test_root.rglob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not (
+                isinstance(func, ast.Attribute)
+                and func.attr == "parametrize"
+                and any(
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Attribute)
+                    and sub.func.attr in {"randn", "rand", "randint"}
+                    and not any(kw.arg == "generator" for kw in sub.keywords)
+                    for sub in ast.walk(node)
+                )
+            ):
+                continue
+            if not any(kw.arg == "ids" for kw in node.keywords):
+                bad.append(f"{path.relative_to(test_root)}:{node.lineno}")
+    assert not bad, f"Unseeded random call inside @pytest.mark.parametrize without ids=: {bad}"
+
+    target = str(test_root / "unit_tests/augmentation/test_augmentation_contract.py")
+    runs = [
+        subprocess.check_output(  # nosec B603 - own test file
+            [sys.executable, "-m", "pytest", "--collect-only", "-q", target],
+            text=True,
+        )
+        for _ in range(2)
+    ]
+    assert runs[0] == runs[1], "Non-deterministic pytest collection across processes"
