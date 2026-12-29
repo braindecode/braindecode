@@ -33,6 +33,17 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    .. figure:: ../_static/model/eegx_arch.png
+       :align: center
+       :alt: EEG-X architecture
+       :width: 100%
+
+       Overview of EEG-X: location-based channel and time-spectral patch
+       embeddings, masked-token Transformer pretraining on artifact-cleaned
+       EEG, and the Dictionary-based Convolution Transformation (DiCT)
+       feature-space objective (this class implements the downstream encoder
+       and classifier). Reproduced from Fig. 1 of [eegx]_ (CC BY-NC-SA 4.0).
+
     .. versionadded:: 2.2
 
     The downstream hybrid encoder and classifier from the NeurIPS 2026 EEG-X

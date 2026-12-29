@@ -26,6 +26,18 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    .. figure:: ../_static/model/atms_arch.png
+       :align: center
+       :alt: ATMS architecture
+       :width: 100%
+
+       Structure of ATM: each channel's sequence is embedded as one variate
+       token alongside a subject or shared token, mixed by channel-wise
+       attention, aggregated by the temporal-spatial convolution module and
+       mapped by the residual MLP projector. Reproduced from Fig. 3 of
+       [li2024atm]_ (MIT, ``imgs/encoder.png`` of the reference repository at
+       ``773f0ccb85``).
+
     .. versionadded:: 2.2
 
     ATM-S (Adaptive Thinking Mapper, subject-aware) encodes an EEG/MEG window
