@@ -130,7 +130,7 @@ _CASES = {
     ),
     "BIOT": lambda: (
         BIOT(n_chans=3, n_outputs=3, n_times=400, sfreq=200, embed_dim=32,
-             num_heads=2, num_layers=1),
+             num_heads=2, n_layers=1),
         400,
         None,
     ),
@@ -149,7 +149,7 @@ _CASES = {
     "CORTEG": lambda: (_corteg(), 64, ("pos", _positions, True)),
     "SleepFM": lambda: (
         SleepFM(n_chans=3, n_outputs=3, n_times=640, sfreq=128.0, patch_size=64,
-                embed_dim=16, num_heads=4, num_layers=1, pooling_heads=4,
+                embed_dim=16, num_heads=4, n_layers=1, pooling_heads=4,
                 drop_prob=0.0, max_seq_length=32),
         640,
         None,
@@ -227,7 +227,7 @@ def _labram_case():
     """As :func:`_padded_case`, for Labram, which reads channel names."""
     torch.manual_seed(0)
     model = Labram(n_chans=3, n_outputs=3, n_times=400, sfreq=200, patch_size=200,
-                   embed_dim=32, num_layers=1, num_heads=2).eval()
+                   embed_dim=32, n_layers=1, num_heads=2).eval()
     x, mask, xs = _padded_batch(400)
     ch_names = ["FP1", "FP2", "C3"]
     alone_kwargs = [{"ch_names": ch_names[:n_real]} for n_real in N_REAL]
@@ -341,7 +341,7 @@ _FIXED_HEADS = {
         256,
     ),
     "CBraMod-flatten": lambda: (
-        CBraMod(n_outputs=3, n_chans=3, n_times=400, n_layer=1, nhead=2,
+        CBraMod(n_outputs=3, n_chans=3, n_times=400, n_layer=1, n_heads=2,
                 dim_feedforward=64),
         400,
     ),
@@ -352,7 +352,7 @@ _FIXED_HEADS = {
     ),
     "Labram-decoder": lambda: (
         Labram(n_chans=3, n_outputs=3, n_times=400, sfreq=200, patch_size=200,
-               embed_dim=32, num_layers=1, num_heads=2, neural_tokenizer=False),
+               embed_dim=32, n_layers=1, num_heads=2, neural_tokenizer=False),
         400,
     ),
     "MEGGPT": lambda: (_small_meggpt(), 16),
@@ -378,7 +378,7 @@ def test_ch_mask_is_refused_by_fixed_size_heads(name):
 def test_cbramod_ch_mask_tokens_match_each_recording_alone():
     """CBraMod's heads flatten the channels; its encoder output is masked."""
     torch.manual_seed(0)
-    model = CBraMod(n_outputs=3, n_chans=3, n_times=400, n_layer=1, nhead=2,
+    model = CBraMod(n_outputs=3, n_chans=3, n_times=400, n_layer=1, n_heads=2,
                     dim_feedforward=64).eval()
     xs = [torch.randn(n_real, 400) for n_real in N_REAL]
     mask = torch.arange(3) < torch.tensor(N_REAL)[:, None]
@@ -415,7 +415,7 @@ def test_ch_mask_maps_each_sample_under_a_channel_strategy():
     # FP1, F7, T7 form two of BIOT's bipolar pretraining channels.
     names, n_real = ("FP1", "F7", "T7"), [2, 3, 2]
     model = BIOT(chs_info=[{"ch_name": n} for n in names], n_outputs=3, n_times=400,
-                 sfreq=200, embed_dim=32, num_heads=2, num_layers=1,
+                 sfreq=200, embed_dim=32, num_heads=2, n_layers=1,
                  channel_strategy="zero").eval()
     mask = torch.arange(3) < torch.tensor(n_real)[:, None]
     x = torch.randn(len(n_real), 3, 400) * mask[..., None]
