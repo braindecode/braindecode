@@ -8,9 +8,11 @@ import math
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveInt
 
 from braindecode.functional import fft_conv1d, prefer_fft_conv
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import Conv2dWithConstraint, LinearWithConstraint
 
 
@@ -19,7 +21,7 @@ class EEGNeX(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegnex.jpg
+    .. figure:: ../_static/model/eegnex.jpg
         :align: center
         :alt: EEGNeX Architecture
         :width: 620px
@@ -189,19 +191,19 @@ class EEGNeX(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         # Model parameters
         activation: type[nn.Module] = nn.ELU,
-        depth_multiplier: int = 2,
-        filter_1: int = 8,
-        filter_2: int = 32,
-        drop_prob: float = 0.5,
-        kernel_block_1_2: int = 64,
-        kernel_block_4: int = 16,
-        dilation_block_4: int = 2,
-        avg_pool_block4: int = 4,
-        kernel_block_5: int = 16,
-        dilation_block_5: int = 4,
-        avg_pool_block5: int = 8,
-        max_norm_conv: float = 1.0,
-        max_norm_linear: float = 0.25,
+        depth_multiplier: PositiveInt = 2,
+        filter_1: PositiveInt = 8,
+        filter_2: PositiveInt = 32,
+        drop_prob: Probability = 0.5,
+        kernel_block_1_2: PositiveInt = 64,
+        kernel_block_4: PositiveInt = 16,
+        dilation_block_4: PositiveInt = 2,
+        avg_pool_block4: PositiveInt = 4,
+        kernel_block_5: PositiveInt = 16,
+        dilation_block_5: PositiveInt = 4,
+        avg_pool_block5: PositiveInt = 8,
+        max_norm_conv: NonNegativeFloat = 1.0,
+        max_norm_linear: NonNegativeFloat = 0.25,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

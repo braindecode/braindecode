@@ -5,9 +5,11 @@
 import math
 
 import torch
+from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability
 
 
 @deprecated_init_flags(
@@ -19,7 +21,7 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/SleepStagerChambon2018.jpg
+    .. figure:: ../_static/model/SleepStagerChambon2018.jpg
         :align: center
         :alt: SleepStagerChambon2018 Architecture
 
@@ -59,6 +61,8 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
            stage classification using multivariate and multimodal time series.
            IEEE Transactions on Neural Systems and Rehabilitation Engineering,
            26(4), 758-769.
+
+    .. versionadded:: 0.5
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
@@ -68,14 +72,14 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
         self,
         n_chans: int | None = None,
         sfreq: float | None = None,
-        n_conv_chs: int = 8,
-        time_conv_size_s: float = 0.5,
-        max_pool_size_s: float = 0.125,
-        pad_size_s: float = 0.25,
+        n_conv_chs: PositiveInt = 8,
+        time_conv_size_s: PositiveFloat = 0.5,
+        max_pool_size_s: PositiveFloat = 0.125,
+        pad_size_s: PositiveFloat = 0.25,
         activation: type[nn.Module] = nn.ReLU,
         input_window_seconds: float | None = None,
         n_outputs: int = 5,
-        drop_prob: float = 0.25,
+        drop_prob: Probability = 0.25,
         apply_batch_norm: bool = False,
         return_feats: bool = False,
         chs_info: list[dict] | None = None,
