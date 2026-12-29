@@ -593,7 +593,7 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
     This architecture is one of the variants of :class:`SignalJEPA`
     that can be used for classification purposes.
 
-    .. figure:: https://braindecode.org/dev/_static/model/sjepa_contextual.jpg
+    .. figure:: ../_static/model/sjepa_contextual.jpg
         :align: center
         :alt: sJEPA Contextual.
 
@@ -884,7 +884,7 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
     This architecture is one of the variants of :class:`SignalJEPA`
     that can be used for classification purposes.
 
-    .. figure:: https://braindecode.org/dev/_static/model/sjepa_post-local.jpg
+    .. figure:: ../_static/model/sjepa_post-local.jpg
         :align: center
         :alt: sJEPA Pre-Local.
 
@@ -1131,7 +1131,7 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
     This architecture is one of the variants of :class:`SignalJEPA`
     that can be used for classification purposes.
 
-    .. figure:: https://braindecode.org/dev/_static/model/sjepa_pre-local.jpg
+    .. figure:: ../_static/model/sjepa_pre-local.jpg
         :align: center
         :alt: sJEPA Pre-Local.
 

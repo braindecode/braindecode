@@ -25,7 +25,7 @@ class EEGSym(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
-    .. figure:: ../../docs/_static/model/eegsym.png
+    .. figure:: ../_static/model/eegsym.png
         :align: center
         :alt: EEGSym Architecture
 

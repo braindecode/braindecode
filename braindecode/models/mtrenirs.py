@@ -41,7 +41,7 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/mtrenirs.png
+    .. figure:: ../_static/model/mtrenirs.png
        :align: center
        :alt: MtReNIRS preprocessing, montage harmonization, token embedding and pretraining
 
