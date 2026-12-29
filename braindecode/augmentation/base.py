@@ -17,6 +17,8 @@ from torch import Tensor, nn
 from torch.utils.data import DataLoader, Dataset, get_worker_info
 from torch.utils.data._utils.collate import default_collate
 
+from braindecode._validation import validate_ranges
+
 from .functional import identity
 
 Batch = list[tuple[torch.Tensor, int, Any]]
@@ -64,6 +66,11 @@ class Transform(torch.nn.Module):
     else:
         operation: Operation
     signal_only = False
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "__init__" in cls.__dict__:
+            setattr(cls, "__init__", validate_ranges(cls.__init__))
 
     def __init__(
         self,

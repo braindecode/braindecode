@@ -5,16 +5,22 @@
 """PRATIBHA-2 (formerly MANAS-2): a dense-attention EEG foundation model."""
 
 from functools import lru_cache, partial
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 import numpy as np
 import torch
 from mne.channels import make_standard_montage
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import check_n_chans, zscore
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import (
+    Probability,
+    check_bounds,
+    check_divisible,
+    warn_if_sfreq_differs,
+)
 from braindecode.modules import (
     FeedForwardBlock,
     PreNormBlock,
@@ -197,22 +203,22 @@ class Pratibha2(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        patch_size: int = 200,
-        patch_stride: int = 180,
-        embed_dim: int = 512,
-        depth: int = 22,
-        num_heads: int = 8,
-        ffn_expansion: int = 4,
-        n_freqs: int = 4,
+        patch_size: PositiveInt = 200,
+        patch_stride: PositiveInt = 180,
+        embed_dim: PositiveInt = 512,
+        depth: NonNegativeInt = 22,
+        num_heads: PositiveInt = 8,
+        ffn_expansion: PositiveInt = 4,
+        n_freqs: NonNegativeInt = 4,
         freq_range: tuple[float, float] = (1.0, 10.0),
-        head_hidden_dim: int = 128,
+        head_hidden_dim: PositiveInt = 128,
         normalize_input: bool = True,
-        std_floor: float = 1e-12,
+        std_floor: NonNegativeFloat = 1e-12,
         head_activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.3,
-        att_drop_prob: float = 0.0,
-        norm_eps: float = 1e-8,
-        on_missing: str = "error",
+        drop_prob: Probability = 0.3,
+        att_drop_prob: Probability = 0.0,
+        norm_eps: NonNegativeFloat | None = 1e-8,
+        on_missing: Literal["error", "drop", "nearest"] = "error",
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
     ) -> None:
@@ -228,19 +234,14 @@ class Pratibha2(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if embed_dim % num_heads != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by num_heads ({num_heads})."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
         warn_if_sfreq_differs("Pratibha2", self._sfreq, 200.0)
         # A window holds at least one patch; checked when its length is known.
         n_times_known = self._n_times is not None or (
             self._input_window_seconds is not None and self._sfreq is not None
         )
-        if n_times_known and self.n_times < patch_size:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be at least patch_size ({patch_size})."
-            )
+        if n_times_known:
+            check_bounds(patch_size=patch_size, n_times=self.n_times)
 
         self.patch_size = patch_size
         self.patch_stride = patch_stride

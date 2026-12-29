@@ -8,14 +8,24 @@
 from __future__ import annotations
 
 from functools import partial
+from typing import Literal
 
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import (
+    OddInt,
+    Probability,
+    Sizes,
+    check_bounds,
+    check_divisible,
+    check_same_length,
+)
 from braindecode.modules import TDSConvEncoder
 
 # Braindecode model convention: truncated-normal convolutions, linears and LSTM
@@ -210,25 +220,25 @@ class VEMG2Pose(
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        encoder_channels: int = 256,
-        feature_dim: int = 64,
-        hidden_size: int = 512,
-        lstm_layers: int = 2,
-        decoder: str = "lstm",
-        decoder_hidden_sizes: tuple[int, ...] = (512, 512),
-        stem_kernel_sizes: tuple[int, ...] = (11, 5),
-        stem_strides: tuple[int, ...] = (5, 2),
-        tds_subsample_kernels: tuple[int, ...] = (17, 9),
-        tds_subsample_strides: tuple[int, ...] = (4, 2),
-        tds_kernel_widths: tuple[int, ...] = (9, 5),
-        tds_blocks: int = 2,
-        tds_channels: int = 16,
-        rollout_rate: float = 50.0,
-        num_position_steps: int = 500,
-        parameterization: str = "hybrid",
+        encoder_channels: PositiveInt = 256,
+        feature_dim: PositiveInt = 64,
+        hidden_size: PositiveInt = 512,
+        lstm_layers: PositiveInt = 2,
+        decoder: Literal["lstm", "mlp"] = "lstm",
+        decoder_hidden_sizes: tuple[PositiveInt, ...] | None = (512, 512),
+        stem_kernel_sizes: Sizes = (11, 5),
+        stem_strides: Sizes = (5, 2),
+        tds_subsample_kernels: Sizes = (17, 9),
+        tds_subsample_strides: Sizes = (4, 2),
+        tds_kernel_widths: tuple[OddInt, ...] = (9, 5),
+        tds_blocks: PositiveInt = 2,
+        tds_channels: PositiveInt = 16,
+        rollout_rate: PositiveFloat = 50.0,
+        num_position_steps: PositiveInt = 500,
+        parameterization: Literal["hybrid", "velocity", "position"] = "hybrid",
         output_scalar: float = 0.01,
         activation: type[nn.Module] = nn.LeakyReLU,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -240,53 +250,19 @@ class VEMG2Pose(
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if self.sfreq is None or float(self.sfreq) <= 0:
-            raise ValueError(f"sfreq must be positive; got {self.sfreq}.")
-        if rollout_rate <= 0:
-            raise ValueError(f"rollout_rate must be positive; got {rollout_rate}.")
-        if len(stem_kernel_sizes) == 0:
-            raise ValueError("stem_kernel_sizes and stem_strides must be non-empty.")
-        if len(stem_kernel_sizes) != len(stem_strides):
-            raise ValueError(
-                "stem_kernel_sizes and stem_strides must have the same length."
-            )
-        if any(kernel <= 0 for kernel in stem_kernel_sizes) or any(
-            stride <= 0 for stride in stem_strides
-        ):
-            raise ValueError("stem kernels and strides must all be positive.")
-        if len(tds_subsample_kernels) != len(tds_subsample_strides) or len(
-            tds_subsample_kernels
-        ) != len(tds_kernel_widths):
-            raise ValueError(
-                "tds_subsample_kernels, tds_subsample_strides and "
-                "tds_kernel_widths must have the same length."
-            )
-        if len(tds_subsample_kernels) == 0:
-            raise ValueError("At least one TDS stage must be configured.")
-        if any(kernel <= 0 for kernel in tds_subsample_kernels) or any(
-            stride <= 0 for stride in tds_subsample_strides
-        ):
-            raise ValueError("TDS subsampling kernels and strides must be positive.")
-        if any(kernel <= 0 or kernel % 2 == 0 for kernel in tds_kernel_widths):
-            raise ValueError("TDS kernel widths must be positive odd integers.")
-        if decoder not in ("lstm", "mlp"):
-            raise ValueError(f"decoder must be 'lstm' or 'mlp'; got {decoder!r}.")
-        if decoder == "mlp" and len(decoder_hidden_sizes) == 0:
+        check_same_length(
+            stem_kernel_sizes=stem_kernel_sizes, stem_strides=stem_strides
+        )
+        check_same_length(
+            tds_subsample_kernels=tds_subsample_kernels,
+            tds_subsample_strides=tds_subsample_strides,
+            tds_kernel_widths=tds_kernel_widths,
+        )
+        if decoder == "mlp" and not decoder_hidden_sizes:
             raise ValueError(
                 "decoder_hidden_sizes must be non-empty when decoder='mlp'."
             )
-        if parameterization not in ("hybrid", "velocity", "position"):
-            raise ValueError(
-                "parameterization must be 'hybrid', 'velocity' or 'position'; "
-                f"got {parameterization!r}."
-            )
-        if tds_channels <= 0:
-            raise ValueError(f"tds_channels must be positive; got {tds_channels}.")
-        if encoder_channels % tds_channels:
-            raise ValueError(
-                f"tds_channels ({tds_channels}) must divide encoder_channels "
-                f"({encoder_channels})."
-            )
+        check_divisible(encoder_channels=encoder_channels, tds_channels=tds_channels)
 
         self.input_sfreq = float(self.sfreq)
         self.rollout_rate = float(rollout_rate)
@@ -336,12 +312,7 @@ class VEMG2Pose(
             stride *= tds_subsample_strides[index]
             left_context += tds_blocks * (tds_kernel_widths[index] - 1) * stride
         self.left_context = left_context
-        if self.n_times <= self.left_context:
-            raise ValueError(
-                f"VEMG2Pose consumes a left context of {self.left_context} "
-                f"samples before its first prediction; got n_times="
-                f"{self.n_times}. Use a longer window."
-            )
+        check_bounds(left_context=self.left_context, n_times=self.n_times, strict=True)
 
         # Both decoders take (feature, hidden, cell) and return the same
         # triple, so ``forward`` never branches -- TorchScript compiles every

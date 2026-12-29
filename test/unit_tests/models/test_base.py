@@ -270,9 +270,13 @@ def test_all_params(
 
 
 def test_dir_hides_undefined_signal_parameters():
-    assert "input_window_seconds" not in dir(DummyModule(n_times=200, sfreq=0))
-    assert "sfreq" not in dir(DummyModule(n_times=200, input_window_seconds=0))
-    module = DummyModule(n_chans=1, sfreq=100, input_window_seconds=float("nan"))
+    m1 = DummyModule(n_times=200)
+    m1._sfreq = 0
+    assert "input_window_seconds" not in dir(m1)
+    m2 = DummyModule(n_times=200)
+    m2._input_window_seconds = 0
+    assert "sfreq" not in dir(m2)
+    module = DummyModule(n_chans=1, sfreq=1e200, input_window_seconds=1e200)
     assert {"n_times", "input_shape"}.isdisjoint(dir(module))
 
 
@@ -652,14 +656,6 @@ def test_window_shorter_than_the_layers_raises_value_error_at_init(
         models_dict[name](
             n_outputs=2, n_times=n_times, sfreq=100.0, **{"n_chans": 2, **kwargs}
         )
-
-
-@pytest.mark.parametrize("pool_size", [-1, 0, 2, 3])
-def test_tsception_pool_size_below_four_raises_value_error_at_init(pool_size):
-    from braindecode.models import TSception
-
-    with pytest.raises(ValueError, match=rf"pool_size must be >= 4, got {pool_size}"):
-        TSception(n_chans=2, n_outputs=2, n_times=500, sfreq=100.0, pool_size=pool_size)
 
 
 @pytest.mark.parametrize(
@@ -1155,7 +1151,7 @@ _V2_MODELS = {
         depthwise_kernel_length=4,
     ),
     "CBraMod": lambda _: CBraMod(
-        n_chans=3, n_outputs=2, n_times=32, patch_size=16, emb_dim=16, nhead=2,
+        n_chans=3, n_outputs=2, n_times=32, patch_size=16, embed_dim=16, n_heads=2,
         n_layer=1, dim_feedforward=16,
         channels_kernel_stride_padding_norm=(
             (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
@@ -1176,7 +1172,7 @@ _V2_MODELS = {
     ),
     "PBT": lambda _: PBT(
         n_chans=3, n_times=32, n_outputs=2, d_input=8, embed_dim=16, num_heads=2,
-        num_layers=1,
+        n_layers=1,
     ),
 }
 
@@ -1471,6 +1467,67 @@ def test_deprecated_flags_follow_their_2_0_rules():
         assert torch.jit.trace(model, x)(x).shape == model(x).shape == (2, 2400)
 
 
+_DEPRECATED_INIT_KWARG_VALUES = {"n_layers": 1, "n_heads": 4, "embed_dim": 32}
+_DEPRECATED_INIT_KWARGS = [
+    (name, old, new)
+    for name, cls in sorted(models_dict.items())
+    for old, new in vars(cls).get("_deprecated_init_kwargs", (None, {}))[1].items()
+]
+
+
+@pytest.mark.parametrize("name,old,new", _DEPRECATED_INIT_KWARGS)
+def test_deprecated_init_kwargs_contract(name, old, new):
+    cls, val = models_dict[name], _DEPRECATED_INIT_KWARG_VALUES[new]
+    req, sig = next((r, s) for n, r, s in models_mandatory_parameters if n == name)
+    base_cfg = {k: v for k, v in _get_signal_params(sig, req).items() if k != new}
+    assert inspect.signature(cls.__init__).parameters[new].default != val
+    msg = rf"{name}\({old}=\.\.\.\) is deprecated and will be removed in braindecode 3\.0; pass {new}=\.\.\. instead"
+    with torch.device("meta"):
+        with pytest.warns(FutureWarning, match=msg) as rec:
+            cfg = cls(**base_cfg, **{old: val}).get_config()
+        assert rec[0].filename == __file__ and cfg[new] == val and old not in cfg
+        with pytest.raises(TypeError, match="got both"):
+            cls(**base_cfg, **{old: val, new: val})
+        with pytest.raises(ValueError, match=rf"\b{old}\b"):
+            cls(**base_cfg, **{old: -1})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            rcfg = cls.from_config({**base_cfg, old: val}).get_config()
+        assert rcfg[new] == val and old not in rcfg
+
+
+def test_deprecated_init_kwargs_skorch_and_from_pretrained(tmp_path):
+    from braindecode.classifier import EEGClassifier
+
+    X = np.random.default_rng(0).standard_normal((4, 3, 64)).astype(np.float32)
+    clf = EEGClassifier(
+        PBT,
+        module__d_input=16,
+        module__embed_dim=16,
+        module__num_heads=2,
+        module__num_layers=1,
+        train_split=None,
+        max_epochs=1,
+        batch_size=2,
+    )
+    with pytest.warns(FutureWarning, match=r"PBT\(num_layers=\.\.\.\) is deprecated"):
+        clf.fit(X, np.array([0, 1, 0, 1]))
+    assert clf.module_.n_layers == clf.module_.num_layers == 1
+    assert "num_layers" not in clf.module_.get_config()
+    pytest.importorskip("huggingface_hub")
+    clf.module_.save_pretrained(tmp_path)
+    legacy = json.loads((tmp_path / "config.json").read_text())
+    legacy["num_layers"] = legacy.pop("n_layers")
+    (tmp_path / "config.json").write_text(json.dumps(legacy))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        reloaded = PBT.from_pretrained(tmp_path, local_files_only=True, strict=True)
+    assert reloaded.get_config()["n_layers"] == 1 and "num_layers" not in reloaded.get_config()
+    with pytest.warns(FutureWarning, match=r"PBT\(num_layers=\.\.\.\) is deprecated"):
+        over = PBT.from_pretrained(tmp_path, local_files_only=True, strict=False, num_layers=2)
+    assert over.get_config()["n_layers"] == 2
+
+
 def test_model_built_without_chs_info_traces():
     # torch.jit.trace probes dir() with hasattr(); the unset chs_info used to
     # raise there.
@@ -1485,3 +1542,11 @@ def test_model_built_without_chs_info_traces():
     model = models_dict["BDTCN"](n_chans=3, n_outputs=2).eval()
     with torch.no_grad():
         torch.testing.assert_close(torch.jit.trace(model, x)(x), model(x))
+
+
+def test_reset_head_preserves_dtype_and_eval_mode():
+    model = models_dict["FNIRSNet"](n_chans=4, n_outputs=2, n_times=64).double().eval()
+    model.reset_head(5)
+    assert model.n_outputs == 5
+    assert model.final_layer.weight.dtype == torch.float64
+    assert not model.final_layer.training

@@ -1,5 +1,8 @@
 """Real WindowsDataset/DataLoader multi-rank chronology and metric contracts."""
 
+import multiprocessing
+import time
+
 import numpy as np
 import pytest
 import torch
@@ -21,6 +24,22 @@ pytestmark = [
         reason="Gloo unavailable",
     ),
 ]
+
+
+def _stall_before_gloo(rank, size, config, directory):
+    time.sleep(5)
+    config["finished"].touch()
+
+
+def test_parent_deadline_reaps_stalled_ranks(monkeypatch, tmp_path):
+    monkeypatch.setattr(recipe, "rank_main", _stall_before_gloo)
+    monkeypatch.setattr(recipe, "_PARENT_TIMEOUT_S", 1)
+    finished = tmp_path / "finished"
+    existing = set(multiprocessing.active_children())
+    with pytest.raises(TimeoutError, match="Gloo ranks"):
+        recipe.run({"finished": finished}, size=2)
+    assert not finished.exists()
+    assert set(multiprocessing.active_children()) <= existing
 
 
 @pytest.mark.parametrize(
