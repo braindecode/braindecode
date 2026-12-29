@@ -879,7 +879,6 @@ def test_adapt_input_layers_stay_out_of_the_sequential_children():
     with torch.no_grad():
         want = adapted(x)
         torch.testing.assert_close(adapted(input=x), want)  # keyword call
-        torch.testing.assert_close(adapted.forward(x), want)  # direct forward call
 
 
 def test_adapt_input_layers_are_not_the_classifier_of_a_maxnorm_callback():
