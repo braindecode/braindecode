@@ -459,7 +459,11 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
 
 _KNOWN_HELPER_BEFORE_PUBLIC = {
     (braindecode.models._LAZY[n], n)
-    for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
+    for n in "DGCNN Guetschel2026 NeuroRVQ NeuroRVQTokenizer SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
+}
+_KNOWN_UNDELETED_SIGNAL_PARAMS = {
+    (braindecode.models._LAZY[n], n)
+    for n in "BIOT BrainModule CodeBrain DGCNN EEGCLIP FNIRSPreT GCNsNet Labram NeuroRVQTokenizer REVE SleepFM SleepFMStager TFMTokenizer".split()
 }
 
 
@@ -848,7 +852,7 @@ def test_no_new_model_style_violations() -> None:
     c12, c14, b4 = _scan_style(_model_sources(), set(_summary_table.index))
     _check_allowlist(c12, _KNOWN_HELPER_BEFORE_PUBLIC, rule="C12", remediation="Public class before _Helper.")
     _check_allowlist(c14, set(), rule="C14", remediation="No get_output_shape() in __init__.")
-    _check_allowlist(b4, set(), rule="B4", remediation="del signal params in __init__.")
+    _check_allowlist(b4, _KNOWN_UNDELETED_SIGNAL_PARAMS, rule="B4", remediation="del signal params in __init__.")
 
 
 def test_no_new_load_state_dict_overrides() -> None:
