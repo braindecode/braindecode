@@ -87,6 +87,12 @@ class BaseBraindecodeModelConfig(pydantic.BaseModel):
     def create_instance(self) -> EEGModuleMixin:
         model_cls = _get_model_class(self.model_name_)
         kwargs = self.model_dump(mode="python", exclude={"model_name_"})
+        dep_aliases = getattr(model_cls, "_deprecated_init_kwargs", (None, {}))[1]
+        for old, new in dep_aliases.items():
+            if kwargs.get(old) is None:
+                kwargs.pop(old, None)
+            elif new not in self.model_fields_set:
+                kwargs.pop(new, None)
         if kwargs.get("n_chans") is not None and kwargs.get("chs_info") is not None:
             kwargs.pop("n_chans")
         if (
