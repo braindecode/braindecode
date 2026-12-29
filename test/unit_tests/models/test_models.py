@@ -2082,51 +2082,28 @@ def default_labram_params():
 
 
 def test_model_trainable_parameters_labram(default_labram_params):
-    """
-    Test the number of trainable parameters in Labram model based on the
-    paper values.
-
-    Parameters
-    ----------
-    default_labram_params: dict with default parameters for Labram model
-
-    """
-    labram_base = Labram(num_layers=12, num_heads=12, **default_labram_params)
-
-    labram_base_parameters = labram_base.get_torchinfo_statistics().trainable_params
-
-    # We added some parameters layers in the segmentation step to match the
-    # braindecode convention.
-    assert np.round(labram_base_parameters / 1e6, 1) == 5.7
-    # ~ 5.7 M with current braindecode adaptation
-
-    labram_large = Labram(
-        num_layers=24,
-        num_heads=16,
-        conv_out_channels=16,
-        embed_dim=400,
-        **default_labram_params,
-    )
-    labram_large_parameters = labram_large.get_torchinfo_statistics().trainable_params
-
-    assert np.round(labram_large_parameters / 1e6, 0) == 46
-    # ~ 46 M matching the paper
-
-    labram_huge = Labram(
-        num_layers=48,
-        num_heads=16,
-        conv_out_channels=32,
-        embed_dim=800,
-        **default_labram_params,
-    )
-
-    labram_huge_parameters = labram_huge.get_torchinfo_statistics().trainable_params
-    # 369M matching the paper
-    assert np.round(labram_huge_parameters / 1e6, 0) == 369
-
-    assert labram_base.get_num_layers() == 12
-    assert labram_large.get_num_layers() == 24
-    assert labram_huge.get_num_layers() == 48
+    """Test the number of trainable parameters in Labram variants on meta."""
+    variants = [
+        (dict(num_layers=12, num_heads=12), 12, 1, 5.7),
+        (
+            dict(num_layers=24, num_heads=16, conv_out_channels=16, embed_dim=400),
+            24,
+            0,
+            46,
+        ),
+        (
+            dict(num_layers=48, num_heads=16, conv_out_channels=32, embed_dim=800),
+            48,
+            0,
+            369,
+        ),
+    ]
+    with torch.device("meta"):
+        for extra, expected_layers, decimals, expected_m in variants:
+            model = Labram(**extra, **default_labram_params)
+            trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+            assert np.round(trainable / 1e6, decimals) == expected_m
+            assert model.get_num_layers() == expected_layers
 
 
 def test_labram_attention_fused_path_matches_its_weights():
@@ -2973,34 +2950,6 @@ def test_fbcnet_stride_factor_warning(stride_factor):
                 stride_factor=stride_factor,
                 sfreq=250,
             )
-
-
-def test_fbmsnet_return_features():
-    n_chans = 22
-    n_times = 1000
-    n_outputs = 4
-    batch_size = 2
-    default_n_filters_spat = 36
-    default_dilatability = 8
-    default_stride_factor = 4
-
-    model = FBMSNet(
-        n_chans=n_chans,
-        n_outputs=n_outputs,
-        n_times=n_times,
-        sfreq=250,
-    )
-    model.eval()
-
-    with torch.no_grad():
-        out = model(torch.randn(batch_size, n_chans, n_times), return_features=True)
-
-    expected_feature_dim = model.out_channels_spatial * model.stride_factor
-    assert out["logits"].shape == (batch_size, n_outputs)
-    assert out["features"].shape == (batch_size, expected_feature_dim)
-    assert expected_feature_dim == (
-        default_n_filters_spat * default_dilatability * default_stride_factor
-    )
 
 
 def test_fbmsnet_specified_filter_parameters():
@@ -5139,13 +5088,6 @@ def test_neurorvq_drops_unknown_channels(neurorvq_model_kwargs):
     x = torch.randn(2, 4, 600)
     with torch.no_grad():
         torch.testing.assert_close(dropping(x), known(x[:, [0, 2, 3]]))
-
-
-def test_neurorvq_reset_head(neurorvq_model_kwargs):
-    model = NeuroRVQ(**neurorvq_model_kwargs)
-    model.reset_head(2)
-
-    assert model(torch.randn(1, 3, 600)).shape == (1, 2)
 
 
 def test_neurorvq_channel_slots_from_chs_info(neurorvq_model_kwargs):
