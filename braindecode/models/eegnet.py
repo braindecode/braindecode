@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Literal, Optional
+from warnings import warn
 
 import torch
 from einops.layers.torch import Rearrange
-from mne.utils import warn
 from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
