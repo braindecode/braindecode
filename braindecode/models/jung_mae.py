@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import math
 from functools import partial
-from typing import Literal
+from typing import Annotated, Literal
 
 import torch
 from einops.layers.torch import Rearrange, Reduce
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -23,7 +24,12 @@ from braindecode.functional import (
     sinusoidal_positional_encoding,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import fnirs_channel_order, fnirs_split_hbo_hbr
+from braindecode.models.util import (
+    Probability,
+    check_divisible,
+    fnirs_channel_order,
+    fnirs_split_hbo_hbr,
+)
 
 
 class JungMAE(EEGModuleMixin, nn.Module):
@@ -193,14 +199,15 @@ class JungMAE(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        patch_size: int = 10,
-        embed_dim: int = 192,
-        depth: int = 4,
-        num_heads: int = 8,
-        mlp_ratio: float = 4.0,
-        drop_prob: float = 0.1,
-        head_drop_prob: float = 0.1,
-        minimum_patch_valid_fraction: float = 0.8,
+        patch_size: PositiveInt = 10,
+        embed_dim: PositiveInt = 192,
+        depth: PositiveInt = 4,
+        num_heads: PositiveInt = 8,
+        mlp_ratio: PositiveFloat = 4.0,
+        drop_prob: Probability = 0.1,
+        head_drop_prob: Probability = 0.1,
+        # 0 would encode a patch without data
+        minimum_patch_valid_fraction: Annotated[float, Field(gt=0, le=1)] = 0.8,
         activation: type[nn.Module] = nn.GELU,
         channel_order: Literal["stacked", "interleaved"] | None = None,
         on_non_divisible: Literal["error", "pad", "crop"] = "error",
@@ -219,18 +226,7 @@ class JungMAE(EEGModuleMixin, nn.Module):
         # Layout of the HbO and HbR rows, read from chs_info when it is given
         self.channel_order = fnirs_channel_order(self._chs_info, channel_order)
         # A token holds the two chromophores of one source-detector pair
-        if self.n_chans % 2 != 0:
-            raise ValueError(
-                "JungMAE needs HbO/HbR pairs, because a token holds both "
-                f"chromophores of a pair: n_chans must be even, got {self.n_chans}."
-            )
-        # At zero a patch without data would be encoded; above one, none would
-        if not 0 < minimum_patch_valid_fraction <= 1:
-            raise ValueError(
-                "minimum_patch_valid_fraction must be in (0, 1], "
-                f"got {minimum_patch_valid_fraction}: it is the share of valid "
-                "samples a patch needs to be encoded."
-            )
+        check_divisible(n_chans=self.n_chans, chromophores=2)
 
         # Parameters
         # Q in the docstring: samples of each chromophore in one patch

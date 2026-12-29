@@ -1,5 +1,6 @@
 """Rules of the shared ``test/conftest.py``: slow and network tiers, caller state."""
 
+import os
 import random
 from pathlib import Path
 
@@ -182,3 +183,128 @@ def test_select_models_reads_env_var_fallback(pytester, monkeypatch):
     assert "test_by_string[SAMBA]" in passed
     assert "test_by_string[EEGNet]" in passed
     assert "test_by_string[Deep4Net]" not in passed
+
+
+@pytest.mark.parametrize(
+    "args,env,invalid",
+    [(["--select-models=LaBraM"], "", "LaBraM"), ([], "export_onnx", "export_onnx"), (["--select-models="], "SAMBA", "--select-models")],
+)
+def test_invalid_selection_fails(pytester, monkeypatch, args, env, invalid):
+    monkeypatch.setenv("BRAINDECODE_SELECT_MODELS", env)
+    pytester.makeconftest(CONFTEST)
+    res = pytester.runpytest_inprocess("-p", "no:xdist", *args)
+    assert res.ret == pytest.ExitCode.USAGE_ERROR and invalid in res.stderr.str()
+
+
+def test_select_models_alias_restores_env(pytester, monkeypatch):
+    monkeypatch.setenv("BRAINDECODE_SELECT_MODELS", "SAMBA")
+    pytester.makeconftest(CONFTEST)
+    pytester.makepyfile(test_alias=MODEL_SELECTION_TESTS)
+    res = pytester.inline_run("-p", "no:xdist", "--select-models=PopT")
+    passed = {r.nodeid.split("::")[-1] for r in res.listoutcomes()[0]}
+    assert "test_by_string[PopT]" in passed and "test_by_string[SAMBA]" not in passed and os.environ["BRAINDECODE_SELECT_MODELS"] == "SAMBA"
+
+
+def test_model_shard_partitions_models_and_unparametrized_disjointly(
+    pytester, monkeypatch
+):
+    monkeypatch.delenv("BRAINDECODE_SELECT_MODELS", raising=False)
+    pytester.makeconftest(CONFTEST)
+    pytester.makepyfile(
+        test_shard="""
+import pytest
+
+def test_unparametrized():
+    pass
+
+@pytest.mark.parametrize("model_name", ["EEGNet", "SAMBA", "Deep4Net", "PopT", "ShallowFBCSPNet"])
+def test_by_string(model_name):
+    pass
+"""
+    )
+    per_shard = []
+    for k in range(4):
+        reprec = pytester.inline_run(
+            "-p", "no:cacheprovider", "-p", "no:xdist", f"--model-shard={k}/4"
+        )
+        passed = {r.nodeid.split("::")[-1] for r in reprec.listoutcomes()[0]}
+        per_shard.append(passed)
+
+    assert "test_unparametrized" in per_shard[0]
+    for k in range(1, 4):
+        assert "test_unparametrized" not in per_shard[k]
+    for i in range(4):
+        for j in range(i + 1, 4):
+            assert not (per_shard[i] & per_shard[j])
+    expected_all = {
+        "test_unparametrized",
+        "test_by_string[EEGNet]",
+        "test_by_string[SAMBA]",
+        "test_by_string[Deep4Net]",
+        "test_by_string[PopT]",
+        "test_by_string[ShallowFBCSPNet]",
+    }
+    assert set().union(*per_shard) == expected_all
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--model-shard=bad"],
+        ["--model-shard=4/4"],
+        ["--model-shard=0/0"],
+        ["--model-shard=0/4", "--select-models=EEGNet"],
+    ],
+)
+def test_invalid_model_shard_fails(pytester, monkeypatch, args):
+    monkeypatch.delenv("BRAINDECODE_SELECT_MODELS", raising=False)
+    pytester.makeconftest(CONFTEST)
+    res = pytester.runpytest_inprocess("-p", "no:xdist", *args)
+    assert res.ret == pytest.ExitCode.USAGE_ERROR
+
+
+def test_parametrize_ids_are_deterministic_for_xdist():
+    """Guard against pytest-xdist collection divergence from unseeded random IDs."""
+    import ast
+    import subprocess  # nosec B404 - invokes pytest on a repo test file
+    import sys
+
+    test_root = Path(__file__).resolve().parents[1]
+    bad: list[str] = []
+    for path in sorted(test_root.rglob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not (
+                isinstance(func, ast.Attribute)
+                and func.attr == "parametrize"
+                and any(
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Attribute)
+                    and sub.func.attr in {"randn", "rand", "randint"}
+                    and not any(kw.arg == "generator" for kw in sub.keywords)
+                    for sub in ast.walk(node)
+                )
+            ):
+                continue
+            if not any(kw.arg == "ids" for kw in node.keywords):
+                bad.append(f"{path.relative_to(test_root)}:{node.lineno}")
+    assert not bad, f"Unseeded random call inside @pytest.mark.parametrize without ids=: {bad}"
+
+    target = str(test_root / "unit_tests/augmentation/test_augmentation_contract.py")
+    runs = [
+        [
+            line
+            for line in subprocess.check_output(  # nosec B603 - own test file
+                [sys.executable, "-m", "pytest", "--collect-only", "-q", target],
+                text=True,
+            ).splitlines()
+            if "::" in line
+        ]
+        for _ in range(2)
+    ]
+    assert runs[0] and runs[0] == runs[1], (
+        "Non-deterministic pytest collection across processes"
+    )

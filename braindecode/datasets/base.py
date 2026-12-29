@@ -687,6 +687,16 @@ class _ZarrMixin:
 
 
 class RecordDataset(Dataset[tuple[np.ndarray, int | str, tuple[int, int, int]]]):
+    """Base class for single-recording Braindecode datasets.
+
+    Parameters
+    ----------
+    description : dict | pandas.Series | None
+        Recording or subject metadata.
+    transform : callable | None
+        On-the-fly transform applied to each sample or window.
+    """
+
     def __init__(
         self,
         description: dict | pd.Series | None = None,

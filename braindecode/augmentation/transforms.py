@@ -416,9 +416,11 @@ class ChannelsSymmetry(_SignalTransform):
             probability=probability,
             random_state=random_state,
         )
-        assert isinstance(ordered_ch_names, list) and all(
-            isinstance(ch, str) for ch in ordered_ch_names
-        ), "ordered_ch_names should be a list of str."
+        assert (
+            isinstance(ordered_ch_names, Sequence)
+            and not isinstance(ordered_ch_names, str)
+            and all(isinstance(ch, str) for ch in ordered_ch_names)
+        ), "ordered_ch_names should be a sequence of str."
 
         def mirror(electrode):
             # Find digits in electrode name (assuming 10-20 system)
@@ -1604,6 +1606,8 @@ class AmplitudeScale(_SignalTransform):
     ----------
     probability : float
         Float setting the probability of applying the operation.
+    interval : sequence of float, default=(0.5, 2)
+        ``(low, high)`` bounds for the uniform random amplitude scale factor.
     random_state : int | numpy.random.Generator, optional
         Seed to be used to instantiate numpy random number generator instance.
         Used to decide whether or not to transform given the probability

@@ -8,13 +8,17 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 import torch
+from pydantic import NonNegativeInt, PositiveInt
 from scipy.signal import firwin
 from scipy.special import gammaln, lpmv
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import MeanLayer, Residual, SubjectLayers
 from braindecode.modules.channels import _resolve
 
@@ -223,23 +227,23 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        n_branches: int = 25,
+        n_branches: PositiveInt = 25,
         use_spatial_attention: bool = True,
-        n_spatial_channels: int = 270,
-        n_spatial_harmonics: int = 24,
+        n_spatial_channels: PositiveInt = 270,
+        n_spatial_harmonics: PositiveInt = 24,
         use_unmixing: bool = True,
-        n_subjects: int | None = None,
-        temporal_kernel_size: int = 151,
+        n_subjects: PositiveInt | None = None,
+        temporal_kernel_size: PositiveInt = 151,
         temporal_filter_bands: list[tuple[float, float]] | None = None,
-        n_decoder_blocks: int = 2,
-        decoder_kernel_size: int = 3,
-        decoder_dilations: tuple[int, ...] = (1, 2, 4, 8, 16),
-        decoder_glu_dilation: int = 2,
+        n_decoder_blocks: NonNegativeInt = 2,
+        decoder_kernel_size: PositiveInt = 3,
+        decoder_dilations: Sizes = (1, 2, 4, 8, 16),
+        decoder_glu_dilation: PositiveInt = 2,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.0,
-        output_mode: str = "mean",
-        sequence_head_kernel_size: int = 3,
-        sequence_head_stride: int = 2,
+        drop_prob: Probability = 0.0,
+        output_mode: Literal["mean", "flatten", "sequence"] = "mean",
+        sequence_head_kernel_size: PositiveInt = 3,
+        sequence_head_stride: PositiveInt = 2,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -251,26 +255,7 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value, minimum in (
-            ("n_branches", n_branches, 1),
-            ("n_spatial_channels", n_spatial_channels, 1),
-            ("n_spatial_harmonics", n_spatial_harmonics, 1),
-            ("n_subjects", 1 if n_subjects is None else n_subjects, 1),
-            ("temporal_kernel_size", temporal_kernel_size, 1),
-            ("n_decoder_blocks", n_decoder_blocks, 0),
-            ("decoder_kernel_size", decoder_kernel_size, 1),
-            ("decoder_dilations", min(decoder_dilations, default=0), 1),
-            ("decoder_glu_dilation", decoder_glu_dilation, 1),
-            ("sequence_head_kernel_size", sequence_head_kernel_size, 1),
-            ("sequence_head_stride", sequence_head_stride, 1),
-        ):
-            if value < minimum:
-                raise ValueError(f"{name} must be at least {minimum}, got {value}.")
         time_axes = {"mean": "free", "flatten": "fixed", "sequence": "dense"}
-        if output_mode not in time_axes:
-            raise ValueError(
-                f"output_mode must be one of {list(time_axes)}, got {output_mode!r}."
-            )
         bands = temporal_filter_bands
         if bands is not None and (
             not 0 < len(bands) <= n_branches
