@@ -78,6 +78,10 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
 - **No nested functions (`def` inside `def`).** Keep helper functions at module scope
   or inline simple one-liners; never introduce nested helper functions inside functions
   or methods.
+- **Replicate new models in their original setup and reference benchmark.** Every new
+  model PR must verify parity against the authors' original implementation/setup
+  (architecture, default hyperparameters, and forward/pretrained-weight outputs when
+  available) and include reference benchmark validation in the PR evidence.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
   and the path. `--select-models` and `BRAINDECODE_SELECT_MODELS` require exact class
   names (unknown names such as `LaBraM` for `Labram` fail with pytest exit code 4);
