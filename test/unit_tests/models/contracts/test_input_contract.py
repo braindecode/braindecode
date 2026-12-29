@@ -385,21 +385,9 @@ def test_no_hf_hub_backfill_and_diver1_on_non_divisible(monkeypatch):
         }
         for i in range(3)
     ]
-    orig_eeg_init = base_mod.EEGModuleMixin.__init__
-    had_hub_config = []
-
-    def _init_without_hub_config(self, *args, **kwargs):
-        self.__dict__.pop("_hub_mixin_config", None)
-        had_hub_config.append(getattr(self, "_hub_mixin_config", None))
-        return orig_eeg_init(self, *args, **kwargs)
-
-    monkeypatch.setattr(base_mod, "HAS_HF_HUB", False)
-    monkeypatch.setattr(base_mod.EEGModuleMixin, "__init__", _init_without_hub_config)
-
     luna = LUNA(
         n_chans=3, n_outputs=2, n_times=1000, embed_dim=16, depth=1, num_heads=2
     ).eval()
-    assert had_hub_config == [None]
     assert luna.on_non_divisible == "pad"
     assert luna._min_n_times == 1
     with torch.no_grad(), pytest.warns(UserWarning, match="LUNA snapped"):

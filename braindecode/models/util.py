@@ -280,14 +280,12 @@ def track_model_init_kwargs(cls) -> None:
             init, bound.arguments, type(self).__name__, allow_whole_float=_EEG_PARAMS
         )
         dep_aliases = getattr(cls, "_deprecated_init_kwargs", (None, {}))[1]
-        hub_cfg = getattr(self, "_hub_mixin_config", None) if outermost else None
         bound.arguments.update(
             pop_deprecated_init_kwargs(
                 cls,
                 kwargs,
                 owner_name=type(self).__name__,
                 explicit_keys=explicit_keys,
-                hub_cfg=hub_cfg if isinstance(hub_cfg, dict) else None,
             )
         )
         # Reached through super(): the subclass already captured its own kwargs,
@@ -323,9 +321,8 @@ def track_model_init_kwargs(cls) -> None:
 def build_model_config(model: nn.Module) -> dict:
     """Build a JSON-serializable config dict from a model instance.
 
-    Prefers ``_hub_mixin_config`` when available (it uses Hub coders to
-    encode custom types like ``functools.partial``). Otherwise reuses the
-    ``__init__`` keyword arguments captured at construction time.
+    Uses the ``__init__`` keyword arguments captured at construction time and
+    any custom ``coders`` registered on the model class.
 
     Parameters
     ----------
@@ -337,27 +334,27 @@ def build_model_config(model: nn.Module) -> dict:
     dict
         All ``__init__`` parameters, JSON-serializable.
     """
-    hub_config = getattr(model, "_hub_mixin_config", None)
-    if hub_config is not None:
-        config = dict(hub_config)
-    else:
-        init_kwargs = getattr(model, "_braindecode_init_kwargs", None)
-        if init_kwargs is None:
-            raise RuntimeError(
-                f"{type(model).__name__} was instantiated without captured init kwargs; "
-                "cannot build a reliable config."
-            )
+    init_kwargs = getattr(model, "_braindecode_init_kwargs", None)
+    if init_kwargs is None:
+        raise RuntimeError(
+            f"{type(model).__name__} was instantiated without captured init kwargs; "
+            "cannot build a reliable config."
+        )
 
-        config = {}
-        for name, val in deepcopy(init_kwargs).items():
-            if name == "chs_info":
-                continue
-            val = _numpy_scalars_to_python(val)
-            if isinstance(val, type):
-                val = f"{val.__module__}.{val.__qualname__}"
-            elif not _is_jsonable(val):
-                continue
-            config[name] = val
+    coders = getattr(type(model), "_hub_mixin_coders", {})
+    config = {}
+    for name, val in deepcopy(init_kwargs).items():
+        if name == "chs_info":
+            continue
+        val = _numpy_scalars_to_python(val)
+        if val is not None:
+            for coder_type, (encoder, _) in coders.items():
+                if isinstance(val, coder_type):
+                    val = encoder(val)
+                    break
+        if not _is_jsonable(val):
+            continue
+        config[name] = val
     adaptation = deepcopy(getattr(model, "_adapt_config", None) or {})
     # Save the input montage, not the target; an adapted layer is saved apart.
     layer = (

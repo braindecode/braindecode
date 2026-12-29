@@ -38,7 +38,7 @@ from braindecode.models import (
     EEGNeX,
     GCNsNet,
 )
-from braindecode.models.base import HAS_HF_HUB, _can_reset_head
+from braindecode.models.base import _can_reset_head
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import (
     _summary_table,
@@ -928,7 +928,6 @@ def test_headless_override_that_calls_super_attaches_a_head():
         assert model(torch.randn(2, 3, 1000)).shape == (2, 4)
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 def test_from_pretrained_refused_head_change_is_a_value_error(tmp_path):
     EEGNeX(n_chans=3, n_times=256, n_outputs=2).save_pretrained(tmp_path)
     with pytest.raises(ValueError, match="does not support changing n_outputs"):
