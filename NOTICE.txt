@@ -69,7 +69,6 @@ The following components are licensed under the MIT License:
 - `braindecode/models/meggpt.py`
 - `braindecode/models/megxl.py`
 - `braindecode/models/biocodec.py`
-- `docs/_static/model/biocodec_arch.png` (Avramidis et al., arXiv:2510.09095, Fig. 1, CC BY 4.0)
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
 - `braindecode/models/atms.py`
@@ -166,6 +165,7 @@ The following figures are reproduced from open-access papers under the
 Creative Commons Attribution 4.0 International License (each docstring
 cites the paper):
 
+- `docs/_static/model/biocodec_arch.png` (Avramidis et al., arXiv:2510.09095, Fig. 1)
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)

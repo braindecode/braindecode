@@ -33,7 +33,7 @@ Enhancements
 - Include the Apache License 2.0 text in both the source and wheel distributions.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
-- Add :class:`braindecode.models.BioCodec`, a tokenizer for single-channel biosignals (by `Kleanthis Avramidis`_).
+- Add :class:`braindecode.models.BioCodec`, a tokenizer for single-channel biosignals (:gh:`2075` by `Kleanthis Avramidis`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Show how to augment EEG and per-sample event labels together while excluding padding

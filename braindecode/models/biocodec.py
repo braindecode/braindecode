@@ -12,7 +12,7 @@ from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import Sizes, warn_if_sfreq_differs
 from braindecode.modules import SEANetDecoder, SEANetEncoder
 from braindecode.modules.quantization import _BioCodecQuantizer
 
@@ -25,7 +25,7 @@ class BioCodec(EEGModuleMixin, nn.Module, license="mit"):
     .. figure:: ../_static/model/biocodec_arch.png
        :align: center
        :alt: BioCodec framework
-       :width: 1000px
+       :width: 100%
 
        The BioCodec framework is pre-trained on single-channel biosignals via a
        neural codec which comprises a SEANet autoencoder and residual vector
@@ -58,6 +58,47 @@ class BioCodec(EEGModuleMixin, nn.Module, license="mit"):
     :meth:`tokenize` returns the codes, :meth:`decode` the signal of given codes.
     The encoder and the quantizer are frozen.
 
+    .. rubric:: Macro Components
+
+    ``BioCodec.encoder`` (:class:`~braindecode.modules.SEANetEncoder`)
+        **Operations.** Causal 1D convolutional stem, strided downsampling blocks
+        with ELU residual units (ratios applied in reverse order), a two-layer
+        LSTM, and an output projection to ``latent_dim``. **Role.** Maps each
+        independent channel waveform to one latent vector every ``prod(ratios)``
+        samples.
+
+    ``BioCodec.quantizer``
+        **Operations.** ``n_q`` frozen residual vector quantization stages that
+        L2-normalize projected residuals and codebook entries in at least
+        ``float32`` and select nearest entries by cosine similarity. **Role.**
+        Discretizes each latent step into ``n_q`` integer code indices and
+        reconstructs quantized embeddings by summing projected codebook entries.
+
+    ``BioCodec.final_layer`` (:class:`~braindecode.modules.SEANetDecoder`)
+        **Operations.** Causal 1D projection, a two-layer LSTM, transposed
+        convolutional upsampling blocks mirroring ``ratios``, and a final 1D
+        convolution cropped to ``n_times``. **Role.** Reconstructs each channel
+        waveform from the quantized embeddings.
+
+    .. rubric:: Temporal, Spatial, and Spectral Encoding
+
+    - **Temporal:** causal strided convolutions and a two-layer LSTM downsample
+      and upsample each channel at ``prod(ratios)`` samples per token (12 samples,
+      or 48 ms at 250 Hz, by default).
+    - **Spatial:** none inside the codec; channels are folded into the batch axis
+      and tokenized independently, so any channel count is accepted natively.
+    - **Spectral:** no explicit spectral branch at inference (multiscale spectral
+      loss :math:`L_f` is used only during pretraining).
+
+    .. rubric:: Additional Mechanisms
+
+    - ``encoder`` and ``quantizer`` have ``requires_grad=False`` because
+      ``argmax`` passes no gradient and the frozen cosine-similarity codebooks carry
+      no EMA training buffers; only ``final_layer`` remains trainable.
+    - Windows whose ``n_times`` is not a multiple of ``prod(ratios)`` yield
+      ``ceil(n_times / prod(ratios))`` tokens in :meth:`tokenize`, and
+      :meth:`forward` crops the decoded waveform back to ``n_times``.
+
     .. rubric:: Pretrained Weights
 
     The input is expected at 250 Hz, bandpass-filtered at 0.5-100 Hz and z-scored
@@ -75,7 +116,7 @@ class BioCodec(EEGModuleMixin, nn.Module, license="mit"):
         Width of the encoder output and of the quantized embedding.
     n_filters : int, default=32
         Filters of the first encoder convolution; each downsampling doubles them.
-    ratios : tuple of int, default=(3, 2, 2)
+    ratios : sequence of int, default=(3, 2, 2)
         Downsampling ratios, applied in reverse order by the encoder.
     kernel_size : int, default=3
         Kernel size of the first convolution of the encoder and of the decoder.
@@ -118,7 +159,7 @@ class BioCodec(EEGModuleMixin, nn.Module, license="mit"):
         # model parameters
         latent_dim: PositiveInt = 128,
         n_filters: PositiveInt = 32,
-        ratios: tuple[PositiveInt, ...] = (3, 2, 2),
+        ratios: Sizes = (3, 2, 2),
         kernel_size: PositiveInt = 3,
         last_kernel_size: PositiveInt = 3,
         n_residual_layers: NonNegativeInt = 2,
