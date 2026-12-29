@@ -135,39 +135,13 @@ def test_public_module_onnx(name):
 
 def _input_shape(model: nn.Module) -> tuple[int, int]:
     """Return ``(n_chans, n_times)`` for a model, falling back to fixture defaults."""
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
-    return int(n_chans), int(n_times)
-
-
-def _model_extra_kwargs(signal_params) -> dict[str, object]:
-    """Return architecture kwargs from a registry entry as ``module__*`` kwargs."""
-    if callable(signal_params):
-        signal_params = signal_params()
-    return {
-        f"module__{k}": v
-        for k, v in (signal_params or {}).items()
-        if k not in default_signal_params
-    }
-
-
-def _probe_output_shape(
-    model_name: str, required_params: list[str], signal_params
-) -> tuple[int, ...]:
-    """Infer a model's single-tensor output shape on its fixture signal."""
-    sp = get_sp(signal_params)
-    probe_model = all_models_dict[model_name](**get_sp(signal_params, required_params))
-    probe_model.eval()
-    with torch.no_grad():
-        out = probe_model(torch.randn(2, len(sp["chs_info"]), sp["n_times"]))
-    assert torch.is_tensor(out), f"{model_name} expected a single tensor output"
-    return tuple(out.shape)
+    vals = []
+    for attr in ("n_chans", "n_times"):
+        try:
+            vals.append(int(getattr(model, attr)))
+        except ValueError:
+            vals.append(int(default_signal_params[attr]))
+    return vals[0], vals[1]
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):
@@ -256,140 +230,82 @@ def test_model_integration(model_name, required_params, signal_params):
         # We add a "[:2]" because some models return a 3D tensor.
 
 
-_CLASSIFIER_OUTPUTS = {"(batch, outputs)", "(batch, outputs, time)"}
-_REGRESSOR_OUTPUTS = {
-    "(batch, outputs)",
-    "(batch, outputs, time)",
-    "(batch, time, outputs)",
+_ESTIMATOR_OUTPUTS = {
+    EEGClassifier: {"(batch, outputs)", "(batch, outputs, time)"},
+    EEGRegressor: {
+        "(batch, outputs)",
+        "(batch, outputs, time)",
+        "(batch, time, outputs)",
+    },
 }
-_FORBIDDEN_FINAL_PROBA_LAYERS = (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)
 
 
 @pytest.mark.parametrize(
+    "estimator_cls", [EEGClassifier, EEGRegressor], ids=["classifier", "regressor"]
+)
+@pytest.mark.parametrize(
     "model_name, required_params, signal_params", models_mandatory_parameters
 )
-def test_model_integration_full(model_name, required_params, signal_params):
-    """
-    Full test of the models compatibility with ``EEGClassifier``.
-    Verifies signal-parameter inference by model name, training on MNE Epochs
-    for both window-level ``(batch, outputs)`` and dense ``(batch, outputs, time)``
-    outputs, public ``predict_proba`` / ``predict`` outputs, and that the fitted
-    module keeps a raw-logit ``final_layer`` among its last two children.
-    """
-    output_kind = _summary_row(model_name)["Output"]
-    if output_kind not in _CLASSIFIER_OUTPUTS:
-        pytest.skip(
-            f"Skipping {model_name} (Output={output_kind!r}) as not meant for classification"
+def test_model_integration_full(
+    estimator_cls, model_name, required_params, signal_params
+):
+    """Exercise ``EEGClassifier`` and ``EEGRegressor`` fit/predict paths on MNE Epochs."""
+    kind = _summary_row(model_name)["Output"]
+    if kind not in _ESTIMATOR_OUTPUTS[estimator_cls]:
+        pytest.skip(f"Skipping {model_name} (Output={kind!r}) for {estimator_cls.__name__}")
+
+    sp = get_sp(signal_params)
+    with torch.no_grad():
+        probe = all_models_dict[model_name](**get_sp(signal_params, required_params)).eval()
+        out_shape = tuple(probe(torch.randn(2, len(sp["chs_info"]), sp["n_times"])).shape)
+
+    raw_sp = signal_params() if callable(signal_params) else (signal_params or {})
+    extra = {f"module__{k}": v for k, v in raw_sp.items() if k not in default_signal_params}
+    is_clf = estimator_cls is EEGClassifier
+    epo, y_cls = get_epochs_y(signal_params, n_epochs=10 if is_clf else 6)
+
+    if is_clf:
+        n_cls = out_shape[1]
+        if n_cls < 2:
+            pytest.skip(f"Skipping {model_name} with {n_cls} output channel")
+        y = (y_cls[:, None] + np.arange(out_shape[2])) % n_cls if len(out_shape) == 3 else y_cls % n_cls
+        est_kw = dict(
+            classes=list(range(n_cls)),
+            # sklearn's 1D accuracy callback rejects 2D multiclass targets.
+            callbacks="disable" if y.ndim > 1 else None,
+            train_split=ValidSplit(0.2, stratified=y.ndim == 1, random_state=2409),
         )
-
-    epo, y = get_epochs_y(signal_params, n_epochs=10)
-    out_shape = _probe_output_shape(model_name, required_params, signal_params)
-    n_classes = out_shape[1]
-    if n_classes < 2:
-        pytest.skip(f"Skipping {model_name} with single-channel output ({n_classes})")
-
-    if len(out_shape) == 3:
-        # Dense per-time-step classification target: (n_epochs, n_positions).
-        y = (y[:, None] + np.arange(out_shape[2])) % n_classes
     else:
-        y = y % n_classes
+        y = np.random.default_rng(12).standard_normal((len(epo), *out_shape[1:])).astype(np.float32)
+        if kind == "(batch, outputs, time)":
+            extra.setdefault("module__n_outputs", out_shape[1])
+        est_kw = dict(train_split=ValidSplit(0.34, random_state=2409))
 
-    LEARNING_RATE = 0.0625 * 0.01
-    BATCH_SIZE = 2
-    EPOCH = 1
-    seed = 2409
-    valid_split = 0.2
-
-    extra = _model_extra_kwargs(signal_params)
-    clf = EEGClassifier(
-        module=model_name,
-        **extra,
-        optimizer=torch.optim.Adam,
-        optimizer__lr=LEARNING_RATE,
-        batch_size=BATCH_SIZE,
-        max_epochs=EPOCH,
-        classes=list(range(n_classes)),
-        # sklearn's default 1D accuracy callback rejects 2D multiclass targets.
-        callbacks="disable" if y.ndim > 1 else None,
-        train_split=ValidSplit(
-            valid_split,
-            stratified=y.ndim == 1,
-            random_state=seed,
-        ),
-        verbose=0,
-    )
-
-    clf.fit(X=epo, y=y)
-
-    # Exercise the public prediction path with the same target axes as fit.
-    proba = clf.predict_proba(epo[:2])
-    assert proba.shape == (2, len(clf.classes_), *y.shape[1:])
-    assert np.isfinite(proba).all()
-    assert (proba >= 0).all()
-    np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
-
-    preds = clf.predict(epo[:2])
-    assert preds.shape == (2, *y.shape[1:])
-    assert np.isin(preds, clf.classes_).all()
-
-    last_layers = list(clf.module_.named_children())[-2:]
-    final_layers = [mod for name, mod in last_layers if name == "final_layer"]
-    assert final_layers, f"{model_name} lost final_layer among last two children"
-    forbidden = [
-        type(sub).__name__
-        for sub in final_layers[0].modules()
-        if isinstance(sub, _FORBIDDEN_FINAL_PROBA_LAYERS)
-    ]
-    assert not forbidden, (
-        f"{model_name}.final_layer applies {forbidden}; classification heads "
-        "should return raw logits so EEGClassifier applies the nonlinearity once."
-    )
-
-
-@pytest.mark.parametrize(
-    "model_name, required_params, signal_params", models_mandatory_parameters
-)
-def test_model_regressor_integration(model_name, required_params, signal_params):
-    """
-    Full test of supervised models with ``EEGRegressor``: signal-parameter
-    inference, fitting on MNE Epochs, and finite public ``predict`` outputs
-    across window ``(batch, outputs)`` and dense ``(batch, outputs, time)`` /
-    ``(batch, time, outputs)`` layouts.
-    """
-    output_kind = _summary_row(model_name)["Output"]
-    if output_kind not in _REGRESSOR_OUTPUTS:
-        pytest.skip(
-            f"Skipping {model_name} (Output={output_kind!r}) as not a supervised tensor head"
-        )
-
-    epo, _ = get_epochs_y(signal_params, n_epochs=6)
-    out_shape = _probe_output_shape(model_name, required_params, signal_params)
-    y = (
-        np.random.default_rng(12)
-        .standard_normal((len(epo), *out_shape[1:]))
-        .astype(np.float32)
-    )
-
-    extra = _model_extra_kwargs(signal_params)
-    if output_kind == "(batch, outputs, time)":
-        # infer_signal_properties reads y.shape[-1] as n_outputs; pass axis 1 explicitly.
-        extra.setdefault("module__n_outputs", out_shape[1])
-
-    reg = EEGRegressor(
+    est = estimator_cls(
         module=model_name,
         **extra,
         optimizer=torch.optim.Adam,
         optimizer__lr=0.0625 * 0.01,
         batch_size=2,
         max_epochs=1,
-        train_split=ValidSplit(0.34, random_state=2409),
         verbose=0,
+        **est_kw,
     )
+    est.fit(X=epo, y=y)
 
-    reg.fit(X=epo, y=y)
-    preds = reg.predict(epo[:2])
-    assert preds.shape == (2, *out_shape[1:])
-    assert np.isfinite(preds).all()
+    preds = est.predict(epo[:2])
+    if is_clf:
+        proba = est.predict_proba(epo[:2])
+        assert proba.shape == (2, len(est.classes_), *y.shape[1:])
+        assert np.isfinite(proba).all() and (proba >= 0).all()
+        np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
+        assert preds.shape == (2, *y.shape[1:]) and np.isin(preds, est.classes_).all()
+        final = [m for n, m in list(est.module_.named_children())[-2:] if n == "final_layer"]
+        assert final and not any(
+            isinstance(s, (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)) for s in final[0].modules()
+        )
+    else:
+        assert preds.shape == (2, *out_shape[1:]) and np.isfinite(preds).all()
 
 
 @pytest.mark.parametrize(
