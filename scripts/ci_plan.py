@@ -1230,6 +1230,24 @@ def compute_plan(
     )
 
 
+def _est_fast_cpu(
+    f: str,
+    durations_map: dict[str, dict[str, float]],
+    select_models: set[str],
+    model_scale: float,
+) -> float:
+    base = durations_map.get(f, {}).get(
+        "fast_cpu", DEFAULT_FAST_CPU_SECONDS.get(f, 0.3)
+    )
+    if f == "test/unit_tests/models/contracts/test_integration.py":
+        base = max(10.0, base - 53.5)
+    elif f == "test/unit_tests/models/test_config.py":
+        base = max(1.0, base - 14.6)
+    if select_models and f in PARAMETRIZED_MODEL_TEST_FILES:
+        return max(3.0, base * model_scale)
+    return base
+
+
 def _pack_plan(
     *,
     full_suite: bool,
@@ -1263,25 +1281,19 @@ def _pack_plan(
         else 1.0
     )
 
-    def _est_cpu(f: str) -> float:
-        base = durations_map.get(f, {}).get(
-            "fast_cpu", DEFAULT_FAST_CPU_SECONDS.get(f, 0.3)
-        )
-        if f == "test/unit_tests/models/contracts/test_integration.py":
-            base = max(10.0, base - 53.5)
-        elif f == "test/unit_tests/models/test_config.py":
-            base = max(1.0, base - 14.6)
-        if select_models and f in PARAMETRIZED_MODEL_TEST_FILES:
-            return max(3.0, base * model_scale)
-        return base
-
-    def _est_slow_wall(f: str) -> float:
-        return durations_map.get(f, {}).get(
+    fast_cpu = {
+        f: _est_fast_cpu(f, durations_map, select_models, model_scale)
+        for f in suite_files
+    }
+    slow_wall = {
+        f: durations_map.get(f, {}).get(
             "slow_wall", DEFAULT_SLOW_WALL_SECONDS.get(f, 25.0)
         )
+        for f in slow_files
+    }
 
-    slow_serial_s = sum(_est_slow_wall(f) for f in slow_files)
-    total_xdist_cpu = sum(_est_cpu(f) for f in suite_files)
+    slow_serial_s = sum(slow_wall.values())
+    total_xdist_cpu = sum(fast_cpu.values())
     est_single_shard_wall = total_xdist_cpu / 2.0 + slow_serial_s + 8.0
 
     shard_count = (
@@ -1311,29 +1323,29 @@ def _pack_plan(
                 if f in MODEL_SHARDABLE_TEST_FILES and f not in slow_set
             )
             per_shard_model_wall = (
-                sum(_est_cpu(f) for f in model_sharded_files) / (2.0 * shard_count)
+                sum(fast_cpu[f] for f in model_sharded_files) / (2.0 * shard_count)
             )
             for s in range(shard_count):
                 loads[s] += per_shard_model_wall
         model_sharded_set = set(model_sharded_files)
 
-        for f in sorted(slow_files, key=lambda x: (-_est_slow_wall(x), x)):
+        for f in sorted(slow_files, key=lambda x: (-slow_wall[x], x)):
             best = min(range(shard_count), key=lambda s: loads[s])
             slow_by_shard[str(best)].append(f)
-            loads[best] += _est_slow_wall(f)
+            loads[best] += slow_wall[f]
             if f in suite_set:
                 shard_files[str(best)].append(f)
-                loads[best] += _est_cpu(f) / 2.0
+                loads[best] += fast_cpu[f] / 2.0
 
         remaining = [
             f
             for f in suite_files
             if f not in slow_set and f not in model_sharded_set
         ]
-        for f in sorted(remaining, key=lambda x: (-_est_cpu(x), x)):
+        for f in sorted(remaining, key=lambda x: (-fast_cpu[x], x)):
             best = min(range(shard_count), key=lambda s: loads[s])
             shard_files[str(best)].append(f)
-            loads[best] += _est_cpu(f) / 2.0
+            loads[best] += fast_cpu[f] / 2.0
         est_max_wall = max(loads) + 10.0
 
     return {

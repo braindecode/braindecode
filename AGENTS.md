@@ -75,6 +75,9 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
      without deterministic `ids=` (breaks `pytest-xdist` collection).
   3. Run `pytest test/unit_tests/models/test_base.py -k v2` to verify v2.0 whole-model
      pickle compatibility.
+- **No nested functions (`def` inside `def`).** Keep helper functions at module scope
+  or inline simple one-liners; never introduce nested helper functions inside functions
+  or methods.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
   and the path. `--select-models` and `BRAINDECODE_SELECT_MODELS` require exact class
   names (unknown names such as `LaBraM` for `Labram` fail with pytest exit code 4);
