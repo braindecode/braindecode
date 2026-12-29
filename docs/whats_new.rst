@@ -139,6 +139,7 @@ Requirements
 Bug fixes
 ==========
 
+- The model browser and API descriptions distinguish precomputed features from sampling rates.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
