@@ -592,3 +592,40 @@ def test_shared_onnx_and_rename_selection(mini_repo, monkeypatch):
     ] == "" and "test/unit_tests/models/contracts/test_integration.py" in (
         set().union(*p2["shard_files"].values()) | set(p2["model_sharded_files"])
     )
+
+
+def test_all_test_internal_imports_resolve() -> None:
+    """Every ``test.*`` or relative import inside ``test/`` must resolve to a file."""
+    import ast
+
+    broken: list[str] = []
+    for path in sorted((REPO_ROOT / "test").rglob("*.py")):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        pkg_parts = list(path.relative_to(REPO_ROOT).parent.parts)
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            if node.level > 0:
+                base = pkg_parts[: len(pkg_parts) - (node.level - 1)]
+                mod_parts = base + (node.module.split(".") if node.module else [])
+            elif node.module and (
+                node.module == "test" or node.module.startswith("test.")
+            ):
+                mod_parts = node.module.split(".")
+            else:
+                continue
+            target = REPO_ROOT.joinpath(*mod_parts)
+            if not (target.with_suffix(".py").is_file() or (target / "__init__.py").is_file()):
+                # ``from . import sibling`` imports a submodule in ``alias.name``
+                if node.module is None:
+                    for alias in node.names:
+                        sub = target / alias.name
+                        if not (
+                            sub.with_suffix(".py").is_file()
+                            or (sub / "__init__.py").is_file()
+                        ):
+                            broken.append(f"{rel}:{node.lineno}: {'.'.join(mod_parts + [alias.name])}")
+                else:
+                    broken.append(f"{rel}:{node.lineno}: {'.'.join(mod_parts)}")
+    assert not broken, f"Broken test-to-test imports: {broken}"
