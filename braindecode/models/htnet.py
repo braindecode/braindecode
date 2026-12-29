@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import math
 from functools import partial
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, Probability
 from braindecode.functional import hilbert_freq, init_weights_
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import MaxNormParametrize
@@ -21,12 +24,17 @@ class HTNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The iMINDBench single-session decoder [htnetbench]_ learns spatial
     filters on the amplitude envelopes of temporal filter responses.
     It expects aligned EEG or intracranial channels. It omits the
     cross-participant projection onto common brain regions.
+
+    .. figure:: ../_static/model/htnet_arch.png
+       :align: center
+       :alt: HTNet Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -113,25 +121,25 @@ class HTNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        f1: int = 8,
-        d: int = 2,
-        f2: int = 16,
-        kernel_length: int = 32,
-        separable_kernel_length: int = 8,
-        pool_sizes: tuple[int, int] = (4, 8),
-        drop_prob: float = 0.5,
-        activation: type[nn.Module] = nn.ELU,
-        batch_norm_eps: float = 0.001,
-        batch_norm_momentum: float = 0.01,
-        depthwise_max_norm: float = 1.0,
-        norm_rate: float = 0.25,
+        f1: PositiveInt = 8,
+        d: PositiveInt = 2,
+        f2: PositiveInt = 16,
+        kernel_length: PositiveInt = 32,
+        separable_kernel_length: PositiveInt = 8,
+        pool_sizes: tuple[PositiveInt, PositiveInt] = (4, 8),
+        drop_prob: Fraction = 0.5,
+        activation: Annotated[type[nn.Module], Field()] = nn.ELU,
+        batch_norm_eps: PositiveFloat = 0.001,
+        batch_norm_momentum: Probability = 0.01,
+        depthwise_max_norm: PositiveFloat = 1.0,
+        norm_rate: PositiveFloat = 0.25,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -142,41 +150,9 @@ class HTNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if len(pool_sizes) != 2:
-            raise ValueError(f"pool_sizes must have two entries, got {pool_sizes}.")
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("f1", f1),
-            ("d", d),
-            ("f2", f2),
-            ("kernel_length", kernel_length),
-            ("separable_kernel_length", separable_kernel_length),
-            ("pool_sizes", pool_sizes[0]),
-            ("pool_sizes", pool_sizes[1]),
-        ):
-            if not isinstance(size, int) or isinstance(size, bool) or size < 1:
-                raise ValueError(f"{name} must use positive integers, got {size}.")
         stride = math.prod(pool_sizes)
         self._min_n_times = stride
         self._check_declared_n_times()
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not 0 <= batch_norm_momentum <= 1:
-            raise ValueError(
-                f"batch_norm_momentum must be in [0, 1], got {batch_norm_momentum}."
-            )
-        for name, value in (
-            ("batch_norm_eps", batch_norm_eps),
-            ("depthwise_max_norm", depthwise_max_norm),
-            ("norm_rate", norm_rate),
-        ):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value}.")
-        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
-            raise ValueError(
-                f"activation must be an nn.Module class, got {activation!r}."
-            )
 
         self.spatial_constraint = MaxNormParametrize(depthwise_max_norm)
         self.classifier_constraint = MaxNormParametrize(norm_rate)

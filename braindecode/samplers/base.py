@@ -19,11 +19,14 @@ from typing import Any, TypeVar
 
 import numpy as np
 import pandas as pd
+from pydantic import NonNegativeInt, PositiveInt
 from sklearn.utils import check_random_state
 from torch import Tensor
 from torch.utils.data import BatchSampler
 from torch.utils.data.distributed import DistributedSampler
 from torch.utils.data.sampler import Sampler
+
+from braindecode._validation import validate_ranges
 
 _Group = TypeVar("_Group", bound=Hashable)
 
@@ -63,14 +66,15 @@ class GroupedBatchSampler(Sampler[list[int]]):
     [75, 75, 75, 75, 252]
     """
 
+    @validate_ranges
     def __init__(
         self,
         groups: Iterable[Hashable] | Tensor,
         batch_sizes: Mapping[_Group, int | np.integer],
         *,
         seed: int = 0,
-        num_replicas: int = 1,
-        rank: int = 0,
+        num_replicas: PositiveInt = 1,
+        rank: NonNegativeInt = 0,
     ) -> None:
         self.seed = operator.index(seed)
         self.epoch = 0
@@ -203,6 +207,11 @@ class RecordingSampler(Sampler):
         Number of recordings available.
     """
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "__init__" in cls.__dict__:
+            setattr(cls, "__init__", validate_ranges(cls.__init__))
+
     def __init__(
         self,
         metadata: pd.DataFrame,
@@ -284,6 +293,11 @@ class DistributedRecordingSampler(DistributedSampler):
         Additional keyword arguments to pass to torch DistributedSampler.
         See https://pytorch.org/docs/stable/data.html#torch.utils.data.distributed.DistributedSampler
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "__init__" in cls.__dict__:
+            setattr(cls, "__init__", validate_ranges(cls.__init__))
 
     def __init__(
         self,
@@ -375,8 +389,8 @@ class SequenceSampler(RecordingSampler):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        n_windows: int,
-        n_windows_stride: int,
+        n_windows: PositiveInt,
+        n_windows_stride: PositiveInt,
         randomize: bool = False,
         random_state: int | np.random.RandomState | None = None,
     ) -> None:
@@ -468,8 +482,8 @@ class BalancedSequenceSampler(RecordingSampler):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        n_windows: int,
-        n_sequences: int = 10,
+        n_windows: PositiveInt,
+        n_sequences: PositiveInt = 10,
         random_state: int | np.random.RandomState | None = None,
     ) -> None:
         super().__init__(metadata, random_state=random_state)

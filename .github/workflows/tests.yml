@@ -112,6 +112,7 @@ jobs:
           plan = json.loads(os.environ["PLAN_JSON"])
           s = os.environ["SHARD"]
           files = plan["shard_files"].get(s, [])
+          model_sharded = plan.get("model_sharded_files", [])
           slow = plan["slow_files_by_shard"].get(s, [])
           needs_moabb = any(
               any(
@@ -124,12 +125,13 @@ jobs:
                       "test_scoring.py",
                   )
               )
-              for f in files + slow
+              for f in files + model_sharded + slow
           )
           with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8", newline="\n") as fh:
               fh.write(f"files={' '.join(files)}\n")
+              fh.write(f"model_sharded_files={' '.join(model_sharded)}\n")
               fh.write(f"slow_files={' '.join(slow)}\n")
-              fh.write(f"has_files={'true' if files else 'false'}\n")
+              fh.write(f"has_files={'true' if (files or model_sharded) else 'false'}\n")
               fh.write(f"has_slow={'true' if slow else 'false'}\n")
               fh.write(f"needs_moabb={'true' if needs_moabb else 'false'}\n")
           PY
@@ -222,11 +224,13 @@ jobs:
           COVERAGE_CORE: sysmon
           COVERAGE_FILE: coverage.shard-${{ matrix.shard }}
           SHARD_FILES_STR: ${{ steps.targets.outputs.files }}
+          MODEL_SHARDED_FILES_STR: ${{ steps.targets.outputs.model_sharded_files }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ needs.plan.outputs.shard_count }}
           FULL_SUITE: ${{ needs.plan.outputs.full_suite }}
           SELECT_MODELS: ${{ needs.plan.outputs.select_models }}
         shell: bash
         run: |
-          read -r -a files <<< "$SHARD_FILES_STR"
           cov_args=()
           if [[ "$FULL_SUITE" == "true" ]]; then
             cov_args=(--cov=braindecode --cov-report=)
@@ -235,9 +239,25 @@ jobs:
           if [[ -n "$SELECT_MODELS" ]]; then
             model_args=("--select-models=$SELECT_MODELS")
           fi
-          python .github/scripts/with_memory_log.py pytest -vv --durations=25 \
-            -n 2 --dist worksteal --max-worker-restart=2 \
-            "${cov_args[@]}" "${model_args[@]}" "${files[@]}"
+          ran_default=false
+          if [[ -n "$SHARD_FILES_STR" ]]; then
+            read -r -a files <<< "$SHARD_FILES_STR"
+            python .github/scripts/with_memory_log.py pytest -vv --durations=25 \
+              -n 2 --dist worksteal --max-worker-restart=2 \
+              "${cov_args[@]}" "${model_args[@]}" "${files[@]}"
+            ran_default=true
+          fi
+          if [[ -n "$MODEL_SHARDED_FILES_STR" ]]; then
+            read -r -a model_sharded <<< "$MODEL_SHARDED_FILES_STR"
+            ms_cov_args=("${cov_args[@]}")
+            if [[ "$FULL_SUITE" == "true" && "$ran_default" == "true" ]]; then
+              ms_cov_args=(--cov=braindecode --cov-append --cov-report=)
+            fi
+            python .github/scripts/with_memory_log.py pytest -vv --durations=25 \
+              -n 2 --dist worksteal --max-worker-restart=2 \
+              --model-shard="${SHARD_INDEX}/${SHARD_COUNT}" \
+              "${ms_cov_args[@]}" "${model_sharded[@]}"
+          fi
 
       - name: Run Shard Slow Test Tier
         if: ${{ steps.targets.outputs.has_slow == 'true' }}

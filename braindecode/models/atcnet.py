@@ -6,11 +6,13 @@ from typing import Optional
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import nn
 from torch.nn.utils.parametrize import is_parametrized, register_parametrization
 
 from braindecode.functional import scaled_dot_product_attention
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 from braindecode.modules import (
     CausalConv1d,
     Ensure4d,
@@ -261,24 +263,24 @@ class ATCNet(EEGModuleMixin, nn.Module):
         n_outputs: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        conv_block_n_filters: int = 16,
-        conv_block_kernel_length_1: int = 64,
-        conv_block_kernel_length_2: int = 16,
-        conv_block_pool_size_1: int = 8,
-        conv_block_pool_size_2: int = 7,
-        conv_block_depth_mult: int = 2,
-        conv_block_dropout: float = 0.3,
-        n_windows: int = 5,
-        head_dim: int = 8,
-        num_heads: int = 2,
-        att_drop_prob: float = 0.5,
-        tcn_depth: int = 2,
-        tcn_kernel_size: int = 4,
-        tcn_drop_prob: float = 0.3,
+        conv_block_n_filters: PositiveInt = 16,
+        conv_block_kernel_length_1: PositiveInt = 64,
+        conv_block_kernel_length_2: PositiveInt = 16,
+        conv_block_pool_size_1: PositiveInt = 8,
+        conv_block_pool_size_2: PositiveInt = 7,
+        conv_block_depth_mult: PositiveInt = 2,
+        conv_block_dropout: Probability = 0.3,
+        n_windows: PositiveInt = 5,
+        head_dim: PositiveInt = 8,
+        num_heads: PositiveInt = 2,
+        att_drop_prob: Probability = 0.5,
+        tcn_depth: NonNegativeInt = 2,
+        tcn_kernel_size: PositiveInt = 4,
+        tcn_drop_prob: Probability = 0.3,
         tcn_activation: type[nn.Module] = nn.ELU,
         concat: bool = False,
-        max_norm_const: float = 0.25,
-        conv_max_norm_const: Optional[float] = None,
+        max_norm_const: NonNegativeFloat = 0.25,
+        conv_max_norm_const: NonNegativeFloat | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
     ) -> None:
@@ -495,7 +497,6 @@ class ATCNet(EEGModuleMixin, nn.Module):
         return self.out_fun(sw_concat_agg)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.ModuleList(
             MaxNormLinear(
                 layer.in_features, n_outputs, max_norm_val=self.max_norm_const
