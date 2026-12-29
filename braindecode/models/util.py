@@ -556,20 +556,6 @@ def _canonical_example_channels(channels) -> list[dict]:
     return result
 
 
-def _get_labram_chs_info() -> list[dict]:
-    # Import when the example is requested to avoid the model/base import cycle.
-    from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
-
-    return _canonical_example_channels(LABRAM_TARGET_CHS_INFO)
-
-
-def _get_bendr_chs_info() -> list[dict]:
-    # Lazy import for the same model/base import cycle as LaBraM.
-    from braindecode.models.bendr import BENDR_TARGET_CHS_INFO
-
-    return _canonical_example_channels(BENDR_TARGET_CHS_INFO)
-
-
 # FreeSurfer's left-hemisphere Desikan-Killiany cortical gyri occupy the
 # contiguous id block 1000-1035 of its bundled colour table (the right
 # hemisphere mirrors it 1000 ids higher). DKT drops five of these 36 ids:
@@ -640,29 +626,6 @@ def dkt_region_slots() -> tuple[str, ...]:
         + tuple(f"Left-{structure}" for structure in aseg)
         + tuple(f"Right-{structure}" for structure in aseg)
     )
-
-
-def _dance_signal_params() -> dict[str, Any]:
-    """DANCE signal parameters, deferred as their channels come from a montage.
-
-    19 distinct real channels, drawn with a fixed seed: the same channels on
-    every call, whatever the order of the tests.
-    """
-    return {
-        "n_chans": 19,
-        # 1 s @ 200 Hz: CPU float16/bfloat16 dilated convolutions take a
-        # scalar path, so 32 s windows took 25 min per dtype case.
-        "n_times": 200,
-        "sfreq": 200.0,
-        "input_window_seconds": 1.0,
-        "n_outputs": 4,
-        "chs_info": _draw_chs_info(19, np.random.default_rng(19)),
-        # 6 of 10 convolution blocks (dilation 97 is the first to skip taps
-        # that only read padding), 1 of 6 Perceiver and 1 of 4 decoder blocks
-        "conv_depth": 6,
-        "perceiver_depth": 1,
-        "decoder_depth": 1,
-    }
 
 
 def _fnirs_chs_info(n_pairs: int, interleaved: bool = False) -> list[dict]:
@@ -784,7 +747,13 @@ models_mandatory_parameters: list[
         ["chs_info", "n_outputs", "n_times"],
         # Callable: Labram requires the exact 128-ch canonical order; deferred to
         # avoid a circular import (util.py is loaded by base.py before labram.py).
-        lambda: {"chs_info": _get_labram_chs_info()},
+        lambda: {
+            "chs_info": _canonical_example_channels(
+                __import__(
+                    "braindecode.models.labram", fromlist=["LABRAM_TARGET_CHS_INFO"]
+                ).LABRAM_TARGET_CHS_INFO
+            )
+        },
     ),
     ("EEGSimpleConv", ["n_chans", "n_outputs", "sfreq"], None),
     ("SPARCNet", ["n_chans", "n_outputs", "n_times"], None),
@@ -922,7 +891,11 @@ models_mandatory_parameters: list[
         # when supplied; deferred to avoid a circular import (util.py is loaded
         # by base.py before bendr.py).
         lambda: {
-            "chs_info": _get_bendr_chs_info(),
+            "chs_info": _canonical_example_channels(
+                __import__(
+                    "braindecode.models.bendr", fromlist=["BENDR_TARGET_CHS_INFO"]
+                ).BENDR_TARGET_CHS_INFO
+            ),
             # 1M parameters instead of the released 157M (5.2 GB to script).
             "encoder_h": 64,
             "contextualizer_hidden": 128,
@@ -1048,7 +1021,23 @@ models_mandatory_parameters: list[
     (
         "DANCE",
         ["n_outputs", "n_chans", "n_times", "sfreq", "chs_info"],
-        _dance_signal_params,
+        # Callable: 19 distinct real channels drawn with a fixed seed, deferred
+        # because they come from a montage.
+        lambda: {
+            "n_chans": 19,
+            # 1 s @ 200 Hz: CPU float16/bfloat16 dilated convolutions take a
+            # scalar path, so 32 s windows took 25 min per dtype case.
+            "n_times": 200,
+            "sfreq": 200.0,
+            "input_window_seconds": 1.0,
+            "n_outputs": 4,
+            "chs_info": _draw_chs_info(19, np.random.default_rng(19)),
+            # 6 of 10 convolution blocks (dilation 97 is the first to skip taps
+            # that only read padding), 1 of 6 Perceiver and 1 of 4 decoder blocks
+            "conv_depth": 6,
+            "perceiver_depth": 1,
+            "decoder_depth": 1,
+        },
     ),
     (
         "ZUNA",
@@ -1129,11 +1118,6 @@ models_mandatory_parameters: list[
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
 ]
-
-
-def _modalities(cell: str) -> set[str]:
-    """The modalities of a ``summary.csv`` Modality cell, such as ``"EEG, iEEG"``."""
-    return {m.strip() for m in cell.split(",")}
 
 
 from braindecode.models._channels import (  # noqa: F401, E402
