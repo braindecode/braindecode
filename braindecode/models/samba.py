@@ -9,12 +9,17 @@ from __future__ import annotations
 import math
 
 import torch
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
 from braindecode.functional import check_n_chans
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import extract_channel_locations_from_chs_info
+from braindecode.models.util import (
+    OddInt,
+    check_divisible,
+    extract_channel_locations_from_chs_info,
+)
 from braindecode.modules import MLP
 
 
@@ -248,23 +253,24 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         *,
         # Model-specific parameters
         target_positions: list[list[float]] | None = None,
-        base_channels: int = 64,
-        bottleneck_channels: int = 128,
-        d_state: int = 16,
-        d_conv: int = 2,
-        expand: int = 8,
-        head_dim: int = 16,
-        cdse_hidden_dim: int = 32,
-        branch_kernel_sizes: tuple[int, ...] = (1, 3, 7),
-        pool_size: int = 2,
-        stage_kernel_size: int = 3,
-        encoder1_head_dim: int = 64,
-        chunk_size: int = 64,
-        dt_min: float = 1e-3,
-        dt_max: float = 1e-1,
-        dt_init_floor: float = 1e-4,
+        base_channels: PositiveInt = 64,
+        bottleneck_channels: PositiveInt = 128,
+        d_state: PositiveInt = 16,
+        d_conv: PositiveInt = 2,
+        expand: PositiveInt = 8,
+        head_dim: PositiveInt = 16,
+        cdse_hidden_dim: PositiveInt = 32,
+        # odd: a padding of half the kernel then keeps the number of steps
+        branch_kernel_sizes: tuple[OddInt, ...] = (1, 3, 7),
+        pool_size: PositiveInt = 2,
+        stage_kernel_size: OddInt = 3,
+        encoder1_head_dim: PositiveInt = 64,
+        chunk_size: PositiveInt = 64,
+        dt_min: PositiveFloat = 1e-3,
+        dt_max: PositiveFloat = 1e-1,
+        dt_init_floor: NonNegativeFloat = 1e-4,
         a_init_range: tuple[float, float] = (1.0, 16.0),
-        norm_eps: float = 1e-5,
+        norm_eps: NonNegativeFloat | None = 1e-5,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -284,9 +290,11 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # montage of the encoder under a channel_strategy). A missing or an
         # all-zero loc comes back as NaN.
         # (n_chans, 3)
+        target_device = torch.get_default_device()
         positions = torch.as_tensor(
             extract_channel_locations_from_chs_info(self.chs_info, fill_missing=True),
             dtype=torch.get_default_dtype(),
+            device="cpu",
         )
         if not positions.isfinite().all():
             raise ValueError(
@@ -300,7 +308,9 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         targets = (
             positions.clone()
             if target_positions is None
-            else torch.tensor(target_positions, dtype=torch.get_default_dtype())
+            else torch.tensor(
+                target_positions, dtype=torch.get_default_dtype(), device="cpu"
+            )
         )
         if targets.ndim != 2 or targets.shape[1] != 3 or not targets.isfinite().all():
             raise ValueError(
@@ -309,29 +319,17 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             )
         # Saved configs rebuild these targets, whatever montage loads the model
         self._update_init_kwargs(target_positions=targets.tolist())
+        positions = positions.to(target_device)
+        targets = targets.to(target_device)
 
         # Every Mamba-2 head takes a whole number of channels: the first stage
         # reads base_channels * expand of them in heads of encoder1_head_dim, the
         # bottleneck splits bottleneck_channels into heads of head_dim
-        if base_channels * expand % encoder1_head_dim:
-            raise ValueError(
-                f"base_channels * expand ({base_channels * expand}) must be "
-                f"divisible by encoder1_head_dim ({encoder1_head_dim}), the head "
-                "width of the first Mamba-2 block."
-            )
-        if bottleneck_channels % head_dim:
-            raise ValueError(
-                f"bottleneck_channels ({bottleneck_channels}) must be divisible "
-                f"by head_dim ({head_dim}): a head takes bottleneck_channels / "
-                "head_dim channels."
-            )
-        # A padding of half the kernel keeps the number of steps for odd kernels only
-        if any(k % 2 == 0 for k in (*branch_kernel_sizes, stage_kernel_size)):
-            raise ValueError(
-                "branch_kernel_sizes and stage_kernel_size must be odd, so that a "
-                "padding of half the kernel keeps the number of steps; got "
-                f"{tuple(branch_kernel_sizes)} and {stage_kernel_size}."
-            )
+        check_divisible(
+            base_channels_times_expand=base_channels * expand,
+            encoder1_head_dim=encoder1_head_dim,
+        )
+        check_divisible(bottleneck_channels=bottleneck_channels, head_dim=head_dim)
 
         # Shortest window: the three max-poolings by pool_size leave
         # n_times // pool_size ** 3 steps, and at least one is needed
@@ -407,18 +405,6 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # (batch, 2 * bottleneck_channels) -> (batch, n_outputs)
         return self.final_layer(features)
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace ``final_layer`` by a new one with ``n_outputs`` outputs.
-
-        Parameters
-        ----------
-        n_outputs : int
-            New number of outputs.
-        """
-        self._set_n_outputs(n_outputs)
-        # The features do not change, so the head keeps its input width
-        self.final_layer = nn.Linear(self.final_layer.in_features, self.n_outputs)
 
 
 # -----------------------------------------------------------------------------

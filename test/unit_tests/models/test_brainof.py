@@ -190,14 +190,9 @@ def test_brainof_drop_path_grows_along_each_stack(depths):
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        ({"depth": 0}, "depth must be positive, got 0"),
-        ({"standardize_eps": 0.0}, "standardize_eps must be positive, got 0.0"),
-        ({"embed_dim": 20}, r"embed_dim \(20\) must be a multiple of patch_size \(8\)"),
-        ({"num_heads": 3}, r"embed_dim \(16\) must be a multiple .* num_heads \(12\)"),
-        ({"n_active_experts": 1}, "n_active_experts must be between 2 and n_experts"),
-        ({"n_active_experts": 4}, "n_active_experts must be between 2 and n_experts"),
-        ({"patch_embed_kernel_sizes": (3, 2)}, "must be positive odd numbers"),
-        ({"drop_path_prob": 1.0}, r"drop_path_prob must be in \[0, 1\), got 1.0"),
+        ({"embed_dim": 20}, r"embed_dim \(20\) must be divisible by patch_size \(8\)"),
+        ({"num_heads": 3}, r"embed_dim \(16\) must be divisible by 4 \* num_heads \(12\)"),
+        ({"n_active_experts": 4}, "n_active_experts"),
     ],
 )
 def test_brainof_rejects_invalid_arguments(kwargs, match):

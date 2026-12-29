@@ -6,11 +6,12 @@
 from __future__ import annotations
 
 import math
-from numbers import Integral, Real
 
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, Sizes
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 
@@ -20,12 +21,17 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The Slim U-Net trained on MODA assigns a score to each EEG sample for
     sleep spindle detection. Supply one EEG channel. For the reference
     pipeline, bandpass filter at 0.3–30 Hz, resample to 100 Hz and z-score
     before calling the model. Use two outputs for background and spindle.
+
+    .. figure:: ../_static/model/sumo_arch.png
+       :align: center
+       :alt: SUMO Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -142,21 +148,21 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        # Model parameters
-        n_filters: int = 16,
-        pools: tuple[int, ...] = (4, 4),
-        kernel_size: int = 5,
-        dilation: int = 2,
-        moving_avg_size: int = 42,
+        # Model-specific parameters
+        n_filters: PositiveInt = 16,
+        pools: Sizes = (4, 4),
+        kernel_size: PositiveInt = 5,
+        dilation: PositiveInt = 2,
+        moving_avg_size: PositiveInt = 42,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.0,
+        drop_prob: Fraction = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -173,23 +179,8 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
         rate = self._signal_param("sfreq")
         if rate is not None and rate != 100:
             raise ValueError(f"sfreq={rate} must be 100 Hz.")
-        for name, value in (
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("kernel_size", kernel_size),
-            ("dilation", dilation),
-            ("moving_avg_size", moving_avg_size),
-        ):
-            if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
-        if not pools or any(
-            not isinstance(p, Integral) or isinstance(p, bool) or p < 1 for p in pools
-        ):
-            raise ValueError(f"pools must contain positive integers, got {pools}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation must be a module class, got {activation}.")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
 
         self.pools = tuple(pools)
         self.factor = int(math.prod(pools))
@@ -197,27 +188,13 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
         self._min_n_times = (self.factor + 4) // 3
         self._check_declared_n_times()
 
-        def conv(in_ch: int, out_ch: int, k: int, d: int) -> nn.Sequential:
-            # Total padding d * (k - 1) preserves samples, extra cell on the right.
-            total = d * (k - 1)
-            return nn.Sequential(
-                nn.ConstantPad1d((total // 2, total - total // 2), 0.0),
-                nn.Conv1d(in_ch, out_ch, k, dilation=d),
-                activation(),
-                nn.BatchNorm1d(out_ch),
-            )
-
-        def pair(in_ch: int, out_ch: int, d: int) -> nn.Sequential:
-            return nn.Sequential(
-                conv(in_ch, out_ch, kernel_size, d),
-                conv(out_ch, out_ch, kernel_size, d),
-            )
-
-        self.stem = pair(self.n_chans, n_filters, dilation)
+        self.stem = _pair(self.n_chans, n_filters, kernel_size, dilation, activation)
         self.encoders = nn.ModuleList()
         width = n_filters
         for _ in pools:
-            self.encoders.append(pair(width, 2 * width, dilation))
+            self.encoders.append(
+                _pair(width, 2 * width, kernel_size, dilation, activation)
+            )
             width *= 2
         self.dropout = nn.Dropout(drop_prob)
         self.decoders = nn.ModuleList()
@@ -225,9 +202,13 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
             # Each upsampling convolution halves width. The skip restores it.
             up = nn.Sequential(
                 nn.Upsample(scale_factor=float(pool), mode="nearest"),
-                conv(width, width // 2, pool, 1),
+                _conv(width, width // 2, pool, 1, activation),
             )
-            self.decoders.append(nn.ModuleList([up, pair(width, width // 2, 1)]))
+            self.decoders.append(
+                nn.ModuleList(
+                    [up, _pair(width, width // 2, kernel_size, 1, activation)]
+                )
+            )
             width //= 2
         self.final_layer = nn.Sequential(
             nn.Conv1d(width, self.n_outputs, 1), activation()
@@ -274,3 +255,24 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
         if smooth:
             scores = self.smoothing(scores)  # Average over time (B, outputs, length).
         return scores
+
+
+def _conv(
+    in_ch: int, out_ch: int, k: int, d: int, act: type[nn.Module]
+) -> nn.Sequential:
+    # Total padding d * (k - 1) preserves samples, extra cell on the right.
+    pad = d * (k - 1)
+    return nn.Sequential(
+        nn.ConstantPad1d((pad // 2, pad - pad // 2), 0.0),
+        nn.Conv1d(in_ch, out_ch, k, dilation=d),
+        act(),
+        nn.BatchNorm1d(out_ch),
+    )
+
+
+def _pair(
+    in_ch: int, out_ch: int, k: int, d: int, act: type[nn.Module]
+) -> nn.Sequential:
+    return nn.Sequential(
+        _conv(in_ch, out_ch, k, d, act), _conv(out_ch, out_ch, k, d, act)
+    )
