@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
-import math
+from typing import Annotated, Literal
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, check_bounds, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import (
     FeedForwardBlock,
@@ -24,10 +26,15 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The TorchEEG raw EEG variant [arjuntorcheeg]_ classifies a fixed window.
     It learns one token per time interval across the entire montage.
+
+    .. figure:: ../_static/model/arjunvit_arch.png
+        :align: center
+        :alt: ArjunViT Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -105,24 +112,24 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        patch_size: int = 32,
-        embed_dim: int = 32,
-        depth: int = 3,
-        n_heads: int = 4,
-        head_dim: int = 64,
-        mlp_dim: int = 64,
-        pool: str = "cls",
-        embed_drop_prob: float = 0.0,
-        drop_prob: float = 0.0,
+        patch_size: PositiveInt = 32,
+        embed_dim: Annotated[int, Field(ge=2)] = 32,
+        depth: PositiveInt = 3,
+        n_heads: PositiveInt = 4,
+        head_dim: PositiveInt = 64,
+        mlp_dim: PositiveInt = 64,
+        pool: Literal["cls", "mean"] = "cls",
+        embed_drop_prob: Fraction = 0.0,
+        drop_prob: Fraction = 0.0,
         activation: type[nn.Module] = nn.GELU,
-        norm_eps: float = 1e-5,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -133,37 +140,8 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("patch_size", patch_size),
-            ("embed_dim", embed_dim),
-            ("depth", depth),
-            ("n_heads", n_heads),
-            ("head_dim", head_dim),
-            ("mlp_dim", mlp_dim),
-        ):
-            if not isinstance(size, int) or isinstance(size, bool) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
-        if embed_dim == 1:
-            raise ValueError(
-                "embed_dim=1 leaves no variation after layer normalization. Use at least 2."
-            )
-        if self.n_times % patch_size:
-            raise ValueError(
-                f"n_times={self.n_times} must be divisible by patch_size={patch_size}."
-            )
-        if pool not in ("cls", "mean"):
-            raise ValueError(f"pool must be 'cls' or 'mean', got {pool!r}.")
-        for name, value in (
-            ("embed_drop_prob", embed_drop_prob),
-            ("drop_prob", drop_prob),
-        ):
-            if not 0 <= value < 1:
-                raise ValueError(f"{name} must be in [0, 1), got {value}.")
-        if not math.isfinite(norm_eps) or norm_eps <= 0:
-            raise ValueError(f"norm_eps must be finite and positive, got {norm_eps}.")
+        check_bounds(min_times=1, n_times=self.n_times)
+        check_divisible(n_times=self.n_times, patch_size=patch_size)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."

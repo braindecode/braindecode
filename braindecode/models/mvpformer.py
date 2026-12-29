@@ -18,10 +18,11 @@ Braindecode Adaptation: Bruno Aristimunha
 from __future__ import annotations
 
 from functools import partial
-from typing import Dict, Optional, Tuple, Union
+from typing import Dict, Literal, Optional, Tuple, Union
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -34,6 +35,7 @@ from braindecode.functional import (
     wavelet_decomposition,
 )
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import PatchTokenizer
 
 # Weight initialization of the reference implementation.
@@ -240,28 +242,22 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: float | None = None,
         # model-specific parameters
         *,
-        segment_len: int = 2560,
-        d_model: int = 256,
-        n_layers: int = 4,
-        n_heads: int = 8,
-        n_head_kv: int = 4,
-        d_inner: int = 512,
-        local_window: int = 10,
+        segment_len: PositiveInt = 2560,
+        d_model: PositiveInt = 256,
+        n_layers: NonNegativeInt = 4,
+        n_heads: PositiveInt = 8,
+        n_head_kv: PositiveInt = 4,
+        d_inner: PositiveInt = 512,
+        local_window: NonNegativeInt = 10,
         global_att: bool = True,
-        max_segments: int = 110,
-        max_channels: int = 128,
-        drop_prob: float = 0.1,
+        max_segments: PositiveInt = 110,
+        max_channels: PositiveInt = 128,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.SiLU,
-        pooling: str = "mean",
+        pooling: Literal["mean", "concat"] = "mean",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
-        if not isinstance(segment_len, int) or segment_len < 1:
-            raise ValueError(
-                f"segment_len must be a positive integer number of samples, "
-                f"got {segment_len!r}."
-            )
-
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,
@@ -274,24 +270,14 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if pooling not in ("mean", "concat"):
-            raise ValueError(f"pooling must be 'mean' or 'concat', got {pooling!r}.")
-
         self.segment_len = segment_len
         self.d_model = d_model
         self.pooling = pooling
         self.local_window = local_window
         # Ceil division because PatchTokenizer pads the last partial segment.
         self.n_segments = -(-self.n_times // self.segment_len)
-        if self.n_segments > max_segments:
-            raise ValueError(
-                f"{self.n_segments} segments exceed max_segments ({max_segments}); "
-                "increase max_segments or reduce n_times / segment_len."
-            )
-        if self.n_chans > max_channels:
-            raise ValueError(
-                f"n_chans ({self.n_chans}) exceeds max_channels ({max_channels})."
-            )
+        check_bounds(n_segments=self.n_segments, max_segments=max_segments)
+        check_bounds(n_chans=self.n_chans, max_channels=max_channels)
 
         self.patch_tokenizer = PatchTokenizer(
             patch_size=self.segment_len, n_times=self.n_times, learnable=False
@@ -574,14 +560,8 @@ class _MVPAttention(nn.Module):
         layer_idx: int | None = None,
     ):
         super().__init__()
-        if d_model % n_heads:
-            raise ValueError(
-                f"d_model ({d_model}) must be divisible by n_heads ({n_heads})."
-            )
-        if n_heads % n_head_kv:
-            raise ValueError(
-                f"n_heads ({n_heads}) must be divisible by n_head_kv ({n_head_kv})."
-            )
+        check_divisible(d_model=d_model, n_heads=n_heads)
+        check_divisible(n_heads=n_heads, n_head_kv=n_head_kv)
         self.n_heads = n_heads
         self.n_head_kv = n_head_kv
         self.n_kv_groups = n_heads // n_head_kv

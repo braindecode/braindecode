@@ -11,7 +11,7 @@ from typing import Optional
 import torch
 from mne.filter import _check_coefficients, create_filter
 from mne.utils import warn
-from torch import Tensor, from_numpy, nn
+from torch import Tensor, as_tensor, nn
 from torch.fft import fftfreq
 
 from braindecode.functional import _real_dft, spectral_input
@@ -271,7 +271,7 @@ class FilterBankLayer(nn.Module):
             )
             if not self.method_iir:
                 # FIR filter
-                filt = from_numpy(filt).float()
+                filt = as_tensor(filt, dtype=torch.float32)
                 self.fir_list.append(nn.Parameter(filt, requires_grad=False))
                 fir_a = torch.nn.functional.pad(
                     torch.ones(1, dtype=filt.dtype), (0, filt.shape[0] - 1)

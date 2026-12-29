@@ -6,6 +6,7 @@ import pytest
 import torch
 from torch import nn
 
+from braindecode.functional import sinusoidal_positional_encoding
 from braindecode.models.signal_jepa import (
     _PRETRAIN_CHS_INFO,
     SignalJEPA,
@@ -14,7 +15,6 @@ from braindecode.models.signal_jepa import (
     SignalJEPA_PreLocal,
     _ConvFeatureEncoder,
     _pos_encode_contineous,
-    _pos_encode_time,
     _PosEncoder,
     _resolve_channel_embedding_config,
 )
@@ -22,7 +22,7 @@ from braindecode.models.signal_jepa import (
 
 class TestPosEncodeTimeFunction:
     def test_shape(self):
-        pos_encoding = _pos_encode_time(10, 6, 20)
+        pos_encoding = sinusoidal_positional_encoding(10, 6, base=20.0)
         assert pos_encoding.shape == (10, 6)
 
     # def test_plot(self):

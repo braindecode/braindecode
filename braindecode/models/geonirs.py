@@ -12,6 +12,7 @@ from typing import Literal, Optional, Sequence
 import numpy as np
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -21,7 +22,12 @@ from braindecode.functional import (
     scaled_dot_product_attention,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import fnirs_channel_order, fnirs_split_hbo_hbr
+from braindecode.models.util import (
+    Probability,
+    check_divisible,
+    fnirs_channel_order,
+    fnirs_split_hbo_hbr,
+)
 from braindecode.modules import FeedForwardBlock
 
 
@@ -305,33 +311,33 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        patch_size: int = 10,
-        max_patches: int = 15,
+        patch_size: PositiveInt = 10,
+        max_patches: PositiveInt = 15,
         on_non_divisible: Literal["error", "pad", "crop"] = "error",
-        embed_dim: int = 192,
-        num_heads: int = 8,
-        depth: int = 4,
-        mlp_ratio: float = 4.0,
-        geometry_hidden_dim: int | None = None,
-        geometry_heads: int | None = None,
-        geometry_mlp_ratio: float = 2.0,
-        geometry_depth: int = 1,
-        geometry_scale: float = 0.02546058255683924,
-        n_latent_channels: int = 16,
-        compressor_heads: int | None = None,
-        compressor_mlp_ratio: float = 2.0,
-        feature_dim: int = 64,
-        projection_dims: tuple[int, ...] = (128, 96),
+        embed_dim: PositiveInt = 192,
+        num_heads: PositiveInt = 8,
+        depth: PositiveInt = 4,
+        mlp_ratio: PositiveFloat = 4.0,
+        geometry_hidden_dim: PositiveInt | None = None,
+        geometry_heads: PositiveInt | None = None,
+        geometry_mlp_ratio: PositiveFloat = 2.0,
+        geometry_depth: PositiveInt = 1,
+        geometry_scale: PositiveFloat = 0.02546058255683924,
+        n_latent_channels: PositiveInt = 16,
+        compressor_heads: PositiveInt | None = None,
+        compressor_mlp_ratio: PositiveFloat = 2.0,
+        feature_dim: PositiveInt = 64,
+        projection_dims: tuple[PositiveInt, ...] = (128, 96),
         use_channel_geometry: bool = True,
         pool: Literal["flatten", "mean_std"] = "flatten",
         channel_order: Literal["stacked", "interleaved"] | None = None,
-        drop_prob: float = 0.1,
-        head_drop_prob: float = 0.1,
-        minimum_patch_valid_fraction: float = 0.8,
+        drop_prob: Probability = 0.1,
+        head_drop_prob: Probability = 0.1,
+        minimum_patch_valid_fraction: Probability = 0.8,
         activation: type[nn.Module] = nn.GELU,
-        time_embedding_init_std: float = 0.02,
-        latent_init_std: float = 0.02,
-        residual_init_scale: float = 0.1,
+        time_embedding_init_std: NonNegativeFloat = 0.02,
+        latent_init_std: NonNegativeFloat = 0.02,
+        residual_init_scale: NonNegativeFloat = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -361,29 +367,13 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
 
         # Checkers
         # The rows are HbO/HbR pairs of the same source-detector channels
-        if self.n_chans % 2:
-            raise ValueError("GeoNIRS needs HbO/HbR pairs: n_chans must be even.")
-        if pool not in ("flatten", "mean_std"):
-            raise ValueError(f"pool must be 'flatten' or 'mean_std', got {pool!r}.")
+        check_divisible(n_chans=self.n_chans, chromophores=2)
         # Every attention splits the embed_dim features evenly over its heads
         heads = {"num_heads": num_heads, "compressor_heads": self.compressor_heads}
         if use_channel_geometry:
             heads["geometry_heads"] = self.geometry_heads
         for name, n_heads in heads.items():
-            if embed_dim % n_heads:
-                raise ValueError(
-                    f"embed_dim ({embed_dim}) must be divisible by {name} "
-                    f"({n_heads}): a head takes embed_dim / {name} features."
-                )
-        # A fraction above 1 would drop every patch and give all-zero tokens
-        if not 0.0 <= minimum_patch_valid_fraction <= 1.0:
-            raise ValueError(
-                "minimum_patch_valid_fraction must be in [0, 1], got "
-                f"{minimum_patch_valid_fraction}."
-            )
-        # A scale of 0 divides the coordinates by zero: NaN geometry tokens
-        if geometry_scale <= 0.0:
-            raise ValueError(f"geometry_scale must be positive, got {geometry_scale}.")
+            check_divisible(**{"embed_dim": embed_dim, name: n_heads})
         # Where the HbO and HbR rows are; raises when chs_info does not list
         # HbO/HbR pairs
         self.channel_order = fnirs_channel_order(self._chs_info, channel_order)
@@ -462,7 +452,7 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
         # geometry. Derived from chs_info, so not saved with the weights.
         self.register_buffer(
             "default_geometry",
-            torch.from_numpy(
+            torch.as_tensor(
                 _optode_geometry(self._chs_info, self.channel_order, geometry_scale)
             ),
             persistent=False,
@@ -690,19 +680,6 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
         # (batch, P) -> (batch, M, P)
         valid = time_valid[:, None].expand(-1, self.n_latent_channels, -1)
         return {"foundation": foundation, "valid": valid}
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace ``final_layer`` by a new one with ``n_outputs`` outputs.
-
-        Parameters
-        ----------
-        n_outputs : int
-            New number of outputs.
-        """
-        self._set_n_outputs(n_outputs)
-        # The read-out does not change, so the head keeps its input width
-        n_features = self.final_layer.in_features
-        self.final_layer = nn.Linear(n_features, self.n_outputs)
 
 
 class _TemporalEncoder(nn.Module):
@@ -1486,7 +1463,7 @@ def _optode_geometry(chs_info, channel_order: str, scale: float) -> np.ndarray:
         return empty
 
     # The two chromophores of a pair share their optodes: read the HbO rows
-    channel_index = torch.arange(len(chs_info))[None]
+    channel_index = torch.arange(len(chs_info), device="cpu")[None]
     hbo_index, _ = fnirs_split_hbo_hbr(channel_index, channel_order)
 
     # Source s_c and detector d_c of each pair, from loc[3:9]
