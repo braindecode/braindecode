@@ -134,30 +134,11 @@ def resolve_channel_positions(
             f"on_missing must be error, drop or nearest; got {on_missing!r}"
         )
     lower = {k.lower(): k for k in bank}  # entries differing only in case: the last
-
-    def lookup(name):
-        name = re.sub(r"^eeg\s+|-(ref|le|ar)$", "", name.strip(), flags=re.I)
-        for key in (
-            f"{montage}_{name}" if montage else None,
-            name,
-            _ALIASES.get(name.lower()),
-        ):
-            if key is not None and (key in bank or key.lower() in lower):
-                return np.asarray(
-                    bank[key if key in bank else lower[key.lower()]], float
-                )
-        ends = name.split("-")
-        if len(ends) == 2 and all(ends):
-            a, b = lookup(ends[0]), lookup(ends[1])
-            if a is not None and b is not None:
-                return (a + b) / 2
-        return None
-
     keys = list(bank)
     table = np.asarray([bank[k] for k in keys], float)
     positions, kept, missing = [], [], []
     for i, ch in enumerate(chs_info):
-        pos = lookup(str(ch["ch_name"]))
+        pos = _lookup_channel_position(str(ch["ch_name"]), bank, lower, montage)
         loc = np.asarray(
             ch.get("loc") if ch.get("loc") is not None else [np.nan] * 3, float
         )[:3]
@@ -732,6 +713,30 @@ class ChannelLayer(nn.Module):
         return out, self.observed
 
 
+def _lookup_channel_position(
+    name: str, bank: dict, lower: dict[str, str], montage: str | None
+) -> np.ndarray | None:
+    name = re.sub(r"^eeg\s+|-(ref|le|ar)$", "", name.strip(), flags=re.I)
+    for key in (
+        f"{montage}_{name}" if montage else None,
+        name,
+        _ALIASES.get(name.lower()),
+    ):
+        if key is not None and (key in bank or key.lower() in lower):
+            return np.asarray(bank[key if key in bank else lower[key.lower()]], float)
+    ends = name.split("-")
+    if len(ends) == 2 and all(ends):
+        a = _lookup_channel_position(ends[0], bank, lower, montage)
+        b = _lookup_channel_position(ends[1], bank, lower, montage)
+        if a is not None and b is not None:
+            return (a + b) / 2
+    return None
+
+
+def _montage_positions(kind: str) -> dict[str, np.ndarray]:
+    return mne.channels.make_standard_montage(kind).get_positions()["ch_pos"]
+
+
 @lru_cache(maxsize=1)
 def _reve_position_bank() -> dict[str, np.ndarray]:
     """REVE's electrode positions (m) by name, rebuilt from MNE's montages.
@@ -750,11 +755,8 @@ def _reve_position_bank() -> dict[str, np.ndarray]:
         Release names, in the release's order and spellings, to ``(3,)`` positions.
     """
 
-    def positions(kind):
-        return mne.channels.make_standard_montage(kind).get_positions()["ch_pos"]
-
     groups = [
-        positions(kind)
+        _montage_positions(kind)
         for kind in (
             "colin27_1005",
             "colin27_1020",
@@ -763,14 +765,19 @@ def _reve_position_bank() -> dict[str, np.ndarray]:
             "biosemi128",
         )
     ]
-    egi = positions("GSN-HydroCel-129")
+    egi = _montage_positions("GSN-HydroCel-129")
     shift = groups[0]["Cz"] - egi["Cz"]
     groups.append(
         {("E129" if ch == "Cz" else ch): xyz + shift for ch, xyz in egi.items()}
     )
-    groups += [positions(kind) for kind in ("colin27_alphabetic", "colin27_prefixed")]
+    groups += [
+        _montage_positions(kind) for kind in ("colin27_alphabetic", "colin27_prefixed")
+    ]
     groups.append(
-        {f"biosemi128_{ch}": xyz for ch, xyz in positions("biosemi128").items()}
+        {
+            f"biosemi128_{ch}": xyz
+            for ch, xyz in _montage_positions("biosemi128").items()
+        }
     )
     by_upper: dict[str, np.ndarray] = {}
     for group in groups:

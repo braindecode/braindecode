@@ -45,7 +45,11 @@ from .bids.hub import HubDatasetMixin
 from .bids.hub_io import _epochs_from_zarr, _raw_from_zarr, _restore_nan_from_json
 from .registry import register_dataset
 
-zarr = _soft_import("zarr", purpose="lazy loading from Zarr", strict=False)
+
+def _get_zarr():
+    if "zarr" in globals():
+        return globals()["zarr"]
+    return _soft_import("zarr", purpose="lazy loading from Zarr", strict=False)
 
 
 def _create_description(description) -> pd.Series:
@@ -570,6 +574,7 @@ def _zarr_to_memmap(zarr_path, group_name):
     zarr_p = Path(zarr_path).absolute()
     cache_dir = zarr_p.parent / f".{zarr_p.name}_memmap"
     store_stat = zarr_p.stat()
+    zarr = _get_zarr()
     root = zarr.open(str(zarr_p), mode="r")
     store_id = root.attrs.get("store_id")
     if store_id is not None:
@@ -661,7 +666,7 @@ class _ZarrMixin:
         cls, zarr_path, group_name, description, info_dict, transform, mne_state
     ):
         """Shared ``_from_zarr`` preamble: create instance with zarr attrs."""
-        if zarr is False:
+        if _get_zarr() is False:
             raise ImportError("zarr is required: pip install braindecode[hub]")
         obj = object.__new__(cls)
         RecordDataset.__init__(obj, description, transform)
