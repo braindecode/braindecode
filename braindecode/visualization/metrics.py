@@ -9,6 +9,8 @@
 # License: BSD (3-clause)
 
 
+from functools import partial
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -56,8 +58,7 @@ def _ssim_uniform(img_a, img_b, win_size, data_range):
     n_pixels_per_window = float(win_size * win_size)
     cov_norm = n_pixels_per_window / (n_pixels_per_window - 1.0)  # Bessel
 
-    def pool(t):
-        return F.avg_pool2d(t, kernel_size=win_size, stride=1)
+    pool = partial(F.avg_pool2d, kernel_size=win_size, stride=1)
 
     mu_a = pool(a)
     mu_b = pool(b)
