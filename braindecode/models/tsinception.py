@@ -66,6 +66,8 @@ class TSception(EEGModuleMixin, nn.Module):
         Lee, T. S., & Guan, C. (2020, July). Tsception: a deep learning framework
         for emotion detection using EEG.
         https://github.com/deepBrains/TSception/blob/master/Models.py
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: dense_layer.0.weight

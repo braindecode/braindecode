@@ -147,6 +147,8 @@ class CodeBrain(EEGModuleMixin, nn.Module):
     .. [codebrain] Yi Ding, Xuyang Chen, Yong Li, Rui Yan, Tao Wang, Le Wu (2025).
        CodeBrain: Scalable Code EEG Pre-Training for Unified Downstream BCI Tasks.
        https://arxiv.org/abs/2506.09110
+
+    .. versionadded:: 1.5
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight

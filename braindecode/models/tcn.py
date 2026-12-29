@@ -44,6 +44,8 @@ class BDTCN(EEGModuleMixin, nn.Module):
     .. [gemein2020] Gemein, L. A., Schirrmeister, R. T., Chrabąszcz, P., Wilson, D.,
        Boedecker, J., Schulze-Bonhage, A., ... & Ball, T. (2020). Machine-learning-based
        diagnostics of EEG pathology. NeuroImage, 220, 117021.
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"

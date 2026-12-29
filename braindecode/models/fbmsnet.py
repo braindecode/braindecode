@@ -104,6 +104,8 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         FBMSNet: A filter-bank multi-scale convolutional neural network for
         EEG-based motor imagery decoding.
         https://github.com/Want2Vanish/FBMSNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"

@@ -288,6 +288,8 @@ class DGCNN(EEGModuleMixin, nn.Module):
         recognition using dynamical graph convolutional neural networks.
         IEEE Transactions on Affective Computing, 11(3), 532-541.
         https://doi.org/10.1109/TAFFC.2018.2817622
+
+    .. versionadded:: 1.4
     """
 
     _time_axis = "fixed"  # fixed: graph_conv.projection.weight

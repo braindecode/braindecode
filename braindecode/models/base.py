@@ -50,6 +50,7 @@ from braindecode.models.util import (
     _numpy_scalars_to_python,
     build_model_config,
     check_ranges,
+    pop_deprecated_init_kwargs,
     resolve_config_type,
     resolve_type_kwargs,
     track_model_init_kwargs,
@@ -284,6 +285,20 @@ def deprecated_init_flags(
 
     def mark(cls):
         cls._deprecated_init_flags = (removed_in, flags, frozenset(identity_head))
+        return cls
+
+    return mark
+
+
+def deprecated_init_kwargs(*, removed_in: str = "3.0", **aliases: str) -> Callable:
+    """Keep renamed constructor keyword arguments working until ``removed_in``."""
+
+    def mark(cls):
+        cls._deprecated_init_kwargs = (removed_in, aliases)
+        defaults = getattr(cls, "_hub_mixin_jsonable_default_values", None)
+        if isinstance(defaults, dict):
+            for old in aliases:
+                defaults.pop(old, None)
         return cls
 
     return mark
@@ -1708,6 +1723,11 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         constructor feature flags (``return_feats`` and the like) that are false,
         the default, so that loading them does not warn, and those removed since.
         """
+        for old, new in getattr(cls, "_deprecated_init_kwargs", (None, {}))[1].items():
+            if old in kwargs:
+                val = kwargs.pop(old)
+                if val is not None and new not in kwargs:
+                    kwargs[new] = val
         params = inspect.signature(cls.__init__).parameters
         takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
         for flag in (
@@ -2297,6 +2317,7 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
             if kwargs.get("filename") is not None:
                 _validate_weights_filename(kwargs["filename"])
+            pop_deprecated_init_kwargs(cls, kwargs)
             # The Hub mixin fills only the __init__ args whose keys are absent,
             # so drop explicit Nones (e.g. forwarded by a wrapper) to let the
             # saved values fill them. Then pin the derived geometry arg so it
@@ -2474,6 +2495,8 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
                 _validate_weights_filename(filename)
             # The Hub mixin passes only the keys of config.json (plus the
             # caller's), so a missing key means a pre-on_non_divisible save.
+            if config is not None:
+                cls._fill_legacy_defaults(config)
             cls._fill_legacy_defaults(model_kwargs)
             resolve_type_kwargs(cls, model_kwargs)
 

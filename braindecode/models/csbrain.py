@@ -20,7 +20,11 @@ from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import init_weights_, patch_count
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
 from braindecode.models.cbramod import _PatchEmbedding
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import FeedForwardBlock
@@ -181,6 +185,7 @@ def build_region_attention_mask(
     return mask
 
 
+@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads", emb_dim="embed_dim")
 @deprecated_init_flags(
     identity_head=("return_encoder_output",),
     return_encoder_output="features",
@@ -227,11 +232,11 @@ class CSBrain(EEGModuleMixin, nn.Module):
         Dimension of the feedforward network in the encoder layers.
     n_layer : int, default=12
         Number of encoder layers.
-    nhead : int, default=8
+    n_heads : int, default=8
         Number of attention heads.
     activation : type[nn.Module], default=nn.GELU
         Activation function used in the encoder feedforward blocks.
-    emb_dim : int, default=200
+    embed_dim : int, default=200
         Output dimension of ``proj_out``, the pretraining reconstruction layer.
         It is kept so the released weights load, but it is not applied:
         features use the encoder output, of size ``d_model`` (the patch size).
@@ -263,7 +268,7 @@ class CSBrain(EEGModuleMixin, nn.Module):
         hand-made topological order, so they need this to match exactly.
     head_hidden_dim : int | None, default=None
         Width of the first hidden layer of the task head. ``None`` uses
-        ``n_patch * emb_dim``, the width of most reference fine-tuning heads
+        ``n_patch * embed_dim``, the width of most reference fine-tuning heads
         (e.g. 800 for 4 s and 2000 for 10 s windows at 200 Hz). Some
         reference heads differ, e.g. SEED-V (1 s windows) uses 800; pass it
         here to load those checkpoints. The first head layer has
@@ -282,6 +287,10 @@ class CSBrain(EEGModuleMixin, nn.Module):
         ``mask`` of :meth:`forward` refer to them).
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
+    nhead : int, optional
+        Deprecated, removed in 3.0: pass ``n_heads`` instead.
+    emb_dim : int, optional
+        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     Notes
     -----
@@ -304,6 +313,8 @@ class CSBrain(EEGModuleMixin, nn.Module):
        Spotlight). https://arxiv.org/abs/2506.23075
     .. [csbraincode] Released implementation:
        https://github.com/yuchen2199/CSBrain
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
@@ -321,9 +332,9 @@ class CSBrain(EEGModuleMixin, nn.Module):
         on_non_divisible: str = "pad",
         dim_feedforward: PositiveInt | None = 800,
         n_layer: NonNegativeInt = 12,
-        nhead: PositiveInt = 8,
+        n_heads: PositiveInt = 8,
         activation: type[nn.Module] = nn.GELU,
-        emb_dim: PositiveInt = 200,
+        embed_dim: PositiveInt = 200,
         temporal_kernel_sizes: Sizes = (1, 3, 5),
         drop_prob: Probability = 0.1,
         head_drop_prob: Probability | None = None,
@@ -333,6 +344,9 @@ class CSBrain(EEGModuleMixin, nn.Module):
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        *,
+        nhead: PositiveInt | None = None,
+        emb_dim: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -404,7 +418,7 @@ class CSBrain(EEGModuleMixin, nn.Module):
         self.region_embed = _RegionEmbedding(d_model, d_model, self.area_config)
         encoder_layer = _CSBrainEncoderLayer(
             d_model=d_model,
-            nhead=nhead,
+            nhead=n_heads,
             dim_feedforward=dim_feedforward,
             dropout=drop_prob,
             activation=activation,
@@ -413,9 +427,9 @@ class CSBrain(EEGModuleMixin, nn.Module):
         self.encoder = nn.ModuleList(
             [encoder_layer] + [copy.deepcopy(encoder_layer) for _ in range(n_layer - 1)]
         )
-        self.proj_out = nn.Sequential(nn.Linear(d_model, emb_dim))
+        self.proj_out = nn.Sequential(nn.Linear(d_model, embed_dim))
 
-        self._emb_dim = emb_dim
+        self._emb_dim = embed_dim
         self._patch_size = patch_size
         self._d_model = d_model
         self._head_drop_prob = drop_prob if head_drop_prob is None else head_drop_prob
