@@ -96,6 +96,9 @@ Enhancements
 API and behavior changes
 ========================
 
+- Annotated :class:`braindecode.preprocessing.Preprocessor` subclasses,
+  :func:`~braindecode.preprocessing.exponential_moving_standardize`, and samplers in
+  :mod:`braindecode.samplers` now validate parameter ranges at construction time (by `Bruno Aristimunha`_).
 - All models declare the range of their parameters in the annotations and raise a ``ValueError`` before building for a value outside it.
   Newly refused: negative counts, zero widths, probabilities outside [0, 1]; :class:`braindecode.models.FBCNet` and :class:`braindecode.models.FBMSNet`
   no longer raise ``NotImplementedError`` for an unknown ``temporal_layer`` (:gh:`2052` by `Bruno Aristimunha`_).
