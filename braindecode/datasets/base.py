@@ -12,17 +12,13 @@
 from __future__ import annotations
 
 import bisect
-import json
 import operator
 import os
-import shutil
 import warnings
 from abc import abstractmethod
 from collections import Counter
 from collections.abc import Callable, Hashable, Sequence
-from glob import glob
 from operator import attrgetter
-from pathlib import Path
 from typing import Any, Generic, Iterable, no_type_check
 
 import mne
@@ -888,56 +884,6 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         )
 
 
-def _lazy_source_files(ds) -> list:
-    """Return the files ``ds`` still reads its signal from (none once preloaded)."""
-    signal = ds.raw if hasattr(ds, "raw") else getattr(ds, "windows", None)
-    if signal is None or getattr(signal, "preload", True):
-        return []
-    files = list(
-        getattr(signal, "filenames", None) or [getattr(signal, "filename", None)]
-    )
-    raw = getattr(signal, "_raw", None)
-    if isinstance(raw, mne.io.BaseRaw) and not raw.preload:
-        files += raw.filenames  # mne.Epochs of a lazily read Raw read through it
-    return [f for f in files if f is not None]
-
-
-def _dir_key(directory):
-    """Identify a directory by device and inode, whatever its spelling."""
-    stat = os.stat(directory)
-    return stat.st_dev, stat.st_ino
-
-
-def _overwrite_conflicts(datasets, path, offset):
-    """Yield ``(i_ds, i_target, target_dir)`` for each dataset ``i_ds`` that
-    lazily reads from inside ``target_dir = path/<i_target + offset>``, which
-    ``save(overwrite=True)`` deletes before writing dataset ``i_target``.
-    """
-    targets = {}
-    for i in range(len(datasets)):
-        target_dir = os.path.join(path, str(i + offset))
-        if os.path.isdir(target_dir):
-            targets[_dir_key(target_dir)] = (i, target_dir)
-    if not targets:
-        return
-    for i_ds, ds in enumerate(datasets):
-        for file in _lazy_source_files(ds):
-            # ancestors of the name and of the file it links to (DataLad)
-            parents = {
-                *Path(os.path.abspath(file)).parents,
-                *Path(os.path.realpath(file)).parents,
-            }
-            for key in {_dir_key(p) for p in parents if p.is_dir()} & targets.keys():
-                yield (i_ds, *targets[key])
-
-
-def _json_default(obj):
-    """Store numpy scalars and arrays in a kwargs JSON file as Python values."""
-    if isinstance(obj, (np.generic, np.ndarray)):
-        return obj.tolist()
-    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
-
-
 @register_dataset
 class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
     """A base class for concatenated datasets.
@@ -1500,90 +1446,10 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         return first.ch_pos
 
     def _outdated_save(self, path, overwrite=False):
-        """This is a copy of the old saving function, that had inconsistent.
+        """Legacy saving function kept only for backwards-compatibility tests."""
+        from braindecode.datautil.serialization import _outdated_save_concat_dataset
 
-        functionality for BaseDataset and WindowsDataset. It only exists to
-        assure backwards compatibility by still being able to run the old tests.
-
-        Save dataset to files.
-
-        Parameters
-        ----------
-        path : str
-            Directory to which .fif / -epo.fif and .json files are stored.
-        overwrite : bool
-            Whether to delete old files (.json, .fif, -epo.fif) in specified
-            directory prior to saving.
-        """
-        warnings.warn(
-            "This function only exists for backwards compatibility "
-            "purposes. DO NOT USE!",
-            UserWarning,
-        )
-        if isinstance(self.datasets[0], EEGWindowsDataset):
-            raise NotImplementedError(
-                "Outdated save not implemented for new window datasets."
-            )
-        if len(self.datasets) == 0:
-            raise ValueError("Expect at least one dataset")
-        if not (
-            hasattr(self.datasets[0], "raw") or hasattr(self.datasets[0], "windows")
-        ):
-            raise ValueError("dataset should have either raw or windows attribute")
-        file_name_templates = ["{}-raw.fif", "{}-epo.fif"]
-        description_file_name = os.path.join(path, "description.json")
-        target_file_name = os.path.join(path, "target_name.json")
-        if not overwrite:
-            from braindecode.datautil.serialization import (  # Import here to avoid circular import
-                _check_save_dir_empty,
-            )
-
-            _check_save_dir_empty(path)
-        else:
-            for file_name_template in file_name_templates:
-                file_names = glob(
-                    os.path.join(path, f"*{file_name_template.lstrip('{}')}")
-                )
-                _ = [os.remove(f) for f in file_names]
-            if os.path.isfile(target_file_name):
-                os.remove(target_file_name)
-            if os.path.isfile(description_file_name):
-                os.remove(description_file_name)
-            for kwarg_name in [
-                "raw_preproc_kwargs",
-                "window_kwargs",
-                "window_preproc_kwargs",
-            ]:
-                kwarg_path = os.path.join(path, ".".join([kwarg_name, "json"]))
-                if os.path.exists(kwarg_path):
-                    os.remove(kwarg_path)
-
-        is_raw = hasattr(self.datasets[0], "raw")
-
-        if is_raw:
-            file_name_template = file_name_templates[0]
-        else:
-            file_name_template = file_name_templates[1]
-
-        for i_ds, ds in enumerate(self.datasets):
-            full_file_path = os.path.join(path, file_name_template.format(i_ds))
-            if is_raw:
-                ds.raw.save(full_file_path, overwrite=overwrite)
-            else:
-                ds.windows.save(full_file_path, overwrite=overwrite)
-
-        self.description.to_json(description_file_name)
-        for kwarg_name in [
-            "raw_preproc_kwargs",
-            "window_kwargs",
-            "window_preproc_kwargs",
-        ]:
-            if hasattr(self, kwarg_name):
-                kwargs_path = os.path.join(path, ".".join([kwarg_name, "json"]))
-                kwargs = getattr(self, kwarg_name)
-                if kwargs is not None:
-                    with open(kwargs_path, "w") as f:
-                        json.dump(kwargs, f, default=_json_default)
+        _outdated_save_concat_dataset(self, path=path, overwrite=overwrite)
 
     @property
     def description(self) -> pd.DataFrame:
@@ -1672,78 +1538,15 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         ``split()`` and ``BaseConcatDataset([...])`` of such a subclass are
         plain ``BaseConcatDataset``: save them through the subclass.
         """
-        if len(self.datasets) == 0:
-            raise ValueError("Expect at least one dataset")
-        if self._save_signals is BaseConcatDataset._save_signals and not (
-            hasattr(self.datasets[0], "raw") or hasattr(self.datasets[0], "windows")
-        ):
-            raise ValueError("dataset should have either raw or windows attribute")
-        if overwrite:
-            for _, _, target_dir in _overwrite_conflicts(self.datasets, path, offset):
-                raise ValueError(
-                    f"Saving with overwrite=True would delete {target_dir} while "
-                    "a dataset still reads its data from it. Load the data into "
-                    "memory first (preload=True) or save to another directory."
-                )
+        from braindecode.datautil.serialization import _save_concat_dataset
 
-        # Create path if it doesn't exist
-        os.makedirs(path, exist_ok=True)
-
-        # With an offset (or when preprocess() writes each recording at its index)
-        # the caller fills one directory piece by piece, so sibling entries are
-        # expected: skip scanning them or warning about concurrent worker writes.
-        path_contents = os.listdir(path) if (offset == 0 and _check_subdirs) else []
-        n_sub_dirs = len(
-            [e for e in path_contents if os.path.isdir(os.path.join(path, e))]
+        _save_concat_dataset(
+            self,
+            path=path,
+            overwrite=overwrite,
+            offset=offset,
+            _check_subdirs=_check_subdirs,
         )
-        for i_ds, ds in enumerate(self.datasets):
-            # remove subdirectory from list of untouched files / subdirectories
-            if str(i_ds + offset) in path_contents:
-                path_contents.remove(str(i_ds + offset))
-            # save_dir/i_ds/
-            sub_dir = os.path.join(path, str(i_ds + offset))
-            if os.path.exists(sub_dir):
-                if overwrite:
-                    shutil.rmtree(sub_dir)
-                else:
-                    raise FileExistsError(
-                        f"Subdirectory {sub_dir} already exists. Please select"
-                        f" a different directory, set overwrite=True, or "
-                        f"resolve manually."
-                    )
-            # save_dir/{i_ds+offset}/
-            os.makedirs(sub_dir)
-            # save_dir/{i_ds+offset}/{i_ds+offset}-{raw_or_epo}.fif
-            self._save_signals(sub_dir, ds, i_ds, offset)
-            # save_dir/{i_ds+offset}/metadata_df.pkl
-            self._save_metadata(sub_dir, ds)
-            # save_dir/{i_ds+offset}/description.json
-            self._save_description(sub_dir, ds.description)
-            # save_dir/{i_ds+offset}/raw_preproc_kwargs.json
-            # save_dir/{i_ds+offset}/window_kwargs.json
-            # save_dir/{i_ds+offset}/window_preproc_kwargs.json
-            self._save_kwargs(sub_dir, ds)
-            # save_dir/{i_ds+offset}/target_name.json
-            self._save_target_name(sub_dir, ds)
-        if overwrite:
-            # the following will be True for all datasets preprocessed and
-            # stored in parallel with braindecode.preprocessing.preprocess
-            if i_ds + 1 + offset < n_sub_dirs:
-                warnings.warn(
-                    f"The number of saved datasets ({i_ds + 1 + offset}) "
-                    f"does not match the number of existing "
-                    f"subdirectories ({n_sub_dirs}). You may now "
-                    f"encounter a mix of differently preprocessed "
-                    f"datasets!",
-                    UserWarning,
-                )
-        # if path contains files or directories that were not touched, raise
-        # warning
-        if path_contents:
-            warnings.warn(
-                f"Chosen directory {path} contains other "
-                f"subdirectories or files {path_contents}."
-            )
 
     @staticmethod
     def _save_signals(sub_dir, ds, i_ds, offset):
@@ -1759,70 +1562,6 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         getattr(ds, raw_or_windows).times.flags["WRITEABLE"] = False
 
         getattr(ds, raw_or_windows).save(fif_file_path)
-
-    @staticmethod
-    def _save_metadata(sub_dir, ds):
-        if hasattr(ds, "metadata"):
-            metadata_file_path = os.path.join(sub_dir, "metadata_df.pkl")
-            # lazy metadata is not a DataFrame and has no ``to_pickle`` method
-            pd.to_pickle(ds.metadata, metadata_file_path)
-
-    @staticmethod
-    def _save_description(sub_dir, description):
-        description_file_path = os.path.join(sub_dir, "description.json")
-        if description is None or description.empty:
-            data = {}
-        else:
-            data = {}
-            for k, v in description.items():
-                if isinstance(v, np.generic):
-                    v = v.item()
-                if (
-                    v is None
-                    or v is pd.NA
-                    or v is pd.NaT
-                    or (isinstance(v, float) and (np.isnan(v) or np.isinf(v)))
-                ):
-                    v = None
-                elif isinstance(v, np.ndarray):
-                    v = v.tolist()
-                data[str(k)] = v
-        with open(description_file_path, "w") as f:
-            json.dump(data, f, default=str)
-
-    @staticmethod
-    def _save_kwargs(sub_dir, ds):
-        for kwargs_name in [
-            "raw_preproc_kwargs",
-            "window_kwargs",
-            "window_preproc_kwargs",
-        ]:
-            kwargs = getattr(ds, kwargs_name, None)
-            if (
-                kwargs_name == "window_kwargs"
-                and not kwargs
-                and isinstance(ds, (EEGWindowsDataset, WindowsDataset))
-            ):
-                # Directly constructed windows have no windower history.
-                cls = (
-                    EEGWindowsDataset
-                    if isinstance(ds, EEGWindowsDataset)
-                    else WindowsDataset
-                )
-                settings = dict(
-                    targets_from=ds.targets_from, last_target_only=ds.last_target_only
-                )
-                kwargs = [(cls.__name__, settings)]
-            if kwargs is not None:
-                with open(os.path.join(sub_dir, f"{kwargs_name}.json"), "w") as f:
-                    json.dump(kwargs, f, indent=2, default=_json_default)
-
-    @staticmethod
-    def _save_target_name(sub_dir, ds):
-        if hasattr(ds, "target_name"):
-            target_file_path = os.path.join(sub_dir, "target_name.json")
-            with open(target_file_path, "w") as f:
-                json.dump({"target_name": ds.target_name}, f)
 
     @staticmethod
     def _signal_summary(ds):

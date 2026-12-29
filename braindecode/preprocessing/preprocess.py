@@ -44,10 +44,10 @@ from braindecode.datasets.base import (
     RawDataset,
     RecordDataset,
     WindowsDataset,
-    _overwrite_conflicts,
 )
 from braindecode.datautil.serialization import (
     _check_save_dir_empty,
+    _overwrite_conflicts,
     load_concat_dataset,
 )
 
