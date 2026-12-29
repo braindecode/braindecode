@@ -6,11 +6,13 @@
 
 from __future__ import annotations
 
-import math
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, OddInt
 from braindecode.functional import safe_log
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import (
@@ -25,11 +27,16 @@ class EEGDeformer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This adaptation of EEG-FM-Compass [deformercompass]_ classifies one EEG
     window. Use a fixed channel order, sampling rate and amplitude scale.
     Preprocessing, including rereferencing and filtering, is external.
+
+    .. figure:: ../_static/model/eegdeformer_arch.png
+       :align: center
+       :alt: EEGDeformer Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -125,7 +132,7 @@ class EEGDeformer(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -133,19 +140,19 @@ class EEGDeformer(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_filters: int = 64,
-        kernel_size: int = 11,
-        depth: int = 4,
-        pool_size: int = 2,
-        n_heads: int = 16,
-        head_dim: int = 16,
-        mlp_dim: int = 16,
-        drop_prob: float = 0.5,
+        n_filters: PositiveInt = 64,
+        kernel_size: OddInt = 11,
+        depth: PositiveInt = 4,
+        pool_size: Annotated[int, Field(ge=2)] = 2,
+        n_heads: PositiveInt = 16,
+        head_dim: PositiveInt = 16,
+        mlp_dim: PositiveInt = 16,
+        drop_prob: Fraction = 0.5,
         activation: type[nn.Module] = nn.ELU,
         activation_mlp: type[nn.Module] = nn.GELU,
-        max_norm: float = 2.0,
-        norm_eps: float = 1e-5,
-        log_eps: float = 1e-6,
+        max_norm: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 2.0,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
+        log_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-6,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -157,37 +164,12 @@ class EEGDeformer(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("kernel_size", kernel_size),
-            ("depth", depth),
-            ("n_heads", n_heads),
-            ("head_dim", head_dim),
-            ("mlp_dim", mlp_dim),
-            ("pool_size", pool_size),
-        ):
-            minimum = 2 if name == "pool_size" else 1
-            if not isinstance(size, int) or size < minimum:
-                raise ValueError(f"{name} must be an integer >= {minimum}, got {size}.")
         for name, act in (
             ("activation", activation),
             ("activation_mlp", activation_mlp),
         ):
             if not isinstance(act, type) or not issubclass(act, nn.Module):
                 raise ValueError(f"{name} must be an nn.Module class, got {act!r}.")
-        if kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size must be odd, got {kernel_size}.")
-        for name, value in (
-            ("max_norm", max_norm),
-            ("norm_eps", norm_eps),
-            ("log_eps", log_eps),
-        ):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value}.")
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         # The stem and each stage pool once.
         self._min_n_times = pool_size ** (depth + 1)
         self._check_declared_n_times()
