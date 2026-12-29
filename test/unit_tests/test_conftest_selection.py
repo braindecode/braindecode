@@ -295,10 +295,16 @@ def test_parametrize_ids_are_deterministic_for_xdist():
 
     target = str(test_root / "unit_tests/augmentation/test_augmentation_contract.py")
     runs = [
-        subprocess.check_output(  # nosec B603 - own test file
-            [sys.executable, "-m", "pytest", "--collect-only", "-q", target],
-            text=True,
-        )
+        [
+            line
+            for line in subprocess.check_output(  # nosec B603 - own test file
+                [sys.executable, "-m", "pytest", "--collect-only", "-q", target],
+                text=True,
+            ).splitlines()
+            if "::" in line
+        ]
         for _ in range(2)
     ]
-    assert runs[0] == runs[1], "Non-deterministic pytest collection across processes"
+    assert runs[0] and runs[0] == runs[1], (
+        "Non-deterministic pytest collection across processes"
+    )
