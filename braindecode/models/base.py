@@ -700,7 +700,12 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
     ) -> None:
-        check_ranges(EEGModuleMixin.__init__, locals(), type(self).__name__)
+        check_ranges(
+            EEGModuleMixin.__init__,
+            locals(),
+            type(self).__name__,
+            allow_whole_float=_EEG_PARAMS,
+        )
         # Deserialize chs_info if it comes as a list of dicts (from Hub)
         if chs_info is not None and isinstance(chs_info, list):
             if len(chs_info) > 0 and isinstance(chs_info[0], dict):

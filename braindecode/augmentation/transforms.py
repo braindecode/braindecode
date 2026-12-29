@@ -416,9 +416,11 @@ class ChannelsSymmetry(_SignalTransform):
             probability=probability,
             random_state=random_state,
         )
-        assert isinstance(ordered_ch_names, list) and all(
-            isinstance(ch, str) for ch in ordered_ch_names
-        ), "ordered_ch_names should be a list of str."
+        assert (
+            isinstance(ordered_ch_names, Sequence)
+            and not isinstance(ordered_ch_names, str)
+            and all(isinstance(ch, str) for ch in ordered_ch_names)
+        ), "ordered_ch_names should be a sequence of str."
 
         def mirror(electrode):
             # Find digits in electrode name (assuming 10-20 system)
