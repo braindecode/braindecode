@@ -46,7 +46,7 @@ def test_single_stream_variant_reads_stream_b_alone():
 
 
 def test_missing_samples_are_read_as_zero():
-    """A NaN or inf sample changes nothing against its zero replacement."""
+    """A NaN or inf sample reads the same as its zero replacement."""
     torch.manual_seed(0)
     model = ChromoFormer(**SMALL).eval()
     x = torch.randn(2, SMALL["n_chans"], SMALL["n_times"])

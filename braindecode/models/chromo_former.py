@@ -31,10 +31,9 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
        :alt: ChromoFormer architecture
        :width: 900px
 
-       The two streams read the same window: Stream A convolves across
-       channels and time, Stream B encodes every channel separately and mixes
-       them with a spatial Transformer; the two embeddings are fused by an MLP
-       head (original artwork for this port).
+       Stream A convolves across channels and time; Stream B encodes every
+       channel separately and mixes them with a spatial Transformer; an MLP
+       head fuses the two embeddings (original artwork for this port).
 
     .. versionadded:: 2.2
 
@@ -337,7 +336,7 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
         )
         # Fallback identity of a channel without positions
         self.channel_emb = nn.Embedding(self.n_chans, embed_dim)
-        # The spatial Transformer: n_layers blocks over the channel tokens
+        # Spatial Transformer: n_layers blocks over the channel tokens
         self.spatial_blocks = nn.ModuleList(
             _TransformerBlock(embed_dim, n_heads, drop_prob, mlp_ratio, activation)
             for _ in range(n_layers)
@@ -354,7 +353,7 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
             nn.Dropout(drop_prob),
         )
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
-        # The adaptive time pooling accepts any window length
+        # Adaptive time pooling accepts any window length
         self._min_n_times = 1
 
         # Optional Stream-B initialization from the reference pretraining:
@@ -421,33 +420,33 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
 
         # --- Stream A: cross-channel spatio-temporal Conv1d ---
         if self.use_conv_stream:
-            # Multi-scale stems over all the rows, added sample-wise
+            # Two stems read every row at once; their outputs add sample-wise
             # (batch, C, T) -> (batch, D, T), twice
             h_a = self.conv_stem_short(x) + self.conv_stem_long(x)
-            # Norm/activation/dropout, then the residual second block
+            # Norm, activation, dropout, then the residual second block
             # (batch, D, T), unchanged
             h_a = self.conv_block1(h_a)
             h_a = h_a + self.conv_block2(h_a)
-            # Two window summaries of the stream
+            # Average and max summarize the window
             # (batch, D, T) -> (batch, D), twice
             avg_a = nn.functional.adaptive_avg_pool1d(h_a, 1).squeeze(-1)
             max_a = nn.functional.adaptive_max_pool1d(h_a, 1).squeeze(-1)
-            # The Stream A embedding
+            # Stream A embedding
             # (batch, 2D) -> (batch, D)
             feat_a = self.conv_fuse(torch.cat([avg_a, max_a], dim=-1))
 
         # --- Stream B: per-channel temporal stem + spatial Transformer ---
-        # The channel means
+        # Channel means
         # (batch, C, T) -> (batch, C, 1)
         ch_mean = x.mean(dim=2, keepdim=True)
-        # The slope: second-half mean minus first-half mean
+        # Slope: mean of the second half minus the first
         # (batch, C, 1)
         mid = max(1, n_times // 2)
         ch_slope = x[:, :, mid:].mean(dim=2, keepdim=True) - x[:, :, :mid].mean(
             dim=2, keepdim=True
         )
 
-        # One row per channel: the temporal branches run per channel
+        # Each channel row runs through the branches alone
         # (batch, C, T) -> (batch * C, 1, T)
         x_flat = x.reshape(batch * n_chans, 1, n_times)
         branch_feats = []
@@ -467,12 +466,12 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
             )
             # (batch * C, stem_channels, T)
             branch_feats.append(conv(x_pad))
-        # The branch features, one group per branch
+        # Branch features, one group per branch
         # (batch * C, stem_channels * branches, T)
         h = torch.cat(branch_feats, dim=1)
         h = self.temporal_act(self.temporal_norm(h))
 
-        # K average bins per channel: the temporal signature of the window
+        # K average bins per channel
         # (batch * C, S, T) -> (batch, C, K * S)
         h_bins = nn.functional.adaptive_avg_pool1d(h, self.n_time_bins).reshape(
             batch, n_chans, -1
@@ -481,8 +480,8 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
         # (batch, C, K * S + 2) -> (batch, C, D)
         tokens = self.channel_proj(torch.cat([h_bins, ch_mean, ch_slope], dim=-1))
 
-        # The identity of every channel: optode midpoints, or the learned
-        # embedding of the channel index without positions
+        # Channel identity: optode midpoints when given, learned index
+        # embeddings otherwise
         if self.use_position_encoding:
             # (C, 3) -> (C, D), broadcast over the batch
             pos_enc = self.pos_mlp(self.channel_positions.to(x.dtype))
@@ -492,11 +491,11 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
             idx = torch.arange(n_chans, device=x.device)
             tokens = tokens + self.channel_emb(idx).unsqueeze(0)
 
-        # The spatial Transformer over the channel tokens
+        # Spatial Transformer over the channel tokens
         # (batch, C, D), unchanged
         for block in self.spatial_blocks:
             tokens = block(tokens)
-        # The Stream B embedding: one learned query attends the tokens
+        # Stream B embedding: a learned query attends the tokens
         # (batch, C, D) -> (batch, D)
         feat_b = self.pool(tokens)
 
@@ -509,8 +508,8 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
             # (batch, D), unchanged
             fa = self.norm_a(feat_a)
             if self.training and self.stream_drop_prob > 0.0:
-                # One device-side draw decides which stream is dropped: each
-                # of the two halves of stream_drop_prob zeros one stream. The
+                # One device draw splits stream_drop_prob in half: the first
+                # half drops Stream A, the second drops Stream B. The
                 # reference drew the same probability on the host
                 r = torch.rand((), device=x.device)
                 drop_a = (r < self.stream_drop_prob / 2.0).to(fb.dtype)
@@ -519,14 +518,14 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
                 ).to(fb.dtype)
                 fa = fa * (1.0 - drop_a)
                 fb = fb * (1.0 - drop_b)
-            # The fused embedding
+            # Fused embedding
             # (batch, 2D) -> (batch, D)
             features = self.fuse_proj(torch.cat([fa, fb], dim=-1))
 
         if return_features:
             return {"features": features, "cls_token": None}
 
-        # The logits of the window
+        # Logits
         # (batch, D) -> (batch, n_outputs)
         return self.final_layer(features)
 
@@ -541,8 +540,8 @@ class _TransformerBlock(nn.Module):
     """Pre-norm Transformer block over the channel tokens of Stream B.
 
     Private copy of the standard pre-norm block: the parameter layout and
-    creation order match the NeuralBench reference implementation, so a seed
-    draws the same weights and the released benchmark checkpoints load.
+    creation order match the NeuralBench reference implementation, so the same
+    seed draws the same weights and the reference checkpoints load unchanged.
 
     Input ``(batch, n_tokens, embed_dim)`` -> output
     ``(batch, n_tokens, embed_dim)``.
