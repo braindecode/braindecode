@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 from warnings import warn
 
-import h5py
 import mne
 import numpy as np
 import numpy.typing as npt
@@ -145,11 +144,15 @@ def corr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     Correlation between features in x and features in y
     """
     _warn_orphaned_api("corr")
-    # Difference to numpy:
-    # Correlation only between terms of x and y
-    # not between x and x or y and y
-    this_cov = _cov(a, b)
-    return _cov_to_corr(this_cov, a, b)
+    # Difference to numpy: correlation only between terms of a and b,
+    # not within a or within b.
+    demeaned_a = a - np.mean(a, axis=1, keepdims=True)
+    demeaned_b = b - np.mean(b, axis=1, keepdims=True)
+    this_cov = np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
+    divisor = np.outer(
+        np.sqrt(np.var(a, axis=1, ddof=1)), np.sqrt(np.var(b, axis=1, ddof=1))
+    )
+    return this_cov / divisor
 
 
 def cov(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -170,26 +173,9 @@ def cov(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     Covariance between features in x and features in y
     """
     _warn_orphaned_api("cov")
-    return _cov(a, b)
-
-
-def _cov(a, b):
     demeaned_a = a - np.mean(a, axis=1, keepdims=True)
     demeaned_b = b - np.mean(b, axis=1, keepdims=True)
     return np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
-
-
-def _cov_to_corr(this_cov, a, b):
-    # computing "unbiased" corr
-    # ddof=1 for unbiased..
-    var_a = np.var(a, axis=1, ddof=1)
-    var_b = np.var(b, axis=1, ddof=1)
-    return _cov_and_var_to_corr(this_cov, var_a, var_b)
-
-
-def _cov_and_var_to_corr(this_cov, var_a, var_b):
-    divisor = np.outer(np.sqrt(var_a), np.sqrt(var_b))
-    return this_cov / divisor
 
 
 def wrap_reshape_apply_fn(
@@ -383,6 +369,8 @@ def create_mne_dummy_raw(
             save_fname["fif"] = fif_fname
         if "hdf5" in save_format:
             h5_fname = fname + ".h5"
+            import h5py
+
             with h5py.File(h5_fname, "w") as f:
                 f.create_dataset("fake_raw", dtype="f8", data=raw.get_data())
             save_fname["hdf5"] = h5_fname
@@ -518,6 +506,7 @@ class ThrowAwayIndexLoader(object):
                 if n != "self"
             )
         params, signal_name = self._forward_params, self._signal_name
+        has_channel_layer = getattr(module, "channel_layer", None) is not None
         any_kwarg = any(p.kind is p.VAR_KEYWORD for p in params.values())
         hints = {
             "ch_mask": "this model needs a constant channel count; do not use "
@@ -525,7 +514,11 @@ class ThrowAwayIndexLoader(object):
             "pos": "disable channel positions with set_return_ch_pos(False)",
         }
         for name in extras:
-            if not (any_kwarg or name in params):
+            if not (
+                any_kwarg
+                or name in params
+                or (has_channel_layer and name in ("ch_mask", "pos"))
+            ):
                 raise ValueError(
                     f"{type(module).__name__}.forward takes no {name}: {hints[name]}."
                 )
