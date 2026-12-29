@@ -216,7 +216,9 @@ def adapt_model_input(
                 f"(channel kinds {kinds}, inputs {model._time_inputs})."
             )
         if chs_info is not None and isinstance(chs_info[0].get("loc"), list):
-            chs_info = model._deserialize_chs_info(chs_info)  # from a config
+            from braindecode.models._hub import _deserialize_chs_info
+
+            chs_info = _deserialize_chs_info(chs_info)  # from a config
         layer = ChannelLayer(target, strategy, chs_info, **kwargs)
         config.update(
             chs_info=chs_info,

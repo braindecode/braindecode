@@ -236,6 +236,73 @@ def _pretrained_summary(model) -> dict[str, Any]:
     )
 
 
+def _serialize_chs_info(chs_info):
+    """Serialize MNE channel info (``info["chs"]``) to JSON-compatible dicts."""
+    if chs_info is None:
+        return None
+    int_fields = ("kind", "coil_type", "unit", "coord_frame")
+    float_fields = ("cal", "range")
+    serialized = []
+    for ch in chs_info:
+        ch_dict = {"ch_name": ch.get("ch_name", "")}
+        if ch.get("ch_type") is not None:
+            ch_dict["ch_type"] = ch["ch_type"]
+        for key in int_fields:
+            val = ch.get(key)
+            if val is not None:
+                ch_dict[key] = val if isinstance(val, str) else int(val)
+        for key in float_fields:
+            val = ch.get(key)
+            if val is not None:
+                ch_dict[key] = float(val)
+        if "loc" in ch and ch["loc"] is not None:
+            ch_dict["loc"] = (
+                ch["loc"].tolist() if hasattr(ch["loc"], "tolist") else list(ch["loc"])
+            )
+        serialized.append(ch_dict)
+    return serialized
+
+
+def _deserialize_chs_info(chs_info_dict):
+    """Deserialize JSON channel dicts back to MNE-compatible format."""
+    if chs_info_dict is None:
+        return None
+    deserialized = []
+    for ch_dict in chs_info_dict:
+        ch = ch_dict.copy()
+        if "loc" in ch and ch["loc"] is not None:
+            ch["loc"] = np.array(ch["loc"])
+        deserialized.append(ch)
+    return deserialized
+
+
+def _warn_if_unloaded(cls, model, provenance):
+    params = list(model.named_parameters(remove_duplicate=False))
+    loaded = provenance.get("loaded") or set()
+    # Tied parameters may be saved under only one of their names.
+    loaded_ids = {id(p) for n, p in params if n in loaded}
+    # A new head is initialised here: only the rest must load.
+    body = [n for n, _ in params if not n.startswith("final_layer.")]
+    unloaded = [
+        n
+        for n, p in params
+        if id(p) not in loaded_ids and not n.startswith("final_layer.")
+    ]
+    # Most of the body unloaded: the checkpoint is in another format.
+    # A few fresh layers (Labram's fc_norm, CORTEG's channel_adapter)
+    # are by design and stay silent.
+    if 2 * len(unloaded) > len(body):
+        more = ", ..." if len(unloaded) > 10 else ""
+        warnings.warn(
+            f"{len(unloaded)} of {len(params)} parameters of "
+            f"{cls.__name__} were not loaded from "
+            f"{provenance['repo_id']} (the checkpoint keys do not "
+            f"match the model): {', '.join(unloaded[:10])}{more}",
+            UserWarning,
+            stacklevel=2,
+        )
+
+
 class _BaseHubMixinStub:
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__()
@@ -252,55 +319,13 @@ _BaseHubMixin = _BaseHubMixinStub
 
 
 class _BraindecodeHubMixin(_BaseHubMixinStub):
-    """Lazy Hugging Face Hub serialization, safetensors, and ``chs_info`` mixin."""
+    """Lazy Hugging Face Hub serialization and safetensors mixin."""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         cls._hub_mixin_meta = dict(kwargs)
         cls._hub_mixin_coders = dict(kwargs.get("coders") or {})
         bound = _BraindecodeHubMixin.__bases__ != (_BaseHubMixinStub,)
         super().__init_subclass__(**(kwargs if bound else {}))
-
-    @staticmethod
-    def _serialize_chs_info(chs_info):
-        """Serialize MNE channel info (``info["chs"]``) to JSON-compatible dicts."""
-        if chs_info is None:
-            return None
-        _INT_FIELDS = ("kind", "coil_type", "unit", "coord_frame")
-        _FLOAT_FIELDS = ("cal", "range")
-        serialized = []
-        for ch in chs_info:
-            ch_dict = {"ch_name": ch.get("ch_name", "")}
-            if ch.get("ch_type") is not None:
-                ch_dict["ch_type"] = ch["ch_type"]
-            for key in _INT_FIELDS:
-                val = ch.get(key)
-                if val is not None:
-                    ch_dict[key] = val if isinstance(val, str) else int(val)
-            for key in _FLOAT_FIELDS:
-                val = ch.get(key)
-                if val is not None:
-                    ch_dict[key] = float(val)
-            if "loc" in ch and ch["loc"] is not None:
-                ch_dict["loc"] = (
-                    ch["loc"].tolist()
-                    if hasattr(ch["loc"], "tolist")
-                    else list(ch["loc"])
-                )
-            serialized.append(ch_dict)
-        return serialized
-
-    @staticmethod
-    def _deserialize_chs_info(chs_info_dict):
-        """Deserialize JSON channel dicts back to MNE-compatible format."""
-        if chs_info_dict is None:
-            return None
-        deserialized = []
-        for ch_dict in chs_info_dict:
-            ch = ch_dict.copy()
-            if "loc" in ch and ch["loc"] is not None:
-                ch["loc"] = np.array(ch["loc"])
-            deserialized.append(ch)
-        return deserialized
 
     def save_pretrained(self, *args: Any, **kwargs: Any) -> Optional[str]:
         _ensure_hub(type(self), f"{type(self).__name__}.save_pretrained()")
@@ -442,7 +467,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
             provenance = model.__dict__.setdefault("_pretrained_provenance", {})
             provenance.update(_checkpoint_source(*args, **kwargs))
             if not model.__dict__.get("_missing_encoder_keys"):
-                cls._warn_if_unloaded(model, provenance)
+                _warn_if_unloaded(cls, model, provenance)
         card_data = _load_card_data(*args, **kwargs)
         if card_data is not None:
             model.card_data = card_data
@@ -453,33 +478,6 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
                     card_data.datasets,
                 )
         return model
-
-    @classmethod
-    def _warn_if_unloaded(cls, model, provenance):
-        params = list(model.named_parameters(remove_duplicate=False))
-        loaded = provenance.get("loaded") or set()
-        # Tied parameters may be saved under only one of their names.
-        loaded_ids = {id(p) for n, p in params if n in loaded}
-        # A new head is initialised here: only the rest must load.
-        body = [n for n, _ in params if not n.startswith("final_layer.")]
-        unloaded = [
-            n
-            for n, p in params
-            if id(p) not in loaded_ids and not n.startswith("final_layer.")
-        ]
-        # Most of the body unloaded: the checkpoint is in another format.
-        # A few fresh layers (Labram's fc_norm, CORTEG's channel_adapter)
-        # are by design and stay silent.
-        if 2 * len(unloaded) > len(body):
-            more = ", ..." if len(unloaded) > 10 else ""
-            warnings.warn(
-                f"{len(unloaded)} of {len(params)} parameters of "
-                f"{cls.__name__} were not loaded from "
-                f"{provenance['repo_id']} (the checkpoint keys do not "
-                f"match the model): {', '.join(unloaded[:10])}{more}",
-                UserWarning,
-                stacklevel=2,
-            )
 
     @classmethod
     def _load_supplementary_safetensors(
@@ -524,7 +522,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
         if not supplementary.get("local") and snapshot.parent.name == "snapshots":
             supplementary["commit"] = snapshot.name
         provenance["supplementary"] = supplementary
-        cls._warn_if_unloaded(model, provenance)
+        _warn_if_unloaded(cls, model, provenance)
         return model
 
     def generate_model_card(
