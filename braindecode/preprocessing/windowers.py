@@ -1201,7 +1201,7 @@ def create_windows_from_target_channels(
     concat_ds : BaseConcatDataset[RawDataset]
         Concatenated raw datasets containing ``misc`` target channels.
     window_size_samples : int | None
-        Window length in samples.
+        Window length in samples. Must be an integer; ``None`` raises an error.
     preload, picks, reject, flat, verbose
         Recorded in ``window_kwargs`` for serialization; unused during windowing.
     n_jobs : int
@@ -1215,6 +1215,10 @@ def create_windows_from_target_channels(
     BaseConcatDataset[EEGWindowsDataset]
         Windowed datasets reading targets from ``misc`` channels.
     """
+    # Every window ends at a target, so there is no size to infer from None.
+    if window_size_samples is None:
+        raise ValueError("window_size_samples must be an int, got None.")
+    _check_windowing_arguments(0, 0, window_size_samples, window_size_samples)
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(
             ds,

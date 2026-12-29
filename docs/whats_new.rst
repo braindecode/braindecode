@@ -154,6 +154,9 @@ Bug fixes
 - ``reset_parameters`` now restores the parameters that a model or layer owns directly (class tokens, layer scales, learned
   filters and biases), for example in :class:`~braindecode.models.Labram`, :class:`~braindecode.models.SyncNet` and
   :class:`~braindecode.models.EEGMiner`; before, these kept trained values (:gh:`1979` by `Bruno Aristimunha`_).
+- :func:`braindecode.preprocessing.create_windows_from_target_channels` raises a ``ValueError`` for a ``window_size_samples`` that is
+  missing, not an int or below 1. It raised unrelated errors, some only when a window was read, and took ``True`` as 1 sample
+  (by `Sinhal Joshi`_).
 - ``reset_parameters`` now redraws the position encoding of :class:`~braindecode.models.CTNet` and
   :class:`~braindecode.models.MSCFormer`, and the subject weights and channel merger of
   :class:`~braindecode.models.BrainModule`, at their initial scale (:gh:`1976` by `Bruno Aristimunha`_).
