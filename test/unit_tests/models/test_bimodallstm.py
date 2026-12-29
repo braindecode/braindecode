@@ -36,23 +36,23 @@ def test_bimodallstm_rejects_missing_or_extra_frames(expected, actual):
 
 
 @pytest.mark.parametrize(
-    "name,value",
+    "name,value,match",
     [
-        ("n_outputs", 0),
-        ("n_times", 0),
-        ("n_chans", 3),
-        ("eeg_feature_dim", 0),
-        ("eeg_feature_dim", 5),
-        ("eeg_hidden_size", 0),
-        ("bio_hidden_size", 0),
-        ("num_layers", 0),
-        ("eeg_drop_prob", 1),
-        ("bio_drop_prob", -1),
-        ("activation", None),
+        ("n_outputs", 0, "invalid n_outputs=0"),
+        ("n_times", 0, "invalid n_times=0"),
+        ("n_chans", 3, r"eeg_feature_dim \(3\) must be < n_chans \(3\)"),
+        ("eeg_feature_dim", 0, "invalid eeg_feature_dim=0"),
+        ("eeg_feature_dim", 5, r"eeg_feature_dim \(5\) must be < n_chans \(5\)"),
+        ("eeg_hidden_size", 0, "invalid eeg_hidden_size=0"),
+        ("bio_hidden_size", 0, "invalid bio_hidden_size=0"),
+        ("n_layers", 0, "invalid n_layers=0"),
+        ("eeg_drop_prob", 1, "invalid eeg_drop_prob=1.*less than 1"),
+        ("bio_drop_prob", -1, "invalid bio_drop_prob=-1"),
+        ("activation", None, "activation.*None"),
     ],
 )
-def test_bimodallstm_invalid_config(name, value):
+def test_bimodallstm_invalid_config(name, value, match):
     kwargs = dict(n_chans=5, n_outputs=2, n_times=4, eeg_feature_dim=3)
     kwargs[name] = value
-    with pytest.raises(ValueError, match=rf"{name}.*{value}"):
+    with pytest.raises(ValueError, match=match):
         BimodalLSTM(**kwargs)

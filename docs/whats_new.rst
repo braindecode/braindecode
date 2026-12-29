@@ -72,7 +72,6 @@ Enhancements
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
-- Add :class:`braindecode.models.BimodalLSTM` for emotion classification from aligned EEG and peripheral features.
 - Add type annotations to :class:`braindecode.EEGClassifier`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
@@ -109,6 +108,7 @@ Enhancements
 - :meth:`braindecode.datasets.BaseConcatDataset.get_metadata` accepts datasets with a ``metadata`` DataFrame of one row
   per item, and ``save`` writes datasets with neither ``raw`` nor ``windows`` when a subclass overrides ``_save_signals``,
   for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.BimodalLSTM` for emotion classification from aligned EEG and peripheral features (:gh:`2033` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
   (by `Bruno Aristimunha`_).
 - Model contributors now get a pytest usage error for unknown names in

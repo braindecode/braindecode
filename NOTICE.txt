@@ -44,7 +44,6 @@ same noncommercial ShareAlike terms.
 
 The following components are licensed under the MIT License:
 
-- `braindecode/models/bimodallstm.py` adapted from XJTU-EEG/LibEMER (cde69967f4f6db2ff3f684bc6bef585241d9fd1d)
 - `braindecode/models/caresleepnet.py`
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`
@@ -68,6 +67,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/gcnsnet.py`
 - `braindecode/models/corteg.py`
 - `braindecode/models/meggpt.py`
+- `braindecode/models/bimodallstm.py` adapted from XJTU-EEG/LibEMER (cde69967f4f6db2ff3f684bc6bef585241d9fd1d)
 - `braindecode/models/megxl.py`
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
@@ -122,18 +122,6 @@ The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
 conversion follow the MIT-licensed NeuralTrain reference in
 `facebookresearch/neuroai`, copyright Meta Platforms, Inc. and affiliates.
 
-The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
-`seanet.py` module holds its SEANet codec, derived from Meta's
-`facebookresearch/encodec` (MIT). The `quantization.py` module holds the
-residual vector quantization derived from `lucidrains/vector-quantize-pytorch`
-(MIT) and the BrainOmni port.
-The `linear_attention.py` module is the part of
-`lucidrains/linear-attention-transformer` (MIT) that BIOT and TFMTokenizer run.
-`reve_block_masks` in `reve.py` is derived from `elouayas/reve_eeg` (MIT).
-The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
-whose average-over-time and context-attention layers come from
-`cbaziotis/keras-utilities` (MIT).
-
 For `bimodallstm.py` the following applies.
 
 Copyright (c) 2026 XJTU-EEG
@@ -155,6 +143,18 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
+`seanet.py` module holds its SEANet codec, derived from Meta's
+`facebookresearch/encodec` (MIT). The `quantization.py` module holds the
+residual vector quantization derived from `lucidrains/vector-quantize-pytorch`
+(MIT) and the BrainOmni port.
+The `linear_attention.py` module is the part of
+`lucidrains/linear-attention-transformer` (MIT) that BIOT and TFMTokenizer run.
+`reve_block_masks` in `reve.py` is derived from `elouayas/reve_eeg` (MIT).
+The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
+whose average-over-time and context-attention layers come from
+`cbaziotis/keras-utilities` (MIT).
 
 ### Apache-2.0 Licensed Files
 
@@ -179,6 +179,13 @@ The following components are licensed under the Apache License 2.0:
 The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and rewrites in
 PyTorch the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
 Tri Dao, Albert Gu).
+
+### Paper and Repository Architecture Figures
+
+The following architecture figure is reproduced from the cited paper for
+scholarly documentation:
+
+- `docs/_static/model/bimodallstm_arch.png` (Tang et al., ICONIP 2017, LNCS 10638, Fig. 2, cropped; © 2017 Springer International Publishing AG)
 
 ### CC BY 4.0 Licensed Files
 

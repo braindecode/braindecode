@@ -6,21 +6,28 @@
 from __future__ import annotations
 
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, check_bounds
 from braindecode.models.base import EEGModuleMixin
 
 
 class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
-    r"""BimodalLSTM from XJTU-EEG's LibEMER (2026) [bimodalcode]_.
+    r"""BimodalLSTM from Tang et al. (2017) [tang2017]_ and LibEMER [bimodalcode]_.
 
     :bdg-secondary:`Recurrent`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Two independent recurrent networks encode precomputed, aligned EEG
     and peripheral features for emotion classification. The defaults
     follow LibEMER's DEAP configuration [bimodaltrain]_.
+
+    .. figure:: ../_static/model/bimodallstm_arch.png
+        :align: center
+        :alt: BimodalLSTM Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -79,7 +86,7 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
         EEG hidden width per layer.
     bio_hidden_size : int, default=32
         Peripheral hidden width per layer.
-    num_layers : int, default=2
+    n_layers : int, default=2
         Recurrent layers per stream.
     eeg_drop_prob : float, default=0.6
         EEG dropout probability (``eeg_dropout_rate``).
@@ -91,6 +98,10 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
 
     References
     ----------
+    .. [tang2017] Tang, H., Liu, W., Zheng, W.-L., & Lu, B.-L. (2017).
+       Multimodal emotion recognition using deep neural networks. In Neural
+       Information Processing (ICONIP 2017), LNCS 10638 (pp. 811-819).
+       https://doi.org/10.1007/978-3-319-70093-9_86
     .. [bimodalcode] XJTU-EEG. LibEMER, BimodalLSTM implementation.
        https://github.com/XJTU-EEG/LibEMER/blob/cde69967f4f6db2ff3f684bc6bef585241d9fd1d/LibEMER/models/BimodalLSTM.py
     .. [bimodaltrain] XJTU-EEG. LibEMER, DEAP preprocessing and training.
@@ -102,19 +113,19 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        eeg_feature_dim: int = 160,
-        eeg_hidden_size: int = 64,
-        bio_hidden_size: int = 32,
-        num_layers: int = 2,
-        eeg_drop_prob: float = 0.6,
-        bio_drop_prob: float = 0.6,
+        eeg_feature_dim: PositiveInt = 160,
+        eeg_hidden_size: PositiveInt = 64,
+        bio_hidden_size: PositiveInt = 32,
+        n_layers: PositiveInt = 2,
+        eeg_drop_prob: Fraction = 0.6,
+        bio_drop_prob: Fraction = 0.6,
         activation: type[nn.Module] = nn.Identity,
     ) -> None:
         super().__init__(
@@ -126,27 +137,8 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in (
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("n_chans", self.n_chans),
-            ("eeg_feature_dim", eeg_feature_dim),
-            ("eeg_hidden_size", eeg_hidden_size),
-            ("bio_hidden_size", bio_hidden_size),
-            ("num_layers", num_layers),
-        ):
-            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
-        if eeg_feature_dim >= self.n_chans:
-            raise ValueError(
-                f"eeg_feature_dim={eeg_feature_dim} must be less than n_chans={self.n_chans} to leave peripheral rows."
-            )
-        for name, prob in (
-            ("eeg_drop_prob", eeg_drop_prob),
-            ("bio_drop_prob", bio_drop_prob),
-        ):
-            if not 0 <= prob < 1:
-                raise ValueError(f"{name} must be in [0, 1), got {prob}.")
+        check_bounds(min_times=1, n_times=self.n_times)
+        check_bounds(eeg_feature_dim=eeg_feature_dim, n_chans=self.n_chans, strict=True)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
@@ -158,16 +150,16 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
         self.eeglstm = nn.LSTM(
             eeg_feature_dim,
             eeg_hidden_size,
-            num_layers,
+            n_layers,
             batch_first=True,
-            dropout=eeg_drop_prob if num_layers > 1 else 0.0,
+            dropout=eeg_drop_prob if n_layers > 1 else 0.0,
         )
         self.biolstm = nn.LSTM(
             self.n_chans - eeg_feature_dim,
             bio_hidden_size,
-            num_layers,
+            n_layers,
             batch_first=True,
-            dropout=bio_drop_prob if num_layers > 1 else 0.0,
+            dropout=bio_drop_prob if n_layers > 1 else 0.0,
         )
         self.eeg_dropout = nn.Dropout(eeg_drop_prob)
         self.bio_dropout = nn.Dropout(bio_drop_prob)
