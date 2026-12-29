@@ -6,15 +6,29 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
+from pydantic import PositiveInt
 
 from braindecode.functional import check_n_chans, pad_or_crop_to_patches, patch_count
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_divisible
 
 
 class DeepSOZ(EEGModuleMixin, nn.Module):
     r"""DeepSOZ from Shama et al. (2023) [Shama2023]_.
 
     :bdg-info:`Attention/Transformer` :bdg-secondary:`Recurrent`
+
+    .. figure:: ../_static/model/deepsoz_arch.png
+       :align: center
+       :alt: DeepSOZ architecture
+       :width: 100%
+
+       Schematic of DeepSOZ: (left) channel positional encoding and
+       Transformer encoder over one-second channel tokens and a global token;
+       (top right) bidirectional LSTM over the global tokens for seizure
+       detection; (bottom right) attention-weighted pooling of channel tokens
+       for seizure onset zone (SOZ) localization. Reproduced from Fig. 1 of
+       [Shama2023]_ (© 2023 Springer Nature Switzerland AG).
 
     .. versionadded:: 2.1
 
@@ -207,11 +221,11 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        patch_size: int = 256,
-        num_heads: int = 8,
-        dim_feedforward: int = 256,
-        lstm_hidden_size: int = 100,
-        drop_prob: float = 0.25,
+        patch_size: PositiveInt = 256,
+        num_heads: PositiveInt = 8,
+        dim_feedforward: PositiveInt = 256,
+        lstm_hidden_size: PositiveInt = 100,
+        drop_prob: Probability = 0.25,
         on_non_divisible: str = "pad",
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
@@ -225,18 +239,7 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value in (
-            ("patch_size", patch_size),
-            ("dim_feedforward", dim_feedforward),
-            ("lstm_hidden_size", lstm_hidden_size),
-        ):
-            if value < 1:
-                raise ValueError(f"{name} must be positive, got {value}.")
-        if num_heads < 1 or patch_size % num_heads:
-            raise ValueError(
-                "num_heads must be a positive divisor of patch_size "
-                f"({patch_size}), the width of the Transformer; got {num_heads}."
-            )
+        check_divisible(patch_size=patch_size, num_heads=num_heads)
         # Validates on_non_divisible, and that n_times, when given, can be cut
         # into tokens ("crop" needs one token, "error" a multiple of patch_size).
         patch_count(
@@ -266,7 +269,6 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the detection head for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
         old_head = self.final_layer
         self.final_layer = nn.Linear(old_head.in_features, n_outputs).to(
             old_head.weight

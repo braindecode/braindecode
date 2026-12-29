@@ -11,6 +11,9 @@ from typing import Any, Sequence
 import mne
 import numpy as np
 from mne.io import BaseRaw
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
+
+from braindecode._validation import Fraction, Probability
 
 from .preprocess import Preprocessor
 from .util import mne_load_metadata, mne_store_metadata
@@ -438,25 +441,25 @@ class EEGPrep(EEGPrepBasePreprocessor):
         self,
         *,
         # (main processing parameters)
-        resample_to: float | None = None,
-        flatline_maxdur: float | None = 5.0,
+        resample_to: PositiveFloat | None = None,
+        flatline_maxdur: PositiveFloat | None = 5.0,
         highpass_frequencies: tuple[float, float] | None = (0.25, 0.75),
-        bad_channel_corr_threshold: float | None = 0.8,
-        burst_removal_cutoff: float | None = 10.0,
-        bad_window_max_bad_channels: float | None = 0.25,
+        bad_channel_corr_threshold: Probability | None = 0.8,
+        burst_removal_cutoff: PositiveFloat | None = 10.0,
+        bad_window_max_bad_channels: NonNegativeFloat | None = 0.25,
         bad_channel_reinterpolate: bool = True,
         common_avg_ref: bool = True,
         # additional tuning parameters
-        bad_channel_max_broken_time: float = 0.4,
-        bad_channel_hf_threshold: float | None = 4.0,
+        bad_channel_max_broken_time: NonNegativeFloat = 0.4,
+        bad_channel_hf_threshold: PositiveFloat | None = 4.0,
         bad_window_tolerances: tuple[float, float] | None = (-np.inf, 7),
-        refdata_max_bad_channels: float | None = 0.075,
+        refdata_max_bad_channels: NonNegativeFloat | None = 0.075,
         refdata_max_tolerances: tuple[float, float] | None = (-np.inf, 5.5),
-        num_samples: int = 50,
-        subset_size: float = 0.25,
-        bad_channel_nolocs_threshold: float = 0.45,
-        bad_channel_nolocs_exclude_frac: float = 0.1,
-        max_mem_mb: int = 64,
+        num_samples: PositiveInt = 50,
+        subset_size: PositiveFloat = 0.25,
+        bad_channel_nolocs_threshold: Probability = 0.45,
+        bad_channel_nolocs_exclude_frac: Probability = 0.1,
+        max_mem_mb: PositiveInt = 64,
     ) -> None:
         can_change_duration = " and ".join(
             opname
@@ -636,8 +639,8 @@ class RemoveFlatChannels(EEGPrepBasePreprocessor):
     def __init__(
         self,
         *,
-        max_flatline_duration: float = 5.0,
-        max_allowed_jitter: float = 20.0,
+        max_flatline_duration: PositiveFloat = 5.0,
+        max_allowed_jitter: PositiveFloat = 20.0,
     ) -> None:
         super().__init__(record_orig_chanlocs=True)
         self.max_flatline_duration = max_flatline_duration
@@ -747,7 +750,7 @@ class RemoveDrifts(EEGPrepBasePreprocessor):
         self,
         transition: Sequence[float] = (0.25, 0.75),
         *,
-        attenuation: float = 80.0,
+        attenuation: PositiveFloat = 80.0,
         method: str = "fft",
     ) -> None:
         super().__init__()
@@ -824,7 +827,7 @@ class Resampling(EEGPrepBasePreprocessor):
 
     def __init__(
         self,
-        sfreq: float | None,
+        sfreq: PositiveFloat | None,
     ) -> None:
         super().__init__(can_change_duration=True)
         self.sfreq = sfreq
@@ -922,12 +925,12 @@ class RemoveBadChannels(EEGPrepBasePreprocessor):
     def __init__(
         self,
         *,
-        corr_threshold: float = 0.8,
-        noise_threshold: float = 4.0,
-        window_len: float = 5,
-        max_broken_time: float = 0.4,
-        subset_size: float = 0.25,
-        num_samples: int = 50,
+        corr_threshold: Probability = 0.8,
+        noise_threshold: PositiveFloat = 4.0,
+        window_len: PositiveFloat = 5,
+        max_broken_time: NonNegativeFloat = 0.4,
+        subset_size: PositiveFloat = 0.25,
+        num_samples: PositiveInt = 50,
     ) -> None:
         super().__init__(record_orig_chanlocs=True)
         self.corr_threshold = corr_threshold
@@ -1025,10 +1028,10 @@ class RemoveBadChannelsNoLocs(EEGPrepBasePreprocessor):
     def __init__(
         self,
         *,
-        min_corr: float = 0.45,
-        ignored_quantile: float = 0.1,
-        window_len: float = 2.0,
-        max_broken_time: float = 0.4,
+        min_corr: Probability = 0.45,
+        ignored_quantile: Probability = 0.1,
+        window_len: PositiveFloat = 2.0,
+        max_broken_time: NonNegativeFloat = 0.4,
         linenoise_aware: bool = True,
     ) -> None:
         super().__init__(record_orig_chanlocs=True)
@@ -1142,14 +1145,14 @@ class RemoveBursts(EEGPrepBasePreprocessor):
     def __init__(
         self,
         *,
-        cutoff: float = 10.0,
-        window_len: float | None = None,
-        step_size: int | None = None,
-        max_dims: float = 0.66,
-        ref_maxbadchannels: float | None = 0.075,
+        cutoff: PositiveFloat = 10.0,
+        window_len: PositiveFloat | None = None,
+        step_size: PositiveInt | None = None,
+        max_dims: PositiveFloat = 0.66,
+        ref_maxbadchannels: NonNegativeFloat | None = 0.075,
         ref_tolerances: tuple[float, float] = (-np.inf, 5.5),
-        ref_wndlen: float = 1.0,
-        maxmem: int = 64,
+        ref_wndlen: PositiveFloat = 1.0,
+        maxmem: PositiveInt = 64,
     ) -> None:
         super().__init__(can_change_duration=True)
         self.cutoff = cutoff
@@ -1269,12 +1272,12 @@ class RemoveBadWindows(EEGPrepBasePreprocessor):
     def __init__(
         self,
         *,
-        max_bad_channels: int | float = 0.25,
+        max_bad_channels: NonNegativeFloat = 0.25,
         zthresholds: tuple[float, float] = (-np.inf, 7),
-        window_len: float = 1.0,
-        window_overlap: float = 0.66,
-        max_dropout_fraction: float = 0.1,
-        min_clean_fraction: float = 0.25,
+        window_len: PositiveFloat = 1.0,
+        window_overlap: Fraction = 0.66,
+        max_dropout_fraction: Probability = 0.1,
+        min_clean_fraction: Probability = 0.25,
         truncate_quant: tuple[float, float] = (0.022, 0.6),
         step_sizes: tuple[float, float] = (0.01, 0.01),
         shape_range: np.ndarray | Sequence[float] = np.arange(1.7, 3.6, 0.15),

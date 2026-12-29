@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 import math
-from numbers import Integral, Real
+from typing import Annotated
 
 import torch
+from pydantic import Field, NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Fraction, OddInt, check_divisible
 
 
 class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
@@ -19,7 +21,7 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The Sleep EEG Event Detector (SEED) [redcode]_ uses a separate binary
     model for each event type. Train with ``n_outputs=2`` for background
@@ -27,6 +29,11 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
     filtered, normalized channel at 200 Hz. The MASS K-complex pipeline
     uses C3-CLE. Include 2.6 s of context on each side of a 20 s page
     (``n_times=5040``). Exclude the context from the target.
+
+    .. figure:: ../_static/model/redv2time_arch.png
+       :align: center
+       :alt: REDv2Time Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -122,27 +129,27 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: int = 64,
-        max_dilation: int = 8,
-        kernel_size: int = 3,
-        pool_size: int = 2,
-        lstm_sizes: tuple[int, int] = (256, 256),
-        hidden_size: int = 128,
-        conv_crop: int = 15,
-        lstm_crop: int = 50,
-        positive_prior: float = 0.1,
-        bn_eps: float = 0.001,
-        bn_momentum: float = 0.01,
+        n_filters: PositiveInt = 64,
+        max_dilation: PositiveInt = 8,
+        kernel_size: OddInt = 3,
+        pool_size: Annotated[int, Field(ge=2)] = 2,
+        lstm_sizes: tuple[PositiveInt, PositiveInt] = (256, 256),
+        hidden_size: PositiveInt = 128,
+        conv_crop: NonNegativeInt = 15,
+        lstm_crop: NonNegativeInt = 50,
+        positive_prior: Annotated[float, Field(gt=0, lt=1, allow_inf_nan=False)] = 0.1,
+        bn_eps: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 0.001,
+        bn_momentum: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)] = 0.01,
         activation: type[nn.Module] = nn.ReLU,
-        input_drop_prob: float = 0.2,
-        drop_prob: float = 0.5,
+        input_drop_prob: Fraction = 0.2,
+        drop_prob: Fraction = 0.5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -159,52 +166,11 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
         rate = self._signal_param("sfreq")
         if rate is not None and rate != 200:
             raise ValueError(f"sfreq={rate} must be 200 Hz.")
-        if not isinstance(lstm_sizes, (tuple, list)) or len(lstm_sizes) != 2:
-            raise ValueError(f"lstm_sizes must contain two widths, got {lstm_sizes}.")
-        for name, value in (
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("n_filters", n_filters),
-            ("max_dilation", max_dilation),
-            ("kernel_size", kernel_size),
-            ("pool_size", pool_size),
-            ("lstm_sizes[0]", lstm_sizes[0]),
-            ("lstm_sizes[1]", lstm_sizes[1]),
-            ("hidden_size", hidden_size),
-            ("conv_crop", conv_crop),
-            ("lstm_crop", lstm_crop),
-        ):
-            lower = 0 if name in ("conv_crop", "lstm_crop") else 1
-            if (
-                not isinstance(value, Integral)
-                or isinstance(value, bool)
-                or value < lower
-            ):
-                raise ValueError(f"{name} must be an integer >= {lower}, got {value}.")
         if max_dilation & (max_dilation - 1):
             raise ValueError(
                 f"max_dilation must be a power of two, got {max_dilation}."
             )
-        if n_filters % max_dilation:
-            raise ValueError(
-                f"n_filters={n_filters} must be divisible by max_dilation={max_dilation}."
-            )
-        if pool_size < 2:
-            raise ValueError(f"pool_size must be at least two, got {pool_size}.")
-        if kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size must be odd, got {kernel_size}.")
-        if not isinstance(positive_prior, Real) or not 0 < positive_prior < 1:
-            raise ValueError(f"positive_prior must be in (0, 1), got {positive_prior}.")
-        if not isinstance(bn_eps, Real) or not 0 < bn_eps < math.inf:
-            raise ValueError(f"bn_eps must be positive and finite, got {bn_eps}.")
-        if not isinstance(bn_momentum, Real) or not 0 < bn_momentum <= 1:
-            raise ValueError(f"bn_momentum must be in (0, 1], got {bn_momentum}.")
-        for name, value in (
-            ("drop_prob", drop_prob),
-            ("input_drop_prob", input_drop_prob),
-        ):
-            if not isinstance(value, Real) or not 0 <= value < 1:
-                raise ValueError(f"{name} must be in [0, 1), got {value}.")
+        check_divisible(n_filters=n_filters, max_dilation=max_dilation)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation must be a module class, got {activation}.")
 
@@ -219,30 +185,10 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
         self.lstm_crop = lstm_crop
         self.positive_prior = positive_prior
 
-        def conv(inputs: int, outputs: int, dilation: int) -> nn.Sequential:
-            bn = nn.BatchNorm1d(outputs, eps=bn_eps, momentum=bn_momentum)
-            bn.weight.requires_grad_(False)  # scale=False learns only the shift.
-            padding = dilation * (kernel_size // 2)
-            return nn.Sequential(
-                nn.Conv1d(
-                    inputs,
-                    outputs,
-                    kernel_size,
-                    padding=padding,
-                    dilation=dilation,
-                    bias=False,
-                ),
-                bn,
-                activation(),
-            )
-
-        def pair(inputs: int, outputs: int, dilation: int) -> nn.Sequential:
-            return nn.Sequential(
-                conv(inputs, outputs, dilation), conv(outputs, outputs, dilation)
-            )
-
         self.input_norm = nn.BatchNorm1d(self.n_chans, eps=bn_eps, momentum=bn_momentum)
-        self.stem = pair(self.n_chans, n_filters, 1)
+        self.stem = _conv_pair(
+            self.n_chans, n_filters, kernel_size, 1, bn_eps, bn_momentum, activation
+        )
         self.pool = nn.AvgPool1d(pool_size)
         self.stages = nn.ModuleList()
         for width in (2 * n_filters, 4 * n_filters):
@@ -251,7 +197,17 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
                 dilation = 2**exponent
                 # The widest dilation takes the remaining channels.
                 filters = width // min(2 * dilation, max_dilation)
-                branches.append(pair(width // 2, filters, dilation))
+                branches.append(
+                    _conv_pair(
+                        width // 2,
+                        filters,
+                        kernel_size,
+                        dilation,
+                        bn_eps,
+                        bn_momentum,
+                        activation,
+                    )
+                )
             self.stages.append(branches)
         self.input_drop = nn.Dropout1d(input_drop_prob)
         self.lstm1 = nn.LSTM(
@@ -311,3 +267,50 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
         x = self.drop(x.transpose(1, 2))  # Mask final features (B, 2H2, frames).
         x = self.hidden(x)  # Project each frame (B, hidden, frames).
         return self.final_layer(x)  # Score each frame (B, outputs, frames).
+
+
+def _conv_bn_act(
+    inputs: int,
+    outputs: int,
+    kernel_size: int,
+    dilation: int,
+    bn_eps: float,
+    bn_momentum: float,
+    activation: type[nn.Module],
+) -> nn.Sequential:
+    """Dilated Conv1d, unscaled BatchNorm1d, and activation: (B, C_in, T) -> (B, C_out, T)."""
+    bn = nn.BatchNorm1d(outputs, eps=bn_eps, momentum=bn_momentum)
+    bn.weight.requires_grad_(False)  # scale=False learns only the shift.
+    padding = dilation * (kernel_size // 2)
+    return nn.Sequential(
+        nn.Conv1d(
+            inputs,
+            outputs,
+            kernel_size,
+            padding=padding,
+            dilation=dilation,
+            bias=False,
+        ),
+        bn,
+        activation(),
+    )
+
+
+def _conv_pair(
+    inputs: int,
+    outputs: int,
+    kernel_size: int,
+    dilation: int,
+    bn_eps: float,
+    bn_momentum: float,
+    activation: type[nn.Module],
+) -> nn.Sequential:
+    """Two consecutive dilated convolution blocks: (B, C_in, T) -> (B, C_out, T)."""
+    return nn.Sequential(
+        _conv_bn_act(
+            inputs, outputs, kernel_size, dilation, bn_eps, bn_momentum, activation
+        ),
+        _conv_bn_act(
+            outputs, outputs, kernel_size, dilation, bn_eps, bn_momentum, activation
+        ),
+    )

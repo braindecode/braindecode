@@ -253,6 +253,52 @@ print(
 # (with the prefix ``module__``).
 
 ######################################################################
+# Train with votes from several raters
+# -----------------------------------
+#
+# Suppose each rater chooses one of four mutually exclusive classes per
+# epoch. With three votes for one class and one for another, a target of
+# ``[0.75, 0.25, 0, 0]`` retains the disagreement. Normalize each row so
+# that all epochs have equal weight in the default cross-entropy loss.
+
+votes = torch.tensor(
+    [[3, 1, 0, 0], [0, 2, 1, 0], [0, 0, 4, 0], [1, 0, 0, 2], [2, 0, 2, 0], [0, 0, 1, 3]]
+)
+totals = votes.sum(dim=1, keepdim=True)
+if (votes < 0).any() or (totals == 0).any():
+    raise ValueError("Each epoch needs nonnegative counts and at least one vote.")
+targets = votes / totals
+
+######################################################################
+# Use one output per column and pass floating-point probabilities with
+# the same shape as the logits. We use the first four synthetic epochs
+# for training and reserve the next two for evaluation. With real EEG,
+# split by participant before fitting.
+
+vote_net = EEGClassifier(
+    ShallowFBCSPNet,
+    module__final_conv_length="auto",
+    module__n_outputs=4,
+    classes=[0, 1, 2, 3],
+    train_split=None,
+    batch_size=4,
+    max_epochs=1,
+)
+vote_net.fit(epochs[:4], targets[:4])
+
+######################################################################
+# To measure agreement with the vote distributions, compute the mean
+# Kullback–Leibler divergence from votes to predictions. PyTorch takes
+# the model's log probabilities first. The divergence is zero for a
+# perfect match, even when the raters disagree.
+
+logits = vote_net.forward(epochs[4:6])
+kl = torch.nn.functional.kl_div(
+    logits.log_softmax(dim=1), targets[4:], reduction="batchmean"
+)
+print(f"Mean KL divergence per epoch: {kl.item():.3f}")
+
+######################################################################
 # References
 # ----------
 #

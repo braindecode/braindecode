@@ -151,10 +151,18 @@ def test_redv2time_branches():
 def test_redv2time_settings(key, value):
     # A multiple of 3 isolates the power-of-two check from width divisibility.
     kwargs = dict(n_chans=1, n_outputs=2, n_times=1120, n_filters=24)
+    relation_cases = {
+        ("n_chans", 2),
+        ("n_times", 1040),
+        ("n_times", 1049),
+        ("sfreq", 100),
+        ("n_filters", 9),
+        ("max_dilation", 3),
+    }
     message = (
-        f"{key} must be an integer"
-        if key in {"kernel_size", "pool_size"} and value == 0
-        else key
+        key
+        if key == "activation" or (key, value) in relation_cases
+        else rf"REDv2Time: invalid {key}="
     )
     with pytest.raises(ValueError, match=message):
         REDv2Time(**(kwargs | {key: value}))
