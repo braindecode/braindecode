@@ -31,7 +31,7 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/tccnet.png
+    .. figure:: ../_static/model/tccnet.png
        :align: center
        :alt: TCCNet architecture
 

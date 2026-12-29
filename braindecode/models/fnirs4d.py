@@ -34,7 +34,7 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirs4d.png
+    .. figure:: ../_static/model/fnirs4d.png
        :align: center
        :alt: fNIRS4D architecture
 

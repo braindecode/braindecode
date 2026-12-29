@@ -21,7 +21,7 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eeginceptionerp.jpg
+    .. figure:: ../_static/model/eeginceptionerp.jpg
         :align: center
         :alt: EEGInceptionERP Architecture
 

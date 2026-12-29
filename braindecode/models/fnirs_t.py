@@ -35,7 +35,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirst.png
+    .. figure:: ../_static/model/fnirst.png
        :align: center
        :alt: fNIRS-T and fNIRS-PreT architecture
 
@@ -441,7 +441,7 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirst.png
+    .. figure:: ../_static/model/fnirst.png
        :align: center
        :alt: fNIRS-T and fNIRS-PreT architecture
 

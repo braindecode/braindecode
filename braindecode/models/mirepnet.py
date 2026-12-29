@@ -45,7 +45,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
     :bdg-danger:`Foundation Model`
 
-    .. figure:: https://braindecode.org/dev/_static/model/mirepnet.png
+    .. figure:: ../_static/model/mirepnet.png
        :align: center
        :alt: MIRepNet architecture
 

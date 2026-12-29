@@ -21,7 +21,7 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/SleepStagerChambon2018.jpg
+    .. figure:: ../_static/model/SleepStagerChambon2018.jpg
         :align: center
         :alt: SleepStagerChambon2018 Architecture
 

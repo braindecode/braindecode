@@ -37,7 +37,7 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. figure:: https://braindecode.org/dev/_static/model/tcformer.png
+    .. figure:: ../_static/model/tcformer.png
         :align: center
         :alt: TCFormer Architecture
 

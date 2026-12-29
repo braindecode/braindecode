@@ -18,7 +18,7 @@ class SyncNet(EEGModuleMixin, nn.Module):
 
     :bdg-warning:`Interpretability`
 
-    .. figure:: https://braindecode.org/dev/_static/model/SyncNet.png
+    .. figure:: ../_static/model/SyncNet.png
         :align: center
         :alt: SyncNet Architecture
 
