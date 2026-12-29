@@ -9,12 +9,15 @@
 from __future__ import annotations
 
 import math
+from functools import partial
 from typing import Dict, Optional, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_bounds, check_divisible
 from braindecode.functional import check_ch_mask
 from braindecode.models.base import EEGModuleMixin
 
@@ -23,6 +26,19 @@ class NDT2(EEGModuleMixin, nn.Module, license="mit"):
     r"""Neural Data Transformer 2 from Ye et al. (2023) [ye2023]_.
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
+
+    .. figure:: ../_static/model/ndt2_arch.png
+       :align: center
+       :alt: NDT2 architecture
+       :width: 100%
+
+       Overview of NDT2: (A) binned single-trial spiking activity is grouped
+       into unit patches, unmasked patches and session/subject context
+       embeddings enter the spatiotemporal Transformer encoder, and separate
+       neural and behavior decoders reconstruct masked spike rates (Poisson
+       NLL) or predict kinematics; (B) multi-session, multi-subject and
+       multi-task pretraining trade data relevance for volume. Reproduced
+       from Fig. 1 of [ye2023]_ (NeurIPS 2023).
 
     .. versionadded:: 2.2
 
@@ -172,22 +188,22 @@ class NDT2(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        patch_size: int = 32,
-        embed_dim: int = 256,
-        n_layers: int = 6,
-        n_decoder_layers: int = 2,
-        n_heads: int = 4,
-        mlp_ratio: float = 1.0,
-        n_sessions: int = 1,
-        n_subjects: int = 1,
-        n_tasks: int = 0,
-        max_count: int = 20,
-        zero_count: int = 5,
-        max_n_times: int = 250,
-        max_n_space: int = 9,
-        n_lag_bins: int = 6,
+        patch_size: PositiveInt = 32,
+        embed_dim: PositiveInt = 256,
+        n_layers: PositiveInt = 6,
+        n_decoder_layers: PositiveInt = 2,
+        n_heads: PositiveInt = 4,
+        mlp_ratio: PositiveFloat = 1.0,
+        n_sessions: PositiveInt = 1,
+        n_subjects: PositiveInt = 1,
+        n_tasks: NonNegativeInt = 0,
+        max_count: NonNegativeInt = 20,
+        zero_count: NonNegativeInt = 5,
+        max_n_times: PositiveInt = 250,
+        max_n_space: PositiveInt = 9,
+        n_lag_bins: NonNegativeInt = 6,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -199,33 +215,11 @@ class NDT2(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value in (
-            ("patch_size", patch_size),
-            ("n_layers", n_layers),
-            ("n_decoder_layers", n_decoder_layers),
-            ("n_heads", n_heads),
-            ("n_sessions", n_sessions),
-            ("n_subjects", n_subjects),
-            ("max_n_times", max_n_times),
-            ("max_n_space", max_n_space),
-        ):
-            if value < 1:
-                raise ValueError(f"{name} must be >= 1, got {value}.")
-        if n_tasks < 0 or n_lag_bins < 0:
-            raise ValueError(
-                f"n_tasks and n_lag_bins must be >= 0, got {n_tasks} and {n_lag_bins}."
-            )
-        if embed_dim < 1 or embed_dim % patch_size or embed_dim % n_heads:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be a positive multiple of patch_size "
-                f"({patch_size}) and of n_heads ({n_heads})."
-            )
+        check_divisible(embed_dim=embed_dim, patch_size=patch_size)
+        check_divisible(embed_dim=embed_dim, n_heads=n_heads)
         if int(embed_dim * mlp_ratio) < 1:
             raise ValueError(f"mlp_ratio must give a width >= 1, got {mlp_ratio}.")
-        if not 0 <= zero_count <= max_count:
-            raise ValueError(
-                f"zero_count must be in [0, max_count={max_count}], got {zero_count}."
-            )
+        check_bounds(zero_count=zero_count, max_count=max_count)
         if not n_lag_bins < self.n_times <= max_n_times:
             raise ValueError(
                 f"n_times must be in (n_lag_bins={n_lag_bins}, "
@@ -253,25 +247,24 @@ class NDT2(EEGModuleMixin, nn.Module, license="mit"):
         self.task_embedding = nn.Embedding(n_tasks, embed_dim) if n_tasks > 0 else None
         self.task_kind = nn.Parameter(torch.empty(embed_dim)) if n_tasks > 0 else None
 
-        def transformer(depth: int, n_space: int) -> _SpaceTimeTransformer:
-            return _SpaceTimeTransformer(
-                embed_dim=embed_dim,
-                n_layers=depth,
-                n_heads=n_heads,
-                ffn_dim=int(embed_dim * mlp_ratio),
-                max_n_times=max_n_times,
-                max_n_space=n_space,
-                activation=activation,
-                drop_prob=drop_prob,
-            )
-
-        self.encoder = transformer(n_layers, max_n_space)
+        transformer = partial(
+            _SpaceTimeTransformer,
+            embed_dim=embed_dim,
+            n_heads=n_heads,
+            ffn_dim=int(embed_dim * mlp_ratio),
+            max_n_times=max_n_times,
+            activation=activation,
+            drop_prob=drop_prob,
+        )
+        self.encoder = transformer(n_layers=n_layers, max_n_space=max_n_space)
         self.mask_token = nn.Parameter(torch.empty(embed_dim))
-        self.rate_decoder = transformer(n_decoder_layers, max_n_space)
+        self.rate_decoder = transformer(
+            n_layers=n_decoder_layers, max_n_space=max_n_space
+        )
         self.rate_layer = nn.Linear(embed_dim, patch_size)
         self.query_token = nn.Parameter(torch.empty(embed_dim))
         # reads one token per bin: no space embedding
-        self.behavior_decoder = transformer(n_decoder_layers, 0)
+        self.behavior_decoder = transformer(n_layers=n_decoder_layers, max_n_space=0)
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
         self._init_parameters()
 

@@ -15,7 +15,7 @@ development.
 ### Clone your own fork locally
 
 You can either clone via ssh or https. Go to your personal fork on github.com to get the URLs, see
-https://docs.github.com/en/github/creating-cloning-and-archiving-repositories/cloning-a-repository-from-github/cloning-a-repository
+https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository
 for a general introduction to cloning a repository from Github.
 Here it would work with one of those commands (change <yourusername> to your GitHub user name):
 
@@ -29,7 +29,7 @@ or
 git clone https://github.com/<yourusername>/braindecode.git
 ```
 
-See also https://docs.github.com/en/github/authenticating-to-github/connecting-to-github-with-ssh for how to setup ssh
+See also https://docs.github.com/en/authentication/connecting-to-github-with-ssh for how to setup ssh
 keys.
 In the following, I will assume you are using the first version via ssh.
 
@@ -64,7 +64,7 @@ solution:
 ```
 conda create --name braindecode python=3.11
 conda activate braindecode
-pip install -e .[moabb,tests,docs]
+pip install -e ".[moabb,tests,docs]"
 ```
 
 ### Test your setup

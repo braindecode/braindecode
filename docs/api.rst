@@ -16,6 +16,9 @@ All architectures in Braindecode are implemented as PyTorch :py:class:`torch.nn.
 classes for classification, regression, sleep staging, seizure detection, and
 representation learning across EEG, iEEG, MEG, fNIRS, and sEMG.
 
+You can :ref:`export any model in the catalog to ONNX <onnx_export>` and run it with
+ONNX Runtime on devices without PyTorch.
+
 Every model uses standardized signal-geometry parameters:
 
 - :fa:`shapes` ``n_outputs``: Number of labels or outputs of the model.
@@ -246,6 +249,7 @@ interface for all EEG models and can derive variable names when needed.
      IFNet
      JungMAE
      Labram
+     LISA
      LUNA
      MAPA
      MEDFormer
@@ -297,6 +301,33 @@ interface for all EEG models and can derive variable names when needed.
      VEMG2Pose
      ZUNA
 
+.. _onnx_export:
+
+Export a model to ONNX
+======================
+
+Use PyTorch 2.11 or later for the full catalog. Install the exporter with ``pip install
+onnx onnxscript`` and add ``onnxruntime`` to run the saved graph. Load your trained
+checkpoint before calling :func:`export_onnx` to include its weights.
+
+.. code-block:: python
+
+    from braindecode.models import EEGNet, export_onnx
+
+    model = EEGNet(n_chans=3, n_times=1000, n_outputs=2)
+    export_onnx(model, "eegnet.onnx")
+
+Shapes are fixed by default. After ``adapt_input``, pass a representative
+``example_input``. Initialize codebooks and fit GCNsNet's graph and classifier before
+export. For flat or collinear signals, construct ``MetaNeuromotorHand`` with
+``portable_matrix_log=True`` before loading weights. This can change predictions.
+Compare the graph with PyTorch on your own signals.
+
+.. autosummary::
+    :toctree: generated/
+
+    export_onnx
+
 DIVER-1 recording metadata
 ==========================
 
@@ -306,6 +337,18 @@ REVE masking
 ============
 
 .. autofunction:: braindecode.models.reve.reve_block_masks
+
+Model utilities
+===============
+
+.. currentmodule:: braindecode.models
+
+.. autosummary::
+    :toctree: generated/
+
+    build_model_config
+    extract_channel_locations_from_chs_info
+    positions_from_chs_info
 
 *********
  Modules
@@ -334,6 +377,8 @@ stability.
     GatedLinearUnit
     LogActivation
     SafeLog
+    SmoothMaximumUnit
+    Square
 
 Attention
 =========
@@ -354,6 +399,7 @@ squeeze and excitation layers.
     GCT
     SRM
     CATLite
+    CrissCrossTransformerEncoderLayer
     EncNet
     GatherExcite
     GSoP
@@ -378,6 +424,7 @@ perceptrons (MLPs) and inception blocks.
     FeedForwardBlock
     InceptionBlock
     PatchTokenizer
+    TDSConvEncoder
 
 Channels
 ========
@@ -415,8 +462,24 @@ constraints and pooling layers.
     CausalConv1d
     ChebyshevGraphConv
     CombinedConv
+    Conv1dWithConstraint
     Conv2dWithConstraint
     DepthwiseConv2d
+
+DANCE
+=====
+
+Dilated convolutional front end and Perceiver latent bottleneck from
+:class:`~braindecode.models.DANCE`.
+
+:py:mod:`braindecode.modules.dance_modules`:
+
+.. autosummary::
+    :toctree: generated/dance_modules
+    :template: class_in_subdir
+
+    Perceiver
+    SimpleConv
 
 Filter
 ======
@@ -457,6 +520,7 @@ input shapes and dimensions.
     Residual
     Ensure4d
     FourierEmb
+    SqueezeFinalOutput
     SubjectLayers
     TimeDistributed
 
@@ -475,6 +539,20 @@ initializations.
 
     LinearWithConstraint
     MaxNormLinear
+
+Parametrization
+===============
+
+Max-norm weight parametrizations for linear and convolutional layers.
+
+:py:mod:`braindecode.modules.parametrization`:
+
+.. autosummary::
+    :toctree: generated/parametrization
+    :template: class_in_subdir
+
+    MaxNorm
+    MaxNormParametrize
 
 Quantization
 ============
@@ -595,17 +673,21 @@ The functional module contains various functions that can be used like functiona
 
      check_ch_mask
      check_n_chans
+     daubechies_filters
      derivation_matrix
      drop_path
+     dwt_max_level
      exact_derivation
      fft_conv1d
      glorot_weight_zero_bias
      hilbert_freq
      identity
+     iou_1d
      masked_group_norm
      masked_mean
      pack_channels
      pad_or_crop_to_patches
+     pairwise_iou_1d
      patch_count
      plv_time
      prefer_fft_conv
@@ -623,6 +705,7 @@ The functional module contains various functions that can be used like functiona
      spectral_input
      square
      unpack_channels
+     wavelet_decomposition
      zscore
 
 **********
@@ -646,6 +729,7 @@ Base classes
      BaseConcatDataset
      RecordDataset
      RawDataset
+     EEGWindowsDataset
      WindowsDataset
 
 Common Datasets
@@ -728,6 +812,22 @@ Core Functions
      exponential_moving_demean
      exponential_moving_standardize
      filterbank
+
+Reviewing independent components
+================================
+
+.. autosummary::
+    :toctree: generated/
+
+     ICLabel
+
+Use :class:`ICLabel` to review seven probabilities per EEG component before windowing.
+For the default network, MNE-ICALabel also provides ``iclabel_label_components(inst,
+ica, inplace=False)``. For a specific eye or heart artifact with a reference channel,
+MNE's ``ICA.find_bads_eog`` or ``ICA.find_bads_ecg`` can instead rank components against
+the reference. Inspect candidates before applying exclusions. Keep the ICA fit and any
+data-driven selection of thresholds within the training split when evaluating an
+inductive decoder.
 
 .. _channel_scaling_preprocessing:
 
@@ -1101,10 +1201,10 @@ attribution-quality metrics, topographic projection, and confusion-matrix plotti
 
 The end-to-end workflow tracks the EEG-XAI benchmark of Sujatha Ravindran &
 Contreras-Vidal (Sci Rep 2023, DOI `10.1038/s41598-023-43871-8
-<https://doi.org/10.1038/s41598-023-43871-8>`_): compute attributions, randomize labels
-and weights, score the resulting maps against the trained-model reference, and decide
-which methods are trustworthy on your data. See the :ref:`interpretability tutorial
-<interpretability-tutorial>` for a worked example on BCI IV 2a.
+<https://pmc.ncbi.nlm.nih.gov/articles/PMC10584975/>`_): compute attributions, randomize
+labels and weights, score the resulting maps against the trained-model reference, and
+decide which methods are trustworthy on your data. See the :ref:`interpretability
+tutorial <interpretability-tutorial>` for a worked example on BCI IV 2a.
 
 :py:mod:`braindecode.visualization`:
 

@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import math
 from functools import lru_cache
+from typing import Annotated, Literal
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 from mne.channels import make_standard_montage
+from pydantic import Field, FiniteFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -21,7 +23,11 @@ from braindecode.functional import (
     spectral_input,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import resolve_channel_indices
+from braindecode.models.util import (
+    Probability,
+    check_divisible,
+    resolve_channel_indices,
+)
 from braindecode.modules import FeedForwardBlock
 from braindecode.modules.channels import _ALIASES
 from braindecode.modules.layers import RMSNorm
@@ -32,6 +38,17 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
     r"""EEG-X from Mohammadi Foumani et al. (2025/2026) [eegx]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
+
+    .. figure:: ../_static/model/eegx_arch.png
+       :align: center
+       :alt: EEG-X architecture
+       :width: 100%
+
+       Overview of EEG-X: location-based channel and time-spectral patch
+       embeddings, masked-token Transformer pretraining on artifact-cleaned
+       EEG, and the Dictionary-based Convolution Transformation (DiCT)
+       feature-space objective (this class implements the downstream encoder
+       and classifier). Reproduced from Fig. 1 of [eegx]_ (CC BY-NC-SA 4.0).
 
     .. versionadded:: 2.2
 
@@ -239,29 +256,27 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        patch_size: int = 32,
-        patch_stride: int | None = None,
-        embed_dim: int = 64,
-        n_layers: int = 8,
-        n_heads: int = 8,
-        hidden_dim: int | None = None,
-        drop_prob: float = 0.1,
+        patch_size: PositiveInt = 32,
+        patch_stride: PositiveInt | None = None,
+        embed_dim: Annotated[int, Field(ge=6, multiple_of=2)] = 64,
+        n_layers: PositiveInt = 8,
+        n_heads: PositiveInt = 8,
+        hidden_dim: PositiveInt | None = None,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
-        residual_scale: float = 1e-8,
-        rms_norm_eps: float = 1e-6,
-        spatial_freq_base: float = 5.0,
-        temporal_freq_base: float = 10000.0,
-        montage: str | None = None,
+        residual_scale: FiniteFloat = 1e-8,
+        rms_norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-6,
+        spatial_freq_base: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 5.0,
+        temporal_freq_base: Annotated[
+            PositiveFloat, Field(allow_inf_nan=False)
+        ] = 10000.0,
+        montage: Literal["epoc", "tuh", "bci"] | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
         count = len(chs_info) if chs_info is not None else n_chans
         if montage is None:
             montage = {19: "tuh", 22: "bci"}.get(count, "epoc")
-        if montage not in _MONTAGES:
-            raise ValueError(
-                f"montage must be one of {tuple(_MONTAGES)}, got {montage!r}"
-            )
         self._channel_target = _MONTAGES[montage]
         if count is None:
             n_chans = len(self._channel_target)
@@ -280,35 +295,11 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
         resolved_stride = patch_size if patch_stride is None else patch_stride
         resolved_hidden_dim = 4 * embed_dim if hidden_dim is None else hidden_dim
-        for name, value in (
-            ("patch_size", patch_size),
-            ("patch_stride", resolved_stride),
-            ("n_layers", n_layers),
-            ("embed_dim", embed_dim),
-            ("hidden_dim", resolved_hidden_dim),
-            ("n_heads", n_heads),
-        ):
-            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value!r}")
-        if embed_dim < 6 or embed_dim % 2 or embed_dim % n_heads:
-            raise ValueError(
-                f"embed_dim={embed_dim} must be >= 6, even, and divisible by n_heads={n_heads}"
-            )
+        check_divisible(embed_dim=embed_dim, n_heads=n_heads)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}"
             )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be between 0 and 1, got {drop_prob}")
-        if not math.isfinite(residual_scale):
-            raise ValueError(f"residual_scale must be finite, got {residual_scale}")
-        for name, value in (
-            ("rms_norm_eps", rms_norm_eps),
-            ("spatial_freq_base", spatial_freq_base),
-            ("temporal_freq_base", temporal_freq_base),
-        ):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value}")
         self._min_n_times = patch_size
         self._check_declared_n_times()
 
@@ -448,6 +439,8 @@ class _ContextLayer(nn.Module):
     per-sublayer learned scalar multiplier initialized to ``1e-8``.
     """
 
+    residual_scale = 1e-8  # for models pickled before the attribute existed
+
     def __init__(
         self,
         dim: int,
@@ -478,6 +471,12 @@ class _ContextLayer(nn.Module):
         self.residual_drop = nn.Dropout(drop_prob)
         self.attn_scale = nn.Parameter(torch.tensor(float(residual_scale)))
         self.ffn_scale = nn.Parameter(torch.tensor(float(residual_scale)))
+        self.residual_scale = float(residual_scale)
+
+    def reset_parameters(self) -> None:
+        """Set both residual scales to ``residual_scale``."""
+        nn.init.constant_(self.attn_scale, self.residual_scale)
+        nn.init.constant_(self.ffn_scale, self.residual_scale)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         batch, tokens, dim = x.shape

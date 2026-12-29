@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import torch
 from torch import nn
+from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.modules import (
     Conv1dWithConstraint,
@@ -152,6 +153,7 @@ def test_cascading_layer_reset_redraws_maxnorm_and_attention_weights():
         LinearWithConstraint(8, 8),
         MaxNormLinear(8, 8),
         nn.MultiheadAttention(8, 2),
+        weight_norm(nn.Linear(8, 8)),
     )
     before = {n: p.detach().clone() for n, p in model.named_parameters()}
 

@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import math
 import warnings
-from typing import Optional
+from typing import Annotated, Optional
 
 import numpy as np
 import torch
 from einops import rearrange
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import scaled_dot_product_attention
@@ -233,19 +234,20 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: Optional[float] = None,
         # model-specific parameters
         *,
-        dim: int = 1024,
-        n_layers: int = 16,
-        n_heads: int = 8,
-        head_dim: int = 64,
-        fine_time_pts: int = 32,
-        latent_dim: int = 32,
-        max_seqlen: int = 256,
-        rope_theta: float = 10000.0,
-        pos_bins: int = 100,
-        pos_half_range: float = 0.12,
-        norm_eps: float = 1e-5,
-        multiple_of: int = 256,
-        ffn_dim_multiplier: Optional[float] = None,
+        dim: PositiveInt = 1024,
+        n_layers: NonNegativeInt = 16,
+        n_heads: PositiveInt = 8,
+        # a multiple of 8 for the 4D RoPE
+        head_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 64,
+        fine_time_pts: PositiveInt = 32,
+        latent_dim: PositiveInt = 32,
+        max_seqlen: PositiveInt = 256,
+        rope_theta: PositiveFloat = 10000.0,
+        pos_bins: PositiveInt = 100,
+        pos_half_range: PositiveFloat = 0.12,
+        norm_eps: NonNegativeFloat | None = 1e-5,
+        multiple_of: PositiveInt = 256,
+        ffn_dim_multiplier: PositiveFloat | None = None,
         sandwich_norm: bool = True,
         qk_norm: bool = True,
         activation: type[nn.Module] = nn.SiLU,
@@ -278,19 +280,17 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # Checks
         warn_if_sfreq_differs("ZUNA", self._sfreq, 256)
-        channel_positions = torch.as_tensor(
-            _channel_positions(self._chs_info, self.num_channels), dtype=torch.float32
-        )
-        if channel_positions.abs().max() > 1.0:  # a head is ~0.1 m across
+        raw_positions = _channel_positions(self._chs_info, self.num_channels)
+        max_coord = float(np.abs(raw_positions).max())
+        if max_coord > 1.0:  # a head is ~0.1 m across
             warnings.warn(
                 "ZUNA expects channel locations in metres (MNE head frame); got "
-                f"coordinates up to {float(channel_positions.abs().max()):g}, which "
+                f"coordinates up to {max_coord:g}, which "
                 f"are clipped to +/-{pos_half_range} m.",
                 UserWarning,
                 stacklevel=2,
             )
-        if head_dim % 8 != 0:
-            raise ValueError("head_dim must be divisible by eight for 4D RoPE.")
+        channel_positions = torch.as_tensor(raw_positions, dtype=torch.float32)
 
         # Layers
         self.patch_embedding = nn.Sequential(
@@ -383,15 +383,6 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             }
         return logits
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head for a new number of outputs."""
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
-        self.final_layer = nn.Sequential(
-            Rearrange("batch channel latent -> batch (channel latent)"),
-            nn.Linear(self.num_channels * self.latent_dim, n_outputs),
-        )
-
 
 def _channel_positions(chs_info, n_chans):
     """``(n_chans, 3)`` locations from ``chs_info``; a channel without a usable
@@ -454,15 +445,6 @@ def _build_rotary_frequency_table(
 
 
 class _RotaryPositionEmbedding(nn.Module):
-    def __init__(self):
-        super().__init__()
-
-        # Layers
-        self.merge_rotary_pairs = Rearrange(
-            "batch sequence head frequency_pair complex_component "
-            "-> batch sequence head (frequency_pair complex_component)"
-        )
-
     def forward(
         self,
         query: torch.Tensor,
@@ -479,19 +461,21 @@ class _RotaryPositionEmbedding(nn.Module):
         work = torch.promote_types(query.dtype, torch.float32)
         # Each (real, imaginary) pair (a, b) rotates to (-b, a): swap the pair
         # here; the sign is in ``rotary_sine`` (see _ZUNAEncoder).
-        query_pairs = query.to(work).reshape(
-            batch_size, sequence_length, num_heads, head_dim // 2, 2
+        q = query.to(work)
+        k = key.to(work)
+        rotated_query = (
+            q.reshape(batch_size, sequence_length, num_heads, head_dim // 2, 2)
+            .flip(-1)
+            .flatten(-2)
         )
-        key_pairs = key.to(work).reshape(
-            batch_size, sequence_length, num_heads, head_dim // 2, 2
+        rotated_key = (
+            k.reshape(batch_size, sequence_length, num_heads, head_dim // 2, 2)
+            .flip(-1)
+            .flatten(-2)
         )
-        rotated_query = self.merge_rotary_pairs(query_pairs.flip(-1))
-        rotated_key = self.merge_rotary_pairs(key_pairs.flip(-1))
 
-        query = (query.to(work) * rotary_cosine + rotated_query * rotary_sine).type_as(
-            query
-        )
-        key = (key.to(work) * rotary_cosine + rotated_key * rotary_sine).type_as(key)
+        query = (q * rotary_cosine + rotated_query * rotary_sine).type_as(query)
+        key = (k * rotary_cosine + rotated_key * rotary_sine).type_as(key)
         return query, key
 
 
@@ -762,6 +746,10 @@ class _ZUNAEncoder(nn.Module):
             rotary_frequencies.sin() * pair_sign,
             persistent=False,
         )
+
+    def reset_parameters(self) -> None:
+        """Set the registers to zero."""
+        nn.init.zeros_(self.registers)
 
     def forward(self, patch_tokens: torch.Tensor) -> torch.Tensor:
         if not self.use_registers:

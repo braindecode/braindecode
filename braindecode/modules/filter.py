@@ -5,17 +5,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from importlib.util import find_spec
 from typing import Optional
 
 import torch
 from mne.filter import _check_coefficients, create_filter
 from mne.utils import warn
-from torch import Tensor, from_numpy, nn
+from torch import Tensor, as_tensor, nn
 from torch.fft import fftfreq
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.functional._lfilter import filtfilt, lfilter
-from braindecode.functional.functions import _next_fast_len
+from braindecode.functional._lfilter import filtfilt, lfilter, scan_iir_bank
+from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 
 
 class FilterBankLayer(nn.Module):
@@ -270,7 +271,7 @@ class FilterBankLayer(nn.Module):
             )
             if not self.method_iir:
                 # FIR filter
-                filt = from_numpy(filt).float()
+                filt = as_tensor(filt, dtype=torch.float32)
                 self.fir_list.append(nn.Parameter(filt, requires_grad=False))
                 fir_a = torch.nn.functional.pad(
                     torch.ones(1, dtype=filt.dtype), (0, filt.shape[0] - 1)
@@ -318,6 +319,11 @@ class FilterBankLayer(nn.Module):
         torch.Tensor
             Filtered output tensor of shape (batch_size, n_bands, n_chans, filtered_time_points).
         """
+        if _is_onnx_export(x):
+            if self.method_iir:
+                return scan_iir_bank(x, self.a_list, self.b_list, self.forward_filter)
+            return self._apply_fir_bank_direct(x)
+
         outs = []
         if self.method_iir:
             for b, a in zip(self.b_list, self.a_list):
@@ -347,7 +353,7 @@ class FilterBankLayer(nn.Module):
 
     def _fir_delay(self, fir: Tensor) -> int:
         """Samples by which the output of ``fir`` is advanced to undo its delay."""
-        if self.fir_delay_compensated:
+        if self.fir_delay_compensated and not self.forward_filter:
             return (fir.shape[-1] - 1) // 2
         return 0
 
@@ -467,6 +473,16 @@ class FilterBankLayer(nn.Module):
         filt64 = spectral_input(filt, torch.float64)
         filtered = lfilter(x64, a64, filt64)
         return filtered.to(x).unsqueeze(1)
+
+    def _check_onnx_export(self) -> None:
+        if self.method_iir and (
+            torch.__version__ < "2.9"
+            or find_spec("torch._higher_order_ops.scan") is None
+        ):
+            raise RuntimeError(
+                "IIR ONNX export requires a PyTorch build with ONNX Scan support. "
+                "Install PyTorch 2.9.1 or newer."
+            )
 
     @staticmethod
     def _apply_iir(
@@ -608,6 +624,10 @@ class GeneralizedGaussianFilter(nn.Module):
        https://www.ipo.gov.uk/p-ipsum/Case/ApplicationNumber/GB2113420.0
     """
 
+    # f_mean, bandwidth, shape and group_delay, for models pickled before the
+    # attribute existed
+    initial_values = ((23.0,), (44.0,), (2.0,), (20.0,))
+
     def __init__(
         self,
         in_channels: int,
@@ -668,6 +688,18 @@ class GeneralizedGaussianFilter(nn.Module):
             torch.tensor(group_delay * in_channels) / 1000,
             requires_grad=affine_group_delay,
         )
+        self.initial_values = (f_mean, bandwidth, shape, group_delay)
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the filters to the values given to the constructor."""
+        parameters = (self.f_mean, self.bandwidth, self.shape, self.group_delay)
+        for parameter, values in zip(parameters, self.initial_values):
+            n_repeats = parameter.numel() // len(values)
+            parameter.copy_(torch.tensor(values).repeat(n_repeats))
+        self.f_mean /= self.sample_rate / 2
+        self.bandwidth /= self.sample_rate / 2
+        self.group_delay /= 1000
 
     @staticmethod
     def exponential_power(

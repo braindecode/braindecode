@@ -266,6 +266,9 @@ COMPAT = {
         n_times=1024,
         canon=TEN_TWENTY,
         channels="coords",  # names without a loc take their 10-05 position
+        # Same shrunk width/depth as models_mandatory_parameters (0.4M vs 172M):
+        # keeps 4D RoPE, coordinates, dtype, and channel-strategy contracts fast on CPU.
+        kwargs=dict(dim=128, n_layers=2, n_heads=2),
     ),
     "Brant": dict(
         cls=Brant,

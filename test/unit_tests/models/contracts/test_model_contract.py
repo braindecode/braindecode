@@ -38,7 +38,7 @@ from braindecode.models import (
     EEGNeX,
     GCNsNet,
 )
-from braindecode.models.base import HAS_HF_HUB
+from braindecode.models.base import HAS_HF_HUB, _can_reset_head
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import (
     _summary_table,
@@ -49,6 +49,7 @@ from test.unit_tests.models._fixtures import (
     _TOKENIZERS,
     PARAMS,
     _build_case,
+    _get_signal_params,
     _materialize,
     _tensor_leaves,
 )
@@ -217,20 +218,21 @@ _UNUSED_IN_FORWARD = {
 }
 
 
-@pytest.mark.parametrize(
-    "model_name,required_params,signal_params",
-    models_mandatory_parameters,
-)
-def test_registered_model_training_contract(model_name, required_params, signal_params):
+@pytest.mark.parametrize("silent", [False, True], ids=["random", "mixed-silence"])
+@pytest.mark.parametrize("model_name,required_params,signal_params", models_mandatory_parameters)
+def test_registered_model_training_contract(model_name, required_params, signal_params, silent):
     """A model used under ``torch.inference_mode`` still trains, then evaluates."""
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
     with torch.inference_mode():
         expected = _batched_tensor_leaves(model(x), x.shape[0])
 
-    # One train-mode SGD step; every trainable parameter gets a finite gradient.
+    train_x = x
+    if silent:
+        train_x = torch.poisson(torch.ones_like(x)) if _summary_table.at[model_name, "Modality"] == "Spikes" else x.clone()
+        train_x[0].zero_()
     model.train()
-    leaves = [t for t in _tensor_leaves(model(x)) if t.requires_grad]
+    leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]
     assert leaves, "no differentiable output"
     assert all(t.shape[0] == x.shape[0] for t in leaves if t.ndim)
     loss = sum(t.float().square().mean() for t in leaves)
@@ -817,7 +819,7 @@ def test_reset_head_on_every_model(model_name, required_params, signal_params):
         pytest.skip("tokenizer")
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
-    if not model._can_reset_head():
+    if not _can_reset_head(model):
         keys = {k: v.shape for k, v in model.state_dict().items()}
         with pytest.raises(NotImplementedError, match="needs its own reset_head"):
             model.reset_head(3)
@@ -851,7 +853,7 @@ def test_headless_build_and_reset_head(model_name, required_params, signal_param
         return
     with pytest.raises(ValueError, match="headless"):
         model(x)
-    if not model._can_reset_head():
+    if not _can_reset_head(model):
         with pytest.raises(NotImplementedError, match="needs its own reset_head"):
             model.reset_head(4)
         with pytest.raises(ValueError, match="headless"):
@@ -937,3 +939,60 @@ def test_from_pretrained_refused_head_change_is_a_value_error(tmp_path):
     EEGNeX(n_chans=3, n_times=256, n_outputs=2).save_pretrained(tmp_path)
     with pytest.raises(ValueError, match="does not support changing n_outputs"):
         EEGNeX.from_pretrained(tmp_path, n_outputs=4)
+
+
+@PARAMS
+def test_registered_model_constructs_on_meta_device(
+    model_name, required_params, signal_params
+):
+    kwargs = _get_signal_params(signal_params, required_params)
+    with torch.device("meta"):
+        model = models_dict[model_name](**kwargs)
+    non_meta = [
+        name
+        for name, tensor in (*model.named_parameters(), *model.named_buffers())
+        if not tensor.is_meta
+    ]
+    assert not non_meta, f"{model_name} left tensors off meta device: {non_meta[:5]}"
+
+
+@PARAMS
+def test_registered_model_init_does_not_mutate_inputs(
+    model_name, required_params, signal_params
+):
+    def _equal(a, b):
+        if type(a) is not type(b):
+            return False
+        if isinstance(a, np.ndarray):
+            return a.shape == b.shape and np.array_equal(a, b, equal_nan=True)
+        if isinstance(a, dict):
+            return a.keys() == b.keys() and all(_equal(a[k], b[k]) for k in a)
+        if isinstance(a, (list, tuple)):
+            return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b))
+        return a == b
+
+    kwargs = _get_signal_params(signal_params, required_params)
+    before = copy.deepcopy(kwargs)
+    models_dict[model_name](**kwargs)
+    assert _equal(kwargs, before), f"{model_name}.__init__ mutated caller kwargs"
+
+
+@PARAMS
+def test_registered_model_backward_gradients_are_finite(
+    model_name, required_params, signal_params
+):
+    model, x = _build_case(model_name, required_params, signal_params)
+    model.train()
+    out = model(x)
+    target = out[0] if isinstance(out, tuple) else out
+    if not target.requires_grad:
+        pytest.skip(f"{model_name} returns non-differentiable outputs (e.g. tokenizer)")
+    target.sum().backward()
+    grads = [
+        (name, param.grad)
+        for name, param in model.named_parameters()
+        if param.requires_grad and param.grad is not None
+    ]
+    assert grads, f"{model_name} produced no parameter gradients"
+    bad = [name for name, grad in grads if not torch.isfinite(grad).all()]
+    assert not bad, f"{model_name} produced non-finite gradients: {bad[:5]}"
