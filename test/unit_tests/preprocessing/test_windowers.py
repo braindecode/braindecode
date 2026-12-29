@@ -2485,6 +2485,24 @@ def test_target_channels_windower_picks_by_channel_kind():
 
 
 @pytest.mark.parametrize(
+    "size, match",
+    [
+        (None, "must be an int, got None"),
+        (50.0, "must be an int"),
+        (True, "must be an int"),
+        (0, "must be > 0"),
+        (-10, "must be > 0"),
+    ],
+)
+def test_target_channels_windower_rejects_invalid_window_size(
+    dataset_target_time_series, size, match
+):
+    concat = dataset_target_time_series[0]
+    with pytest.raises(ValueError, match=f"window_size_samples {match}"):
+        create_windows_from_target_channels(concat, window_size_samples=size)
+
+
+@pytest.mark.parametrize(
     "types, kwargs",
     [
         # picks drops the target channel before the Epochs are made

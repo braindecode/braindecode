@@ -10,15 +10,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Literal
 
 import torch
 import torch.nn.functional as F
 import torchaudio.functional as ta_functional
 import torchaudio.transforms as ta_transforms
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import spectral_input
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import TDSConvEncoder
 
 
@@ -263,25 +266,25 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
         n_outputs: int = 99,
         n_chans: int = 32,
         sfreq: float | None = None,
-        num_bands: int = 2,
-        electrodes_per_band: int = 16,
-        n_fft: int = 64,
-        hop_length: int = 16,
-        log_eps: float = 1e-6,
-        mlp_features: Sequence[int] = (384,),
+        num_bands: PositiveInt = 2,
+        electrodes_per_band: PositiveInt = 16,
+        n_fft: PositiveInt = 64,
+        hop_length: PositiveInt = 16,
+        log_eps: PositiveFloat = 1e-6,
+        mlp_features: Sizes = (384,),
         rotation_offsets: Sequence[int] = (-1, 0, 1),
-        pooling: str = "mean",
-        block_channels: Sequence[int] = (24, 24, 24, 24),
-        kernel_width: int = 32,
+        pooling: Literal["max", "mean"] = "mean",
+        block_channels: Sizes = (24, 24, 24, 24),
+        kernel_width: PositiveInt = 32,
         log_softmax: bool = False,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
         spec_augment: bool = False,
-        n_time_masks: int = 3,
-        time_mask_param: int = 25,
-        n_freq_masks: int = 2,
-        freq_mask_param: int = 4,
-        spec_augment_prob: float = 1.0,
+        n_time_masks: NonNegativeInt | None = 3,
+        time_mask_param: NonNegativeInt | None = 25,
+        n_freq_masks: NonNegativeInt | None = 2,
+        freq_mask_param: NonNegativeInt | None = 4,
+        spec_augment_prob: Probability | None = 1.0,
         # Standard braindecode args
         return_feature: bool = False,
         n_times: int | None = None,
@@ -300,11 +303,6 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
         )
         del n_outputs, n_chans, sfreq, n_times, input_window_seconds, chs_info
 
-        if num_bands < 1 or electrodes_per_band < 1:
-            raise ValueError(
-                f"num_bands and electrodes_per_band must be >= 1; got "
-                f"num_bands={num_bands}, electrodes_per_band={electrodes_per_band}."
-            )
         if self.n_chans != num_bands * electrodes_per_band:
             raise ValueError(
                 f"EMG2QwertyNet expects n_chans == num_bands * "
@@ -312,12 +310,6 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
                 f"= {num_bands * electrodes_per_band}); got "
                 f"n_chans={self.n_chans}."
             )
-        if not mlp_features:
-            raise ValueError("mlp_features must contain at least one entry.")
-        if not block_channels:
-            raise ValueError("block_channels must contain at least one entry.")
-        if pooling not in {"max", "mean"}:
-            raise ValueError(f"pooling must be 'max' or 'mean'; got {pooling!r}.")
 
         self.num_bands = num_bands
         self.electrodes_per_band = electrodes_per_band
@@ -516,8 +508,6 @@ class _LogSpectrogram(nn.Module):
         log_eps: float = 1e-6,
     ) -> None:
         super().__init__()
-        if log_eps <= 0:
-            raise ValueError(f"log_eps must be > 0; got {log_eps}.")
         self.n_fft = n_fft
         self.hop_length = hop_length
         self.num_bands = num_bands
@@ -607,19 +597,6 @@ class _SpecAugment(nn.Module):
         prob: float = 1.0,
     ) -> None:
         super().__init__()
-        if n_time_masks < 0 or n_freq_masks < 0:
-            raise ValueError(
-                f"n_time_masks and n_freq_masks must be >= 0; got "
-                f"n_time_masks={n_time_masks}, n_freq_masks={n_freq_masks}."
-            )
-        if time_mask_param < 0 or freq_mask_param < 0:
-            raise ValueError(
-                f"time_mask_param and freq_mask_param must be >= 0; got "
-                f"time_mask_param={time_mask_param}, "
-                f"freq_mask_param={freq_mask_param}."
-            )
-        if not 0.0 <= prob <= 1.0:
-            raise ValueError(f"prob must be in [0, 1]; got {prob}.")
         self.n_time_masks = n_time_masks
         self.time_mask_param = time_mask_param
         self.n_freq_masks = n_freq_masks
@@ -712,16 +689,12 @@ class _RotationInvariantMLP(nn.Module):
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__()
-        if not mlp_features:
-            raise ValueError("mlp_features must contain at least one entry.")
         layers: list[nn.Module] = []
         in_dim = in_features
         for out_dim in mlp_features:
             layers.extend([nn.Linear(in_dim, out_dim), activation()])
             in_dim = out_dim
         self.mlp = nn.Sequential(*layers)
-        if pooling not in {"max", "mean"}:
-            raise ValueError(f"pooling must be 'max' or 'mean'; got {pooling}.")
         self.pooling = pooling
         self.offsets = tuple(offsets) if len(offsets) > 0 else (0,)
 

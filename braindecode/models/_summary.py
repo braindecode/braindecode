@@ -172,7 +172,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_chans": 2,
         "n_outputs": 5,
         "n_times": 3750,
-        "emb_size": 256,
+        "embed_dim": 256,
         "sfreq": 125,
     },
     "CTNet": {

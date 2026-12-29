@@ -34,6 +34,30 @@ from torch import nn
 from torchaudio.transforms import Resample
 
 from braindecode import modules as bd_modules
+from braindecode._validation import (
+    Fraction as Fraction,
+)
+from braindecode._validation import (
+    OddInt as OddInt,
+)
+from braindecode._validation import (
+    Probability as Probability,
+)
+from braindecode._validation import (
+    Sizes as Sizes,
+)
+from braindecode._validation import (
+    check_bounds as check_bounds,
+)
+from braindecode._validation import (
+    check_divisible as check_divisible,
+)
+from braindecode._validation import (
+    check_ranges as check_ranges,
+)
+from braindecode._validation import (
+    check_same_length as check_same_length,
+)
 from braindecode.functional import check_n_chans  # noqa: F401
 from braindecode.util import resolve_montage_name
 
@@ -197,8 +221,47 @@ def _numpy_scalars_to_python(val):
     return val
 
 
+def pop_deprecated_init_kwargs(
+    cls: type,
+    kwargs: dict[str, Any],
+    *,
+    owner_name: str | None = None,
+    explicit_keys: set[str] | None = None,
+    hub_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    spec = getattr(cls, "_deprecated_init_kwargs", None)
+    if not spec:
+        return {}
+    removed_in, aliases = spec
+    owner = owner_name or cls.__name__
+    active = explicit_keys if explicit_keys is not None else set(kwargs)
+    moved: dict[str, Any] = {}
+    for old, new in aliases.items():
+        if old not in kwargs:
+            continue
+        val = kwargs.pop(old)
+        active.discard(old)
+        if val is None:
+            if hub_cfg is not None:
+                hub_cfg.pop(old, None)
+            continue
+        if new in active:
+            raise TypeError(f"{owner} got both {old!r} (deprecated) and {new!r}.")
+        warnings.warn(
+            f"{owner}({old}=...) is deprecated and will be removed in "
+            f"braindecode {removed_in}; pass {new}=... instead.",
+            FutureWarning,
+            stacklevel=3,
+        )
+        kwargs[new] = moved[new] = val
+        active.add(new)
+        if hub_cfg is not None and old in hub_cfg:
+            hub_cfg[new] = hub_cfg.pop(old)
+    return moved
+
+
 def track_model_init_kwargs(cls) -> None:
-    """Instrument a model class so constructor kwargs are tracked."""
+    """Instrument a model class so constructor kwargs are checked and tracked."""
     init = cls.__init__
     if getattr(init, "_braindecode_tracks_init_kwargs", False):
         return
@@ -210,30 +273,45 @@ def track_model_init_kwargs(cls) -> None:
 
     @wraps(init)
     def wrapped(self, *args, **kwargs):
-        # Reached through super(): the subclass already captured its own kwargs,
-        # and this parent sees only the ones the subclass forwards.
-        if type(self).__init__ is not wrapped:
-            return init(self, *args, **kwargs)
-        if "channel_strategy" in kwargs and not accepts_channel_strategy:
+        outermost = type(self).__init__ is wrapped
+        if outermost and "channel_strategy" in kwargs and not accepts_channel_strategy:
             name = type(self).__name__
             raise TypeError(
                 f"{name} takes no channel_strategy: it reads its input "
                 "natively (see the channel strategies page of the models documentation)."
             )
         bound = init_signature.bind(self, *args, **kwargs)
-        explicit_keys = frozenset(bound.arguments.keys() - {"self"})
+        explicit_keys = set(bound.arguments.keys() - {"self"})
         bound.apply_defaults()
+        check_ranges(
+            init, bound.arguments, type(self).__name__, allow_whole_float=_EEG_PARAMS
+        )
+        dep_aliases = getattr(cls, "_deprecated_init_kwargs", (None, {}))[1]
+        hub_cfg = getattr(self, "_hub_mixin_config", None) if outermost else None
+        bound.arguments.update(
+            pop_deprecated_init_kwargs(
+                cls,
+                kwargs,
+                owner_name=type(self).__name__,
+                explicit_keys=explicit_keys,
+                hub_cfg=hub_cfg if isinstance(hub_cfg, dict) else None,
+            )
+        )
+        # Reached through super(): the subclass already captured its own kwargs,
+        # and this parent sees only the ones the subclass forwards.
+        if not outermost:
+            return init(self, *args, **kwargs)
 
         captured_kwargs = {}
         for name, param in init_signature.parameters.items():
-            if name == "self" or name not in bound.arguments:
+            if name == "self" or name in dep_aliases or name not in bound.arguments:
                 continue
             value = bound.arguments[name]
             if param.kind == param.VAR_KEYWORD:
                 captured_kwargs.update(value)
             elif param.kind != param.VAR_POSITIONAL:
                 captured_kwargs[name] = value
-        self._braindecode_explicit_init_keys = explicit_keys
+        self._braindecode_explicit_init_keys = frozenset(explicit_keys)
         self._braindecode_init_kwargs = captured_kwargs
         init(self, *args, **kwargs)
         self._drop_headless_head()
@@ -474,16 +552,16 @@ def _canonical_example_channels(channels) -> list[dict]:
 
 def _get_labram_chs_info() -> list[dict]:
     # Import when the example is requested to avoid the model/base import cycle.
-    from braindecode.models.labram import _LABRAM_TARGET_CHS_INFO
+    from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 
-    return _canonical_example_channels(_LABRAM_TARGET_CHS_INFO)
+    return _canonical_example_channels(LABRAM_TARGET_CHS_INFO)
 
 
 def _get_bendr_chs_info() -> list[dict]:
     # Lazy import for the same model/base import cycle as LaBraM.
-    from braindecode.models.bendr import _BENDR_TARGET_CHS_INFO
+    from braindecode.models.bendr import BENDR_TARGET_CHS_INFO
 
-    return _canonical_example_channels(_BENDR_TARGET_CHS_INFO)
+    return _canonical_example_channels(BENDR_TARGET_CHS_INFO)
 
 
 # FreeSurfer's left-hemisphere Desikan-Killiany cortical gyri occupy the
@@ -931,7 +1009,7 @@ models_mandatory_parameters: list[
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         # 10 s at the released 50 Hz (42 tokens); 2 of the 8 released blocks.
-        {"sfreq": 50.0, "n_times": 500, "num_layers": 2},
+        {"sfreq": 50.0, "n_times": 500, "n_layers": 2},
     ),
     (
         "DIVER1",
@@ -991,7 +1069,7 @@ models_mandatory_parameters: list[
             "n_chans": 19,
             "n_times": 1024,  # 4 s @ 256 Hz
             "sfreq": 256.0,
-            "num_layers": 2,  # 2 of 8 Transformer layers
+            "n_layers": 2,  # 2 of 8 Transformer layers
         },
     ),
     (
@@ -1056,12 +1134,6 @@ def _modalities(cell: str) -> set[str]:
     return {m.strip() for m in cell.split(",")}
 
 
-def _is_real_scalar(val: Any) -> bool:
-    return isinstance(val, (int, float, np.number)) and not isinstance(
-        val, (bool, np.bool_)
-    )
-
-
 def _extract_xyz_row(loc: Any) -> Optional[np.ndarray]:
     if isinstance(loc, np.ndarray):
         if loc.ndim == 1 and loc.size >= 3 and loc.dtype.kind in "iuf":
@@ -1069,7 +1141,11 @@ def _extract_xyz_row(loc: Any) -> Optional[np.ndarray]:
         return None
     if isinstance(loc, (list, tuple)) and len(loc) >= 3:
         head = loc[:3]
-        if all(_is_real_scalar(v) for v in head):
+        if all(
+            isinstance(v, (int, float, np.number))
+            and not isinstance(v, (bool, np.bool_))
+            for v in head
+        ):
             return np.asarray(head, dtype=np.float32)
     return None
 
@@ -1214,7 +1290,11 @@ def resolve_channel_indices(
     exact correspondence to a pretrained sensor layout.
     """
     name_to_index = {name.upper(): i for i, name in enumerate(channel_names)}
-    indices = [name_to_index.get(ch.get("ch_name", "").upper()) for ch in chs_info]
+    names = (ch.get("ch_name") for ch in chs_info)
+    indices = [
+        name_to_index.get(name.upper()) if isinstance(name, str) else None
+        for name in names
+    ]
     unresolved = [i for i, index in enumerate(indices) if index is None]
     if not unresolved:
         return cast(list[int], indices)
@@ -1382,6 +1462,7 @@ def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.
     locations = torch.as_tensor(
         extract_channel_locations_from_chs_info(chs_info, fill_missing=True),
         dtype=torch.float32,
+        device="cpu",
     )
     placed = valid_location_mask(locations)[:, 0].tolist()
     if not any(placed):
@@ -1393,7 +1474,7 @@ def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.
             f"none for {names}; drop these channels, or pass the positions at each "
             "call."
         )
-    return locations
+    return locations.to(torch.get_default_device())
 
 
 def warn_if_sfreq_differs(
@@ -1570,10 +1651,6 @@ _COIL_NAMES = {
 }
 
 
-def _coil_name(ch) -> str:
-    return _COIL_NAMES.get(int(ch.get("coil_type", 0)), "")
-
-
 def sensor_type_of(chs_info: list[dict], index: int) -> str:
     """EEG, MAG or GRAD as released: an MEG coil is MAG iff its name has "MAG".
 
@@ -1585,7 +1662,8 @@ def sensor_type_of(chs_info: list[dict], index: int) -> str:
         if int(kind) == FIFF.FIFFV_EEG_CH:
             return "eeg"
         if int(kind) == FIFF.FIFFV_MEG_CH and "coil_type" in ch:
-            return "mag" if "MAG" in _coil_name(ch) else "grad"
+            coil_name = _COIL_NAMES.get(int(ch.get("coil_type", 0)), "")
+            return "mag" if "MAG" in coil_name else "grad"
         return mne.channel_type({"chs": chs_info}, index)
     resolved_type = ch.get("ch_type", kind)
     if resolved_type is None:
@@ -1615,7 +1693,9 @@ def geometry_from_chs_info(chs_info: list[dict]) -> tuple[np.ndarray, np.ndarray
 
     ori = np.zeros((len(chs_info), 3))
     for index in np.flatnonzero(sensor_type > 0):
-        planar = "PLANAR" in _coil_name(chs_info[index])
+        planar = "PLANAR" in _COIL_NAMES.get(
+            int(chs_info[index].get("coil_type", 0)), ""
+        )
         axis = np.asarray(chs_info[index]["loc"], dtype=np.float64)
         axis = axis[3:6] if sensor_type[index] == 2 and planar else axis[9:12]
         if axis.shape != (3,) or not np.isfinite(axis).all():

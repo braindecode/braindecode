@@ -4,12 +4,16 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import Field, PositiveFloat, PositiveInt
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 
 
 class TSception(EEGModuleMixin, nn.Module):
@@ -62,6 +66,8 @@ class TSception(EEGModuleMixin, nn.Module):
         Lee, T. S., & Guan, C. (2020, July). Tsception: a deep learning framework
         for emotion detection using EEG.
         https://github.com/deepBrains/TSception/blob/master/Models.py
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: dense_layer.0.weight
@@ -77,13 +83,14 @@ class TSception(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         sfreq: float | None = None,
         # Model parameters
-        number_filter_temp: int = 9,
-        number_filter_spat: int = 6,
-        hidden_size: int = 128,
-        drop_prob: float = 0.5,
+        number_filter_temp: PositiveInt = 9,
+        number_filter_spat: PositiveInt = 6,
+        hidden_size: PositiveInt = 128,
+        drop_prob: Probability = 0.5,
         activation: type[nn.Module] = nn.LeakyReLU,
-        pool_size: int = 8,
-        inception_windows: tuple[float, float, float] = (0.5, 0.25, 0.125),
+        # the spatial blocks pool time by pool_size // 4
+        pool_size: Annotated[int, Field(ge=4)] = 8,
+        inception_windows: tuple[PositiveFloat, ...] = (0.5, 0.25, 0.125),
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -95,9 +102,6 @@ class TSception(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if pool_size < 4:
-            # The spatial blocks pool time by ``pool_size // 4``.
-            raise ValueError(f"pool_size must be >= 4, got {pool_size}.")
         self.activation = activation
         self.pool_size = pool_size
         self.inception_windows = inception_windows
