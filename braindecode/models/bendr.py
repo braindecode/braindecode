@@ -61,7 +61,7 @@ _BENDR_TARGET_CHS_TUPLES: list[tuple[str, tuple[float, float, float]]] = [
     ),  # centroid of the 19 EEG positions (placeholder; see comment above)
 ]
 
-_BENDR_TARGET_CHS_INFO: list[dict] = [
+BENDR_TARGET_CHS_INFO: list[dict] = [
     {"ch_name": ch, "kind": "eeg", "loc": np.asarray(loc, dtype=float)}
     for ch, loc in _BENDR_TARGET_CHS_TUPLES
 ]
@@ -316,9 +316,9 @@ class BENDR(EEGModuleMixin, nn.Module):
             canonical = BENDR_CHANNEL_ORDER
             if [n.lower() for n in user_names] != [n.lower() for n in canonical]:
                 self.channel_tokenizer = ChannelLayer(
-                    _BENDR_TARGET_CHS_INFO, "spline", _chs_info, reg=0.0
+                    BENDR_TARGET_CHS_INFO, "spline", _chs_info, reg=0.0
                 )
-                backbone_n_chans = len(_BENDR_TARGET_CHS_INFO)
+                backbone_n_chans = len(BENDR_TARGET_CHS_INFO)
 
         self.encoder_h = encoder_h
         self.contextualizer_hidden = contextualizer_hidden

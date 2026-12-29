@@ -1664,11 +1664,11 @@ class _PosEncoder(nn.Module):
     def _check_encoding_time(self, n_times: int):
         if self.encoding_time.size(0) < n_times:
             self.encoding_time = self.encoding_time.new_empty((n_times, self.time_dim))
-            self.encoding_time[:] = _pos_encode_time(
-                n_times=n_times,
-                n_dim=self.time_dim,
-                max_n_times=self.max_n_times,
+            self.encoding_time[:] = sinusoidal_positional_encoding(
+                self.encoding_time.size(0),
+                self.time_dim,
                 device=self.encoding_time.device,
+                base=float(self.max_n_times),
             )
 
     def forward(self, local_features, ch_idxs: torch.Tensor | None = None):
@@ -1754,38 +1754,6 @@ def _get_separable_clf_layer(
     clf_layer.add_module("flatten", nn.Flatten(start_dim=1))
     clf_layer.add_module("linear", nn.Linear(out_emb_dim, n_classes))
     return clf_layer
-
-
-def _pos_encode_time(
-    n_times: int,
-    n_dim: int,
-    max_n_times: int,
-    device: torch.device = torch.device("cpu"),
-):
-    """1-dimensional positional encoding.
-
-    :func:`~braindecode.functional.sinusoidal_positional_encoding` with the
-    largest number of time samples as the longest wavelength.
-
-    Parameters
-    ----------
-        n_times: int
-            Number of time samples to encode.
-        n_dim: int
-            Number of dimensions of the positional encoding. Must be even.
-        max_n_times: int
-            The largest possible number of time samples to encode.
-            Used to scale the positional encoding.
-        device: torch.device
-            Device to put the output on.
-    Returns
-    -------
-        pos_encoding: (n_times, n_dim)
-    """
-    assert n_dim % 2 == 0
-    return sinusoidal_positional_encoding(
-        n_times, n_dim, device=device, base=float(max_n_times)
-    )
 
 
 def _pos_encode_contineous(

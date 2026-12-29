@@ -13,20 +13,8 @@ from braindecode.modules import (
     Conv2dWithConstraint,
     FilterBankLayer,
     LinearWithConstraint,
-    LogVarLayer,
-    MaxLayer,
-    MeanLayer,
-    StdLayer,
-    VarLayer,
 )
-
-_valid_layers = {
-    "VarLayer": VarLayer,
-    "StdLayer": StdLayer,
-    "LogVarLayer": LogVarLayer,
-    "MeanLayer": MeanLayer,
-    "MaxLayer": MaxLayer,
-}
+from braindecode.modules.stats import STAT_LAYERS
 
 
 class FBCNet(EEGModuleMixin, nn.Module):
@@ -170,7 +158,7 @@ class FBCNet(EEGModuleMixin, nn.Module):
             self.n_times_padded = self.n_times
 
         # Temporal aggregator
-        self.temporal_layer = _valid_layers[temporal_layer](dim=self.n_dim)  # type: ignore
+        self.temporal_layer = STAT_LAYERS[temporal_layer](dim=self.n_dim)  # type: ignore
 
         # Flatten layer
         self.flatten_layer = Rearrange("batch ... -> batch (...)")

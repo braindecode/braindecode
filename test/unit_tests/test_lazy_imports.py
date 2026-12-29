@@ -29,6 +29,8 @@ import importlib, pkgutil, sys
 import braindecode
 assert "braindecode.models" not in sys.modules
 for m in pkgutil.iter_modules(braindecode.__path__):
+    if m.name.startswith("_"):
+        continue
     assert getattr(braindecode, m.name) is importlib.import_module("braindecode." + m.name), m.name
 assert braindecode.models.EEGNet.__name__ == "EEGNet"
 """
@@ -83,7 +85,11 @@ def test_models_import_from_zip(tmp_path):
 
 def test_subpackages_load_on_attribute_access():
     _run(SUBMODULES_CODE)
-    names = {m.name for m in pkgutil.iter_modules(braindecode.__path__)}
+    names = {
+        m.name
+        for m in pkgutil.iter_modules(braindecode.__path__)
+        if not m.name.startswith("_")
+    }
     assert names - {"version"} == braindecode._SUBMODULES
 
 

@@ -502,16 +502,16 @@ def _canonical_example_channels(channels) -> list[dict]:
 
 def _get_labram_chs_info() -> list[dict]:
     # Import when the example is requested to avoid the model/base import cycle.
-    from braindecode.models.labram import _LABRAM_TARGET_CHS_INFO
+    from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 
-    return _canonical_example_channels(_LABRAM_TARGET_CHS_INFO)
+    return _canonical_example_channels(LABRAM_TARGET_CHS_INFO)
 
 
 def _get_bendr_chs_info() -> list[dict]:
     # Lazy import for the same model/base import cycle as LaBraM.
-    from braindecode.models.bendr import _BENDR_TARGET_CHS_INFO
+    from braindecode.models.bendr import BENDR_TARGET_CHS_INFO
 
-    return _canonical_example_channels(_BENDR_TARGET_CHS_INFO)
+    return _canonical_example_channels(BENDR_TARGET_CHS_INFO)
 
 
 # FreeSurfer's left-hemisphere Desikan-Killiany cortical gyri occupy the

@@ -9,13 +9,13 @@ from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.fbcnet import _valid_layers
 from braindecode.models.util import Sizes
 from braindecode.modules import (
     Conv2dWithConstraint,
     FilterBankLayer,
     LinearWithConstraint,
 )
+from braindecode.modules.stats import STAT_LAYERS
 
 
 @deprecated_init_flags(
@@ -213,7 +213,7 @@ class FBMSNet(EEGModuleMixin, nn.Module):
             self.n_times_padded = self.n_times
 
         # Temporal Aggregation Layer
-        self.temporal_layer = _valid_layers[temporal_layer](dim=self.n_dim)  # type: ignore
+        self.temporal_layer = STAT_LAYERS[temporal_layer](dim=self.n_dim)  # type: ignore
 
         self.flatten_layer = Rearrange("batch ... -> batch (...)")
 
