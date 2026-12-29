@@ -206,6 +206,7 @@ interface for all EEG models and can derive variable names when needed.
      Brant
      CareSleepNet
      CBraMod
+     ChromoFormer
      CodeBrain
      ContraWR
      CORTEG

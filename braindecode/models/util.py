@@ -922,6 +922,11 @@ models_mandatory_parameters: list[
     ),
     ("CBraMod", ["n_outputs"], {"n_chans": 3, "n_times": 1000}),
     (
+        "ChromoFormer",
+        ["chs_info", "n_outputs", "n_times"],
+        lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    ),
+    (
         "CSBrain",
         ["n_outputs"],
         {"n_chans": 3, "n_times": 1000, "head_hidden_dim": 800},

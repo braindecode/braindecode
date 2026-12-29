@@ -202,6 +202,7 @@ _UNUSED_IN_FORWARD = {
     "BrainOmni": r"^blocks\.11\.",  # the reference encode() skips the last block
     "Brant": r"spatial_encoder\.proj_out\.",  # reconstruction head
     "CBraMod": r"^proj_out\.",  # pretraining reconstruction layer
+    "ChromoFormer": r"^channel_emb\.",  # the fallback identity of a channel without optode positions
     "CORTEG": r"^patch_embed_hi\.",  # reads the optional high-gamma stream x_hi
     "CSBrain": r"^proj_out\.",  # pretraining reconstruction layer
     "CodeBrain": r"residual_blocks\.7\.(rms_norm|res_conv)|^lm_head_",  # skip-only last block, tokenizer heads

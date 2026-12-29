@@ -49,6 +49,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("caresleepnet", "_CrossModalBlock"),  # queries from the other signal
     ("cbramod", "_PatchEmbedding"),
     ("cbramod", "_TransformerEncoder"),
+    ("chromo_former", "_TransformerBlock"),
     ("codebrain", "_ChannelRMSNorm"),
     ("codebrain", "_ResidualBlock"),
     ("codebrain", "_ResidualGroup"),
