@@ -7,13 +7,23 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Annotated
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import scaled_dot_product_attention, spectral_input
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import (
+    OddInt,
+    Probability,
+    Sizes,
+    check_bounds,
+    check_divisible,
+    check_same_length,
+)
 from braindecode.modules import (
     FeedForwardBlock,
     PostNormResidual,
@@ -31,7 +41,7 @@ class MC2SleepNet(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     .. figure:: ../_static/model/mc2sleepnet_arch.png
        :align: center
        :alt: MC2SleepNet architecture
-       :width: 700px
+       :width: 100%
 
        MC2SleepNet: a CNN reads the raw signal of each sleep epoch and a
        transformer its spectrogram; cross-attention joins the two over the epochs.
@@ -191,22 +201,22 @@ class MC2SleepNet(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         sfreq: float | None = None,
         *,
         # Model parameters.
-        n_epochs: int = 21,
-        conv_widths: Sequence[int] = (64, 128, 192, 256, 256),
-        conv_depths: Sequence[int] = (2, 2, 3, 3, 3),
-        conv_kernel_size: int = 3,
-        conv_pool_size: int = 5,
-        se_reduction: int = 16,
-        channel_pool_size: int = 2,
-        spec_win_length: int = 200,
-        spec_hop_length: int = 100,
-        spec_n_fft: int = 256,
-        spec_floor: float = 1e-6,
-        n_spec_layers: int = 4,
-        n_fusion_layers: int = 4,
-        n_heads: int = 8,
-        mlp_dim: int = 1024,
-        drop_prob: float = 0.1,
+        n_epochs: PositiveInt = 21,
+        conv_widths: Sizes = (64, 128, 192, 256, 256),
+        conv_depths: Sizes = (2, 2, 3, 3, 3),
+        conv_kernel_size: OddInt = 3,
+        conv_pool_size: PositiveInt = 5,
+        se_reduction: PositiveInt = 16,
+        channel_pool_size: PositiveInt = 2,
+        spec_win_length: Annotated[int, Field(ge=2)] = 200,
+        spec_hop_length: PositiveInt = 100,
+        spec_n_fft: PositiveInt = 256,
+        spec_floor: PositiveFloat = 1e-6,
+        n_spec_layers: PositiveInt = 4,
+        n_fusion_layers: PositiveInt = 4,
+        n_heads: PositiveInt = 8,
+        mlp_dim: PositiveInt = 1024,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__(
@@ -223,56 +233,20 @@ class MC2SleepNet(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             raise ValueError(
                 f"MC2SleepNet takes single-channel input; got n_chans={self.n_chans}."
             )
-        if n_epochs < 1:
-            raise ValueError(f"n_epochs must be at least 1, got {n_epochs}.")
-        if self.n_times % n_epochs:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be a multiple of n_epochs ({n_epochs})."
-            )
-        if not conv_widths or len(conv_widths) != len(conv_depths):
-            raise ValueError(
-                "conv_widths and conv_depths must have one entry per stage and at "
-                f"least one stage, got lengths {len(conv_widths)} and {len(conv_depths)}."
-            )
-        if min(conv_depths) < 1:
-            raise ValueError(f"conv_depths must be positive, got {tuple(conv_depths)}.")
-        if conv_kernel_size < 1 or conv_kernel_size % 2 == 0:
-            raise ValueError(
-                f"conv_kernel_size must be a positive odd number, got {conv_kernel_size}."
-            )
-        if conv_pool_size < 1:
-            raise ValueError(
-                f"conv_pool_size must be at least 1, got {conv_pool_size}."
-            )
-        if not 1 <= se_reduction <= min(conv_widths):
-            raise ValueError(
-                "se_reduction must be between 1 and the smallest entry of conv_widths "
-                f"({min(conv_widths)}), got {se_reduction}."
-            )
-        if channel_pool_size < 1 or conv_widths[-1] % channel_pool_size:
-            raise ValueError(
-                f"channel_pool_size ({channel_pool_size}) must divide conv_widths[-1] "
-                f"({conv_widths[-1]})."
-            )
+        check_divisible(n_times=self.n_times, n_epochs=n_epochs)
+        check_same_length(conv_widths=conv_widths, conv_depths=conv_depths)
+        check_bounds(se_reduction=se_reduction, min_conv_width=min(conv_widths))
+        check_divisible(
+            **{
+                "conv_widths[-1]": conv_widths[-1],
+                "channel_pool_size": channel_pool_size,
+            }
+        )
         dim = conv_widths[-1] // channel_pool_size  # D, the width of the epoch vectors
-        if n_heads < 1 or dim % n_heads:
-            raise ValueError(
-                f"n_heads ({n_heads}) must divide conv_widths[-1] // channel_pool_size "
-                f"({dim})."
-            )
+        check_divisible(dim=dim, n_heads=n_heads)
         epoch_samples = self.n_times // n_epochs
-        if not 2 <= spec_win_length <= min(epoch_samples, spec_n_fft):
-            raise ValueError(
-                f"spec_win_length ({spec_win_length}) must be between 2 and both the "
-                f"samples of one epoch, n_times // n_epochs ({epoch_samples}), and "
-                f"spec_n_fft ({spec_n_fft})."
-            )
-        if spec_hop_length < 1:
-            raise ValueError(
-                f"spec_hop_length must be at least 1, got {spec_hop_length}."
-            )
-        if spec_floor <= 0:
-            raise ValueError(f"spec_floor must be positive, got {spec_floor}.")
+        check_bounds(spec_win_length=spec_win_length, epoch_samples=epoch_samples)
+        check_bounds(spec_win_length=spec_win_length, spec_n_fft=spec_n_fft)
         self.n_epochs = n_epochs
         n_freqs = spec_n_fft // 2 + 1
         n_frames = (epoch_samples - spec_win_length) // spec_hop_length + 1
