@@ -19,7 +19,9 @@ import pytest
 import braindecode.models
 from braindecode.models.util import _summary_table
 
-_INFRA_STEMS = frozenset({"__init__", "_summary", "base", "config", "util"})
+_INFRA_STEMS = frozenset(
+    {"__init__", "_deprecations", "_hub", "_onnx", "_summary", "base", "config", "util"}
+)
 _SHORT_TUPLE = 8
 _MATH_ATOMS = frozenset({"pi", "e", "tau", "inf", "nan"})
 _MATH_MODULES = frozenset({"math", "np", "numpy", "torch"})
@@ -674,7 +676,7 @@ def _find_c4_state_dict_overrides(source: str, stem: str) -> set[tuple[str, str]
 
 
 def _find_c5_downloads(source: str, stem: str) -> set[tuple[str, str]]:
-    if stem == "base":
+    if stem in {"base", "_hub"}:
         return set()
     tree = ast.parse(source)
     scopes = _scope_table(tree)

@@ -12,16 +12,17 @@ import braindecode
 _ALLOWED_EXCEPT = {
     ("braindecode/models/config.py", "ImportError"),
     ("braindecode/functional/_lfilter.py", "ImportError"),
-    ("braindecode/models/base.py", "ImportError"),
+    ("braindecode/models/_hub.py", "ImportError"),
     # The model card is metadata only: a broken YAML header must not block the weights.
-    ("braindecode/models/base.py", "yaml.YAMLError"),
+    ("braindecode/models/_hub.py", "yaml.YAMLError"),
     # Same for the card download: a network failure warns, the weights still load.
-    ("braindecode/models/base.py", "OSError"),
-    ("braindecode/models/base.py", "NotImplementedError"),  # removed by Task 9
+    ("braindecode/models/_hub.py", "OSError"),
+    ("braindecode/models/_hub.py", "NotImplementedError"),  # removed by Task 9
     # Numerical fallback for singular covariance matrices in SensorsRotation.
     ("braindecode/augmentation/functional.py", "torch.linalg.LinAlgError"),
-    # Optional eegprep dependency and I/O / JSON parsing in preprocessing.
+    # Optional eegprep/iclabel dependencies and I/O / JSON parsing in preprocessing.
     ("braindecode/preprocessing/eegprep_preprocess.py", "ImportError"),
+    ("braindecode/preprocessing/iclabel.py", "ImportError"),
     ("braindecode/preprocessing/preprocess.py", "RuntimeError"),
     ("braindecode/preprocessing/preprocess.py", "(BufferError, ValueError, OSError)"),
     ("braindecode/preprocessing/util.py", "(ValueError, json.JSONDecodeError)"),
