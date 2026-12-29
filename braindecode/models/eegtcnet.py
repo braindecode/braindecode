@@ -22,7 +22,7 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegtcnet.jpg
+    .. figure:: ../_static/model/eegtcnet.jpg
         :align: center
         :alt: EEGTCNet Architecture
 

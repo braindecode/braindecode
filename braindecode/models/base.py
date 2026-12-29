@@ -1882,6 +1882,9 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
                 dilation=old.dilation,
                 bias=bias,
             )
+        if not isinstance(old, torch.nn.LazyLinear):
+            new.to(device=old.weight.device, dtype=old.weight.dtype)
+        new.train(self.training)
         name = next(n for n, m in self.final_layer.named_modules() if m is old)
         if name:
             parent, _, child = name.rpartition(".")

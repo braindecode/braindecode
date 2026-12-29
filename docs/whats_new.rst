@@ -96,6 +96,9 @@ Enhancements
 API and behavior changes
 ========================
 
+- Annotated :class:`braindecode.preprocessing.Preprocessor` subclasses,
+  :func:`~braindecode.preprocessing.exponential_moving_standardize`, and samplers in
+  :mod:`braindecode.samplers` now validate parameter ranges at construction time (by `Bruno Aristimunha`_).
 - All models declare the range of their parameters in the annotations and raise a ``ValueError`` before building for a value outside it.
   Newly refused: negative counts, zero widths, probabilities outside [0, 1]; :class:`braindecode.models.FBCNet` and :class:`braindecode.models.FBMSNet`
   no longer raise ``NotImplementedError`` for an unknown ``temporal_layer`` (:gh:`2052` by `Bruno Aristimunha`_).
@@ -117,6 +120,8 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
+  ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).

@@ -405,6 +405,7 @@ def test_model_has_figure_in_docstring(model_class):
     assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
     gen = Path(__file__).resolve().parents[4] / "docs" / "generated"
     for t in imgs:
+        assert "braindecode.org/" not in t and not t.startswith("../../docs/"), f"Use ../_static/model/ for {t!r}"
         assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), f"Missing image {t!r}"
 
 

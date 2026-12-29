@@ -681,19 +681,6 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
         valid = time_valid[:, None].expand(-1, self.n_latent_channels, -1)
         return {"foundation": foundation, "valid": valid}
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace ``final_layer`` by a new one with ``n_outputs`` outputs.
-
-        Parameters
-        ----------
-        n_outputs : int
-            New number of outputs.
-        """
-        self._set_n_outputs(n_outputs)
-        # The read-out does not change, so the head keeps its input width
-        n_features = self.final_layer.in_features
-        self.final_layer = nn.Linear(n_features, self.n_outputs)
-
 
 class _TemporalEncoder(nn.Module):
     """Temporal encoder of one chromophore: a token per patch and a

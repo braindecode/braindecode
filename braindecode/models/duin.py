@@ -387,12 +387,6 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
             provenance["loaded"].difference_update(own_head)
         return result
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the classification head for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        head = nn.Linear(self.final_layer.in_features, n_outputs)
-        self.final_layer = head.to(self.final_layer.weight)
-
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> torch.Tensor | dict[str, torch.Tensor | None]:

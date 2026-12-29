@@ -24,7 +24,7 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegitnet.jpg
+    .. figure:: ../_static/model/eegitnet.jpg
         :align: center
         :alt: EEG-ITNet Architecture
 

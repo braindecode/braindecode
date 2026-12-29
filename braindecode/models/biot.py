@@ -49,7 +49,7 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model`
 
-    .. figure:: https://braindecode.org/dev/_static/model/biot.jpg
+    .. figure:: ../_static/model/biot.jpg
        :align: center
        :alt: BioT
 

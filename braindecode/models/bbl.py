@@ -329,8 +329,3 @@ class BBL(EEGModuleMixin, nn.Module, license="mit"):
             }
             return out
         return self.final_layer(feat)  # (batch, n_outputs)
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear probe for ``n_outputs`` classes."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.features_dim, n_outputs)

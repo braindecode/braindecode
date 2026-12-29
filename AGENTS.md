@@ -43,7 +43,7 @@ model (`<Model>` is the class name):
 
 ```
 pytest -rfEs test/unit_tests/models/ --select-models=<Model> -k "<Model> or completeness or summary_csv or categorization"
-pytest -rfEs test/unit_tests/models/test_model_contract.py --select-models=<Model> -k <Model>
+pytest -rfEs test/unit_tests/models/contracts/test_model_contract.py --select-models=<Model> -k <Model>
 pytest -rfEs test/unit_tests/models/test_pretrained_compat.py --select-models=<Model> -k "<Model> or covers_every or no_strategy"
 pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model>.py>
 ```
@@ -66,8 +66,15 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
   your PR, and its `reason` says why.
 - Two rule files take no model parameter, so no line above selects them, and the plan
   lists them only once you have committed. Before the first commit of a new model, run
-  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/test_model_rules.py`
+  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/contracts/test_model_rules.py`
   and `python -m braindecode.models._summary --check`.
+- Before pushing any PR that moves/renames test files, adds `@pytest.mark.parametrize`,
+  or deletes a private `_Block` class in `braindecode/models/`:
+  1. Run `pytest --collect-only -q test/` (caught by `test_all_test_internal_imports_resolve`).
+  2. Never use unseeded `torch.randn`/`np.random` inside `@pytest.mark.parametrize`
+     without deterministic `ids=` (breaks `pytest-xdist` collection).
+  3. Run `pytest test/unit_tests/models/test_base.py -k v2` to verify v2.0 whole-model
+     pickle compatibility.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
   and the path. `--select-models` and `BRAINDECODE_SELECT_MODELS` require exact class
   names (unknown names such as `LaBraM` for `Labram` fail with pytest exit code 4);

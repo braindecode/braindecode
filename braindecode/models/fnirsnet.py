@@ -28,7 +28,7 @@ class FNIRSNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirsnet.png
+    .. figure:: ../_static/model/fnirsnet.png
        :align: center
        :alt: fNIRSNet architecture
 
@@ -220,10 +220,6 @@ class FNIRSNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
             in_features=n_pw_filters * n_times_dhr,
             out_features=self.n_outputs,
         )
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(
