@@ -22,6 +22,16 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    .. figure:: ../_static/model/resbilstm_arch.jpg
+       :align: center
+       :alt: ResBiLSTM architecture
+       :width: 100%
+
+       Structure of ResBiLSTM: (A) LSTM unit, (B) bidirectional LSTM, and
+       (C) overall seizure detection pipeline of three 1-D residual blocks
+       with dropout, a bidirectional LSTM and a two-layer classifier.
+       Reproduced from Fig. 2 of [resbilstm]_ (CC BY 4.0).
+
     .. versionadded:: 2.2.0
 
     Residual and bidirectional LSTM for epileptic seizure detection.
