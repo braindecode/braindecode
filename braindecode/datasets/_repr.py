@@ -210,15 +210,18 @@ def _build_windowed_repr(
     cls_name, n_windows, mne_obj, crop_inds, description, metadata
 ):
     """Build repr for EEGWindowsDataset and WindowsDataset."""
-    from .base import _channel_info, _window_info
+    from .base import _channel_info
 
     b = _ReprBuilder(cls_name)
     n_ch, type_str, sfreq = _channel_info(mne_obj)
     b.add_header(f"{n_windows} windows", "Windows", n_windows)
     b.add_header(f"{n_ch} ch ({type_str})", "Channels", f"{n_ch} ({type_str})")
-    wi = _window_info(crop_inds, sfreq)
-    if wi is not None:
-        win_samples, win_secs = wi
+    if len(crop_inds) > 0:
+        # list(): with lazy_metadata=True, a row of crop_inds is a pd.Series
+        # labelled by column name, so first[2] would look up a label, not a position
+        first = list(crop_inds[0])
+        win_samples = int(first[2] - first[1])
+        win_secs = win_samples / sfreq
         b.add_header(
             f"{win_samples} samples/win ({win_secs:.3f} s)",
             "Window size",
