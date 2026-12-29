@@ -133,34 +133,25 @@ _SELECTED_MODELS = pytest.StashKey[tuple[frozenset[str], frozenset[str]]]()
 
 
 def pytest_configure(config):
-    raw = config.getoption("--select-models")
-    source = "--select-models" if raw is not None else "BRAINDECODE_SELECT_MODELS"
-    raw = os.environ.get(source, "") if raw is None else raw
-    if not raw and source == "BRAINDECODE_SELECT_MODELS":
+    opt = config.getoption("--select-models")
+    raw = opt if opt is not None else os.environ.get("BRAINDECODE_SELECT_MODELS", "")
+    if opt is None and not raw:
         return
-
-    from braindecode import models
-
+    src = "--select-models" if opt is not None else "BRAINDECODE_SELECT_MODELS"
     names = {n.strip() for n in raw.split(",") if n.strip()}
     if not names:
-        raise pytest.UsageError(f"{source} needs at least one model class name")
-    selected = {_MODEL_PARAM_ALIASES.get(n, n) for n in names}
-    known = {
-        n
-        for n, mod in models._LAZY.items()
-        if mod not in {"util", "_onnx", "base"} and n != "TFMTokenizerOutput"
-    }
-    if unknown := selected - known:
-        raise pytest.UsageError(f"Unknown model(s) in {source}: {', '.join(sorted(unknown))}")
+        raise pytest.UsageError(f"{src} needs at least one model class name")
+    from braindecode import models
 
+    known = {n for n, m in models._LAZY.items() if m not in {"util", "_onnx", "base"} and n != "TFMTokenizerOutput"}
+    selected = {_MODEL_PARAM_ALIASES.get(n, n) for n in names}
+    if bad := selected - known:
+        raise pytest.UsageError(f"Unknown model(s) in {src}: {', '.join(sorted(bad))}")
     selected.add("EEGNet")
-    config.stash[_SELECTED_MODELS] = (
-        frozenset(selected),
-        frozenset(known | _MODEL_PARAM_ALIASES.keys()),
-    )
-    env = pytest.MonkeyPatch()
-    env.setenv("BRAINDECODE_SELECT_MODELS", ",".join(sorted(selected)))
-    config.add_cleanup(env.undo)
+    config.stash[_SELECTED_MODELS] = frozenset(selected), frozenset(known | _MODEL_PARAM_ALIASES.keys())
+    mp = pytest.MonkeyPatch()
+    mp.setenv("BRAINDECODE_SELECT_MODELS", ",".join(sorted(selected)))
+    config.add_cleanup(mp.undo)
 
 
 def pytest_collection_modifyitems(config, items):
@@ -169,9 +160,7 @@ def pytest_collection_modifyitems(config, items):
     )
     run_network = config.getoption("--run-network")
     run_slow = config.getoption("--run-slow") or "slow" in config.option.markexpr
-    selected_models, known_models = config.stash.get(
-        _SELECTED_MODELS, (None, frozenset())
-    )
+    selected_models, known_models = config.stash.get(_SELECTED_MODELS, (None, frozenset()))
 
     deselected = []
     for item in items:

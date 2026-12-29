@@ -1121,7 +1121,6 @@ def compute_plan(
             continue
         visited_mods.add(m)
         if m == "braindecode.models._onnx":
-            # Every registered model uses the same exporter.
             disable_model_filter = True
             impacted_tests.add("test/unit_tests/models/test_integration.py")
             reasons.append("shared model exporter changed")

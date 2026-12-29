@@ -217,24 +217,17 @@ _UNUSED_IN_FORWARD = {
 
 
 @pytest.mark.parametrize("silent", [False, True], ids=["random", "mixed-silence"])
-@pytest.mark.parametrize(
-    "model_name,required_params,signal_params",
-    models_mandatory_parameters,
-)
-def test_registered_model_training_contract(
-    model_name, required_params, signal_params, silent
-):
+@pytest.mark.parametrize("model_name,required_params,signal_params", models_mandatory_parameters)
+def test_registered_model_training_contract(model_name, required_params, signal_params, silent):
     """A model used under ``torch.inference_mode`` still trains, then evaluates."""
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
     with torch.inference_mode():
         expected = _batched_tensor_leaves(model(x), x.shape[0])
 
-    # A silent recording can yield finite logits but poison the backward pass.
     train_x = x
     if silent:
-        spikes = _summary_table.at[model_name, "Modality"] == "Spikes"
-        train_x = torch.poisson(torch.ones_like(x)) if spikes else x.clone()
+        train_x = torch.poisson(torch.ones_like(x)) if _summary_table.at[model_name, "Modality"] == "Spikes" else x.clone()
         train_x[0].zero_()
     model.train()
     leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]

@@ -560,27 +560,21 @@ def test_kill_switch_and_cli_github_output(
     assert out_kv_full["shard_count"] == "4"
 
 
-def test_shared_onnx_export_runs_all_models(mini_repo, monkeypatch):
-    monkeypatch.delenv("BRAINDECODE_CI_SELECTION", raising=False)
-    _write(mini_repo, "braindecode/models/_onnx.py", "def export_onnx(m): pass\n")
-    with (mini_repo / "braindecode/models/__init__.py").open("a") as f:
-        f.write("from ._onnx import export_onnx\n")
-    _git(mini_repo, "add", ".")
-    _git(mini_repo, "commit", "-m", "add onnx")
-    _write(mini_repo, "braindecode/models/_onnx.py", "def export_onnx(m): return m\n")
-    _git(mini_repo, "commit", "-am", "edit onnx")
-    plan = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
-    assert plan["select_models"] == ""
-    assert "test/unit_tests/models/test_integration.py" in set().union(*plan["shard_files"].values())
-
-
-def test_renamed_model_does_not_select_old_name(mini_repo, monkeypatch):
+def test_shared_onnx_and_rename_selection(mini_repo, monkeypatch):
     monkeypatch.delenv("BRAINDECODE_CI_SELECTION", raising=False)
     for fn in ("__init__.py", "samba.py", "util.py", "summary.csv"):
         p = mini_repo / "braindecode/models" / fn
         head, sep, tail = p.read_text().partition("else:")
         p.write_text(head.replace("SAMBA", "Renamed") + sep + tail)
     _git(mini_repo, "commit", "-am", "rename model")
-    plan = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
-    assert plan["select_models"] == "Renamed"
-    assert "test/unit_tests/models/test_model_contract.py" in set().union(*plan["shard_files"].values())
+    p1 = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
+    assert p1["select_models"] == "Renamed" and "test/unit_tests/models/test_model_contract.py" in set().union(*p1["shard_files"].values())
+
+    _write(mini_repo, "braindecode/models/_onnx.py", "def export_onnx(m): pass\n")
+    (mini_repo / "braindecode/models/__init__.py").write_text((mini_repo / "braindecode/models/__init__.py").read_text() + "from ._onnx import export_onnx\n")
+    _git(mini_repo, "add", ".")
+    _git(mini_repo, "commit", "-m", "add onnx")
+    _write(mini_repo, "braindecode/models/_onnx.py", "def export_onnx(m): return m\n")
+    _git(mini_repo, "commit", "-am", "edit onnx")
+    p2 = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
+    assert p2["select_models"] == "" and "test/unit_tests/models/test_integration.py" in set().union(*p2["shard_files"].values())
