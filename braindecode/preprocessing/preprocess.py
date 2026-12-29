@@ -21,7 +21,7 @@ from copy import copy
 from functools import cached_property, partial
 from importlib import import_module
 from inspect import signature
-from typing import Any
+from typing import Annotated, Any
 from warnings import warn
 
 if sys.version_info < (3, 9):
@@ -34,8 +34,10 @@ from joblib import Parallel, delayed
 from mne import BaseEpochs, create_info
 from mne.io import BaseRaw
 from numpy.typing import NDArray
+from pydantic import Field, PositiveFloat, PositiveInt
 from scipy.signal import lfilter
 
+from braindecode._validation import validate_ranges
 from braindecode.datasets.base import (
     BaseConcatDataset,
     EEGWindowsDataset,
@@ -86,6 +88,11 @@ class Preprocessor(object):
     **kwargs : dict
         Keyword arguments forwarded to the MNE function or callable.
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "__init__" in cls.__dict__:
+            setattr(cls, "__init__", validate_ranges(cls.__init__))
 
     def __init__(
         self, fn: Callable | str, *, apply_on_array: bool = True, **kwargs: Any
@@ -422,6 +429,16 @@ def _replace_inplace(concat_ds, new_concat_ds):
     concat_ds.cumulative_sizes = concat_ds.cumsum(concat_ds.datasets)
 
 
+def _preprocess_raw_or_epochs(raw_or_epochs, preprocessors, copy_data: bool):
+    # Copying the data is necessary in some scenarios for parallel processing
+    # to work when data is in memory (else error about _data not being writeable).
+    if raw_or_epochs.preload and copy_data:
+        raw_or_epochs._data = raw_or_epochs._data.copy()
+    for preproc in preprocessors:
+        raw_or_epochs = preproc.apply(raw_or_epochs)
+    return raw_or_epochs
+
+
 def _preprocess(
     ds: RecordDataset,
     ds_index,
@@ -450,15 +467,6 @@ def _preprocess(
         First copy the data in case it is preloaded. Necessary for parallel processing to work.
     """
 
-    def _preprocess_raw_or_epochs(raw_or_epochs, preprocessors):
-        # Copying the data necessary in some scenarios for parallel processing
-        # to work when data is in memory (else error about _data not being writeable)
-        if raw_or_epochs.preload and copy_data:
-            raw_or_epochs._data = raw_or_epochs._data.copy()
-        for preproc in preprocessors:
-            raw_or_epochs = preproc.apply(raw_or_epochs)
-        return raw_or_epochs
-
     if save_dir is not None:
         # preprocess() swaps in the reloaded saved copy, so work on copies: with
         # n_jobs=1 the caller's datasets otherwise stay loaded until the end.
@@ -479,11 +487,11 @@ def _preprocess(
             warn(
                 f"Applying preprocessors {preprocessors} to the mne.io.Raw of an EEGWindowsDataset."
             )
-        processed = _preprocess_raw_or_epochs(ds.raw, preprocessors)
+        processed = _preprocess_raw_or_epochs(ds.raw, preprocessors, copy_data)
         if processed is not ds.raw:
             ds.raw = processed
     elif hasattr(ds, "windows"):
-        processed = _preprocess_raw_or_epochs(ds.windows, preprocessors)
+        processed = _preprocess_raw_or_epochs(ds.windows, preprocessors, copy_data)
         if processed is not ds.windows:
             ds.windows = processed
         # Dropping epochs leaves the cached metadata, crop_inds and y stale.
@@ -554,11 +562,15 @@ def _exponential_moving_mean(data: NDArray, factor_new: float) -> NDArray:
     return np.divide(n, d, out=np.full_like(n, np.nan), where=d > 0)
 
 
+_PositiveUnitFloat = Annotated[float, Field(gt=0, le=1)]
+
+
+@validate_ranges
 def exponential_moving_standardize(
     data: NDArray,
-    factor_new: float = 0.001,
-    init_block_size: int | None = None,
-    eps: float = 1e-4,
+    factor_new: _PositiveUnitFloat = 0.001,
+    init_block_size: PositiveInt | None = None,
+    eps: PositiveFloat = 1e-4,
 ) -> np.ndarray:
     r"""Perform exponential moving standardization.
 
@@ -589,9 +601,6 @@ def exponential_moving_standardize(
     standardized: np.ndarray (n_channels, n_times)
         Standardized data.
     """
-    if not (0 < factor_new <= 1):
-        raise ValueError(f"factor_new must be between 0 and 1, got {factor_new}")
-
     meaned = _exponential_moving_mean(data, factor_new)
     demeaned = data - meaned
 
@@ -613,8 +622,11 @@ def exponential_moving_standardize(
     return standardized
 
 
+@validate_ranges
 def exponential_moving_demean(
-    data: NDArray, factor_new: float = 0.001, init_block_size: int | None = None
+    data: NDArray,
+    factor_new: _PositiveUnitFloat = 0.001,
+    init_block_size: PositiveInt | None = None,
 ) -> np.ndarray:
     r"""Perform exponential moving demeaning.
 
@@ -638,9 +650,6 @@ def exponential_moving_demean(
     demeaned: np.ndarray (n_channels, n_times)
         Demeaned data.
     """
-    if not (0 < factor_new <= 1):
-        raise ValueError(f"factor_new must be between 0 and 1, got {factor_new}")
-
     meaned = _exponential_moving_mean(data, factor_new)
     demeaned = data - meaned
 

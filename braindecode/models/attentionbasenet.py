@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 # Authors: Sarthak Tayal <sarthaktayal2@gmail.com>
 #
@@ -8,9 +9,11 @@ import math
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import Ensure4d
 from braindecode.modules.attention import (
     CAT,
@@ -266,23 +269,36 @@ class AttentionBaseNet(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         input_window_seconds: float | None = None,
         # Module parameters
-        n_temporal_filters: int = 40,
-        temp_filter_length_inp: int = 25,
-        spatial_expansion: int = 1,
-        pool_length_inp: int = 75,
-        pool_stride_inp: int = 15,
-        drop_prob_inp: float = 0.5,
-        ch_dim: int = 16,
-        temp_filter_length: int = 15,
-        pool_length: int = 8,
-        pool_stride: int = 8,
-        drop_prob_attn: float = 0.5,
-        attention_mode: str | None = None,
-        reduction_rate: int = 4,
+        n_temporal_filters: PositiveInt = 40,
+        temp_filter_length_inp: PositiveInt = 25,
+        spatial_expansion: PositiveInt = 1,
+        pool_length_inp: PositiveInt = 75,
+        pool_stride_inp: PositiveInt = 15,
+        drop_prob_inp: Probability = 0.5,
+        ch_dim: PositiveInt = 16,
+        temp_filter_length: PositiveInt = 15,
+        pool_length: PositiveInt = 8,
+        pool_stride: PositiveInt = 8,
+        drop_prob_attn: Probability = 0.5,
+        attention_mode: Literal[
+            "se",
+            "gsop",
+            "fca",
+            "encnet",
+            "eca",
+            "ge",
+            "gct",
+            "srm",
+            "cbam",
+            "cat",
+            "catlite",
+        ]
+        | None = None,
+        reduction_rate: PositiveInt | None = 4,
         use_mlp: bool = False,
         freq_idx: int = 0,
-        n_codewords: int = 4,
-        kernel_size: int = 9,
+        n_codewords: PositiveInt | None = 4,
+        kernel_size: PositiveInt | None = 9,
         activation: type[nn.Module] = nn.ELU,
         extra_params: bool = False,
     ) -> None:

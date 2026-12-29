@@ -10,11 +10,12 @@ from __future__ import annotations
 import math
 import warnings
 from functools import partial
-from typing import Dict, Optional, Union
+from typing import Annotated, Dict, Optional, Union
 
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -28,6 +29,13 @@ from braindecode.functional import (
     zscore,
 )
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import (
+    Fraction,
+    OddInt,
+    Probability,
+    check_bounds,
+    check_divisible,
+)
 from braindecode.modules import (
     ChannelScaler,
     DropPath,
@@ -313,29 +321,30 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: float | None = None,
         *,
         # model-specific parameters, kept as attributes by the base class
-        patch_size: int = 64,
-        embed_dim: int = 256,
-        depth: int = 12,
-        sampler_depth: int = 4,
-        n_latents: int = 128,
-        num_heads: int = 4,
-        n_experts: int = 8,
-        n_active_experts: int = 2,
-        mlp_ratio: float = 4.0,
-        ffn_multiple_of: int = 32,
-        patch_embed_kernel_sizes: tuple[int, ...] = (3, 3, 3),
-        latent_position_offset: int = 2048,
-        sampler_rotary_base: float = 10000.0,
-        encoder_rotary_base: float = 1000.0,
-        drop_prob: float = 0.0,
-        drop_path_prob: float = 0.0,
+        patch_size: PositiveInt = 64,
+        embed_dim: PositiveInt = 256,
+        depth: PositiveInt = 12,
+        sampler_depth: PositiveInt = 4,
+        n_latents: PositiveInt = 128,
+        num_heads: PositiveInt = 4,
+        n_experts: PositiveInt = 8,
+        n_active_experts: Annotated[int, Field(ge=2)] = 2,
+        mlp_ratio: PositiveFloat = 4.0,
+        ffn_multiple_of: PositiveInt = 32,
+        # odd: an even kernel lengthens the patch by one sample
+        patch_embed_kernel_sizes: tuple[OddInt, ...] = (3, 3, 3),
+        latent_position_offset: PositiveInt = 2048,
+        sampler_rotary_base: PositiveFloat = 10000.0,
+        encoder_rotary_base: PositiveFloat = 1000.0,
+        drop_prob: Probability = 0.0,
+        drop_path_prob: Fraction = 0.0,
         activation: type[nn.Module] = nn.GELU,
-        norm_eps: float = 1e-6,
-        standardize_eps: float = 1e-8,
-        layer_scale_init_value: float = 1e-4,
-        init_std: float = 0.02,
-        lambda_init_std: float = 0.1,
-        head_init_scale: float = 0.001,
+        norm_eps: PositiveFloat = 1e-6,
+        standardize_eps: PositiveFloat = 1e-8,
+        layer_scale_init_value: NonNegativeFloat = 1e-4,
+        init_std: PositiveFloat = 0.02,
+        lambda_init_std: PositiveFloat = 0.1,
+        head_init_scale: NonNegativeFloat = 0.001,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -351,39 +360,11 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        # Checkers
-        positive = (
-            "patch_size depth sampler_depth n_latents num_heads n_experts mlp_ratio "
-            "ffn_multiple_of latent_position_offset sampler_rotary_base "
-            "encoder_rotary_base norm_eps init_std lambda_init_std"
-        )
-        for name in positive.split():
-            if getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be positive, got {getattr(self, name)}.")
-        if not standardize_eps > 0:
-            raise ValueError(
-                f"standardize_eps must be positive, got {standardize_eps}."
-            )
         # A token is the patch of each filter; a head is two maps of even width
-        if embed_dim % patch_size or embed_dim % (4 * num_heads):
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be a multiple of patch_size "
-                f"({patch_size}) and of 4 * num_heads ({4 * num_heads})."
-            )
+        check_divisible(embed_dim=embed_dim, patch_size=patch_size)
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads, factor=4)
         # The weights of the active experts are normalized among them
-        if not 2 <= n_active_experts <= n_experts:
-            raise ValueError(
-                f"n_active_experts must be between 2 and n_experts ({n_experts}), "
-                f"got {n_active_experts}."
-            )
-        # An even kernel with padding k // 2 lengthens the patch by one sample
-        if not all(k > 0 and k % 2 for k in patch_embed_kernel_sizes):
-            raise ValueError(
-                "patch_embed_kernel_sizes must be positive odd numbers, got "
-                f"{patch_embed_kernel_sizes}."
-            )
-        if not 0 <= drop_path_prob < 1:
-            raise ValueError(f"drop_path_prob must be in [0, 1), got {drop_path_prob}.")
+        check_bounds(n_active_experts=n_active_experts, n_experts=n_experts)
         # The tokens take the positions below latent_position_offset and the
         # latents those from it on; the reference refuses a longer window
         n_patches = -(-self.n_times // patch_size)

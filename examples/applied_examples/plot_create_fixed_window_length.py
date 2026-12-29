@@ -246,6 +246,36 @@ lazy_windows = create_fixed_length_windows(
 print(lazy_windows)
 
 ######################################################################
+# Example: Random windows from the continuous recording
+# -----------------------------------------------------
+#
+# With a stride of 1, a window can start at each sample that leaves room for it,
+# and lazy metadata stores no table row per window.
+# A sampler with replacement draws new random starts in each epoch, as many as
+# there are non-overlapping windows, and a start can repeat.
+# This snippet samples all recordings, but windows from one recording can
+# overlap, so split the recordings into train and validation sets for training.
+#
+# Here each window takes the session label of its recording, so every window in
+# a recording has the same target.
+
+from torch.utils.data import DataLoader, RandomSampler
+
+random_windows = create_fixed_length_windows(
+    dataset,
+    window_size_samples=window_size_samples,
+    window_stride_samples=1,
+    on_last_window="drop",
+    mapping=mapping,
+    lazy_metadata=True,
+)
+num_samples = sum(len(ds) // window_size_samples for ds in dataset.datasets)
+sampler = RandomSampler(random_windows, replacement=True, num_samples=num_samples)
+X, _, _ = next(iter(DataLoader(random_windows, batch_size=64, sampler=sampler)))
+print(f"Possible starts: {len(random_windows)}, batch shape: {tuple(X.shape)}")
+
+
+######################################################################
 # Example: Shifted Windows
 # ---------------------------------------
 #
