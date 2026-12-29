@@ -1236,7 +1236,11 @@ def resolve_channel_indices(
     exact correspondence to a pretrained sensor layout.
     """
     name_to_index = {name.upper(): i for i, name in enumerate(channel_names)}
-    indices = [name_to_index.get(ch.get("ch_name", "").upper()) for ch in chs_info]
+    names = (ch.get("ch_name") for ch in chs_info)
+    indices = [
+        name_to_index.get(name.upper()) if isinstance(name, str) else None
+        for name in names
+    ]
     unresolved = [i for i, index in enumerate(indices) if index is None]
     if not unresolved:
         return cast(list[int], indices)

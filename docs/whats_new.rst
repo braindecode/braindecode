@@ -137,6 +137,7 @@ Bug fixes
 - ``reset_parameters`` now redraws the position encoding of :class:`~braindecode.models.CTNet` and
   :class:`~braindecode.models.MSCFormer`, and the subject weights and channel merger of
   :class:`~braindecode.models.BrainModule`, at their initial scale (:gh:`1976` by `Bruno Aristimunha`_).
+- Treat non-string channel names as unresolved when matching electrodes to a reference montage.
 - :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
   such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
   passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
