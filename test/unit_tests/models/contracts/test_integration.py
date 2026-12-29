@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import inspect
 import os
+import re
 import sys
+from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 
 import mne
 import numpy as np
@@ -19,7 +22,7 @@ from skorch.dataset import ValidSplit
 from torch import nn
 from torch.export import ExportedProgram, export
 
-from braindecode import EEGClassifier
+from braindecode import EEGClassifier, EEGRegressor, models
 from braindecode.models import (
     BBL,
     EEGPT,
@@ -48,13 +51,16 @@ from braindecode.models.util import (
     models_dict,
     models_mandatory_parameters,
 )
+from test.unit_tests.models import _onnx
 from test.unit_tests.models._fixtures import (
     _get_possible_signal_params,
+    _summary_row,
+    _tensor_leaves,
     default_signal_params,
     non_classification_models,
 )
 from test.unit_tests.models._fixtures import _get_signal_params as get_sp
-from test.unit_tests.models.test_model_contract import _record
+from test.unit_tests.models.contracts.test_model_contract import _record
 
 rng = np.random.default_rng(12)
 
@@ -71,19 +77,80 @@ def model(request):
     """Instantiated model."""
     name, req, sig_params = request.param
     sp = get_sp(sig_params, req)
-    model = all_models_dict[name](**sp)
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        return all_models_dict[name](**sp).eval()
 
-    model.eval()
-    return model
+
+_ONNX_EXTRAS = {"HybridNet": {"n_times": 1000}, "TCN": {}}
+
+
+def test_onnx_catalog():
+    registered = set(_MODEL_CASES)
+    public = {
+        name
+        for name in models.__all__
+        if inspect.isclass(cls := getattr(models, name))
+        and cls is not models.EEGModuleMixin
+        and issubclass(cls, nn.Module)
+    }
+    assert len(registered) == len(models_mandatory_parameters)
+    assert registered == set(models_dict) == set(_summary_table.index)
+    assert registered.isdisjoint(_ONNX_EXTRAS)
+    assert public == registered | set(_ONNX_EXTRAS)
+
+
+@_onnx.requires_onnx_export
+def test_model_onnx(model):
+    name = type(model).__name__
+    if name == "MetaNeuromotorHand":
+        _onnx.require_onnx_loop()
+    signal = get_sp(_MODEL_CASES[name][1])
+    # Older Dynamo exporters specialize the LSTM batch dimension to one.
+    batch = (
+        1 if name in {"ResBiLSTM", "VEMG2Pose"} and torch.__version__ < "2.12" else 2
+    )
+    with torch.random.fork_rng(devices=[]):
+        torch.random.default_generator.manual_seed(42)
+        x = torch.randn(batch, signal["n_chans"], signal["n_times"])
+        if name in _onnx.NEEDS_FIT:
+            # Fitting must not initialize the fixture used by torch.compile and torch.export.
+            model = deepcopy(model)
+            _onnx.prepare_onnx_case(model, torch.randn_like(x))
+        probes = [torch.randn_like(x), torch.randn_like(x)]
+        if name == "NeuroRVQTokenizer":
+            probes.extend([torch.ones_like(x), 1 + 1e-5 * torch.randn_like(x)])
+        if name == "LUNA":
+            alternating = -torch.ones_like(x)
+            alternating[..., 1::2] = 1
+            probes.extend([-torch.ones_like(x), alternating])
+        _onnx.check_onnx(
+            model, x, probes=probes, external_data=True, optimize=name != "VEMG2Pose"
+        )
+
+
+@_onnx.requires_onnx_export
+@pytest.mark.parametrize("name", _ONNX_EXTRAS)
+def test_public_module_onnx(name):
+    model = getattr(models, name)(n_chans=3, n_outputs=2, **_ONNX_EXTRAS[name])
+    _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000))
+
+
+def _input_shape(model: nn.Module) -> tuple[int, int]:
+    out = []
+    for attr in ("n_chans", "n_times"):
+        try:
+            out.append(int(getattr(model, attr)))
+        except ValueError:
+            out.append(int(default_signal_params[attr]))
+    return out[0], out[1]
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):
-    """
-    Generate a random dataset with the given signal parameters.
-    """
     sp = get_sp(signal_params)
-    X = np.random.randn(n_epochs, len(sp["chs_info"]), sp["n_times"])
-    y = np.random.randint(sp["n_outputs"], size=n_epochs)
+    rng = np.random.default_rng(12)
+    X = rng.standard_normal((n_epochs, len(sp["chs_info"]), sp["n_times"]))
+    y = rng.permutation(np.arange(n_epochs) % sp["n_outputs"])
     info = mne.create_info(
         ch_names=[c["ch_name"] for c in sp["chs_info"]],
         sfreq=sp["sfreq"],
@@ -160,63 +227,53 @@ def test_model_integration(model_name, required_params, signal_params):
         # We add a "[:2]" because some models return a 3D tensor.
 
 
-@pytest.mark.parametrize(
-    "model_name, required_params, signal_params", models_mandatory_parameters
-)
-def test_model_integration_full(model_name, required_params, signal_params):
-    """
-    Full test of the models compatibility with the skorch wrappers.
-    In particular, it tests if the wrappers can set the signal-related parameters
-    and if the model can be found by name, and that the fitted module keeps a
-    layer named 'final_layer' among its last two children.
+@pytest.mark.parametrize("estimator_cls", [EEGClassifier, EEGRegressor], ids=["classifier", "regressor"])
+@pytest.mark.parametrize("model_name, required_params, signal_params", models_mandatory_parameters)
+def test_model_integration_full(estimator_cls, model_name, required_params, signal_params):
+    is_clf = estimator_cls is EEGClassifier
+    kind = _summary_row(model_name)["Output"]
+    allowed = {"(batch, outputs)", "(batch, outputs, time)"} | (set() if is_clf else {"(batch, time, outputs)"})
+    if kind not in allowed:
+        pytest.skip(f"Skipping {model_name} (Output={kind!r}) for {estimator_cls.__name__}")
 
-    Parameters
-    ----------
-    model_name : str
-        The name of the model to test.
-    required_params : list[str]
-        The signal-related parameters that are needed to initialize the model.
-    signal_params : dict | None
-        The characteristics of the signal that should be passed to the model tested
-        in case the default_signal_params are not compatible with this model.
-        Signal parameters the default test signal does not fit, and
-        architecture arguments that keep the test instance small.
+    sp = get_sp(signal_params)
+    with torch.no_grad():
+        probe = all_models_dict[model_name](**get_sp(signal_params, required_params)).eval()
+        out_shape = tuple(probe(torch.randn(2, len(sp["chs_info"]), sp["n_times"])).shape)
 
-    """
-    if model_name in non_classification_models:
-        pytest.skip(f"Skipping {model_name} as not meant for classification")
+    raw_sp = signal_params() if callable(signal_params) else (signal_params or {})
+    extra = {f"module__{k}": v for k, v in raw_sp.items() if k not in default_signal_params}
+    epo, y_cls = get_epochs_y(signal_params, n_epochs=10 if is_clf else 6)
+    if is_clf:
+        n_cls = out_shape[1]
+        if n_cls < 2:
+            pytest.skip(f"Skipping {model_name} with {n_cls} output channel")
+        y = (y_cls[:, None] + np.arange(out_shape[2])) % n_cls if len(out_shape) == 3 else y_cls % n_cls
+        est_kw = dict(
+            classes=list(range(n_cls)),
+            callbacks="disable" if y.ndim > 1 else None,
+            train_split=ValidSplit(0.2, stratified=y.ndim == 1, random_state=2409),
+        )
+    else:
+        y = np.random.default_rng(12).standard_normal((len(epo), *out_shape[1:])).astype(np.float32)
+        if kind == "(batch, outputs, time)":
+            extra.setdefault("module__n_outputs", out_shape[1])
+        est_kw = dict(train_split=ValidSplit(0.34, random_state=2409))
 
-    epo, y = get_epochs_y(signal_params, n_epochs=10)
-
-    LEARNING_RATE = 0.0625 * 0.01
-    BATCH_SIZE = 2
-    EPOCH = 1
-    seed = 2409
-    valid_split = 0.2
-
-    if callable(signal_params):
-        signal_params = signal_params()
-    extra = {
-        f"module__{k}": v
-        for k, v in (signal_params or {}).items()
-        if k not in default_signal_params
-    }
-    clf = EEGClassifier(
-        module=model_name,
-        **extra,
-        optimizer=torch.optim.Adam,
-        optimizer__lr=LEARNING_RATE,
-        batch_size=BATCH_SIZE,
-        max_epochs=EPOCH,
-        classes=[0, 1],
-        train_split=ValidSplit(valid_split, random_state=seed),
-        verbose=0,
-    )
-
-    clf.fit(X=epo, y=y)
-    last_layers_name = list(clf.module_.named_children())[-2:]
-
-    assert len([name for name, _ in last_layers_name if name == "final_layer"]) > 0
+    est = estimator_cls(
+        module=model_name, **extra, optimizer=torch.optim.Adam, optimizer__lr=0.0625 * 0.01,
+        batch_size=2, max_epochs=1, verbose=0, **est_kw,
+    ).fit(X=epo, y=y)
+    preds = est.predict(epo[:2])
+    if is_clf:
+        proba = est.predict_proba(epo[:2])
+        assert proba.shape == (2, len(est.classes_), *y.shape[1:]) and np.isfinite(proba).all() and (proba >= 0).all()
+        np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
+        assert preds.shape == (2, *y.shape[1:]) and np.isin(preds, est.classes_).all()
+        final = [m for n, m in list(est.module_.named_children())[-2:] if n == "final_layer"]
+        assert final and not any(isinstance(s, (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)) for s in final[0].modules())
+    else:
+        assert preds.shape == (2, *out_shape[1:]) and np.isfinite(preds).all()
 
 
 @pytest.mark.parametrize(
@@ -344,6 +401,16 @@ def test_model_has_drop_prob_parameter(model_class):
     )
 
 
+@pytest.mark.parametrize("model_class", all_models_dict.values())
+def test_model_has_figure_in_docstring(model_class):
+    imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
+    assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
+    gen = Path(__file__).resolve().parents[4] / "docs" / "generated"
+    for t in imgs:
+        assert "braindecode.org/" not in t and not t.startswith("../../docs/"), f"Use ../_static/model/ for {t!r}"
+        assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), f"Missing image {t!r}"
+
+
 # torch.compile takes ~38 min of CI workers over all models. Pull requests
 # compile one model per architecture family; pushes to master (and any run
 # with BRAINDECODE_COMPILE_ALL=1) compile every model.
@@ -383,15 +450,7 @@ def test_model_compiled(model):
             "compiled on scheduled CI or when selected via --select-models "
             "(set BRAINDECODE_COMPILE_ALL=1)"
         )
-    # This assumes the model has attributes n_chans and n_times
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     input_tensor = torch.randn(1, n_chans, n_times)
     not_compiled_model = model
     compiled_model = torch.compile(model, mode="reduce-overhead", dynamic=False)
@@ -438,14 +497,7 @@ def test_model_exported(model):
             pytest.skip(f"{model_name} export is not compatible on Python 3.14+")
 
     # example input matching your model's expected shape
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     example_input = torch.randn(1, n_chans, n_times)
 
     if any(isinstance(p, nn.UninitializedParameter) for p in model.parameters()):
@@ -510,14 +562,7 @@ def test_torch_script(model_name):
     sp = get_sp(signal_params, required)
     model = all_models_dict[model_name](**sp).eval()
 
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     input_tensor = torch.randn(1, n_chans, n_times)
 
     if any(isinstance(p, nn.UninitializedParameter) for p in model.parameters()):
@@ -627,57 +672,19 @@ def test_completeness_summary_table(model_class):
 
 
 def test_if_models_with_embedding_parameter(model):
-    # Test if the model that have embedding parameters works changing the default
-    # embedding value
     model_name = model.__class__.__name__
-    # first step is to inspect the models parameters
     params = inspect.signature(model.__init__).parameters
-
-    # check if there is any mention to emb_size or embedding_dim or emb
-    # or return_features or feature
-
-    parameters_related_with_emb = [
-        "emb_size",
-        "embedding_dim",
-        "emb",
-        "return_features",
-        "feature",
-        "embed_dim",
-        "emb_dim",
-    ]
-
-    # check if any of the parameters related to embedding are present in the model
-    if not any(param in params for param in parameters_related_with_emb):
+    emb_param = next((p for p in params if p in ("embed_dim", "emb", "emb_size", "embedding_dim", "emb_dim")), None)
+    if emb_param is None:
         pytest.skip(f"{model_name} does not have an embedding parameter.")
-    else:
-        # getting the parameters name
-        emb_param = next(
-            (param for param in params if param in parameters_related_with_emb), None
-        )
 
-    # getting the emb parameter and re-initializing the model
-    # changing only this parameters
-    new_value = 128
-
-    model_dict = {
-        name: (args, defaults) for name, args, defaults in models_mandatory_parameters
-    }
-
-    mandatory_parameters, sig_params = model_dict[model_name]
-    signal_params = get_sp(sig_params, mandatory_parameters)
-    # redefining the embedding parameter
-    signal_params[emb_param] = new_value
-
-    model = all_models_dict[model_name](**signal_params)
-
-    print(
-        f"Model {model_name} has an embedding parameter {emb_param} with value {new_value}."
-    )
-    # assert not error when print the model
-    try:
-        print(model)
-    except Exception as e:
-        pytest.fail(f"Error printing model {model_name}: {e}")
+    req, sig_params = _MODEL_CASES[model_name]
+    rebuilt = all_models_dict[model_name](**{**get_sp(sig_params, req), emb_param: 128}).eval()
+    assert repr(rebuilt)
+    sp = get_sp(sig_params)
+    with torch.no_grad():
+        leaves = list(_tensor_leaves(rebuilt(torch.randn(2, len(sp["chs_info"]), sp["n_times"]))))
+    assert leaves and all(torch.isfinite(t).all() for t in leaves if t.is_floating_point() or t.is_complex())
 
 
 @pytest.mark.parametrize(
@@ -695,14 +702,7 @@ def test_forward_in_dtype(model_name, dtype):
     """``model.to(dtype)`` forwards on CPU in ``dtype`` (and backpropagates in float64)."""
     required, signal_params = _MODEL_CASES[model_name]
     model = all_models_dict[model_name](**get_sp(signal_params, required)).eval()
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     x = torch.randn(2, n_chans, n_times)
     with torch.no_grad():
         model(x)  # materialise lazy modules in float32

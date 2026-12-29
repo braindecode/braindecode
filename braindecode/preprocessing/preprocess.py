@@ -21,7 +21,7 @@ from copy import copy
 from functools import cached_property, partial
 from importlib import import_module
 from inspect import signature
-from typing import Any
+from typing import Annotated, Any
 from warnings import warn
 
 if sys.version_info < (3, 9):
@@ -34,8 +34,10 @@ from joblib import Parallel, delayed
 from mne import BaseEpochs, create_info
 from mne.io import BaseRaw
 from numpy.typing import NDArray
+from pydantic import Field, PositiveFloat, PositiveInt
 from scipy.signal import lfilter
 
+from braindecode._validation import validate_ranges
 from braindecode.datasets.base import (
     BaseConcatDataset,
     EEGWindowsDataset,
@@ -48,6 +50,17 @@ from braindecode.datautil.serialization import (
     _check_save_dir_empty,
     load_concat_dataset,
 )
+
+
+def _same_value(a, b):
+    """Compare like ``a == b``, but allow arrays, also nested in containers."""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return a is b or np.array_equal(a, b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_value(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and type(a) is type(b):
+        return len(a) == len(b) and all(map(_same_value, a, b))
+    return a is b or a == b
 
 
 class Preprocessor(object):
@@ -75,6 +88,11 @@ class Preprocessor(object):
     **kwargs : dict
         Keyword arguments forwarded to the MNE function or callable.
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "__init__" in cls.__dict__:
+            setattr(cls, "__init__", validate_ranges(cls.__init__))
 
     def __init__(
         self, fn: Callable | str, *, apply_on_array: bool = True, **kwargs: Any
@@ -237,14 +255,12 @@ class Preprocessor(object):
                 if isinstance(a, partial) and isinstance(b, partial):
                     return (
                         a.func == b.func
-                        and a.args == b.args
-                        and a.keywords == b.keywords
+                        and _same_value(a.args, b.args)
+                        and _same_value(a.keywords, b.keywords)
                     )
                 return a == b
             return a.__module__ == b.__module__ and a.__name__ == b.__name__
-        if isinstance(a, np.ndarray):
-            return np.array_equal(a, b)
-        return a == b
+        return _same_value(a, b)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Preprocessor):
@@ -545,11 +561,15 @@ def _exponential_moving_mean(data: NDArray, factor_new: float) -> NDArray:
     return np.divide(n, d, out=np.full_like(n, np.nan), where=d > 0)
 
 
+_PositiveUnitFloat = Annotated[float, Field(gt=0, le=1)]
+
+
+@validate_ranges
 def exponential_moving_standardize(
     data: NDArray,
-    factor_new: float = 0.001,
-    init_block_size: int | None = None,
-    eps: float = 1e-4,
+    factor_new: _PositiveUnitFloat = 0.001,
+    init_block_size: PositiveInt | None = None,
+    eps: PositiveFloat = 1e-4,
 ) -> np.ndarray:
     r"""Perform exponential moving standardization.
 
@@ -580,9 +600,6 @@ def exponential_moving_standardize(
     standardized: np.ndarray (n_channels, n_times)
         Standardized data.
     """
-    if not (0 < factor_new <= 1):
-        raise ValueError(f"factor_new must be between 0 and 1, got {factor_new}")
-
     meaned = _exponential_moving_mean(data, factor_new)
     demeaned = data - meaned
 
@@ -604,8 +621,11 @@ def exponential_moving_standardize(
     return standardized
 
 
+@validate_ranges
 def exponential_moving_demean(
-    data: NDArray, factor_new: float = 0.001, init_block_size: int | None = None
+    data: NDArray,
+    factor_new: _PositiveUnitFloat = 0.001,
+    init_block_size: PositiveInt | None = None,
 ) -> np.ndarray:
     r"""Perform exponential moving demeaning.
 
@@ -629,9 +649,6 @@ def exponential_moving_demean(
     demeaned: np.ndarray (n_channels, n_times)
         Demeaned data.
     """
-    if not (0 < factor_new <= 1):
-        raise ValueError(f"factor_new must be between 0 and 1, got {factor_new}")
-
     meaned = _exponential_moving_mean(data, factor_new)
     demeaned = data - meaned
 

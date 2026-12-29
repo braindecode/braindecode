@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from braindecode.models.base import _can_reset_head
+
 if TYPE_CHECKING:
     from braindecode.models.base import EEGModuleMixin
 
@@ -172,7 +174,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_chans": 2,
         "n_outputs": 5,
         "n_times": 3750,
-        "emb_size": 256,
+        "embed_dim": 256,
         "sfreq": 125,
     },
     "CTNet": {
@@ -292,6 +294,13 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_times": 1000,
     },
     "BENDR": {"n_chans": 22, "n_outputs": 4, "n_times": 1000},
+    "LISA": {
+        "n_chans": 22,
+        "chs_info": ("_chs", "eeg", 22),
+        "n_outputs": 4,
+        "n_times": 400,
+        "sfreq": 100,
+    },
     "LUNA": {"n_chans": 22, "n_outputs": 4, "n_times": 512, "sfreq": 128},
     "MAPA": {
         "n_chans": 22,
@@ -576,7 +585,7 @@ def _capabilities(
         "Cropped decoding": cls._dense_conversion,
         # the rule adapt_input applies: one input of EEG electrodes
         "adapt_input": "EEG" in _modalities(modality) and len(cls._time_inputs) == 1,
-        "reset_head": head and model is not None and model._can_reset_head(),
+        "reset_head": head and model is not None and _can_reset_head(model),
         # every model but a tokenizer; test_return_features checks each one
         "return_features": head,
     }

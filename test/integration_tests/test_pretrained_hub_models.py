@@ -70,6 +70,12 @@ class TestBENDRPretrained:
             cache_dir=hub_cache_dir,
         )
 
+    @pytest.mark.skipif(torch.__version__ < "2.9", reason="Requires Dynamo ONNX export")
+    def test_onnx_released(self, model):
+        from test.unit_tests.models._onnx import check_onnx
+
+        check_onnx(model.eval(), torch.randn(2, 20, 1280), external_data=True)
+
     def test_input_projection_is_the_released_one(self, model):
         """Values of ``input_conditioning.4`` in the authors' contextualizer.pt."""
         projection = model.contextualizer.input_conditioning[3]
@@ -416,3 +422,58 @@ def test_pretrained_models_forward_pass(model_cls, repo_id, hub_cache_dir):
 
     assert out.shape[0] == 2  # batch size
     assert len(out.shape) == 2  # (batch, n_outputs)
+
+
+@pytest.mark.parametrize(
+    "variant,digest,expected",
+    [
+        (
+            "default",
+            "82a08ecf98750b6aa446b5df4784323d656f146c6302b9c9a121a91718ad4a3a",
+            [
+                [0, 6.39e-6, 0, 0.99997411, 7.8e-7, 1.869e-5, 3e-8],
+                [0, 0.98837716, 0.00036768, 0.00295553, 1e-8, 0, 0.00829963],
+            ],
+        ),
+        (
+            "lite",
+            "324ea603b4761d6ffa02173cfcfe4f81ad22870e1bef1f61ccd2a2c0a8f69082",
+            [
+                [0.00242702, 0, 0, 0.03916897, 0, 0.56369183, 0.39471218],
+                [2.28e-6, 9.19e-6, 0.99115943, 6e-8, 2.09e-5, 0.00240587, 0.00640228],
+            ],
+        ),
+        (
+            "beta",
+            "b24a3584ecb7abd3faf8a0bd5595d7a0b172a25ef95f912cab08f082bb65ba1d",
+            [
+                [0, 0, 0, 0.68022866, 0.03348501, 0, 0.28628633],
+                [0, 0, 1e-8, 0.74269079, 0.1747093, 0, 0.0825999],
+            ],
+        ),
+    ],
+)
+def test_iclabel_pretrained(variant, digest, expected, hub_cache_dir):
+    """Compare all loaded tensors and the SCCN MAT graph evaluated by oracle.py."""
+    import hashlib
+
+    import numpy as np
+
+    from braindecode.preprocessing import ICLabel
+
+    model = ICLabel.from_pretrained(variant, cache_dir=hub_cache_dir)
+    checksum = hashlib.sha256()
+    for _, tensor in sorted(model.state_dict().items()):
+        checksum.update(tensor.numpy().tobytes())
+    assert checksum.hexdigest() == digest
+    rng = np.random.default_rng(71)
+    shapes = [(32, 32), (1, 100)]
+    if variant == "default":
+        shapes.append((1, 100))
+    features = [
+        rng.uniform(-0.6, 0.6, size=(2, 1, *shape)).transpose(2, 3, 1, 0)
+        for shape in shapes
+    ]
+    np.testing.assert_allclose(
+        model.predict_proba(*features), expected, rtol=0, atol=1e-5
+    )

@@ -180,6 +180,12 @@ class EMACodebook(nn.Module):
             centers = torch.where(empty.unsqueeze(-1), centers, new_centers)
         return centers, bins
 
+    def _check_onnx_export(self) -> None:
+        if self.kmeans_init and not bool(self.inited.item()):
+            raise ValueError(
+                "Initialize the EMA codebook with representative data or load a fitted checkpoint before ONNX export."
+            )
+
     def init_embed_(self, data: torch.Tensor) -> None:
         """Initialize fresh codebooks from data and synchronize rank-zero state."""
         # First-batch K-means is deliberately stateful and data-dependent, so it

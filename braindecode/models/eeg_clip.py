@@ -36,16 +36,20 @@ language encoder without making Transformers a Braindecode dependency::
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, Literal
 
 import torch
 import torch.distributed as dist
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
 from braindecode.models.deep4 import Deep4Net
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 
 
 class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
@@ -150,14 +154,14 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         n_chans: int | None = None,
         n_times: int | None = None,
         text_encoder: nn.Module | None = None,
-        text_embedding_dim: int = 768,
+        text_embedding_dim: PositiveInt = 768,
         eeg_encoder: nn.Module | None = None,
-        eeg_embedding_dim: int = 128,
-        text_pooling: str = "cls",
-        projection_layers: int = 3,
+        eeg_embedding_dim: PositiveInt = 128,
+        text_pooling: Literal["cls", "mean"] = "cls",
+        projection_layers: NonNegativeInt = 3,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.1,
-        initial_temperature: float = 0.07,
+        drop_prob: Probability = 0.1,
+        initial_temperature: PositiveFloat = 0.07,
         chs_info: list[dict] | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
@@ -174,8 +178,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        if text_pooling not in ("cls", "mean"):
-            raise ValueError("text_pooling must be 'cls' or 'mean'.")
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.text_pooling = text_pooling
         self.text_embedding_dim = text_embedding_dim
         self.eeg_embedding_dim = eeg_embedding_dim
@@ -209,6 +212,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         self.logit_scale = nn.Parameter(
             torch.tensor(math.log(1.0 / initial_temperature))
         )
+        self.initial_temperature = initial_temperature
         if isinstance(self.eeg_encoder, Deep4Net):
             rf = 1
             for m in self.eeg_encoder.modules():
@@ -228,6 +232,10 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         else:
             enc_min = getattr(self.eeg_encoder, "_min_n_times", 1)
             self._min_n_times = enc_min if isinstance(enc_min, int) else 1
+
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``)."""
+        nn.init.constant_(self.logit_scale, math.log(1.0 / self.initial_temperature))
 
     def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
         return super()._accepts_any_n_chans(args, kwargs) or not isinstance(
@@ -381,7 +389,6 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Rebuild both projection heads for a new shared embedding dimension."""
-        self._set_n_outputs(n_outputs)
         for name, in_dim in (
             ("text_projection", self.text_embedding_dim),
             ("final_layer", self.eeg_embedding_dim),

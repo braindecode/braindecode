@@ -29,13 +29,14 @@
 
 import warnings
 from copy import deepcopy
-from numbers import Integral
 
 import torch
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import scaled_dot_product_attention
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability, check_divisible
 from braindecode.modules import CausalConv1d
 
 
@@ -126,16 +127,16 @@ class AttnSleep(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         sfreq: float | None = None,
-        n_tce: int = 2,
-        d_model: int = 80,
-        d_ff: int = 120,
-        n_attn_heads: int = 5,
-        drop_prob: float = 0.1,
+        n_tce: NonNegativeInt = 2,
+        d_model: PositiveInt = 80,
+        d_ff: PositiveInt = 120,
+        n_attn_heads: PositiveInt = 5,
+        drop_prob: Probability = 0.1,
         activation_mrcnn: type[nn.Module] = nn.GELU,
         activation: type[nn.Module] = nn.ReLU,
         input_window_seconds: float | None = None,
         n_outputs: int | None = None,
-        after_reduced_cnn_size: int = 30,
+        after_reduced_cnn_size: PositiveInt = 30,
         return_feats: bool = False,
         chs_info: list[dict] | None = None,
         n_chans: int | None = None,
@@ -558,16 +559,7 @@ class _MultiHeadedAttention(nn.Module):
     def __init__(self, h, d_model, after_reduced_cnn_size, dropout=0.1):
         """Take in model size and number of heads."""
         super().__init__()
-        if (
-            isinstance(h, bool)
-            or not isinstance(h, Integral)
-            or h <= 0
-            or d_model % h != 0
-        ):
-            raise ValueError(
-                "n_attn_heads must be a positive integer that divides d_model, "
-                f"got n_attn_heads={h!r} and d_model={d_model}."
-            )
+        check_divisible(d_model=d_model, n_attn_heads=h)
         h = int(h)
         self.d_per_head = d_model // h
         self.h = h

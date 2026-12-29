@@ -298,11 +298,15 @@ class EncNet(nn.Module):
         self.n_codewords = n_codewords
         self.codewords = nn.Parameter(torch.empty(n_codewords, in_channels))
         self.smoothing = nn.Parameter(torch.empty(n_codewords))
-        std = 1 / ((n_codewords * in_channels) ** (1 / 2))
-        nn.init.uniform_(self.codewords.data, -std, std)
-        nn.init.uniform_(self.smoothing, -1, 0)
+        self.reset_parameters()
         self.bn = nn.BatchNorm1d(n_codewords)
         self.fc = nn.Linear(in_channels, in_channels)
+
+    def reset_parameters(self) -> None:
+        """Draw the codewords and smoothing factors from uniform distributions."""
+        std = 1 / (self.codewords.numel() ** (1 / 2))
+        nn.init.uniform_(self.codewords.data, -std, std)
+        nn.init.uniform_(self.smoothing, -1, 0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -506,6 +510,12 @@ class GCT(nn.Module):
         self.beta = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
         self.gamma = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
 
+    def reset_parameters(self) -> None:
+        """Set a unit scale ``alpha`` and zero ``beta`` and ``gamma``."""
+        nn.init.ones_(self.alpha)
+        nn.init.zeros_(self.beta)
+        nn.init.zeros_(self.gamma)
+
     def forward(self, x: torch.Tensor, eps: float = 1e-5) -> torch.Tensor:
         """
         Apply the Gated Channel Transformation block to the input tensor.
@@ -667,6 +677,14 @@ class CBAM(nn.Module):
         return x * spatial_attention
 
 
+def _min_max_scale(x: torch.Tensor) -> torch.Tensor:
+    """Scale each sample of ``x`` to [0, 1]; one without spread becomes 0."""
+    low = torch.amin(x, dim=(1, 2, 3), keepdim=True)
+    span = torch.amax(x, dim=(1, 2, 3), keepdim=True) - low
+    # a span that rounding hides next to 1 is no spread (scriptable, unlike finfo)
+    return (x - low) / span.masked_fill(1 + span == 1, 1.0)
+
+
 class CAT(nn.Module):
     """
     Attention Mechanism from [Wu2023]_.
@@ -733,6 +751,15 @@ class CAT(nn.Module):
         self.c_w = nn.Parameter(torch.zeros(1))
         self.s_w = nn.Parameter(torch.zeros(1))
 
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the mixing weights to zero and restore the fixed Gaussian kernel."""
+        self.gauss_filter.weight.copy_(_get_gaussian_kernel1d(5, 1.0))
+        for weight in (self.c_alpha, self.c_beta, self.c_gamma, self.c_w):
+            nn.init.zeros_(weight)
+        for weight in (self.s_alpha, self.s_beta, self.s_gamma, self.s_w):
+            nn.init.zeros_(weight)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the CAT block to the input tensor.
@@ -750,11 +777,10 @@ class CAT(nn.Module):
 
         c_gap = self.mlp(x.mean(dim=(-2, -1), keepdim=True))
         c_gmp = self.mlp(torch.amax(x_blurred, dim=(-2, -1), keepdim=True))
-        pi = torch.softmax(x, dim=-1)
-        c_gep = -1 * (pi * torch.log(pi)).sum(dim=(-2, -1), keepdim=True)
-        c_gep_min = torch.amin(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep_max = torch.amax(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep = self.mlp((c_gep - c_gep_min) / (c_gep_max - c_gep_min))
+        # entropy over time, one value per channel: (b, c, 1, 1)
+        log_pi = torch.log_softmax(x, dim=-1)
+        c_gep = -(log_pi.exp() * log_pi).sum(dim=(-2, -1), keepdim=True)
+        c_gep = self.mlp(_min_max_scale(c_gep))
         channel_score = torch.sigmoid(
             c_gap * self.c_alpha + c_gmp * self.c_beta + c_gep * self.c_gamma
         )
@@ -762,11 +788,9 @@ class CAT(nn.Module):
 
         s_gap = x.mean(dim=1, keepdim=True)
         s_gmp = torch.amax(x_blurred, dim=(-2, -1), keepdim=True)
-        pi = torch.softmax(x, dim=1)
-        s_gep = -1 * (pi * torch.log(pi)).sum(dim=1, keepdim=True)
-        s_gep_min = torch.amin(s_gep, dim=(-2, -1), keepdim=True)
-        s_gep_max = torch.amax(s_gep, dim=(-2, -1), keepdim=True)
-        s_gep = (s_gep - s_gep_min) / (s_gep_max - s_gep_min)
+        # entropy over channels, one value per position: (b, 1, h, w)
+        log_pi = torch.log_softmax(x, dim=1)
+        s_gep = _min_max_scale(-(log_pi.exp() * log_pi).sum(dim=1, keepdim=True))
         spatial_score = (
             -s_gap * self.s_alpha + s_gmp * self.s_beta + s_gep * self.s_gamma
         )
@@ -826,6 +850,13 @@ class CATLite(nn.Module):
         self.c_beta = nn.Parameter(torch.zeros(1))
         self.c_gamma = nn.Parameter(torch.zeros(1))
 
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Set the mixing weights to zero and restore the fixed Gaussian kernel."""
+        self.gauss_filter.weight.copy_(_get_gaussian_kernel1d(5, 1.0))
+        for weight in (self.c_alpha, self.c_beta, self.c_gamma):
+            nn.init.zeros_(weight)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Apply the CATLite block to the input tensor.
@@ -843,11 +874,10 @@ class CATLite(nn.Module):
 
         c_gap = self.mlp(x.mean(dim=(-2, -1), keepdim=True))
         c_gmp = self.mlp(torch.amax(x_blurred, dim=(-2, -1), keepdim=True))
-        pi = torch.softmax(x, dim=-1)
-        c_gep = -1 * (pi * torch.log(pi)).sum(dim=(-2, -1), keepdim=True)
-        c_gep_min = torch.amin(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep_max = torch.amax(c_gep, dim=(-3, -2, -1), keepdim=True)
-        c_gep = self.mlp((c_gep - c_gep_min) / (c_gep_max - c_gep_min))
+        # entropy over time, one value per channel: (b, c, 1, 1)
+        log_pi = torch.log_softmax(x, dim=-1)
+        c_gep = -(log_pi.exp() * log_pi).sum(dim=(-2, -1), keepdim=True)
+        c_gep = self.mlp(_min_max_scale(c_gep))
         channel_score = torch.sigmoid(
             c_gap * self.c_alpha + c_gmp * self.c_beta + c_gep * self.c_gamma
         )
@@ -950,6 +980,12 @@ class TimmAttention(nn.Module):
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(all_head_dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
+
+    def reset_parameters(self) -> None:
+        """Set the query and value biases to zero."""
+        for bias in (self.q_bias, self.v_bias):
+            if bias is not None:
+                nn.init.zeros_(bias)
 
     def _heads(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         qkv = self.qkv(x)

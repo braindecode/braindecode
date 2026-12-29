@@ -9,8 +9,10 @@ from __future__ import annotations
 import math
 
 import torch
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_divisible
 from braindecode.models.base import EEGModuleMixin
 
 
@@ -18,6 +20,17 @@ class NDT(EEGModuleMixin, nn.Module):
     r"""Neural Data Transformer from Ye and Pandarinath (2021) [ye2021]_.
 
     :bdg-info:`Attention/Transformer`
+
+    .. figure:: ../_static/model/ndt_arch.png
+       :align: center
+       :alt: NDT architecture
+       :width: 100%
+
+       Sequential versus parallel population models: (a) binned spike counts
+       mapped to inferred firing rates under a Poisson likelihood loss; (b) NDT
+       replaces the sequential RNN encoder-decoder of LFADS with a stack of
+       parallel Transformer layers; (c) observed single-trial spikes and
+       NDT-inferred firing rates. Reproduced from Fig. 1 of [ye2021]_ (CC BY 4.0).
 
     .. versionadded:: 2.2
 
@@ -141,22 +154,22 @@ class NDT(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        embed_dim: int = 0,
-        max_spike_count: int = 20,
-        n_layers: int = 6,
-        n_heads: int = 2,
-        hidden_size: int = 128,
-        context_forward: int | None = 4,
-        context_backward: int | None = 8,
+        embed_dim: NonNegativeInt = 0,
+        max_spike_count: PositiveInt = 20,
+        n_layers: PositiveInt = 6,
+        n_heads: PositiveInt = 2,
+        hidden_size: PositiveInt = 128,
+        context_forward: NonNegativeInt | None = 4,
+        context_backward: NonNegativeInt | None = 8,
         learnable_position: bool = True,
         position_offset: bool = True,
         pre_norm: bool = True,
         fixup_init: bool = True,
-        init_range: float = 0.1,
+        init_range: NonNegativeFloat = 0.1,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.1,
-        drop_prob_embedding: float = 0.2,
-        drop_prob_rates: float = 0.2,
+        drop_prob: Probability = 0.1,
+        drop_prob_embedding: Probability = 0.2,
+        drop_prob_rates: Probability = 0.2,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -168,24 +181,9 @@ class NDT(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if embed_dim < 0:
-            raise ValueError(f"embed_dim must be >= 0, got {embed_dim}.")
-        if embed_dim > 0 and max_spike_count < 1:
-            raise ValueError(f"max_spike_count must be >= 1, got {max_spike_count}.")
-        if n_layers < 1:
-            raise ValueError(f"n_layers must be >= 1, got {n_layers}.")
-        for name, value in (
-            ("context_forward", context_forward),
-            ("context_backward", context_backward),
-        ):
-            if value is not None and value < 0:
-                raise ValueError(f"{name} must be >= 0 or None, got {value}.")
         # d_model = n_chans (counts) or n_chans * embed_dim (embedded counts)
         d_model = self.n_chans * max(embed_dim, 1)
-        if n_heads < 1 or d_model % n_heads:
-            raise ValueError(
-                f"n_heads ({n_heads}) must be >= 1 and divide d_model ({d_model})."
-            )
+        check_divisible(d_model=d_model, n_heads=n_heads)
         self.embed_dim = embed_dim
         self.max_spike_count = max_spike_count
         self.scale = math.sqrt(d_model)

@@ -16,6 +16,7 @@ from torch import nn
 from torch.nn.modules.lazy import LazyModuleMixin
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes, check_same_length
 from braindecode.modules import ChebyshevGraphConv
 
 
@@ -66,6 +67,8 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
         Network Approach for Decoding Time-resolved EEG Motor Imagery
         Signals. IEEE Transactions on Neural Networks and Learning Systems.
         https://ieeexplore.ieee.org/abstract/document/9889159
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "free"
@@ -80,11 +83,11 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         adjacency: torch.Tensor | None = None,
-        n_features: tuple[int, ...] = (16, 32, 64, 128, 256, 512),
-        cheb_orders: tuple[int, ...] = (2, 2, 2, 2, 2, 2),
-        pool_sizes: tuple[int, ...] = (2, 2, 2, 2, 2, 2),
+        n_features: Sizes = (16, 32, 64, 128, 256, 512),
+        cheb_orders: Sizes = (2, 2, 2, 2, 2, 2),
+        pool_sizes: Sizes = (2, 2, 2, 2, 2, 2),
         activation: type[nn.Module] = nn.Softplus,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -94,13 +97,11 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
             input_window_seconds=input_window_seconds,
         )
-        del n_outputs, n_chans, n_times, input_window_seconds, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if not (len(n_features) == len(cheb_orders) == len(pool_sizes) != 0):
-            raise ValueError(
-                "n_features, cheb_orders and pool_sizes must have the same, "
-                "non-zero length (one value per layer)."
-            )
+        check_same_length(
+            n_features=n_features, cheb_orders=cheb_orders, pool_sizes=pool_sizes
+        )
         if any(p < 1 or p & (p - 1) for p in pool_sizes):
             raise ValueError(f"pool_sizes must be 1 or powers of 2, got {pool_sizes}.")
 
@@ -139,6 +140,12 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
         self._min_n_times = 1
 
         self.register_load_state_dict_pre_hook(self._prepare_graph_state)
+
+    def _check_onnx_export(self) -> None:
+        if not self.graph_initialized:
+            raise ValueError(
+                "Call fit_graph on training windows or load a fitted GCNsNet checkpoint before ONNX export."
+            )
 
     @torch.no_grad()
     def fit_graph(self, X: torch.Tensor) -> None:
