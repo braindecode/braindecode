@@ -1279,6 +1279,10 @@ Code health
 Bugs
 ====
 
+- :class:`braindecode.modules.CAT`, used by :class:`braindecode.models.AttentionBaseNet`, takes the spatial maximum over the
+  channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
+  (by `Sinhal Joshi`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
