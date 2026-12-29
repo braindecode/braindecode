@@ -10,13 +10,18 @@ from functools import partial
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import PositiveFloat, PositiveInt
 from scipy.signal import butter
 from torch import nn
 
 from braindecode.functional import init_weights_, spectral_input
 from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+    check_bounds,
+)
 from braindecode.modules.activation import SmoothMaximumUnit
 
 # Truncated-normal convolutions and linears, unit/zero normalization layers.
@@ -34,7 +39,7 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
-    .. figure:: https://braindecode.org/dev/_static/model/sensingdynamics.png
+    .. figure:: ../_static/model/sensingdynamics.png
        :align: center
        :alt: SensingDynamics architecture with circular electrode padding
 
@@ -180,20 +185,20 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        temporal_channels: int = 256,
-        mid_channels: int = 32,
-        spatial_channels: int = 64,
-        mlp_hidden: int = 512,
-        drop_prob: float = 0.25,
-        mlp_drop_prob: float = 0.4,
-        lowpass_hz: float = 20.0,
-        lowpass_order: int = 4,
-        temporal_kernel: tuple[int, int] = (1, 31),
-        temporal_stride: tuple[int, int] = (1, 8),
-        mid_kernel: tuple[int, int] = (8, 18),
-        mid_dilation: tuple[int, int] = (2, 1),
-        spatial_kernel: tuple[int, int] = (3, 1),
-        electrode_wrap: int = 4,
+        temporal_channels: PositiveInt = 256,
+        mid_channels: PositiveInt = 32,
+        spatial_channels: PositiveInt = 64,
+        mlp_hidden: PositiveInt = 512,
+        drop_prob: Probability = 0.25,
+        mlp_drop_prob: Probability = 0.4,
+        lowpass_hz: PositiveFloat = 20.0,
+        lowpass_order: PositiveInt = 4,
+        temporal_kernel: tuple[PositiveInt, PositiveInt] = (1, 31),
+        temporal_stride: tuple[PositiveInt, PositiveInt] = (1, 8),
+        mid_kernel: tuple[PositiveInt, PositiveInt] = (8, 18),
+        mid_dilation: tuple[PositiveInt, PositiveInt] = (2, 1),
+        spatial_kernel: tuple[PositiveInt, PositiveInt] = (3, 1),
+        electrode_wrap: PositiveInt = 4,
         activation: type[nn.Module] = SmoothMaximumUnit,
     ) -> None:
         super().__init__(
@@ -206,22 +211,6 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        pair_parameters = {
-            "temporal_kernel": temporal_kernel,
-            "temporal_stride": temporal_stride,
-            "mid_kernel": mid_kernel,
-            "mid_dilation": mid_dilation,
-            "spatial_kernel": spatial_kernel,
-        }
-        for name, values in pair_parameters.items():
-            if len(values) != 2 or any(value <= 0 for value in values):
-                raise ValueError(f"{name} must contain two positive integers.")
-        if electrode_wrap < 0:
-            raise ValueError(
-                f"electrode_wrap must be non-negative; got {electrode_wrap}."
-            )
-        if lowpass_order <= 0:
-            raise ValueError(f"lowpass_order must be positive; got {lowpass_order}.")
         if self.n_chans != 16:
             raise ValueError(
                 "SensingDynamics implements the 16-channel emg2pose "
@@ -241,15 +230,10 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
             stride_so_far *= stride
         self.receptive_field_samples = receptive_field
         self._min_n_times = self.receptive_field_samples
-        if self.n_times < self.receptive_field_samples:
-            raise ValueError(
-                f"SensingDynamics requires at least "
-                f"{self.receptive_field_samples} input samples; got {self.n_times}."
-            )
-        if self.sfreq <= 0:
-            raise ValueError(f"sfreq must be positive; got {self.sfreq}.")
-        if not 0 < lowpass_hz < self.sfreq / 2:
-            raise ValueError("lowpass_hz must lie between 0 and the Nyquist frequency")
+        check_bounds(
+            receptive_field_samples=self.receptive_field_samples, n_times=self.n_times
+        )
+        check_bounds(lowpass_hz=lowpass_hz, nyquist=self.sfreq / 2, strict=True)
 
         self.lowpass = _ButterworthLowpass(
             sfreq=self.sfreq, cutoff_hz=lowpass_hz, order=lowpass_order
@@ -337,7 +321,6 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
 
     def reset_head(self, n_outputs: int) -> None:
         """Swap the output layer for a new output dimensionality."""
-        self._set_n_outputs(n_outputs)
         old = self.final_layer
         self.final_layer = nn.Linear(
             in_features=old.in_features, out_features=n_outputs

@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-from typing import Any, Sequence
+from typing import Any, Literal
 
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.fbcnet import _valid_layers
+from braindecode.models.util import Sizes
 from braindecode.modules import (
     Conv2dWithConstraint,
     FilterBankLayer,
     LinearWithConstraint,
 )
+from braindecode.modules.stats import STAT_LAYERS
 
 
 @deprecated_init_flags(
@@ -102,6 +104,8 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         FBMSNet: A filter-bank multi-scale convolutional neural network for
         EEG-based motor imagery decoding.
         https://github.com/Want2Vanish/FBMSNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"
@@ -117,16 +121,18 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # models parameters
-        n_bands: int = 9,
-        n_filters_spat: int = 36,
-        temporal_layer: str = "LogVarLayer",
-        n_dim: int = 3,
-        stride_factor: int = 4,
-        dilatability: int = 8,
+        n_bands: PositiveInt | list[tuple[float, float]] | None = 9,
+        n_filters_spat: PositiveInt = 36,
+        temporal_layer: Literal[
+            "VarLayer", "StdLayer", "LogVarLayer", "MeanLayer", "MaxLayer"
+        ] = "LogVarLayer",
+        n_dim: PositiveInt = 3,
+        stride_factor: PositiveInt = 4,
+        dilatability: PositiveInt = 8,
         activation: type[nn.Module] = nn.SiLU,
-        kernels_weights: Sequence[int] = (15, 31, 63, 125),
-        cnn_max_norm: float = 2,
-        linear_max_norm: float = 0.5,
+        kernels_weights: Sizes = (15, 31, 63, 125),
+        cnn_max_norm: NonNegativeFloat = 2,
+        linear_max_norm: NonNegativeFloat = 0.5,
         verbose: bool = False,
         filter_parameters: dict[Any, Any] | None = None,
         return_features: bool = False,
@@ -151,12 +157,6 @@ class FBMSNet(EEGModuleMixin, nn.Module):
         self.kernels_weights = kernels_weights
         self.filter_parameters = filter_parameters or {}
         self.out_channels_spatial = self.n_filters_spat * self.dilatability
-
-        # Checkers
-        if temporal_layer not in _valid_layers:
-            raise NotImplementedError(
-                f"Temporal layer '{temporal_layer}' is not implemented."
-            )
 
         if self.n_times % self.stride_factor != 0:
             warn(
@@ -215,7 +215,7 @@ class FBMSNet(EEGModuleMixin, nn.Module):
             self.n_times_padded = self.n_times
 
         # Temporal Aggregation Layer
-        self.temporal_layer = _valid_layers[temporal_layer](dim=self.n_dim)  # type: ignore
+        self.temporal_layer = STAT_LAYERS[temporal_layer](dim=self.n_dim)  # type: ignore
 
         self.flatten_layer = Rearrange("batch ... -> batch (...)")
 

@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from numbers import Integral, Real
-
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
+from braindecode._validation import Fraction
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
 
@@ -16,12 +16,17 @@ class SepConv1D(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Single-trial P300 detector implemented from Section 3.2 and Table 1.
     Supply stimulus-aligned EEG epochs with a consistent electrode order.
     The study filtered and standardized each channel before classification.
     The model leaves preprocessing and the choice of signal units to the caller.
+
+    .. figure:: ../_static/model/sepconv1d_arch.png
+       :align: center
+       :alt: SepConv1D Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -86,7 +91,7 @@ class SepConv1D(EEGModuleMixin, nn.Module):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -94,12 +99,12 @@ class SepConv1D(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_filters: int = 4,
-        kernel_size: int = 16,
-        stride: int = 8,
-        padding: int = 4,
+        n_filters: PositiveInt = 4,
+        kernel_size: PositiveInt = 16,
+        stride: PositiveInt = 8,
+        padding: NonNegativeInt = 4,
         activation: type[nn.Module] = nn.Tanh,
-        drop_prob: float = 0.0,
+        drop_prob: Fraction = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -111,24 +116,6 @@ class SepConv1D(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("kernel_size", kernel_size),
-            ("stride", stride),
-        ):
-            if isinstance(size, bool) or not isinstance(size, Integral) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
-        if (
-            isinstance(padding, bool)
-            or not isinstance(padding, Integral)
-            or padding < 0
-        ):
-            raise ValueError(f"padding must be a nonnegative integer, got {padding}.")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."

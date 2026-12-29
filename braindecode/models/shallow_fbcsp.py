@@ -9,10 +9,12 @@ from typing import Literal
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 from torch.nn import init
 
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 from braindecode.modules import (
     CombinedConv,
     Ensure4d,
@@ -76,6 +78,8 @@ class ShallowFBCSPNet(EEGModuleMixin, nn.Sequential):
        visualization.
        Human Brain Mapping , Aug. 2017.
        Online: http://dx.doi.org/10.1002/hbm.23730
+
+    .. versionadded:: 0.5
     """
 
     _time_axis = "dense"
@@ -88,19 +92,19 @@ class ShallowFBCSPNet(EEGModuleMixin, nn.Sequential):
         n_chans: int | None = None,
         n_outputs: int | None = None,
         n_times: int | None = None,
-        n_filters_time: int = 40,
-        filter_time_length: int = 25,
-        n_filters_spat: int = 40,
-        pool_time_length: int = 75,
-        pool_time_stride: int = 15,
-        final_conv_length: Literal["auto"] | int = "auto",
+        n_filters_time: PositiveInt = 40,
+        filter_time_length: PositiveInt = 25,
+        n_filters_spat: PositiveInt = 40,
+        pool_time_length: PositiveInt = 75,
+        pool_time_stride: PositiveInt = 15,
+        final_conv_length: Literal["auto"] | PositiveInt = "auto",
         conv_nonlin: type[nn.Module] | Callable = Square,
-        pool_mode: str = "mean",
+        pool_mode: Literal["mean", "max"] = "mean",
         activation_pool_nonlin: type[nn.Module] = SafeLog,
         split_first_layer: bool = True,
         batch_norm: bool = True,
-        batch_norm_alpha: float = 0.1,
-        drop_prob: float = 0.5,
+        batch_norm_alpha: NonNegativeFloat | None = 0.1,
+        drop_prob: Probability = 0.5,
         chs_info: list[dict] | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
