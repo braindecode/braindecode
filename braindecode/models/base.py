@@ -44,9 +44,6 @@ from braindecode.models._deprecations import (  # noqa: F401
 )
 from braindecode.models._hub import (  # noqa: F401
     _RECORD_LOADED_KEYS,
-    HAS_HF_HUB,
-    _BaseHubMixin,
-    _BaseHubMixinStub,
     _BraindecodeHubMixin,
     _checkpoint_source,
     _deserialize_chs_info,
@@ -60,7 +57,6 @@ from braindecode.models.util import (
     _numpy_scalars_to_python,
     build_model_config,
     check_ranges,
-    resolve_config_type,
     resolve_type_kwargs,
     track_model_init_kwargs,
 )
@@ -348,7 +344,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     __jit_unused_properties__ = ["chs_info"]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        license = kwargs.pop("license", "bsd-3-clause")
         forward = getattr(cls, "forward", None)
         cls._native_features = (
             forward is not None
@@ -380,45 +375,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             )
             cls.__doc__ = cls.__doc__.rstrip() + "\n" + hub_notes
 
-        if not HAS_HF_HUB:
-            super().__init_subclass__(**kwargs)
-            return
-
-        base_tags = ["braindecode", cls.__name__]
-        user_tags = kwargs.pop("tags", None)
-        tags = list(user_tags) if user_tags is not None else []
-        for tag in base_tags:
-            if tag not in tags:
-                tags.append(tag)
-
-        docs_url = kwargs.pop(
-            "docs_url",
-            f"https://braindecode.org/stable/generated/braindecode.models.{cls.__name__}.html",
-        )
-        repo_url = kwargs.pop("repo_url", "https://braindecode.org")
-        library_name = kwargs.pop("library_name", "braindecode")
-        # Register a coder so that type[nn.Module] parameters
-        # (e.g. activation=nn.ELU) are serialized as importable
-        # strings in config.json and decoded back on load.
-        coders = kwargs.pop("coders", None) or {}
-        coders.setdefault(
-            type,
-            (
-                lambda t: f"{t.__module__}.{t.__qualname__}",
-                resolve_config_type,
-            ),
-        )
-
-        # TODO: model_card_template can be added in the future for custom model cards
-        super().__init_subclass__(
-            tags=tags,
-            docs_url=docs_url,
-            repo_url=repo_url,
-            library_name=library_name,
-            license=license,
-            coders=coders,
-            **kwargs,
-        )
+        super().__init_subclass__(**kwargs)
 
     def __init__(
         self,
@@ -490,14 +447,9 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         self._n_times = n_times  # type: ignore[assignment]
         self._sfreq = sfreq  # type: ignore[assignment]
 
-        # Back-fill instance attributes from captured init kwargs (or
-        # _hub_mixin_config) for any params the subclass didn't store on self.
-        # Skip EEG params (stored as self._*) and descriptors (properties).
-        init_config = (
-            getattr(self, "_braindecode_init_kwargs", None)
-            or getattr(self, "_hub_mixin_config", None)
-            or {}
-        )
+        # Back-fill instance attributes from captured init kwargs for any
+        # params the subclass didn't store on self. Skip EEG params and properties.
+        init_config = getattr(self, "_braindecode_init_kwargs", None) or {}
         for key, val in init_config.items():
             if key in _EEG_PARAMS or isinstance(val, (torch.nn.Module, torch.Tensor)):
                 continue
@@ -1118,12 +1070,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         **init_kwargs
             Constructor argument names mapped to their new values.
         """
-        for config in (
-            getattr(self, "_braindecode_init_kwargs", None),
-            getattr(self, "_hub_mixin_config", None),
-        ):
-            if config is None:
-                continue
+        config = getattr(self, "_braindecode_init_kwargs", None)
+        if config is not None:
             for name, value in init_kwargs.items():
                 if name in config:
                     config[name] = _numpy_scalars_to_python(value)

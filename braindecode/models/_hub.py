@@ -369,7 +369,20 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
         if not (HAS_HF_HUB and base_flag):
             return
 
-        _ensure_hub(type(self), f"{type(self).__name__}._save_pretrained()")
+        cls = type(self)
+        _ensure_hub(cls, f"{cls.__name__}._save_pretrained()")
+        if (
+            getattr(self, "_hub_mixin_config", None) is None
+            and getattr(self, "_braindecode_init_kwargs", None) is not None
+        ):
+            self._hub_mixin_config = {
+                **cls._hub_mixin_jsonable_default_values,
+                **{
+                    k: cls._encode_arg(v)
+                    for k, v in self._braindecode_init_kwargs.items()
+                    if self._is_jsonable(v)
+                },
+            }
         save_directory = Path(save_directory)
 
         config = build_model_config(self)

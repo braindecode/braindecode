@@ -21,7 +21,6 @@ from torch import nn
 
 from braindecode.models import EEGNet
 from braindecode.models._hub import _deserialize_chs_info, _serialize_chs_info
-from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
 
 # importing some fixtures/utilities to help with testing
 from braindecode.models.util import models_dict, models_mandatory_parameters
@@ -37,12 +36,6 @@ all_models_dict = dict(models_dict)
 _HF_DENSE_POSE_MODELS = {"NeuroPose", "SensingDynamics", "VEMG2Pose"}
 _HF_UNSUPPORTED_NON_CLASSIFICATION_MODELS = set(non_classification_models).difference(
     _HF_DENSE_POSE_MODELS | {"DeepSOZ", "DeepSleep2"}
-)
-
-# Skip all tests in this file if huggingface_hub is not installed
-pytestmark = pytest.mark.skipif(
-    not HAS_HF_HUB,
-    reason="huggingface_hub not installed. Install with: pip install 'braindecode[hub]'"
 )
 
 @pytest.fixture(scope="module", params=models_mandatory_parameters, ids=lambda p: p[0])
@@ -71,18 +64,6 @@ def sample_chs_info():
         }
         for i in range(22)
     ]
-
-
-def test_models_work_without_hf_hub():
-    """Ensure soft dependencies do not break model usage."""
-    model = EEGNet(n_chans=22, n_outputs=4, n_times=1000)
-    assert model is not None
-    assert isinstance(model, EEGModuleMixin)
-
-
-def test_has_hf_hub_flag_enabled():
-    """Verify the HAS_HF_HUB flag matches the skip condition."""
-    assert HAS_HF_HUB is True
 
 
 def test_serialize_none_returns_none():
@@ -368,36 +349,6 @@ def test_init_with_already_deserialized_chs_info():
     assert isinstance(model.chs_info[0]['loc'], np.ndarray)
 
 
-def test_save_pretrained_without_hf_hub():
-    """Test that _save_pretrained returns early when HF Hub is not available."""
-    from braindecode.models import base
-    original_has_hf_hub = base.HAS_HF_HUB
-    try:
-        # Temporarily set HAS_HF_HUB to False
-        base.HAS_HF_HUB = False
-        model = EEGNet(n_chans=22, n_outputs=4, n_times=1000)
-        # Should return early without error
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmpdir:
-            model._save_pretrained(tmpdir)
-    finally:
-        base.HAS_HF_HUB = original_has_hf_hub
-
-def test_init_subclass_without_hf_hub():
-    """Test that __init_subclass__ works when HF Hub is not available."""
-    from braindecode.models import base
-    original_has_hf_hub = base.HAS_HF_HUB
-    try:
-        base.HAS_HF_HUB = False
-        # Creating a subclass should work without HF Hub
-        class TestModel(base.EEGModuleMixin):
-            pass
-        # Should complete without error
-        assert TestModel is not None
-    finally:
-        base.HAS_HF_HUB = original_has_hf_hub
-
-
 @pytest.mark.parametrize("filename", ["", "../outside.safetensors", "/outside.safetensors", "C:/outside.safetensors", "C:outside.safetensors", "..\\outside.safetensors", "a/../outside.safetensors", "a//b", "a/./b", "a/", "bad\x00name", 42])
 def test_custom_weights_reject_invalid_paths(tmp_path, monkeypatch, filename):
     from huggingface_hub import PyTorchModelHubMixin
@@ -536,9 +487,10 @@ def test_local_weights_selected_symlinks_and_native_modes(tmp_path, filename):
 
     model = DummyModuleConfigRoundTrip(n_chans=2, n_times=8, n_outputs=2)
     model.save_pretrained(tmp_path)
-    # An unused legacy artifact, even a dangling external link, is not selected.
+    # save_pretrained writes only model.safetensors unless safetensors fails.
     legacy = tmp_path / "pytorch_model.bin"
-    legacy.unlink()
+    assert not legacy.exists()
+    # An unused legacy artifact, even a dangling external link, is not selected.
     legacy.symlink_to(tmp_path.parent / "unused.bin")
     target = tmp_path / "weights.safetensors"
     (tmp_path / "model.safetensors").rename(target)
