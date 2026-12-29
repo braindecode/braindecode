@@ -566,7 +566,6 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         }
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer[1] = nn.Linear(self.final_layer[1].in_features, n_outputs)
 
 

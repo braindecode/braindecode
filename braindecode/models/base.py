@@ -57,6 +57,7 @@ from braindecode.models._hub import (  # noqa: F401
     _BaseHubMixinStub,
     _BraindecodeHubMixin,
     _checkpoint_source,
+    _deserialize_chs_info,
     _load_card_data,
     _local_weights_path,
     _pretrained_summary,
@@ -124,27 +125,37 @@ def _new_head_follows_model(reset_head):
     @functools.wraps(reset_head)
     def wrapper(self, *args, **kwargs):
         n_outputs = args[0] if args else kwargs.get("n_outputs")
-        # numpy and torch integers count; 0 is left to overrides (Labram, LUNA)
-        if not hasattr(n_outputs, "__index__") or operator.index(n_outputs) < 0:
+        min_outputs = 0 if self._allows_zero_n_outputs else 1
+        # numpy and torch integers count; 0 is allowed only when _allows_zero_n_outputs
+        if (
+            not hasattr(n_outputs, "__index__")
+            or operator.index(n_outputs) < min_outputs
+        ):
             raise ValueError(
                 "n_outputs must be positive (a non-negative integer for heads "
                 f"that allow 0); got {n_outputs!r}."
             )
+        n_outputs_int = operator.index(n_outputs)
         ref = next((p for p in self.parameters() if p.is_floating_point()), None)
         # Hold the old tensors until the end, so that their ids cannot be
         # reused by the new ones.
         old = {id(t): t for t in [*self.parameters(), *self.buffers()]}
+        old_n_outputs = self._n_outputs
         # Popped here, so an override calling super() sees a model with a head.
         head = self.__dict__.pop("_head_spec", None)
         if head is not None:  # headless build: put back its head, then resize it
             self.final_layer = head[0]
+        self._n_outputs = n_outputs_int
         done = False
         try:
             out = reset_head(self, *args, **kwargs)
             done = True
         finally:
-            if head is not None and not done:  # refused: the model stays headless
-                self._head_spec, self.final_layer = head, torch.nn.Identity()
+            if not done:
+                self._n_outputs = old_n_outputs
+                if head is not None:  # refused: the model stays headless
+                    self._head_spec, self.final_layer = head, torch.nn.Identity()
+        self._update_init_kwargs(n_outputs=n_outputs_int)
         flag = self.__dict__.pop("_legacy_head_flag", None)
         if flag is not None:  # as in 2.0, a new head clears that flag (not a refusal)
             self._update_init_kwargs(**{flag: False})
@@ -304,6 +315,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
 
     _feature_axis: ClassVar[int] = -1
     _native_features: ClassVar[bool] = False
+    #: Whether :meth:`reset_head` accepts ``n_outputs=0`` (feature-extractor mode).
+    _allows_zero_n_outputs: ClassVar[bool] = False
     #: Reason the default :meth:`reset_head` cannot swap this model's head.
     _head_swap_refusal_reason: ClassVar[str | None] = None
     #: Head of a model built with ``n_outputs=None``, kept off the module tree
@@ -438,7 +451,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             if len(chs_info) > 0 and isinstance(chs_info[0], dict):
                 # Check if it needs deserialization (has 'loc' as list)
                 if "loc" in chs_info[0] and isinstance(chs_info[0]["loc"], list):
-                    chs_info = self._deserialize_chs_info(chs_info)
+                    chs_info = _deserialize_chs_info(chs_info)
                     warnings.warn(
                         "Modifying chs_info argument using the _deserialize_chs_info() method"
                     )
@@ -691,46 +704,14 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
 
     def _signal_param(self, name: str) -> Any | None:
         """Return signal parameter ``name`` or ``None`` if unset and not inferable."""
+        if name not in _EEG_PARAMS:
+            raise KeyError(f"Unknown signal parameter {name!r}.")
         if name == "n_outputs":
             return getattr(self, "_n_outputs", None)
-        if name == "chs_info":
-            return getattr(self, "_chs_info", None)
-        if name == "n_chans":
-            n_chans = getattr(self, "_n_chans", None)
-            if n_chans is not None:
-                return n_chans
-            chs_info = getattr(self, "_chs_info", None)
-            if chs_info is not None:
-                return len(chs_info)
-            return getattr(self, "_materialized_n_chans", None)
-        if name == "n_times":
-            n_times = getattr(self, "_n_times", None)
-            if n_times is not None:
-                return n_times
-            win = getattr(self, "_input_window_seconds", None)
-            sfreq = getattr(self, "_sfreq", None)
-            if win is not None and sfreq is not None:
-                return int(round(win * sfreq))
-            return getattr(self, "_materialized_n_times", None)
-        if name == "input_window_seconds":
-            win = getattr(self, "_input_window_seconds", None)
-            if win is not None:
-                return win
-            n_times = getattr(self, "_n_times", None)
-            sfreq = getattr(self, "_sfreq", None)
-            if n_times is not None and sfreq is not None:
-                return float(n_times / sfreq)
+        try:
+            return getattr(self, name)
+        except ValueError:
             return None
-        if name == "sfreq":
-            sfreq = getattr(self, "_sfreq", None)
-            if sfreq is not None:
-                return sfreq
-            win = getattr(self, "_input_window_seconds", None)
-            n_times = getattr(self, "_n_times", None)
-            if win is not None and n_times is not None:
-                return float(n_times / win)
-            return None
-        raise KeyError(f"Unknown signal parameter {name!r}.")
 
     def _call_arg(self, args: tuple, kwargs: dict, name: str, default=None) -> Any:
         """Value of the ``forward`` argument ``name`` in this call (a keyword the
@@ -1091,26 +1072,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         if takes_any or "on_non_divisible" in params:
             kwargs["on_non_divisible"] = legacy
 
-    def _set_n_outputs(self, n_outputs: int) -> None:
-        """Record a new ``n_outputs`` on the model and its saved configs.
-
-        Helper for :meth:`reset_head` implementations: validates the value,
-        then keeps the ``n_outputs`` property, the braindecode init kwargs
-        and the Hugging Face hub config in sync, so a re-serialized model
-        reports the head it actually has.
-
-        Parameters
-        ----------
-        n_outputs : int
-            New number of outputs. Must be positive.
-
-        .. versionadded:: 1.8
-        """
-        if n_outputs <= 0:
-            raise ValueError(f"n_outputs must be positive; got {n_outputs}.")
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
-
     def _update_init_kwargs(self, **init_kwargs) -> None:
         """Record constructor arguments that change after construction.
 
@@ -1174,9 +1135,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         with one. Override in subclasses that need
         a model-specific head structure. Implementations keep changed
         constructor arguments in sync with ``self._update_init_kwargs``, so
-        that a saved model can be loaded back. Implementations requiring
-        positive outputs can also use ``self._set_n_outputs`` to validate and
-        record the new value.
+        that a saved model can be loaded back. ``n_outputs`` validation and
+        config syncing are handled automatically by the mixin wrapper.
 
         Parameters
         ----------
@@ -1193,8 +1153,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
 
         .. versionadded:: 1.4
         """
-        if n_outputs < 1:
-            raise ValueError(f"n_outputs must be positive; got {n_outputs}.")
         reason = _head_swap_refusal(self)
         if reason is not None:
             raise NotImplementedError(
@@ -1228,7 +1186,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             setattr(self.final_layer.get_submodule(parent), child, new)
         else:
             self.final_layer = new
-        self._set_n_outputs(n_outputs)
 
     mapping: Optional[Dict[str, str]] = None
     #: Channels the backbone consumes under a ``channel_strategy`` (names or

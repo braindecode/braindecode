@@ -435,7 +435,6 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the linear head for a new ``n_outputs``."""
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.embed_dim, n_outputs)
         _init_weights(self.final_layer)
 
