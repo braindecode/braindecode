@@ -149,7 +149,8 @@ def _format_sfreq(raw: str) -> str:
         clean = str(int(num)) if num.is_integer() else f"{num:g}"
         return f"{clean} Hz"
     except ValueError:
-        return f"{val} Hz"
+        # Multimodal models may list several rates. Feature labels carry no unit.
+        return f"{val} Hz" if all(v.strip().isdigit() for v in val.split(",")) else val
 
 
 def _clean_type(type_field: str) -> str:

@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 592" width="880" height="592" role="img" aria-labelledby="title desc">
+  <title id="title">From EEG samples to a Universal Brain Model representation</title>
+  <desc id="desc">Each of three channels supplies four half-second patches. The twelve projected tokens, ordered by channel, and four learned registers pass together through six XTiny attention blocks. Each output vector has 128 features. The linear head uses the four registers, concatenated into 512 features.</desc>
+  <style>
+    text { font: 19px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #18344c }
+    .heading { font-size: 23px; font-weight: 650 }
+    .small { font-size: 17px; fill: #415971 }
+    .strong { font-weight: 650 }
+    .white { fill: #fff }
+    .link { stroke: #62788b; stroke-width: 2; fill: none; marker-end: url(#arrow) }
+    .pulse { opacity: 0 }
+    @media (prefers-reduced-motion: no-preference) {
+      .pulse { animation: highlight 1s ease-in-out var(--start) 1 }
+      @keyframes highlight { 0%, 100% { opacity: 0 } 35%, 65% { opacity: 1 } }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#62788b" d="M0 0 10 5 0 10Z"/></marker>
+  </defs>
+  <rect x="1" y="1" width="878" height="590" rx="18" fill="#f8fafc" stroke="#d8e3ec"/>
+  <text x="32" y="40" text-anchor="start" class="heading">EEG at 200 Hz</text>
+  <text x="512" y="40" text-anchor="start" class="heading">Patch embeddings</text>
+  <text x="32" y="69" text-anchor="start" class="small">100 samples per patch</text>
+  <text x="512" y="69" text-anchor="start" class="small">Signal + place + time + modality</text>
+  <text x="46" y="113" text-anchor="middle" class="strong">C3</text>
+  <rect x="79" y="88" width="82" height="38" rx="5" fill="#d8ebfc"/>
+  <rect x="512" y="89" width="74" height="36" rx="5" fill="#1466a6"/>
+  <text x="549" y="113" text-anchor="middle" class="white strong">1</text>
+  <rect x="165" y="88" width="82" height="38" rx="5" fill="#d8ebfc"/>
+  <rect x="594" y="89" width="74" height="36" rx="5" fill="#1466a6"/>
+  <text x="631" y="113" text-anchor="middle" class="white strong">2</text>
+  <rect x="251" y="88" width="82" height="38" rx="5" fill="#d8ebfc"/>
+  <rect x="676" y="89" width="74" height="36" rx="5" fill="#1466a6"/>
+  <text x="713" y="113" text-anchor="middle" class="white strong">3</text>
+  <rect x="337" y="88" width="82" height="38" rx="5" fill="#d8ebfc"/>
+  <rect x="758" y="89" width="74" height="36" rx="5" fill="#1466a6"/>
+  <text x="795" y="113" text-anchor="middle" class="white strong">4</text>
+  <polyline points="79,107 80,111 81,115 82,116 83,115 84,114 85,113 86,112 87,112 88,111 89,109 90,106 91,104 92,103 93,103 94,105 95,108 96,109 97,110 98,111 99,111 100,112 101,115 102,118 103,120 104,119 105,117 106,114 107,110 108,107 109,105 110,103 111,102 112,100 113,98 114,97 115,97 116,99 117,103 118,106 119,108 120,108 121,108 122,108 123,109 124,110 125,112 126,114 127,113 128,111 129,108 130,106 131,104 132,103 133,101 134,99 135,97 136,94 137,93 138,94 139,96 140,99 141,102 142,103 143,104 144,104 145,105 146,108 147,111 148,114 149,117 150,117 151,117 152,116 153,116 154,116 155,115 156,114 157,111 158,108 159,104 160,102 161,101 162,103 163,105 164,106 165,107 166,107 167,107 168,108 169,110 170,113 171,115 172,116 173,116 174,115 175,114 176,113 177,113 178,112 179,109 180,106 181,102 182,98 183,97 184,97 185,100 186,103 187,105 188,106 189,106 190,106 191,107 192,108 193,109 194,109 195,108 196,105 197,102 198,101 199,100 200,101 201,102 202,102 203,101 204,100 205,99 206,100 207,103 208,107 209,110 210,111 211,111 212,110 213,109 214,109 215,109 216,109 217,108 218,106 219,104 220,103 221,103 222,105 223,108 224,111 225,112 226,112 227,111 228,110 229,111 230,112 231,114 232,115 233,115 234,113 235,112 236,111 237,110 238,110 239,110 240,109 241,106 242,104 243,102 244,103 245,105 246,107 247,108 248,109 249,108 250,106 251,106 252,106 253,107 254,108 255,109 256,108 257,107 258,106 259,106 260,106 261,107 262,106 263,104 264,101 265,99 266,97 267,97 268,99 269,101 270,102 271,103 272,102 273,102 274,102 275,104 276,106 277,108 278,109 279,110 280,109 281,110 282,111 283,113 284,114 285,113 286,111 287,108 288,105 289,103 290,103 291,104 292,106 293,107 294,107 295,107 296,108 297,110 298,113 299,115 300,117 301,117 302,116 303,114 304,113 305,113 306,113 307,112 308,110 309,106 310,102 311,99 312,98 313,100 314,102 315,105 316,108 317,109 318,110 319,112 320,113 321,114 322,114 323,112 324,108 325,103 326,99 327,96 328,96 329,97 330,98 331,98 332,99 333,99 334,100 335,103 336,107 337,110 338,112 339,113 340,112 341,111 342,110 343,109 344,108 345,107 346,104 347,100 348,97 349,95 350,96 351,99 352,102 353,106 354,108 355,109 356,111 357,112 358,115 359,117 360,119 361,119 362,118 363,117 364,115 365,114 366,114 367,114 368,112 369,109 370,105 371,102 372,100 373,100 374,101 375,103 376,104 377,105 378,105 379,106 380,107 381,109 382,111 383,113 384,113 385,112 386,111 387,110 388,111 389,112 390,112 391,111 392,108 393,104 394,100 395,98 396,97 397,97 398,98 399,98 400,98 401,98 402,98 403,100 404,103 405,106 406,107 407,108 408,107 409,107 410,108 411,109 412,111 413,112 414,111 415,109 416,106 417,103 418,102 419,102 420,104 421,105" fill="none" stroke="#1466a6" stroke-width="1.8" stroke-linejoin="round"/>
+  <path class="link" d="M437 107H494"/>
+  <text x="46" y="160" text-anchor="middle" class="strong">Cz</text>
+  <rect x="79" y="135" width="82" height="38" rx="5" fill="#d0f0e9"/>
+  <rect x="512" y="136" width="74" height="36" rx="5" fill="#00756f"/>
+  <text x="549" y="160" text-anchor="middle" class="white strong">5</text>
+  <rect x="165" y="135" width="82" height="38" rx="5" fill="#d0f0e9"/>
+  <rect x="594" y="136" width="74" height="36" rx="5" fill="#00756f"/>
+  <text x="631" y="160" text-anchor="middle" class="white strong">6</text>
+  <rect x="251" y="135" width="82" height="38" rx="5" fill="#d0f0e9"/>
+  <rect x="676" y="136" width="74" height="36" rx="5" fill="#00756f"/>
+  <text x="713" y="160" text-anchor="middle" class="white strong">7</text>
+  <rect x="337" y="135" width="82" height="38" rx="5" fill="#d0f0e9"/>
+  <rect x="758" y="136" width="74" height="36" rx="5" fill="#00756f"/>
+  <text x="795" y="160" text-anchor="middle" class="white strong">8</text>
+  <polyline points="79,165 80,165 81,164 82,162 83,162 84,161 85,161 86,159 87,156 88,152 89,149 90,148 91,148 92,149 93,152 94,154 95,155 96,157 97,159 98,161 99,164 100,166 101,166 102,164 103,160 104,155 105,151 106,149 107,148 108,147 109,146 110,145 111,143 112,142 113,143 114,145 115,148 116,150 117,151 118,152 119,153 120,154 121,157 122,159 123,161 124,161 125,159 126,155 127,152 128,149 129,148 130,148 131,147 132,147 133,146 134,146 135,146 136,148 137,151 138,155 139,157 140,158 141,158 142,159 143,160 144,162 145,164 146,165 147,164 148,161 149,157 150,154 151,152 152,151 153,152 154,152 155,153 156,153 157,154 158,156 159,159 160,162 161,164 162,164 163,162 164,159 165,156 166,154 167,153 168,154 169,153 170,152 171,150 172,149 173,148 174,149 175,151 176,154 177,155 178,155 179,154 180,153 181,153 182,153 183,153 184,153 185,151 186,148 187,145 188,144 189,145 190,147 191,150 192,153 193,154 194,154 195,154 196,154 197,155 198,156 199,155 200,154 201,152 202,150 203,149 204,150 205,152 206,154 207,156 208,156 209,155 210,155 211,155 212,157 213,159 214,161 215,162 216,161 217,160 218,159 219,158 220,158 221,158 222,157 223,155 224,153 225,151 226,151 227,152 228,155 229,158 230,159 231,159 232,158 233,157 234,157 235,157 236,158 237,159 238,158 239,156 240,154 241,153 242,152 243,152 244,152 245,150 246,147 247,145 248,143 249,143 250,145 251,148 252,151 253,153 254,154 255,154 256,154 257,155 258,156 259,157 260,157 261,155 262,153 263,150 264,149 265,149 266,150 267,150 268,149 269,148 270,146 271,147 272,149 273,153 274,158 275,161 276,163 277,164 278,163 279,163 280,162 281,161 282,159 283,156 284,152 285,149 286,147 287,148 288,151 289,155 290,159 291,161 292,162 293,162 294,162 295,163 296,163 297,163 298,160 299,157 300,152 301,149 302,147 303,147 304,148 305,149 306,150 307,151 308,153 309,155 310,158 311,161 312,163 313,162 314,159 315,154 316,149 317,145 318,142 319,142 320,142 321,143 322,143 323,145 324,148 325,152 326,156 327,160 328,161 329,161 330,158 331,156 332,154 333,153 334,153 335,152 336,151 337,149 338,146 339,145 340,146 341,148 342,151 343,153 344,155 345,157 346,158 347,161 348,163 349,166 350,168 351,167 352,164 353,161 354,158 355,156 356,155 357,155 358,155 359,154 360,152 361,150 362,150 363,151 364,153 365,155 366,156 367,156 368,156 369,156 370,158 371,160 372,162 373,162 374,161 375,158 376,154 377,151 378,149 379,149 380,149 381,148 382,147 383,146 384,146 385,146 386,148 387,151 388,152 389,153 390,152 391,152 392,152 393,153 394,154 395,156 396,156 397,154 398,151 399,148 400,147 401,147 402,149 403,150 404,152 405,152 406,153 407,155 408,157 409,159 410,161 411,161 412,160 413,157 414,154 415,153 416,153 417,154 418,156 419,157 420,157 421,156" fill="none" stroke="#00756f" stroke-width="1.8" stroke-linejoin="round"/>
+  <path class="link" d="M437 154H494"/>
+  <text x="46" y="207" text-anchor="middle" class="strong">C4</text>
+  <rect x="79" y="182" width="82" height="38" rx="5" fill="#ebe1f6"/>
+  <rect x="512" y="183" width="74" height="36" rx="5" fill="#754c9c"/>
+  <text x="549" y="207" text-anchor="middle" class="white strong">9</text>
+  <rect x="165" y="182" width="82" height="38" rx="5" fill="#ebe1f6"/>
+  <rect x="594" y="183" width="74" height="36" rx="5" fill="#754c9c"/>
+  <text x="631" y="207" text-anchor="middle" class="white strong">10</text>
+  <rect x="251" y="182" width="82" height="38" rx="5" fill="#ebe1f6"/>
+  <rect x="676" y="183" width="74" height="36" rx="5" fill="#754c9c"/>
+  <text x="713" y="207" text-anchor="middle" class="white strong">11</text>
+  <rect x="337" y="182" width="82" height="38" rx="5" fill="#ebe1f6"/>
+  <rect x="758" y="183" width="74" height="36" rx="5" fill="#754c9c"/>
+  <text x="795" y="207" text-anchor="middle" class="white strong">12</text>
+  <polyline points="79,209 80,211 81,212 82,213 83,213 84,210 85,206 86,201 87,196 88,194 89,193 90,194 91,195 92,196 93,196 94,197 95,198 96,200 97,203 98,205 99,206 100,205 101,204 102,202 103,201 104,201 105,200 106,199 107,197 108,193 109,190 110,188 111,189 112,191 113,194 114,196 115,198 116,200 117,201 118,203 119,205 120,207 121,207 122,206 123,203 124,199 125,197 126,197 127,198 128,199 129,200 130,200 131,200 132,200 133,201 134,203 135,206 136,208 137,209 138,209 139,207 140,206 141,205 142,205 143,205 144,204 145,202 146,200 147,198 148,199 149,201 150,205 151,208 152,209 153,209 154,207 155,204 156,202 157,201 158,200 159,199 160,198 161,196 162,195 163,196 164,198 165,201 166,203 167,204 168,203 169,200 170,198 171,196 172,196 173,196 174,197 175,196 176,195 177,194 178,195 179,196 180,198 181,200 182,201 183,201 184,200 185,199 186,199 187,200 188,201 189,202 190,201 191,199 192,196 193,195 194,196 195,198 196,201 197,204 198,205 199,206 200,206 201,207 202,208 203,209 204,209 205,207 206,204 207,201 208,199 209,199 210,200 211,202 212,203 213,203 214,203 215,202 216,202 217,204 218,206 219,208 220,209 221,209 222,207 223,206 224,205 225,204 226,203 227,201 228,198 229,194 230,191 231,190 232,191 233,193 234,197 235,199 236,201 237,202 238,202 239,203 240,204 241,205 242,204 243,202 244,199 245,196 246,193 247,192 248,192 249,193 250,193 251,193 252,193 253,194 254,197 255,201 256,205 257,209 258,210 259,209 260,207 261,204 262,201 263,199 264,197 265,196 266,194 267,194 268,195 269,199 270,204 271,210 272,214 273,216 274,215 275,211 276,207 277,203 278,201 279,199 280,198 281,197 282,197 283,198 284,200 285,204 286,209 287,212 288,213 289,211 290,208 291,204 292,201 293,199 294,197 295,196 296,195 297,193 298,193 299,194 300,196 301,200 302,204 303,206 304,206 305,205 306,203 307,201 308,199 309,198 310,196 311,193 312,190 313,188 314,187 315,190 316,194 317,199 318,203 319,205 320,205 321,205 322,205 323,205 324,205 325,204 326,202 327,199 328,197 329,195 330,195 331,197 332,199 333,200 334,201 335,201 336,201 337,202 338,205 339,208 340,211 341,212 342,211 343,210 344,208 345,206 346,205 347,205 348,203 349,201 350,199 351,197 352,197 353,199 354,202 355,204 356,206 357,206 358,204 359,203 360,203 361,203 362,204 363,204 364,203 365,201 366,198 367,197 368,196 369,196 370,197 371,196 372,196 373,195 374,195 375,196 376,199 377,201 378,203 379,203 380,202 381,199 382,196 383,195 384,195 385,195 386,196 387,196 388,196 389,196 390,198 391,201 392,204 393,206 394,206 395,204 396,201 397,199 398,199 399,200 400,201 401,202 402,202 403,202 404,202 405,202 406,204 407,207 408,208 409,209 410,208 411,206 412,204 413,203 414,204 415,204 416,204 417,202 418,201 419,199 420,200 421,202" fill="none" stroke="#754c9c" stroke-width="1.8" stroke-linejoin="round"/>
+  <path class="link" d="M437 201H494"/>
+  <text x="77" y="246" text-anchor="middle" class="small">0</text>
+  <text x="163" y="246" text-anchor="middle" class="small">0.5</text>
+  <text x="249" y="246" text-anchor="middle" class="small">1</text>
+  <text x="335" y="246" text-anchor="middle" class="small">1.5</text>
+  <text x="421" y="246" text-anchor="middle" class="small">2 s</text>
+  <text x="674" y="246" text-anchor="middle" class="small">Read each row from left to right</text>
+  <rect x="163" y="133" width="86" height="42" rx="6" fill="none" stroke="#cc530c" stroke-width="3" class="pulse" style="--start:0.2s"/>
+  <rect x="592" y="134" width="78" height="40" rx="6" fill="none" stroke="#cc530c" stroke-width="3" class="pulse" style="--start:1s"/>
+  <path d="M32 267H848" stroke="#cddbe6"/>
+  <text x="32" y="302" text-anchor="start" class="heading">12 patch tokens</text>
+  <text x="749" y="302" text-anchor="middle" class="heading">4 registers</text>
+  <rect x="32" y="318" width="42" height="40" rx="6" fill="#1466a6"/>
+  <text x="53" y="345" text-anchor="middle" class="white strong">1</text>
+  <rect x="81" y="318" width="42" height="40" rx="6" fill="#1466a6"/>
+  <text x="102" y="345" text-anchor="middle" class="white strong">2</text>
+  <rect x="130" y="318" width="42" height="40" rx="6" fill="#1466a6"/>
+  <text x="151" y="345" text-anchor="middle" class="white strong">3</text>
+  <rect x="179" y="318" width="42" height="40" rx="6" fill="#1466a6"/>
+  <text x="200" y="345" text-anchor="middle" class="white strong">4</text>
+  <rect x="228" y="318" width="42" height="40" rx="6" fill="#00756f"/>
+  <text x="249" y="345" text-anchor="middle" class="white strong">5</text>
+  <rect x="277" y="318" width="42" height="40" rx="6" fill="#00756f"/>
+  <text x="298" y="345" text-anchor="middle" class="white strong">6</text>
+  <rect x="326" y="318" width="42" height="40" rx="6" fill="#00756f"/>
+  <text x="347" y="345" text-anchor="middle" class="white strong">7</text>
+  <rect x="375" y="318" width="42" height="40" rx="6" fill="#00756f"/>
+  <text x="396" y="345" text-anchor="middle" class="white strong">8</text>
+  <rect x="424" y="318" width="42" height="40" rx="6" fill="#754c9c"/>
+  <text x="445" y="345" text-anchor="middle" class="white strong">9</text>
+  <rect x="473" y="318" width="42" height="40" rx="6" fill="#754c9c"/>
+  <text x="494" y="345" text-anchor="middle" class="white strong">10</text>
+  <rect x="522" y="318" width="42" height="40" rx="6" fill="#754c9c"/>
+  <text x="543" y="345" text-anchor="middle" class="white strong">11</text>
+  <rect x="571" y="318" width="42" height="40" rx="6" fill="#754c9c"/>
+  <text x="592" y="345" text-anchor="middle" class="white strong">12</text>
+  <rect x="660" y="318" width="42" height="40" rx="6" fill="#a2550e"/>
+  <text x="681" y="345" text-anchor="middle" class="white strong">R1</text>
+  <rect x="709" y="318" width="42" height="40" rx="6" fill="#a2550e"/>
+  <text x="730" y="345" text-anchor="middle" class="white strong">R2</text>
+  <rect x="758" y="318" width="42" height="40" rx="6" fill="#a2550e"/>
+  <text x="779" y="345" text-anchor="middle" class="white strong">R3</text>
+  <rect x="807" y="318" width="42" height="40" rx="6" fill="#a2550e"/>
+  <text x="828" y="345" text-anchor="middle" class="white strong">R4</text>
+  <text x="635" y="345" text-anchor="middle" class="heading">+</text>
+  <rect x="275" y="316" width="46" height="44" rx="6" fill="none" stroke="#cc530c" stroke-width="3" class="pulse" style="--start:1.8s"/>
+  <path class="link" d="M320 364V385"/>
+  <path class="link" d="M749 364V385"/>
+  <rect x="32" y="392" width="816" height="64" rx="10" fill="#18344c"/>
+  <text x="440" y="419" text-anchor="middle" class="heading white">XTiny   ·   6 transformer blocks</text>
+  <text x="440" y="444" text-anchor="middle" class="white">Joint attention over all 16 vectors, each with 128 features</text>
+  <rect x="30" y="390" width="820" height="68" rx="6" fill="none" stroke="#cc530c" stroke-width="3" class="pulse" style="--start:2.55s"/>
+  <path class="link" d="M220 463V485"/>
+  <path class="link" d="M659 463V485"/>
+  <text x="220" y="515" text-anchor="middle" class="heading">Contextual patch tokens</text>
+  <text x="220" y="545" text-anchor="middle" class="">12 × 128 per window</text>
+  <text x="220" y="571" text-anchor="middle" class="small">Keep channel and time indices</text>
+  <text x="659" y="515" text-anchor="middle" class="heading">Register features</text>
+  <text x="659" y="545" text-anchor="middle" class="">4 × 128 per window</text>
+  <text x="659" y="571" text-anchor="middle" class="small">Concatenate → 512 inputs to the head</text>
+  <path d="M440 487V573" stroke="#cddbe6"/>
+  <rect x="47" y="493" width="345" height="86" rx="6" fill="none" stroke="#cc530c" stroke-width="3" class="pulse" style="--start:3.45s"/>
+  <rect x="475" y="493" width="368" height="86" rx="6" fill="none" stroke="#cc530c" stroke-width="3" class="pulse" style="--start:3.45s"/>
+</svg>

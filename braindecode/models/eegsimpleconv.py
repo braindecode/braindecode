@@ -12,6 +12,7 @@ The model offers competitive performances, with a low latency and is mainly comp
 # License: BSD-3
 
 import torch
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 from torchaudio.transforms import Resample
 
@@ -111,10 +112,10 @@ class EEGSimpleConv(EEGModuleMixin, torch.nn.Module):
         n_chans: int | None = None,
         sfreq: float | None = None,
         # Model specific arguments
-        feature_maps: int = 128,
-        n_convs: int = 2,
-        resampling_freq: int = 80,
-        kernel_size: int = 8,
+        feature_maps: PositiveInt = 128,
+        n_convs: NonNegativeInt = 2,
+        resampling_freq: PositiveFloat = 80,
+        kernel_size: PositiveInt = 8,
         return_feature: bool = False,
         activation: type[nn.Module] = nn.ReLU,
         # Other ways to initialize the model
@@ -132,11 +133,15 @@ class EEGSimpleConv(EEGModuleMixin, torch.nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, sfreq, input_window_seconds
 
-        self.resample = (
-            Resample(orig_freq=int(self.sfreq), new_freq=int(resampling_freq))
-            if self.sfreq != resampling_freq
-            else torch.nn.Identity()
-        )
+        if self.sfreq != resampling_freq:
+            target_device = torch.get_default_device()
+            with torch.device("cpu"):
+                resample = Resample(
+                    orig_freq=int(self.sfreq), new_freq=int(resampling_freq)
+                )
+            self.resample: torch.nn.Module = resample.to(target_device)
+        else:
+            self.resample = torch.nn.Identity()
 
         self.conv = torch.nn.Conv1d(
             self.n_chans,

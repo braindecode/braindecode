@@ -6,10 +6,18 @@
 from __future__ import annotations
 
 import math
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import (
+    OddInt,
+    Probability,
+    check_bounds,
+    check_divisible,
+)
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import ChebyshevGraphConv
 
@@ -19,12 +27,17 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This EEG emotion classifier follows the single graph layer and B1ReLU
     configuration of `LibEER <https://github.com/XJTU-EEG/LibEER/blob/dddff9776dbdae21195fe320dff0a5ba61628a18/LibEER/models/GCBNet.py>`_.
     Supply precomputed features in a consistent electrode and band order.
     For five bands set ``n_times=5``. Do not resample this axis.
+
+    .. figure:: ../_static/model/gcbnet_arch.png
+        :align: center
+        :alt: GCBNet Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -106,20 +119,20 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: int = 64,
-        kernel_size: int = 7,
-        degree_eps: float = 1e-5,
-        adj_bias_std: float = 0.1,
+        n_filters: PositiveInt = 64,
+        kernel_size: OddInt = 7,
+        degree_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
+        adj_bias_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.1,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.5,
-        broad_shape: tuple[int, int, int] | None = None,
+        drop_prob: Probability = 0.5,
+        broad_shape: tuple[_BroadCount, _BroadCount, _BroadCount] | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -130,32 +143,15 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in (
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("kernel_size", kernel_size),
-        ):
-            if not isinstance(value, int) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
-        if self.n_chans < 2:
-            raise ValueError(
-                f"n_chans must be at least two for pooling, got {self.n_chans}."
-            )
-        if n_filters % 4:
-            raise ValueError(f"n_filters must be divisible by four, got {n_filters}.")
-        if kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size must be odd, got {kernel_size}.")
-        for name, value in (("degree_eps", degree_eps), ("adj_bias_std", adj_bias_std)):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value}.")
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        check_bounds(min_times=1, n_times=self.n_times)
+        check_bounds(min_chans=2, n_chans=self.n_chans)
+        check_divisible(n_filters=n_filters, divisor=4)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
             )
 
+        _ = self.n_outputs  # activate headless build tracking before reading below
         self.on_non_divisible = "error"
         self.degree_eps = degree_eps
         self.adj_bias_std = adj_bias_std
@@ -174,14 +170,6 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
         if broad_shape is None:
             self.broad = nn.Identity()
         else:
-            if (
-                not isinstance(broad_shape, (tuple, list))
-                or len(broad_shape) != 3
-                or any(type(n) is not int or n < 1 for n in broad_shape)
-            ):
-                raise ValueError(
-                    f"broad_shape={broad_shape} must contain three positive integers."
-                )
             groups, nodes, enhancements = broad_shape
             self.broad = _BroadProjection(width, groups, nodes, enhancements)
             # Each enhancement adds one vector per feature group.
@@ -266,3 +254,6 @@ class _BroadProjection(nn.Module):
         extra = [torch.tanh(layer(features)) for layer in self.enhancements]
         # Keep feature groups first (batch, groups * nodes * (1 + enhancements)).
         return torch.cat([features] + extra, dim=1).flatten(1)
+
+
+_BroadCount = Annotated[int, Field(strict=True, gt=0)]
