@@ -20,8 +20,18 @@ import braindecode.models
 from braindecode.models.util import _summary_table
 
 _INFRA_STEMS = frozenset(
-    {"__init__", "_adapt",
-    "_deprecations", "_hub", "_onnx", "_summary", "base", "config", "util"}
+    {
+        "__init__",
+        "_adapt",
+        "_channels",
+        "_deprecations",
+        "_hub",
+        "_onnx",
+        "_summary",
+        "base",
+        "config",
+        "util",
+    }
 )
 _SHORT_TUPLE = 8
 _MATH_ATOMS = frozenset({"pi", "e", "tau", "inf", "nan"})
@@ -1200,10 +1210,22 @@ def test_c12_c14_b4_style_rules() -> None:
     hdr = 'class M:\n    """M.\n\n    .. versionadded:: 2.0\n    """\n'
     dec = '@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")\n'
     for snippet, exp in (
-        (f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=None): pass\n", set()),
-        (f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=8): pass\n", {("m", "M")}),
-        (f"{dec}{hdr}    def __init__(self, embed_dim=8, emb_dim=None): pass\n", {("m", "M")}),
-        (f"{hdr}    def __init__(self, hop_length=100): torch.stft(x, 200, hop_length)\n", set()),
+        (
+            f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=None): pass\n",
+            set(),
+        ),
+        (
+            f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=8): pass\n",
+            {("m", "M")},
+        ),
+        (
+            f"{dec}{hdr}    def __init__(self, embed_dim=8, emb_dim=None): pass\n",
+            {("m", "M")},
+        ),
+        (
+            f"{hdr}    def __init__(self, hop_length=100): torch.stft(x, 200, hop_length)\n",
+            set(),
+        ),
         (f"{hdr}    def __init__(self, hop_length=100): pass\n", {("m", "M")}),
     ):
         assert _scan_style({"m": snippet}, {"M"})[3] == exp
