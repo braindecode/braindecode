@@ -4,9 +4,13 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 from braindecode.modules import TimmMlp
@@ -17,7 +21,7 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     EEGWaveNet classifies EEG windows using temporal filters at several
     resolutions. This implementation follows the multiscale architecture
@@ -25,6 +29,11 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
     21 channels sampled at 256 Hz. Keep channel order fixed across windows.
     The model returns window scores. Merging them into events requires
     a separate decision rule.
+
+    .. figure:: ../_static/model/eegwavenet_arch.png
+        :align: center
+        :alt: EEGWaveNet Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -121,7 +130,7 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -129,15 +138,15 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_scales: int = 5,
-        downsample: int = 2,
-        kernel_size: int = 4,
-        n_convs: int = 2,
-        n_filters: int = 32,
-        hidden_dim: int = 64,
-        feature_dim: int = 32,
+        n_scales: PositiveInt = 5,
+        downsample: Annotated[int, Field(ge=2)] = 2,
+        kernel_size: PositiveInt = 4,
+        n_convs: PositiveInt = 2,
+        n_filters: PositiveInt = 32,
+        hidden_dim: PositiveInt = 64,
+        feature_dim: PositiveInt = 32,
         activation: type[nn.Module] = nn.LeakyReLU,
-        drop_prob: float = 0.0,
+        drop_prob: Fraction = 0.0,
     ) -> None:
         super().__init__(
             n_chans=n_chans,
@@ -149,23 +158,8 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         )
         del n_chans, n_outputs, n_times, chs_info, input_window_seconds, sfreq
 
-        for name, value, minimum in (
-            ("n_chans", self.n_chans, 1),
-            ("n_outputs", self.n_outputs, 1),
-            ("n_scales", n_scales, 1),
-            ("downsample", downsample, 2),
-            ("kernel_size", kernel_size, 1),
-            ("n_convs", n_convs, 1),
-            ("n_filters", n_filters, 1),
-            ("hidden_dim", hidden_dim, 1),
-            ("feature_dim", feature_dim, 1),
-        ):
-            if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-                raise ValueError(f"{name}={value!r} must be an integer >= {minimum}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
-        if not isinstance(drop_prob, (float, int)) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob={drop_prob!r} must be in [0, 1).")
 
         # Invert the valid convolutions, then the stem and all scale strides.
         min_coarse = 1 + n_convs * (kernel_size - 1)
