@@ -34,6 +34,7 @@ Attribution-NonCommercial-ShareAlike 4.0 International License:
 
 - `braindecode/models/emg2qwerty.py`
 - `braindecode/models/vemg2pose.py`
+- `docs/_static/model/eegx_arch.png` (Mohammadi Foumani et al., arXiv:2511.08861, Fig. 1)
 
 The `emg2qwerty.py` file is a derivative of `facebookresearch/emg2qwerty`,
 released by Meta Platforms, Inc. under CC BY-NC-SA 4.0, and inherits the
@@ -72,6 +73,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
 - `braindecode/models/atms.py`
+- `docs/_static/model/atms_arch.png` (dongyangli-del/EEG_Image_decode@773f0ccb85 `imgs/encoder.png`)
 - `braindecode/models/fnirs_t.py`
 - `docs/_static/model/fnirst.png` (wzhlearning/fNIRS-Transformer `fig/model.png`)
 - `braindecode/models/mtrenirs.py`
@@ -81,6 +83,41 @@ The following components are licensed under the MIT License:
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
 Universal Brain Model weights separately under CC BY-NC 4.0.
+
+The following figures are from Banville et al. (2026), Universal Brain Model,
+in [facebookresearch/universal-brain](https://github.com/facebookresearch/universal-brain/tree/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed):
+
+- `docs/_static/model/universal_brain_overview.webp` is `assets/hero_paper.webp`
+  (Figure 1, original web version).
+- `docs/_static/model/universal_brain_pretraining.png` is a crop of Figure 2a
+  on page 3 of `paper/universal_brain_model.pdf`.
+- `docs/_static/model/universal_brain_eeg.png` is the EEG panel from Figure 7b
+  on page 11 of the same paper.
+
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+`docs/_static/model/universal_brain.svg` is an original Braindecode illustration
+of this implementation with synthetic traces, licensed under BSD-3-Clause.
 
 The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
 conversion follow the MIT-licensed NeuralTrain reference in
@@ -148,6 +185,7 @@ cites the paper):
 
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
+- `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 
 ### USC Academic License Files
 
@@ -171,3 +209,34 @@ cites the paper):
 This list covers files whose own headers declare a license other than
 BSD-3-Clause. Per-file provenance review of the remaining models is
 tracked separately.
+
+### BSD-2-Clause Licensed Files
+
+`braindecode/preprocessing/iclabel.py` adapts the component classifier from
+https://github.com/sccn/ICLabel/tree/c42c93d755344b82f798eabc16324757a894cd35.
+
+BSD 2-Clause License
+
+Copyright (c) 2018, Swartz Center for Computational Neuroscience
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.

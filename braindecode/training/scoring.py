@@ -947,26 +947,26 @@ def szcore_event_scores(
         hypothesis, "hypothesis", max_event_duration, min_duration_between_events
     )
 
-    def span(onset, offset):
-        return slice(max(0, round(onset * fs)), round(offset * fs))
-
     # Merged gaps stay in the mask: a gap inside a tolerance window is a detection.
     hyp_mask = np.zeros(n, dtype=bool)
     for onset, offset in hyp:
-        hyp_mask[span(onset, offset)] = True
+        hyp_mask[max(0, round(onset * fs)) : round(offset * fs)] = True
     detected = np.zeros(n, dtype=bool)
     tp = 0
     for onset, offset in ref:
         onset = max(0.0, onset - tolerance_start)
         offset = min(n / fs, offset + tolerance_end)
-        window = span(onset, offset)
+        window = slice(max(0, round(onset * fs)), round(offset * fs))
         covered = hyp_mask[window].sum() / fs
         # An empty window (event past the recording end) cannot be detected.
         # The 1e-6 margin is timescoring's: min_overlap=0 needs a covered sample.
         if offset > onset and covered / (offset - onset) > min_overlap + 1e-6:
             tp += 1
             detected[window] = True
-    fp = sum(not detected[span(onset, offset)].any() for onset, offset in hyp)
+    fp = sum(
+        not detected[max(0, round(onset * fs)) : round(offset * fs)].any()
+        for onset, offset in hyp
+    )
     n_ref = len(ref)
     nan = float("nan")
     return {

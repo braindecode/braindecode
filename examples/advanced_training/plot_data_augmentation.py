@@ -341,3 +341,46 @@ composed_transforms = Compose(transforms=transforms)
 # can be more efficient.
 
 train_set.transform = composed_transforms
+
+######################################################################
+# Shift an event and its sample labels together
+# ---------------------------------------------
+#
+# The motor imagery trials above have one label per window. For a task
+# such as sleep spindle segmentation, each sample has a label. Moving only
+# the signal would leave the event at its old position in the target.
+#
+# In this separate example, a peak marks an event and ``-100`` marks an
+# unscored sample. We delay both tensors by two samples and discard the
+# tail. Zero fills the signal on the left. The new target samples get the
+# default ``ignore_index`` of :class:`torch.nn.CrossEntropyLoss`, so the
+# loss excludes them along with the original unscored sample.
+
+from torch.nn.functional import pad
+from torch.utils.data import TensorDataset
+
+from braindecode.augmentation import Transform
+
+
+class DelayEvent(Transform):
+    @staticmethod
+    def operation(X, y):
+        return pad(X[..., :-2], (2, 0)), pad(y[..., :-2], (2, 0), value=-100)
+
+
+signals = torch.tensor([[[0.0, 5.0, 0.0, 0.0, 0.0, 0.0]]])
+targets = torch.tensor([[0, 1, 0, -100, 0, 0]])
+loader = AugmentedDataLoader(
+    TensorDataset(signals, targets),
+    transforms=DelayEvent(probability=1.0),
+    n_augmentation=1,
+)
+batch_X, batch_y = next(iter(loader))
+
+######################################################################
+# The loader keeps the original and appends its delayed copy. The peak and
+# event move from index 1 to 3. The unscored sample moves from 3 to 5.
+# Use this transform only on training windows with sample-aligned targets.
+
+print(batch_X[:, 0])
+print(batch_y)

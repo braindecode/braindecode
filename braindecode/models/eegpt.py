@@ -8,10 +8,12 @@ from typing import Dict, Literal, Optional, Union
 
 import mne
 import torch
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability
 from braindecode.modules import PreNormBlock, TimmAttention, TimmMlp
 from braindecode.modules.convolution import Conv1dWithConstraint
 from braindecode.modules.linear import LinearWithConstraint
@@ -238,6 +240,8 @@ class EEGPT(EEGModuleMixin, nn.Module):
     These components are used only during the self-supervised pre-training phase
     (Masked Auto-Encoder) and are not part of this encoder-only model used for
     downstream tasks. It is safe to ignore them.
+
+    .. versionadded:: 1.4
     """
 
     _time_axis = "fixed"  # fixed: final_layer.probe2.parametrizations.weight.original
@@ -253,28 +257,28 @@ class EEGPT(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # model parameters
-        patch_size: int = 64,
-        patch_stride: int = 32,
-        embed_num: int = 4,
-        embed_dim: int = 512,
-        depth: int = 8,
-        num_heads: int = 8,
-        mlp_ratio: float = 4.0,
-        drop_prob: float = 0.0,
-        attn_drop_rate: float = 0.0,
-        drop_path_rate: float = 0.0,
-        init_std: float = 0.02,
+        patch_size: PositiveInt = 64,
+        patch_stride: PositiveInt | None = 32,
+        embed_num: PositiveInt = 4,
+        embed_dim: PositiveInt = 512,
+        depth: NonNegativeInt = 8,
+        num_heads: PositiveInt = 8,
+        mlp_ratio: PositiveFloat = 4.0,
+        drop_prob: Probability = 0.0,
+        attn_drop_rate: Probability = 0.0,
+        drop_path_rate: Probability = 0.0,
+        init_std: PositiveFloat = 0.02,
         qkv_bias: bool = True,
         patch_module: Optional[nn.Module] = None,
         norm_layer: Optional[nn.Module] = None,
-        layer_norm_eps: float = 1e-6,
+        layer_norm_eps: NonNegativeFloat = 1e-6,
         # downstream finetuning parameters
         return_encoder_output: bool = False,
         chan_proj_type: Literal[
             "conv1d_constraint", "linear", "none"
         ] = "conv1d_constraint",
-        n_chans_target: int = 19,
-        chan_conv_max_norm: float = 1.0,
+        n_chans_target: PositiveInt = 19,
+        chan_conv_max_norm: NonNegativeFloat = 1.0,
         final_layer: type[nn.Module] | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -973,7 +977,7 @@ class _EEGTransformer(nn.Module):
         self.chan_embed = nn.Embedding(num_embeddings, embed_dim)
 
         dpr = [
-            x.item() for x in torch.linspace(0, drop_path_rate, depth)
+            x.item() for x in torch.linspace(0, drop_path_rate, depth, device="cpu")
         ]  # stochastic depth decay rule
 
         self.blocks = nn.ModuleList(
