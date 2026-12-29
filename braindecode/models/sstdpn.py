@@ -4,11 +4,12 @@
 #
 # License: BSD (3-clause)
 
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Literal, Optional, Tuple, Union
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import NonNegativeFloat, PositiveInt
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
 
@@ -219,6 +220,8 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         brain–computer interface. Knowledge-Based Systems,
         315, 113315. GitHub repository.
         https://github.com/hancan16/SST-DPN
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = "fixed"  # fixed: proto_sep is sized by n_times
@@ -234,16 +237,16 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         chs_info: list[dict] | None = None,
         # models parameters
-        n_spectral_filters_temporal: int = 9,
-        n_fused_filters: int = 48,
-        temporal_conv_kernel_size: int = 75,
-        mvp_kernel_sizes: Optional[List[int]] = None,
+        n_spectral_filters_temporal: PositiveInt = 9,
+        n_fused_filters: PositiveInt = 48,
+        temporal_conv_kernel_size: PositiveInt = 75,
+        mvp_kernel_sizes: list[PositiveInt] | None = None,
         return_features: bool = False,
-        proto_sep_maxnorm: float = 1.0,
-        proto_cpt_std: float = 1.0,
-        spt_attn_global_context_kernel: int = 250,
-        spt_attn_epsilon: float = 1e-5,
-        spt_attn_mode: str = "var",
+        proto_sep_maxnorm: NonNegativeFloat = 1.0,
+        proto_cpt_std: NonNegativeFloat = 1.0,
+        spt_attn_global_context_kernel: PositiveInt = 250,
+        spt_attn_epsilon: NonNegativeFloat = 1e-5,
+        spt_attn_mode: Literal["var", "l2", "l1"] = "var",
         activation: type[nn.Module] | None = nn.ELU,
     ) -> None:
         super().__init__(
@@ -357,7 +360,6 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         return logits
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         shape = (n_outputs, self.proto_sep.shape[1])
         self.proto_sep = nn.Parameter(self.proto_sep.new_empty(shape))
         self.proto_cpt = nn.Parameter(self.proto_cpt.new_empty(shape))
@@ -563,10 +565,10 @@ class _DepthwiseTemporalConv1d(nn.Module):
         self.weight_softmax = weight_softmax
 
         self.weight = nn.Parameter(
-            torch.Tensor(num_heads * n_spectral_filters_temporal, 1, kernel_size)
+            torch.empty(num_heads * n_spectral_filters_temporal, 1, kernel_size)
         )
         self.bias = (
-            nn.Parameter(torch.Tensor(num_heads * n_spectral_filters_temporal))
+            nn.Parameter(torch.empty(num_heads * n_spectral_filters_temporal))
             if bias
             else None
         )
@@ -780,11 +782,6 @@ class _SpatSpectralAttn(nn.Module):
         self.epsilon = epsilon
         self.mode = mode
         self.after_relu = after_relu
-        # check mode validity
-        if self.mode not in ["var", "l2", "l1"]:
-            raise ValueError(
-                f"Unsupported Spatial-Spectral Attention mode: {self.mode}"
-            )
 
         # Global context module using variance pooling
         self.global_ctx = _GlobalContextVarPool1D(global_context_kernel)

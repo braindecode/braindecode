@@ -9,6 +9,7 @@ from functools import partial
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import (
@@ -19,6 +20,7 @@ from braindecode.functional import (
     scaled_dot_product_attention,
 )
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes, check_divisible
 from braindecode.modules import CausalConv1d, Conv1dWithConstraint, DropPath
 
 # Weight initialization of the reference implementation.
@@ -35,7 +37,7 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. figure:: https://braindecode.org/dev/_static/model/tcformer.png
+    .. figure:: ../_static/model/tcformer.png
         :align: center
         :alt: TCFormer Architecture
 
@@ -185,25 +187,25 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model parameters
-        n_filters_time: int = 32,
-        temp_kernel_lengths: tuple[int, ...] = (20, 32, 64),
-        depth_multiplier: int = 2,
-        pool_length_1: int = 8,
-        pool_length_2: int = 7,
-        temp_kernel_length_2: int = 16,
-        group_dim: int = 16,
-        se_reduction: int = 4,
-        n_transformer_layers: int = 2,
-        q_heads: int = 4,
-        kv_heads: int = 2,
-        mlp_ratio: int = 2,
-        drop_path_max: float = 0.25,
-        tcn_depth: int = 2,
-        tcn_kernel_length: int = 4,
-        classifier_max_norm: float = 0.25,
-        drop_prob_conv: float = 0.4,
-        drop_prob_trans: float = 0.4,
-        drop_prob_tcn: float = 0.3,
+        n_filters_time: PositiveInt = 32,
+        temp_kernel_lengths: Sizes = (20, 32, 64),
+        depth_multiplier: PositiveInt = 2,
+        pool_length_1: PositiveInt = 8,
+        pool_length_2: PositiveInt = 7,
+        temp_kernel_length_2: PositiveInt = 16,
+        group_dim: PositiveInt = 16,
+        se_reduction: PositiveInt = 4,
+        n_transformer_layers: NonNegativeInt = 2,
+        q_heads: PositiveInt = 4,
+        kv_heads: PositiveInt = 2,
+        mlp_ratio: PositiveInt = 2,
+        drop_path_max: Probability = 0.25,
+        tcn_depth: NonNegativeInt = 2,
+        tcn_kernel_length: PositiveInt = 4,
+        classifier_max_norm: NonNegativeFloat = 0.25,
+        drop_prob_conv: Probability = 0.4,
+        drop_prob_trans: Probability = 0.4,
+        drop_prob_tcn: Probability = 0.3,
         activation: type[nn.Module] = nn.ELU,
         activation_ffn: type[nn.Module] = nn.GELU,
     ) -> None:
@@ -242,7 +244,10 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.to_tokens = Rearrange("batch feat time -> batch time feat")
 
-        drop_rates = torch.linspace(0, 1, n_transformer_layers) ** 2 * drop_path_max
+        drop_rates = (
+            torch.linspace(0, 1, n_transformer_layers, device="cpu") ** 2
+            * drop_path_max
+        )
         self.transformer = nn.ModuleList(
             [
                 _TransformerBlock(
@@ -305,7 +310,6 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
         return self.final_layer(last_step)  # (batch, n_outputs)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         head = self.final_layer
         self.final_layer = _ClassificationHead(
             head.conv.in_channels, head.n_groups, n_outputs, self.classifier_max_norm
@@ -345,14 +349,11 @@ class _GroupedQueryAttention(nn.Module):
         self, d_model: int, q_heads: int, kv_heads: int, drop_prob: float = 0.4
     ):
         super().__init__()
-        assert d_model % q_heads == 0, "d_model must be divisible by q_heads"
-        assert q_heads % kv_heads == 0, "q_heads must be a multiple of kv_heads"
+        check_divisible(d_model=d_model, q_heads=q_heads, factor=2)
+        check_divisible(q_heads=q_heads, kv_heads=kv_heads)
         self.n_query_heads = q_heads
         self.n_kv_heads = kv_heads
         self.head_dim = d_model // q_heads
-        assert self.head_dim % 2 == 0, (
-            "head_dim (d_model // q_heads) must be even for rotary embeddings"
-        )
         self.scale = self.head_dim**-0.5
         self.query_proj = nn.Linear(d_model, d_model, bias=False)
         self.key_value_proj = nn.Linear(
@@ -431,7 +432,7 @@ class _ChannelGroupAttention(nn.Module):
 
     def __init__(self, in_channels: int, num_groups: int, reduction: int = 4):
         super().__init__()
-        assert in_channels % num_groups == 0
+        check_divisible(in_channels=in_channels, num_groups=num_groups)
         self.in_channels = in_channels
         self.num_groups = num_groups
         self.group_size = in_channels // num_groups
