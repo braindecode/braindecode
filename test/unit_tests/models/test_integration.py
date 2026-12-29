@@ -401,14 +401,11 @@ def test_model_has_drop_prob_parameter(model_class):
 
 @pytest.mark.parametrize("model_class", all_models_dict.values())
 def test_model_has_figure_in_docstring(model_class):
-    """Check that each model docstring imports an architecture figure and local files exist."""
     imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
     assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
-    docs_dir = Path(__file__).resolve().parents[3] / "docs"
-    for target in imgs:
-        if not re.match(r"https?://", target):
-            base = docs_dir if target.startswith("/") else docs_dir / "generated"
-            assert (base / target.lstrip("/")).resolve().is_file(), f"Missing image {target!r}"
+    gen = Path(__file__).resolve().parents[3] / "docs" / "generated"
+    for t in imgs:
+        assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), f"Missing image {t!r}"
 
 
 # torch.compile takes ~38 min of CI workers over all models. Pull requests

@@ -162,6 +162,7 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             input_window_seconds=input_window_seconds,
             sfreq=sfreq,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.patch_size = patch_size
         self.on_non_divisible = on_non_divisible
         self.embed_dim = embed_dim
@@ -468,6 +469,7 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             input_window_seconds=input_window_seconds,
             sfreq=sfreq,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         labels: list[Hashable] = [0] * self.n_chans
         if channel_modalities is not None:
             labels = list(channel_modalities)

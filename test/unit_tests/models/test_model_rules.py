@@ -10,7 +10,6 @@ stay exact and shrink over time.
 """
 
 import ast
-import csv
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import braindecode.models
+from braindecode.models.util import _summary_table
 
 _INFRA_STEMS = frozenset({"__init__", "_summary", "base", "config", "util"})
 _SHORT_TUPLE = 8
@@ -45,14 +45,6 @@ _DOWNLOAD_PRIMITIVES = frozenset(
 _URL_RE = re.compile(r"https?://|huggingface\.co/", re.I)
 _LOAD_OVERRIDES = frozenset({"load_state_dict", "_load_from_state_dict"})
 _LOAD_HOOK_RE = re.compile(r"_?register_(?:module_)?load_state_dict\w*")
-_CANONICAL_SIGNAL_PARAMS = (
-    "n_outputs",
-    "n_chans",
-    "chs_info",
-    "n_times",
-    "input_window_seconds",
-    "sfreq",
-)
 
 # C4: load_state_dict / _load_from_state_dict overrides and load hooks (excluding base.py).
 _KNOWN_LOAD_STATE_DICT_OVERRIDES: set[tuple[str, str]] = {
@@ -465,52 +457,15 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("zuna", "_TransformerBlock.multiple_of"),
 }
 
-# C12: public registered model class defined after a private _Helper class.
-_KNOWN_HELPER_BEFORE_PUBLIC: set[tuple[str, str]] = {
-    ("dgcnn", "DGCNN"),
-    ("guetschel2026", "Guetschel2026"),
-    ("neurorvq", "NeuroRVQ"),
-    ("neurorvq_tokenizer", "NeuroRVQTokenizer"),
-    ("signal_jepa", "SignalJEPA"),
-    ("signal_jepa", "SignalJEPA_Contextual"),
-    ("signal_jepa", "SignalJEPA_PostLocal"),
-    ("signal_jepa", "SignalJEPA_PreLocal"),
-}
-
-# C14: dummy forward via get_output_shape() inside a registered model's __init__.
-_KNOWN_INIT_GET_OUTPUT_SHAPE: set[tuple[str, str]] = set()
-
-# B4: registered model __init__ that does not delete the six signal parameters after super().__init__.
-_KNOWN_UNDELETED_SIGNAL_PARAMS: set[tuple[str, str]] = {
-    ("biot", "BIOT"),
-    ("brainmodule", "BrainModule"),
-    ("codebrain", "CodeBrain"),
-    ("dgcnn", "DGCNN"),
-    ("eeg_clip", "EEGCLIP"),
-    ("fnirs_t", "FNIRSPreT"),
-    ("gcnsnet", "GCNsNet"),
-    ("labram", "Labram"),
-    ("neurorvq_tokenizer", "NeuroRVQTokenizer"),
-    ("reve", "REVE"),
-    ("sleepfm", "SleepFM"),
-    ("sleepfm", "SleepFMStager"),
-    ("tfm_tokenizer", "TFMTokenizer"),
+_KNOWN_HELPER_BEFORE_PUBLIC = {
+    (braindecode.models._LAZY[n], n)
+    for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
 }
 
 
 def _model_sources() -> dict[str, str]:
     models_dir = Path(braindecode.models.__file__).parent
     return {path.stem: path.read_text() for path in sorted(models_dir.glob("*.py"))}
-
-
-def _registered_model_names() -> set[str]:
-    csv_path = Path(braindecode.models.__file__).with_name("summary.csv")
-    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
-        return {
-            (row.get("Model") or "").strip()
-            for row in csv.DictReader(handle, skipinitialspace=True)
-            if (row.get("Model") or "").strip()
-        }
 
 
 def _scan_all(
@@ -856,67 +811,44 @@ def _find_c11_configuring_constants(source: str, stem: str) -> set[tuple[str, st
     return found
 
 
-def _registered_inits(source: str, stem: str, registered: set[str]):
-    if stem in _INFRA_STEMS:
-        return
-    for cls in ast.parse(source).body:
-        if isinstance(cls, ast.ClassDef) and cls.name in registered:
+_SIG_PARAMS = {"n_outputs", "n_chans", "chs_info", "n_times", "input_window_seconds", "sfreq"}
+
+
+def _scan_style(sources: dict[str, str], reg: set[str]):
+    c12: set[tuple[str, str]] = set()
+    c14: set[tuple[str, str]] = set()
+    b4: set[tuple[str, str]] = set()
+    for stem, src in sources.items():
+        if stem in _INFRA_STEMS:
+            continue
+        classes = [n for n in ast.parse(src).body if isinstance(n, ast.ClassDef)]
+        first_priv = min((c.lineno for c in classes if c.name.startswith("_")), default=10**9)
+        for cls in classes:
+            if cls.name not in reg:
+                continue
+            if cls.lineno > first_priv:
+                c12.add((stem, cls.name))
             fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
-            if fn is not None:
-                yield cls.name, fn
-
-
-def _find_c12_helper_before_public(source: str, stem: str, registered: set[str]) -> set[tuple[str, str]]:
-    if stem in _INFRA_STEMS:
-        return set()
-    classes = [n for n in ast.parse(source).body if isinstance(n, ast.ClassDef)]
-    first_priv = min((c.lineno for c in classes if c.name.startswith("_")), default=10**9)
-    return {(stem, c.name) for c in classes if c.name in registered and c.lineno > first_priv}
-
-
-def _find_c14_init_get_output_shape(source: str, stem: str, registered: set[str]) -> set[tuple[str, str]]:
-    return {
-        (stem, name)
-        for name, fn in _registered_inits(source, stem, registered)
-        if any(
-            isinstance(n, ast.Call)
-            and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == "get_output_shape"
-            for n in ast.walk(fn)
-        )
-    }
-
-
-def _find_b4_undeleted_signal_params(source: str, stem: str, registered: set[str]) -> set[tuple[str, str]]:
-    sig = set(_CANONICAL_SIGNAL_PARAMS)
-    found: set[tuple[str, str]] = set()
-    for name, fn in _registered_inits(source, stem, registered):
-        present = {a.arg for a in fn.args.args if a.arg in sig}
-        deleted = {t.id for n in ast.walk(fn) if isinstance(n, ast.Delete) for t in n.targets if isinstance(t, ast.Name)}
-        if present and not (present <= deleted):
-            found.add((stem, name))
-    return found
+            if fn is None:
+                continue
+            if any(
+                isinstance(n, ast.Call)
+                and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == "get_output_shape"
+                for n in ast.walk(fn)
+            ):
+                c14.add((stem, cls.name))
+            pres = {a.arg for a in fn.args.args} & _SIG_PARAMS
+            dels = {t.id for n in ast.walk(fn) if isinstance(n, ast.Delete) for t in n.targets if isinstance(t, ast.Name)}
+            if pres and not (pres <= dels):
+                b4.add((stem, cls.name))
+    return c12, c14, b4
 
 
 def test_no_new_model_style_violations() -> None:
-    reg, srcs = _registered_model_names(), _model_sources()
-    _check_allowlist(
-        _scan_all(srcs, lambda s, m: _find_c12_helper_before_public(s, m, reg)),
-        _KNOWN_HELPER_BEFORE_PUBLIC,
-        rule="C12 (helper before public model)",
-        remediation="Put the public model class before _-prefixed helpers.",
-    )
-    _check_allowlist(
-        _scan_all(srcs, lambda s, m: _find_c14_init_get_output_shape(s, m, reg)),
-        _KNOWN_INIT_GET_OUTPUT_SHAPE,
-        rule="C14 (get_output_shape() in __init__)",
-        remediation="Compute sizes with arithmetic in __init__.",
-    )
-    _check_allowlist(
-        _scan_all(srcs, lambda s, m: _find_b4_undeleted_signal_params(s, m, reg)),
-        _KNOWN_UNDELETED_SIGNAL_PARAMS,
-        rule="B4 (undeleted signal params in __init__)",
-        remediation="Delete the six signal params after super().__init__.",
-    )
+    c12, c14, b4 = _scan_style(_model_sources(), set(_summary_table.index))
+    _check_allowlist(c12, _KNOWN_HELPER_BEFORE_PUBLIC, rule="C12", remediation="Public class before _Helper.")
+    _check_allowlist(c14, set(), rule="C14", remediation="No get_output_shape() in __init__.")
+    _check_allowlist(b4, set(), rule="B4", remediation="del signal params in __init__.")
 
 
 def test_no_new_load_state_dict_overrides() -> None:
@@ -1142,17 +1074,7 @@ def test_unallowlisted_configuring_constant_fails_and_tables_ignored() -> None:
 
 
 def test_c12_c14_b4_style_rules() -> None:
-    bad = (
-        "class _H: pass\n"
-        "class M:\n"
-        "    def __init__(self, n_outputs=None):\n"
-        "        self.get_output_shape()\n"
-    )
-    good = (
-        "class M:\n"
-        "    def __init__(self, n_outputs=None):\n"
-        "        del n_outputs\n"
-        "class _H: pass\n"
-    )
-    for fn in (_find_c12_helper_before_public, _find_c14_init_get_output_shape, _find_b4_undeleted_signal_params):
-        assert fn(bad, "m", {"M"}) == {("m", "M")} and fn(good, "m", {"M"}) == set()
+    bad = "class _H: pass\nclass M:\n    def __init__(self, n_outputs=None): self.get_output_shape()\n"
+    good = "class M:\n    def __init__(self, n_outputs=None): del n_outputs\nclass _H: pass\n"
+    assert _scan_style({"m": bad}, {"M"}) == ({("m", "M")}, {("m", "M")}, {("m", "M")})
+    assert _scan_style({"m": good}, {"M"}) == (set(), set(), set())

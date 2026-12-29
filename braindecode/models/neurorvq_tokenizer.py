@@ -29,246 +29,6 @@ from braindecode.modules import PatchTokenizer
 from braindecode.modules.quantization import _all_reduce_sum, _broadcast_tensors
 
 
-class _EMAEmbedding(nn.Module):
-    """Codebook under the released key names, initialized by cosine k-means."""
-
-    def __init__(self, n_codes: int, code_dim: int):
-        super().__init__()
-        weights = torch.zeros(n_codes, code_dim)
-        self.weight = nn.Parameter(weights, requires_grad=False)
-        self.cluster_size = nn.Parameter(torch.zeros(n_codes), requires_grad=False)
-        self.embed_avg = nn.Parameter(weights.clone(), requires_grad=False)
-        self.register_buffer("initted", torch.tensor([0.0]))
-
-    def _check_onnx_export(self) -> None:
-        if not bool(self.initted.item()):
-            raise ValueError(
-                "Initialize the NeuroRVQTokenizer codebook with representative data or load a fitted checkpoint before ONNX export."
-            )
-
-    def initialize(self, vectors: Tensor) -> None:
-        if _is_onnx_export(vectors):
-            return
-        if bool(self.initted.item()):
-            return
-        # ``with``, not ``@torch.no_grad()``: TorchScript resolves a decorated
-        # method's names in torch's wrapper module.
-        with torch.no_grad():
-            n_codes, n_samples = self.weight.shape[0], vectors.shape[0]
-            if n_samples >= n_codes:
-                indices = torch.randperm(n_samples, device=vectors.device)[:n_codes]
-            else:
-                indices = torch.randint(n_samples, (n_codes,), device=vectors.device)
-            means = vectors[indices]
-            counts = torch.zeros((n_codes,), dtype=torch.long, device=vectors.device)
-            for _ in range(10):
-                assignments = (vectors @ means.T).argmax(dim=-1)
-                counts = torch.bincount(assignments, minlength=n_codes)
-                sums = torch.zeros_like(means)
-                sums.index_add_(0, assignments, vectors)
-                updated = F.normalize(sums / counts.clamp_min(1).unsqueeze(-1), dim=-1)
-                means = torch.where(counts[:, None] == 0, means, updated)
-            self.weight.copy_(means)
-            self.cluster_size.copy_(counts)
-            self.initted.fill_(1.0)
-            # A cold quantizer can be initialized from different first batches
-            # on different DDP ranks. Global EMA count/sum reductions are not
-            # sufficient if the initial code assignments already disagree.
-            # Broadcast the complete rank-zero codebook state once, before
-            # computing any token indices. Pretrained/initted paths are unchanged.
-            if not torch.jit.is_scripting():
-                _broadcast_tensors(
-                    (self.weight, self.cluster_size, self.embed_avg, self.initted)
-                )
-
-
-class _EMAVectorQuantizer(nn.Module):
-    """EMA vector quantizer on L2-normalized vectors (cosine codebook)."""
-
-    def __init__(self, n_codes: int, code_dim: int, statistic_code_usage=False):
-        super().__init__()
-        self.decay = 0.99
-        self.statistic_code_usage = statistic_code_usage
-        self.embedding = _EMAEmbedding(n_codes, code_dim)
-        self.register_buffer("cluster_size", torch.zeros(n_codes))
-
-    def _indices(self, vectors: Tensor) -> Tensor:
-        self.embedding.initialize(vectors)
-        weight = self.embedding.weight.to(vectors.dtype)
-        distances = vectors.square().sum(dim=1, keepdim=True)
-        distances = distances + weight.square().sum(dim=1)
-        # - 2 * vectors @ weight.T, accumulated in place by the GEMM (one pass less)
-        return distances.addmm_(vectors, weight.T, alpha=-2).argmin(dim=1)
-
-    def encode(self, z: Tensor) -> Tensor:
-        z = F.normalize(z.permute(0, 2, 3, 1), dim=-1)
-        return self._indices(z.reshape(-1, z.shape[-1]))
-
-    def forward(self, z: Tensor):
-        z = F.normalize(z.permute(0, 2, 3, 1), dim=-1)
-        vectors = z.reshape(-1, z.shape[-1])
-        indices = self._indices(vectors)
-        quantized = F.embedding(indices, self.embedding.weight.to(z.dtype)).view_as(z)
-
-        if (self.training or self.statistic_code_usage) and not _is_onnx_export(z):
-            with torch.no_grad():
-                weight = self.embedding.weight
-                # Per-code counts and sums by index_add_ (at least float32: exact
-                # counts) instead of a dense (N, n_codes) one-hot GEMM; no host sync
-                # (bincount reads the index range).
-                work = torch.promote_types(vectors.dtype, torch.float32)
-                ones = vectors.new_ones(indices.shape[0], dtype=work)
-                counts = ones.new_zeros(weight.shape[0]).index_add_(0, indices, ones)
-                if not torch.jit.is_scripting():
-                    _all_reduce_sum(counts)
-                self.cluster_size.mul_(self.decay).add_(
-                    counts.to(self.cluster_size.dtype), alpha=1 - self.decay
-                )
-                if self.training:
-                    safe_counts = counts.masked_fill(counts == 0, 1.0)
-                    embed_sum = ones.new_zeros(weight.shape)
-                    embed_sum = embed_sum.index_add_(0, indices, vectors.to(work))
-                    if not torch.jit.is_scripting():
-                        _all_reduce_sum(embed_sum)
-                    means = F.normalize(embed_sum / safe_counts.unsqueeze(1), dim=-1)
-                    means = torch.where(
-                        counts[:, None] == 0, weight, means.to(weight.dtype)
-                    )
-                    weight.mul_(self.decay).add_(means, alpha=1 - self.decay)
-                    weight.copy_(F.normalize(weight, dim=-1))
-
-        quantized = z + (quantized - z).detach()
-        return quantized.permute(0, 3, 1, 2).contiguous(), indices
-
-
-class _ResidualVectorQuantizer(nn.Module):
-    def __init__(self, n_quantizers: int, *args):
-        super().__init__()
-        self.layers = nn.ModuleList(
-            [_EMAVectorQuantizer(*args) for _ in range(n_quantizers)]
-        )
-
-    def forward(self, x: Tensor):
-        quantized_out = torch.zeros_like(x)
-        residual = x
-        codes = []
-        for layer in self.layers:
-            quantized, indices = layer(residual)
-            residual = residual - quantized
-            quantized_out = quantized_out + quantized
-            codes.append(indices)
-        return quantized_out, torch.stack(codes)
-
-    def encode(self, x: Tensor) -> Tensor:
-        """Codes without the straight-through estimator or EMA updates."""
-        residual = x
-        codes = []
-        for layer in self.layers:
-            indices = layer.encode(residual)
-            quantized = F.embedding(
-                indices, layer.embedding.weight.to(residual.dtype)
-            ).view(x.shape[0], x.shape[2], x.shape[3], x.shape[1])
-            residual = residual - quantized.permute(0, 3, 1, 2).contiguous()
-            codes.append(indices)
-        return torch.stack(codes)
-
-
-class _PatchProjection(nn.Module):
-    def __init__(self, in_chans: int, embed_dim: int):
-        super().__init__()
-        self.proj = nn.Conv2d(in_chans, embed_dim, kernel_size=1)
-
-    def forward(self, x: Tensor) -> Tensor:
-        x = self.proj(x)
-        return x.permute(0, 2, 3, 1).reshape(x.shape[0], -1, x.shape[1])
-
-
-class _BranchTransformer(nn.Module):
-    """Transformer shared by the four scales, with one ``fc_norm_i`` per scale.
-
-    ``patch_embeds`` are registered right after ``cls_token`` so the state-dict
-    layout matches the released checkpoint.
-    """
-
-    def __init__(
-        self,
-        patch_embeds: dict[str, nn.Module],
-        *,
-        n_channels: int,
-        max_patches: int,
-        embed_dim: int,
-        depth: int,
-        num_heads: int,
-        drop_prob: float,
-        attn_drop_rate: float,
-        drop_path_rate: float,
-        init_values: float,
-    ):
-        super().__init__()
-        self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
-        for name, module in patch_embeds.items():
-            setattr(self, name, module)
-        # One spatial slot per pretrained channel plus slot 0 for the class token.
-        self.pos_embed = nn.Parameter(torch.zeros(n_channels + 1, embed_dim))
-        self.time_embed = nn.Parameter(torch.zeros(max_patches, embed_dim))
-        self.pos_drop = nn.Dropout(drop_prob)
-        self._dropout = max(drop_prob, attn_drop_rate, drop_path_rate) > 0
-        drop_paths = torch.linspace(0, drop_path_rate, depth).tolist()
-        self.blocks = nn.ModuleList(
-            [
-                _block(
-                    embed_dim,
-                    num_heads,
-                    4.0,
-                    True,
-                    nn.LayerNorm,
-                    drop_prob,
-                    attn_drop_rate,
-                    drop_paths[i],
-                    init_values,
-                )
-                for i in range(depth)
-            ]
-        )
-        for i in range(1, 5):
-            setattr(self, f"fc_norm_{i}", nn.LayerNorm(embed_dim))
-
-    def reset_parameters(self) -> None:
-        """Set the class token and both embeddings to zero."""
-        for embedding in (self.cls_token, self.pos_embed, self.time_embed):
-            nn.init.zeros_(embedding)
-
-    def embeddings(self, time_indices: Tensor, spatial_indices: Tensor):
-        """Spatial (class-token slot 0 prepended) and temporal embeddings."""
-        spatial = self.pos_embed[F.pad(spatial_indices, (1, 0), value=0.0)]
-        return spatial, self.time_embed[time_indices]
-
-    def forward(
-        self, scales: List[Tensor], spatial: Tensor, temporal: Tensor
-    ) -> List[Tensor]:
-        """Encode the four scales' ``(batch, n_tokens, embed_dim)`` tokens."""
-        if _stack_scales(scales[0], self.training and self._dropout):
-            scales = [torch.cat(scales)]
-        outs = []
-        for tokens in scales:
-            tokens = torch.cat(
-                (self.cls_token.expand(tokens.shape[0], -1, -1), tokens), dim=1
-            )
-            tokens = tokens + spatial
-            tokens[:, 1:] = tokens[:, 1:] + temporal
-            tokens = self.pos_drop(tokens)
-            for block in self.blocks:
-                tokens = block(tokens)
-            outs.append(tokens[:, 1:])
-        f1, f2, f3, f4 = torch.cat(outs).chunk(4)
-        return [
-            self.fc_norm_1(f1),
-            self.fc_norm_2(f2),
-            self.fc_norm_3(f3),
-            self.fc_norm_4(f4),
-        ]
-
-
 class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     r"""NeuroRVQ multi-scale residual-vector-quantized biosignal tokenizer from Barmpas et al. [neurorvq]_.
 
@@ -472,7 +232,7 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, chs_info, input_window_seconds
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         preset = _modality(self, modality)
         patch_size = patch_size or preset["patch_size"]
         max_patches = max_patches or preset["max_patches"]
@@ -733,3 +493,243 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             target_std.reshape(x.shape[0], n_tokens, -1),
             reconstructed_std.reshape(x.shape[0], n_tokens, -1),
         )
+
+
+class _EMAEmbedding(nn.Module):
+    """Codebook under the released key names, initialized by cosine k-means."""
+
+    def __init__(self, n_codes: int, code_dim: int):
+        super().__init__()
+        weights = torch.zeros(n_codes, code_dim)
+        self.weight = nn.Parameter(weights, requires_grad=False)
+        self.cluster_size = nn.Parameter(torch.zeros(n_codes), requires_grad=False)
+        self.embed_avg = nn.Parameter(weights.clone(), requires_grad=False)
+        self.register_buffer("initted", torch.tensor([0.0]))
+
+    def _check_onnx_export(self) -> None:
+        if not bool(self.initted.item()):
+            raise ValueError(
+                "Initialize the NeuroRVQTokenizer codebook with representative data or load a fitted checkpoint before ONNX export."
+            )
+
+    def initialize(self, vectors: Tensor) -> None:
+        if _is_onnx_export(vectors):
+            return
+        if bool(self.initted.item()):
+            return
+        # ``with``, not ``@torch.no_grad()``: TorchScript resolves a decorated
+        # method's names in torch's wrapper module.
+        with torch.no_grad():
+            n_codes, n_samples = self.weight.shape[0], vectors.shape[0]
+            if n_samples >= n_codes:
+                indices = torch.randperm(n_samples, device=vectors.device)[:n_codes]
+            else:
+                indices = torch.randint(n_samples, (n_codes,), device=vectors.device)
+            means = vectors[indices]
+            counts = torch.zeros((n_codes,), dtype=torch.long, device=vectors.device)
+            for _ in range(10):
+                assignments = (vectors @ means.T).argmax(dim=-1)
+                counts = torch.bincount(assignments, minlength=n_codes)
+                sums = torch.zeros_like(means)
+                sums.index_add_(0, assignments, vectors)
+                updated = F.normalize(sums / counts.clamp_min(1).unsqueeze(-1), dim=-1)
+                means = torch.where(counts[:, None] == 0, means, updated)
+            self.weight.copy_(means)
+            self.cluster_size.copy_(counts)
+            self.initted.fill_(1.0)
+            # A cold quantizer can be initialized from different first batches
+            # on different DDP ranks. Global EMA count/sum reductions are not
+            # sufficient if the initial code assignments already disagree.
+            # Broadcast the complete rank-zero codebook state once, before
+            # computing any token indices. Pretrained/initted paths are unchanged.
+            if not torch.jit.is_scripting():
+                _broadcast_tensors(
+                    (self.weight, self.cluster_size, self.embed_avg, self.initted)
+                )
+
+
+class _EMAVectorQuantizer(nn.Module):
+    """EMA vector quantizer on L2-normalized vectors (cosine codebook)."""
+
+    def __init__(self, n_codes: int, code_dim: int, statistic_code_usage=False):
+        super().__init__()
+        self.decay = 0.99
+        self.statistic_code_usage = statistic_code_usage
+        self.embedding = _EMAEmbedding(n_codes, code_dim)
+        self.register_buffer("cluster_size", torch.zeros(n_codes))
+
+    def _indices(self, vectors: Tensor) -> Tensor:
+        self.embedding.initialize(vectors)
+        weight = self.embedding.weight.to(vectors.dtype)
+        distances = vectors.square().sum(dim=1, keepdim=True)
+        distances = distances + weight.square().sum(dim=1)
+        # - 2 * vectors @ weight.T, accumulated in place by the GEMM (one pass less)
+        return distances.addmm_(vectors, weight.T, alpha=-2).argmin(dim=1)
+
+    def encode(self, z: Tensor) -> Tensor:
+        z = F.normalize(z.permute(0, 2, 3, 1), dim=-1)
+        return self._indices(z.reshape(-1, z.shape[-1]))
+
+    def forward(self, z: Tensor):
+        z = F.normalize(z.permute(0, 2, 3, 1), dim=-1)
+        vectors = z.reshape(-1, z.shape[-1])
+        indices = self._indices(vectors)
+        quantized = F.embedding(indices, self.embedding.weight.to(z.dtype)).view_as(z)
+
+        if (self.training or self.statistic_code_usage) and not _is_onnx_export(z):
+            with torch.no_grad():
+                weight = self.embedding.weight
+                # Per-code counts and sums by index_add_ (at least float32: exact
+                # counts) instead of a dense (N, n_codes) one-hot GEMM; no host sync
+                # (bincount reads the index range).
+                work = torch.promote_types(vectors.dtype, torch.float32)
+                ones = vectors.new_ones(indices.shape[0], dtype=work)
+                counts = ones.new_zeros(weight.shape[0]).index_add_(0, indices, ones)
+                if not torch.jit.is_scripting():
+                    _all_reduce_sum(counts)
+                self.cluster_size.mul_(self.decay).add_(
+                    counts.to(self.cluster_size.dtype), alpha=1 - self.decay
+                )
+                if self.training:
+                    safe_counts = counts.masked_fill(counts == 0, 1.0)
+                    embed_sum = ones.new_zeros(weight.shape)
+                    embed_sum = embed_sum.index_add_(0, indices, vectors.to(work))
+                    if not torch.jit.is_scripting():
+                        _all_reduce_sum(embed_sum)
+                    means = F.normalize(embed_sum / safe_counts.unsqueeze(1), dim=-1)
+                    means = torch.where(
+                        counts[:, None] == 0, weight, means.to(weight.dtype)
+                    )
+                    weight.mul_(self.decay).add_(means, alpha=1 - self.decay)
+                    weight.copy_(F.normalize(weight, dim=-1))
+
+        quantized = z + (quantized - z).detach()
+        return quantized.permute(0, 3, 1, 2).contiguous(), indices
+
+
+class _ResidualVectorQuantizer(nn.Module):
+    def __init__(self, n_quantizers: int, *args):
+        super().__init__()
+        self.layers = nn.ModuleList(
+            [_EMAVectorQuantizer(*args) for _ in range(n_quantizers)]
+        )
+
+    def forward(self, x: Tensor):
+        quantized_out = torch.zeros_like(x)
+        residual = x
+        codes = []
+        for layer in self.layers:
+            quantized, indices = layer(residual)
+            residual = residual - quantized
+            quantized_out = quantized_out + quantized
+            codes.append(indices)
+        return quantized_out, torch.stack(codes)
+
+    def encode(self, x: Tensor) -> Tensor:
+        """Codes without the straight-through estimator or EMA updates."""
+        residual = x
+        codes = []
+        for layer in self.layers:
+            indices = layer.encode(residual)
+            quantized = F.embedding(
+                indices, layer.embedding.weight.to(residual.dtype)
+            ).view(x.shape[0], x.shape[2], x.shape[3], x.shape[1])
+            residual = residual - quantized.permute(0, 3, 1, 2).contiguous()
+            codes.append(indices)
+        return torch.stack(codes)
+
+
+class _PatchProjection(nn.Module):
+    def __init__(self, in_chans: int, embed_dim: int):
+        super().__init__()
+        self.proj = nn.Conv2d(in_chans, embed_dim, kernel_size=1)
+
+    def forward(self, x: Tensor) -> Tensor:
+        x = self.proj(x)
+        return x.permute(0, 2, 3, 1).reshape(x.shape[0], -1, x.shape[1])
+
+
+class _BranchTransformer(nn.Module):
+    """Transformer shared by the four scales, with one ``fc_norm_i`` per scale.
+
+    ``patch_embeds`` are registered right after ``cls_token`` so the state-dict
+    layout matches the released checkpoint.
+    """
+
+    def __init__(
+        self,
+        patch_embeds: dict[str, nn.Module],
+        *,
+        n_channels: int,
+        max_patches: int,
+        embed_dim: int,
+        depth: int,
+        num_heads: int,
+        drop_prob: float,
+        attn_drop_rate: float,
+        drop_path_rate: float,
+        init_values: float,
+    ):
+        super().__init__()
+        self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
+        for name, module in patch_embeds.items():
+            setattr(self, name, module)
+        # One spatial slot per pretrained channel plus slot 0 for the class token.
+        self.pos_embed = nn.Parameter(torch.zeros(n_channels + 1, embed_dim))
+        self.time_embed = nn.Parameter(torch.zeros(max_patches, embed_dim))
+        self.pos_drop = nn.Dropout(drop_prob)
+        self._dropout = max(drop_prob, attn_drop_rate, drop_path_rate) > 0
+        drop_paths = torch.linspace(0, drop_path_rate, depth).tolist()
+        self.blocks = nn.ModuleList(
+            [
+                _block(
+                    embed_dim,
+                    num_heads,
+                    4.0,
+                    True,
+                    nn.LayerNorm,
+                    drop_prob,
+                    attn_drop_rate,
+                    drop_paths[i],
+                    init_values,
+                )
+                for i in range(depth)
+            ]
+        )
+        for i in range(1, 5):
+            setattr(self, f"fc_norm_{i}", nn.LayerNorm(embed_dim))
+
+    def reset_parameters(self) -> None:
+        """Set the class token and both embeddings to zero."""
+        for embedding in (self.cls_token, self.pos_embed, self.time_embed):
+            nn.init.zeros_(embedding)
+
+    def embeddings(self, time_indices: Tensor, spatial_indices: Tensor):
+        """Spatial (class-token slot 0 prepended) and temporal embeddings."""
+        spatial = self.pos_embed[F.pad(spatial_indices, (1, 0), value=0.0)]
+        return spatial, self.time_embed[time_indices]
+
+    def forward(
+        self, scales: List[Tensor], spatial: Tensor, temporal: Tensor
+    ) -> List[Tensor]:
+        """Encode the four scales' ``(batch, n_tokens, embed_dim)`` tokens."""
+        if _stack_scales(scales[0], self.training and self._dropout):
+            scales = [torch.cat(scales)]
+        outs = []
+        for tokens in scales:
+            tokens = torch.cat(
+                (self.cls_token.expand(tokens.shape[0], -1, -1), tokens), dim=1
+            )
+            tokens = tokens + spatial
+            tokens[:, 1:] = tokens[:, 1:] + temporal
+            tokens = self.pos_drop(tokens)
+            for block in self.blocks:
+                tokens = block(tokens)
+            outs.append(tokens[:, 1:])
+        f1, f2, f3, f4 = torch.cat(outs).chunk(4)
+        return [
+            self.fc_norm_1(f1),
+            self.fc_norm_2(f2),
+            self.fc_norm_3(f3),
+            self.fc_norm_4(f4),
+        ]

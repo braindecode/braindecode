@@ -174,6 +174,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         if text_pooling not in ("cls", "mean"):
             raise ValueError("text_pooling must be 'cls' or 'mean'.")
         self.text_pooling = text_pooling

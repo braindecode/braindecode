@@ -94,7 +94,7 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
             input_window_seconds=input_window_seconds,
         )
-        del n_outputs, n_chans, n_times, input_window_seconds, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         if not (len(n_features) == len(cheb_orders) == len(pool_sizes) != 0):
             raise ValueError(

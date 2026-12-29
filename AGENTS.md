@@ -87,7 +87,7 @@ What the gates enforce:
 |---|---|
 | `class X(EEGModuleMixin, nn.Module)`, mixin first; the six signal parameters (`n_outputs`, `n_chans`, `chs_info`, `n_times`, `input_window_seconds`, `sfreq`) default to `None` and are passed to `super().__init__`; no `*args` | `test_base.py`, `test_config.py` |
 | The output layer is named `final_layer`, among the last two children | `test_integration.py` |
-| An `activation` parameter whose default is a class, a `drop_prob` parameter, and a docstring `.. figure::`/`.. image::` directive (with verified local file under `docs/`), unless the model is on a skip list | `test_integration.py` |
+| An `activation` parameter whose default is a class, and a `drop_prob` parameter, unless the model is on a skip list; a docstring `.. figure::`/`.. image::` directive with verified local file under `docs/` | `test_integration.py` |
 | `(batch, n_chans, n_times) -> (batch, n_outputs)`; foundation models return `{"features", "cls_token"}` with `return_features=True`; `reset_head` works | `test_return_features.py`, `test_integration.py` |
 | One import line in the `if TYPE_CHECKING:` block of `braindecode/models/__init__.py`, which also gives `__all__`; a `models_mandatory_parameters` entry; a `summary.csv` row; a docstring badge for each category | `test_completeness__models_test_cases`, `test_all_models_in_summary_csv`, `test_model_has_categorization_badges` |
 | Constructor parameters are JSON-serializable or a `type`, such as an activation class; config and Hugging Face round trips reproduce the outputs | `test_config.py`, `test_huggingface.py` |
@@ -205,11 +205,10 @@ The class docstring is the model's documentation page. Shorten it without losing
 precision. There is no line-count target.
 
 - **Order:** a header line (`"<Name> from <Author> et al (<year>) [key]_."`, or the
-  `:footcite:` form if the file uses it), the badges, `.. versionadded::`, a short paragraph
-  on what the model is and where the implementation comes from, an architecture figure
-  (`.. figure:: ../_static/model/<name>_arch.png`, required by
-  `test_integration.py::test_model_has_figure_in_docstring` and verified to exist on disk),
-  then the rubrics
+  `:footcite:` form if the file uses it), the badges, an architecture figure
+  (`.. figure:: ../_static/model/<name>_arch.png`, checked by
+  `test_model_has_figure_in_docstring`), `.. versionadded::`, a short paragraph
+  on what the model is and where the implementation comes from, then the rubrics
   `Architecture Overview` (with a steps block giving each shape), `Macro Components` (each
   `Model.attr` with *Operations* and *Role*), `Temporal, Spatial, and Spectral Encoding`
   (a modality axis such as chromophores gets a fourth bullet here), `Additional Mechanisms`

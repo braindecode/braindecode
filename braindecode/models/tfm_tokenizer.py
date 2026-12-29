@@ -208,6 +208,7 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         if self.sfreq <= 0 or not float(self.sfreq).is_integer() or self.sfreq % 2:
             raise ValueError(
                 f"sfreq must be a positive even integer, got {self.sfreq}."
