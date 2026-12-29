@@ -5,12 +5,23 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from functools import partial
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
+from braindecode._validation import (
+    Fraction,
+    OddInt,
+    Sizes,
+    check_bounds,
+    check_divisible,
+    check_same_length,
+)
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
@@ -18,16 +29,21 @@ from braindecode.modules import SqueezeAndExcitation, TimmAttention
 
 
 class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
-    """EEGResNetAttention from SenuaLab (2026) [eegresnetattention2026]_.
+    r"""EEGResNetAttention from SenuaLab (2026) [eegresnetattention2026]_.
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify four-second scalp EEG windows for the presence of an interictal
     epileptiform discharge (IED). This is a window classifier. It supplies
     neither discharge times nor a seizure diagnosis. The SenuaLab benchmark
     uses vEpiSet [vepiset2025]_ and two logits, non-IED then IED.
+
+    .. figure:: ../_static/model/eegresnet_attention_arch.png
+        :align: center
+        :alt: EEGResNetAttention Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -103,7 +119,7 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
        `EEGResNetAttention <https://github.com/SenuaLab/EEG-IED-Detection/blob/150006a40d5fe44a7bbc67ab56b098521ce65ebd/eeg_ied_detector/model.py#L217>`__.
     .. [vepiset2025] Lin, N. et al. (2025). An EEG dataset for interictal
        epileptiform discharge with spatial distribution information.
-       Scientific Data 12, 229. https://doi.org/10.1038/s41597-025-04523-8
+       Scientific Data 12, 229. https://doi.org/10.1038/s41597-025-04572-1
     """
 
     _time_axis = "fixed"  # Classify the declared window as one example.
@@ -111,23 +127,23 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        kernel_sizes: tuple[int, ...] = (3, 5, 7, 11),
-        widths: tuple[int, ...] = (64, 128, 256, 512),
-        depths: tuple[int, ...] = (2, 2, 2, 2),
-        strides: tuple[int, ...] = (1, 2, 2, 2),
-        pool_size: int = 2,
-        kernel_length: int = 3,
-        reduction: int = 16,
-        num_heads: int = 8,
-        drop_prob: float = 0.5,
-        init_std: float = 0.01,
+        kernel_sizes: Annotated[Sequence[OddInt], Field(min_length=1)] = (3, 5, 7, 11),
+        widths: Sizes = (64, 128, 256, 512),
+        depths: Sizes = (2, 2, 2, 2),
+        strides: Sizes = (1, 2, 2, 2),
+        pool_size: PositiveInt = 2,
+        kernel_length: OddInt = 3,
+        reduction: PositiveInt = 16,
+        num_heads: PositiveInt = 8,
+        drop_prob: Fraction = 0.5,
+        init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.01,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -141,7 +157,6 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.backbone = _backbone(
             self.n_chans,
-            self.n_outputs,
             kernel_sizes,
             widths,
             depths,
@@ -150,8 +165,6 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
             kernel_length,
             reduction,
             num_heads,
-            drop_prob,
-            init_std,
             activation,
         )
         self._min_n_times = pool_size
@@ -180,17 +193,22 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
 
 
 class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
-    """EEGResNetTransformer from SenuaLab (2026) [eegresnettransformer2026]_.
+    r"""EEGResNetTransformer from SenuaLab (2026) [eegresnettransformer2026]_.
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This experimental variant adds learned positions and a stack of
     Transformer layers to the backbone of :class:`EEGResNetAttention`.
     The subject-held-out benchmark includes the attention model but
     gives no separate results for this variant.
     The reference constructor uses 2000 samples for four seconds at 500 Hz.
+
+    .. figure:: ../_static/model/eegresnet_transformer_arch.png
+        :align: center
+        :alt: EEGResNetTransformer Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -252,7 +270,7 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Divisor for the squeeze-and-excitation bottleneck.
     num_heads : int, default=8
         Attention heads. Must divide the last width.
-    num_layers : int, default=4
+    n_layers : int, default=4
         Transformer depth.
     dim_feedforward : int, default=1024
         Transformer feed-forward width.
@@ -274,25 +292,25 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        kernel_sizes: tuple[int, ...] = (3, 5, 7, 11),
-        widths: tuple[int, ...] = (64, 128, 256, 512),
-        depths: tuple[int, ...] = (2, 2, 2, 2),
-        strides: tuple[int, ...] = (1, 2, 2, 2),
-        pool_size: int = 2,
-        kernel_length: int = 3,
-        reduction: int = 16,
-        num_heads: int = 8,
-        num_layers: int = 4,
-        dim_feedforward: int = 1024,
-        drop_prob: float = 0.2,
-        init_std: float = 0.02,
+        kernel_sizes: Annotated[Sequence[OddInt], Field(min_length=1)] = (3, 5, 7, 11),
+        widths: Sizes = (64, 128, 256, 512),
+        depths: Sizes = (2, 2, 2, 2),
+        strides: Sizes = (1, 2, 2, 2),
+        pool_size: PositiveInt = 2,
+        kernel_length: OddInt = 3,
+        reduction: PositiveInt = 16,
+        num_heads: PositiveInt = 8,
+        n_layers: PositiveInt = 4,
+        dim_feedforward: PositiveInt = 1024,
+        drop_prob: Fraction = 0.2,
+        init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.02,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -304,10 +322,8 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        _positive_sizes(num_layers=(num_layers,), dim_feedforward=(dim_feedforward,))
         self.backbone = _backbone(
             self.n_chans,
-            self.n_outputs,
             kernel_sizes,
             widths,
             depths,
@@ -316,16 +332,13 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
             kernel_length,
             reduction,
             num_heads,
-            drop_prob,
-            init_std,
             activation,
         )
         self._min_n_times = pool_size
         self._check_declared_n_times()
         self.init_std = init_std
         dim = widths[-1]
-        if dim == 1:
-            raise ValueError("widths must end in at least 2 for LayerNorm.")
+        check_bounds(min_last_width=2, widths_end=dim)
         layer = nn.TransformerEncoderLayer(
             dim,
             num_heads,
@@ -336,7 +349,7 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
             norm_first=True,
         )
         self.transformer = nn.TransformerEncoder(
-            layer, num_layers, enable_nested_tensor=False
+            layer, n_layers, enable_nested_tensor=False
         )
         # The reference learns positions for full intervals, then interpolates.
         positions = max(1, self.n_times // (pool_size * math.prod(strides)))
@@ -369,12 +382,6 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
         return self.final_layer(self.dropout(x))
 
 
-def _positive_sizes(**groups):
-    for name, sizes in groups.items():
-        if not sizes or any(type(v) is not int or v < 1 for v in sizes):
-            raise ValueError(f"{name} requires positive integers, got {sizes}.")
-
-
 def _initialize(model, linear):
     # SqueezeAndExcitation represents the source linear weights as 1x1 filters.
     rules = {
@@ -388,7 +395,6 @@ def _initialize(model, linear):
 
 def _backbone(
     n_chans,
-    n_outputs,
     kernel_sizes,
     widths,
     depths,
@@ -397,47 +403,13 @@ def _backbone(
     kernel_length,
     reduction,
     num_heads,
-    drop_prob,
-    init_std,
     activation,
 ):
     """Build the shared multiscale stem and gated temporal stages."""
-    _positive_sizes(
-        n_chans=(n_chans,),
-        n_outputs=(n_outputs,),
-        kernel_sizes=kernel_sizes,
-        widths=widths,
-        depths=depths,
-        strides=strides,
-        pool_size=(pool_size,),
-        kernel_length=(kernel_length,),
-        reduction=(reduction,),
-        num_heads=(num_heads,),
-    )
-    if not len(widths) == len(depths) == len(strides):
-        raise ValueError(
-            f"widths, depths and strides must have equal length, got {widths}, {depths}, {strides}."
-        )
-    if widths[0] % len(kernel_sizes):
-        raise ValueError(
-            f"kernel_sizes count must divide first width {widths[0]}, got {kernel_sizes}."
-        )
-    if kernel_length % 2 == 0 or any(k % 2 == 0 for k in kernel_sizes):
-        raise ValueError(
-            f"kernel_sizes and kernel_length must be odd, got {kernel_sizes} and {kernel_length}."
-        )
-    if reduction > min(widths):
-        raise ValueError(
-            f"reduction={reduction} must not exceed the smallest width {min(widths)}."
-        )
-    if widths[-1] % num_heads:
-        raise ValueError(
-            f"num_heads={num_heads} must divide the last width {widths[-1]}."
-        )
-    if not 0 <= drop_prob < 1:
-        raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-    if not math.isfinite(init_std) or init_std <= 0:
-        raise ValueError(f"init_std must be finite and positive, got {init_std}.")
+    check_same_length(widths=widths, depths=depths, strides=strides)
+    check_divisible(first_width=widths[0], kernel_sizes=len(kernel_sizes))
+    check_bounds(reduction=reduction, min_width=min(widths))
+    check_divisible(last_width=widths[-1], num_heads=num_heads)
     if not isinstance(activation, type) or not issubclass(activation, nn.Module):
         raise ValueError(f"activation must be an nn.Module class, got {activation!r}.")
     # Each branch contributes an equal share of the first stage width.

@@ -30,35 +30,35 @@ def test_eegresnet_reference(cls, expected):
 @pytest.mark.parametrize(
     "key,value,reason",
     [
-        ("n_chans", 0, "positive integers"),
-        ("n_outputs", 0, "positive integers"),
-        ("widths", (), "positive integers"),
-        ("depths", (0, 2, 2, 2), "positive integers"),
-        ("strides", (1, 2, 2, 0), "positive integers"),
-        ("depths", (2,), "equal length"),
-        ("kernel_sizes", (), "positive integers"),
-        ("kernel_sizes", (1, 3, 5), "divide"),
-        ("kernel_sizes", (2,), "odd"),
-        ("pool_size", 0, "positive integers"),
-        ("kernel_length", 0, "positive integers"),
-        ("kernel_length", 2, "odd"),
-        ("reduction", 0, "positive integers"),
-        ("reduction", 65, "exceed"),
-        ("num_heads", 0, "positive integers"),
-        ("num_heads", 3, "divide"),
-        ("drop_prob", 1.0, "must be in"),
-        ("init_std", 0.0, "positive"),
-        ("activation", nn.ReLU(), "class"),
+        ("n_chans", 0, "invalid n_chans=0"),
+        ("n_outputs", 0, "invalid n_outputs=0"),
+        ("widths", (), r"invalid widths=\(\).*at least 1"),
+        ("depths", (0, 2, 2, 2), r"invalid depths=\(0, 2, 2, 2\).*greater than 0"),
+        ("strides", (1, 2, 2, 0), r"invalid strides=\(1, 2, 2, 0\).*greater than 0"),
+        ("depths", (2,), r"same length.*depths \(1\)"),
+        ("kernel_sizes", (), r"invalid kernel_sizes=\(\).*at least 1"),
+        ("kernel_sizes", (1, 3, 5), r"divisible by kernel_sizes \(3\)"),
+        ("kernel_sizes", (2,), r"invalid kernel_sizes=\(2,\).*odd"),
+        ("pool_size", 0, "invalid pool_size=0"),
+        ("kernel_length", 0, "invalid kernel_length=0"),
+        ("kernel_length", 2, "invalid kernel_length=2.*odd"),
+        ("reduction", 0, "invalid reduction=0"),
+        ("reduction", 65, r"reduction \(65\) must be <= min_width \(64\)"),
+        ("num_heads", 0, "invalid num_heads=0"),
+        ("num_heads", 3, r"divisible by num_heads \(3\)"),
+        ("drop_prob", 1.0, "invalid drop_prob=1.0.*less than 1"),
+        ("init_std", 0.0, "invalid init_std=0.0.*greater than 0"),
+        ("activation", nn.ReLU(), "activation.*class"),
     ],
 )
 def test_eegresnet_invalid(cls, key, value, reason):
-    with pytest.raises(ValueError, match=rf"{key}.*{reason}"):
+    with pytest.raises(ValueError, match=reason):
         cls(**{"n_outputs": 2, "n_chans": 3, "n_times": 73, key: value})
 
 
-@pytest.mark.parametrize("key", ["num_layers", "dim_feedforward"])
+@pytest.mark.parametrize("key", ["n_layers", "dim_feedforward"])
 def test_eegresnet_transformer_invalid(key):
-    with pytest.raises(ValueError, match=rf"{key}.*positive integers"):
+    with pytest.raises(ValueError, match=rf"invalid {key}=0.*greater than 0"):
         EEGResNetTransformer(n_outputs=2, n_chans=3, n_times=73, **{key: 0})
 
 
