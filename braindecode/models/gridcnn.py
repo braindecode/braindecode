@@ -8,10 +8,14 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from typing import Annotated, Literal
 
 import torch
+from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
+from braindecode._validation import OddInt, Probability, check_bounds
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules.spatial_temporal import _SELU
 
@@ -21,11 +25,16 @@ class STNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     STNet classifies raw EEG windows using the spatial-temporal network
     from GANSER. This implements the classifier alone. Use 128 samples
     per window for the TorchEEG DEAP configuration.
+
+    .. figure:: ../_static/model/stnet_arch.png
+        :align: center
+        :alt: STNet Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -91,20 +100,22 @@ class STNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        grid_size: tuple[int, int] = (9, 9),
-        grid_indices: tuple[int, ...] | str | None = None,
-        n_filters: tuple[int, ...] = (256, 128, 64, 32, 16),
-        kernel_sizes: tuple[int, ...] = (3, 5, 5, 5),
-        branch_kernel_sizes: tuple[int, ...] = (5, 3, 1),
-        n_hidden: int = 1024,
-        drop_prob: float = 0.2,
+        grid_size: tuple[PositiveInt, PositiveInt] = (9, 9),
+        grid_indices: Sequence[NonNegativeInt] | Literal["deap"] | None = None,
+        n_filters: Annotated[
+            Sequence[PositiveInt], Field(min_length=5, max_length=5)
+        ] = (256, 128, 64, 32, 16),
+        kernel_sizes: tuple[OddInt, OddInt, OddInt, OddInt] = (3, 5, 5, 5),
+        branch_kernel_sizes: tuple[OddInt, OddInt, OddInt] = (5, 3, 1),
+        n_hidden: PositiveInt = 1024,
+        drop_prob: Probability = 0.2,
         activation: type[nn.Module] = nn.SELU,
     ) -> None:
         super().__init__(
@@ -117,22 +128,16 @@ class STNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        _sizes("n_outputs", (self.n_outputs,), 1)
-        _sizes("n_filters", n_filters, 5)
         self.sites = _grid_indices(
             self.n_chans,
             self.n_times,
             self._chs_info,
             grid_size,
             grid_indices,
-            drop_prob,
             activation,
         )
         self.height, self.width = grid_size
         features = n_filters[-1] * self.height * self.width
-        _sizes("kernel_sizes", kernel_sizes, 4, odd=True)
-        _sizes("branch_kernel_sizes", branch_kernel_sizes, 3, odd=True)
-        _sizes("n_hidden", (n_hidden,), 1)
         act = _SELU if activation is nn.SELU else activation
         layers: list[nn.Module] = []
         width = self.n_times
@@ -181,12 +186,17 @@ class CCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The continuous convolutional neural network classifies electrode
     features. Supply four differential entropy values per electrode
     for the TorchEEG DEAP configuration. Here ``n_times`` counts features.
     Each input must contain exactly this many features per electrode.
+
+    .. figure:: ../_static/model/ccnn_arch.png
+        :align: center
+        :alt: CCNN Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -250,19 +260,21 @@ class CCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        grid_size: tuple[int, int] = (9, 9),
-        grid_indices: tuple[int, ...] | str | None = None,
-        n_filters: tuple[int, ...] = (64, 128, 256, 64),
-        kernel_size: int = 4,
-        n_hidden: int = 1024,
-        drop_prob: float = 0.5,
+        grid_size: tuple[PositiveInt, PositiveInt] = (9, 9),
+        grid_indices: Sequence[NonNegativeInt] | Literal["deap"] | None = None,
+        n_filters: Annotated[
+            Sequence[PositiveInt], Field(min_length=4, max_length=4)
+        ] = (64, 128, 256, 64),
+        kernel_size: PositiveInt = 4,
+        n_hidden: PositiveInt = 1024,
+        drop_prob: Probability = 0.5,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -275,22 +287,17 @@ class CCNN(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        _sizes("n_outputs", (self.n_outputs,), 1)
         self.on_non_divisible = "error"  # Never pad or discard feature bands.
-        _sizes("n_filters", n_filters, 4)
         self.sites = _grid_indices(
             self.n_chans,
             self.n_times,
             self._chs_info,
             grid_size,
             grid_indices,
-            drop_prob,
             activation,
         )
         self.height, self.width = grid_size
         features = n_filters[-1] * self.height * self.width
-        _sizes("kernel_size", (kernel_size,), 1)
-        _sizes("n_hidden", (n_hidden,), 1)
         # Total padding k - 1, with the extra cell on the right and bottom.
         left = (kernel_size - 1) // 2
         right = kernel_size // 2
@@ -326,12 +333,17 @@ class FBCCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The frequency band correlation convolutional neural network classifies
     precomputed spectral features. Supply four power values per electrode
     for the TorchEEG DEAP configuration. Here ``n_times`` counts features.
     Each input must contain exactly this many features per electrode.
+
+    .. figure:: ../_static/model/fbccnn_arch.png
+        :align: center
+        :alt: FBCCNN Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -397,20 +409,22 @@ class FBCCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        grid_size: tuple[int, int] = (9, 9),
-        grid_indices: tuple[int, ...] | str | None = None,
-        n_filters: tuple[int, ...] = (12, 32, 64, 128, 256, 128, 32),
-        kernel_size: int = 3,
-        hidden_sizes: tuple[int, int] = (512, 128),
-        norm_eps: float = 1e-5,
-        drop_prob: float = 0.0,
+        grid_size: tuple[PositiveInt, PositiveInt] = (9, 9),
+        grid_indices: Sequence[NonNegativeInt] | Literal["deap"] | None = None,
+        n_filters: Annotated[
+            Sequence[PositiveInt], Field(min_length=7, max_length=7)
+        ] = (12, 32, 64, 128, 256, 128, 32),
+        kernel_size: OddInt = 3,
+        hidden_sizes: tuple[PositiveInt, PositiveInt] = (512, 128),
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
+        drop_prob: Probability = 0.0,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -423,28 +437,21 @@ class FBCCNN(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        _sizes("n_outputs", (self.n_outputs,), 1)
         self.on_non_divisible = "error"  # Never pad or discard feature bands.
-        _sizes("n_filters", n_filters, 7)
         self.sites = _grid_indices(
             self.n_chans,
             self.n_times,
             self._chs_info,
             grid_size,
             grid_indices,
-            drop_prob,
             activation,
         )
         self.height, self.width = grid_size
         features = n_filters[-1] * self.height * self.width
-        _sizes("kernel_size", (kernel_size,), 1, odd=True)
-        _sizes("hidden_sizes", hidden_sizes, 2)
         if self.height * self.width < 2:
             raise ValueError(
                 f"grid_size must have at least two sites for batch normalization, got {grid_size}."
             )
-        if not math.isfinite(norm_eps) or norm_eps <= 0:
-            raise ValueError(f"norm_eps must be finite and positive, got {norm_eps}.")
         layers: list[nn.Module] = []
         width = self.n_times
         for out in n_filters:
@@ -515,32 +522,17 @@ _DEAP = {
 }
 
 
-def _sizes(
-    name: str, values: tuple[int, ...], count: int, *, odd: bool = False
-) -> None:
-    """Validate the number and sizes of stages before creating any layer."""
-    if len(values) != count or any(
-        not isinstance(v, int) or v < 1 or (odd and v % 2 == 0) for v in values
-    ):
-        kind = "positive odd" if odd else "positive"
-        raise ValueError(f"{name} needs {count} {kind} integer(s), got {values}.")
-
-
 def _grid_indices(
     n_chans: int,
     n_times: int,
     chs_info: list[dict] | None,
     grid_size: tuple[int, int],
-    grid_indices: tuple[int, ...] | str | None,
-    drop_prob: float,
+    grid_indices: Sequence[int] | str | None,
     activation: type[nn.Module],
 ) -> list[int]:
     """Validate the input geometry and return one flat index per channel."""
-    _sizes("n_chans", (n_chans,), 1)
-    _sizes("n_times", (n_times,), 1)
-    _sizes("grid_size", grid_size, 2)
-    if not 0 <= drop_prob <= 1:
-        raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+    check_bounds(min_chans=1, n_chans=n_chans)
+    check_bounds(min_times=1, n_times=n_times)
     if not isinstance(activation, type) or not issubclass(activation, nn.Module):
         raise ValueError(f"activation must be a module class, got {activation}.")
     cells = math.prod(grid_size)
@@ -549,7 +541,7 @@ def _grid_indices(
     if grid_indices is None:
         indices = tuple(range(n_chans))
     elif isinstance(grid_indices, str):
-        if grid_indices != "deap" or tuple(grid_size) != (9, 9):
+        if tuple(grid_size) != (9, 9):
             raise ValueError(
                 f"grid_indices={grid_indices!r} requires 'deap' and grid_size=(9, 9), got {grid_size}."
             )

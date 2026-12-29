@@ -115,12 +115,12 @@ def test_gridcnn_deap():
 def test_gridcnn_invalid(key, value):
     kw = dict(n_chans=3, n_times=2, n_outputs=2)
     kw[key] = value
-    match = "grid_size needs 2" if key == "grid_size" and value != (1, 2) else key
+    match = "fit all 3" if key == "grid_size" and value == (1, 2) else key
     if key == "grid_indices" and isinstance(value, str):
         match = (
             "grid_indices='deap' needs"
             if value == "deap"
-            else "grid_indices='unknown' requires"
+            else "invalid grid_indices='unknown'"
         )
     with pytest.raises(ValueError, match=match):
         CCNN(**kw)
