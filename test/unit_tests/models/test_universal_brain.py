@@ -286,7 +286,26 @@ def test_reset_parameters_draws_every_weight(modality):
 
 def _montage(*names):
     info = mne.create_info(list(names), 200.0, "eeg")
-    return info.set_montage("standard_1020", on_missing="ignore")["chs"]
+    return info.set_montage("colin27_1020", on_missing="ignore")["chs"]
+
+
+def test_eeg_patch_order_and_register_readout():
+    """The head sees flattened registers, and each electrode owns four patches."""
+    model, _, _ = _case("eeg", chs_info=_montage("C3", "Cz", "C4"))
+    x = torch.randn(2, 3, 400)
+    keep = torch.tensor([[True, True, True], [True, True, False]])
+    with torch.inference_mode():
+        tokens, registers = model.encode(x, ch_mask=keep)
+        out = model(x, ch_mask=keep, return_features=True)
+        logits = model(x, ch_mask=keep)
+
+        assert tokens.shape == (2, 12, 128)
+        assert registers.shape == (2, 4, 128)
+        torch.testing.assert_close(out["tokens"], tokens.reshape(2, 3, 4, 128))
+        torch.testing.assert_close(out["features"], registers.flatten(1))
+        torch.testing.assert_close(logits, model.final_layer(out["features"]))
+        assert out["cls_token"] is None
+        assert tokens.ne(0).any(-1).equal(keep.repeat_interleave(4, dim=1))
 
 
 def test_encode_follows_adapt_input_and_refuses_positions():
@@ -300,6 +319,21 @@ def test_encode_follows_adapt_input_and_refuses_positions():
         torch.testing.assert_close(mapped_registers, registers)
         with pytest.raises(ValueError, match="channel layer"):
             model(x, channel_positions=torch.zeros(1, 4, 3))
+
+
+def test_eeg_zero_coordinates_in_montage_and_forward():
+    """A zero location in a partial montage drops a row, explicit zeros keep it."""
+    chs_info = _montage("Fz", "Cz")
+    chs_info[1]["loc"][:3] = 0
+    model, x, _ = _case("eeg", chs_info=chs_info)
+    x = x[:, :2]
+    x[:, 1] = 0  # One silent electrode in an otherwise active window.
+    with torch.inference_mode():
+        montage, _ = model.encode(x)
+        positions = torch.tensor([[[0.0, 0.04, 0.08], [0.0, 0.0, 0.0]]])
+        explicit, _ = model.encode(x, channel_positions=positions)
+    assert montage.ne(0).any(-1).tolist() == [[True, False]]
+    assert explicit.ne(0).any(-1).tolist() == [[True, True]]
 
 
 def test_eeg_montage_with_missing_positions():
