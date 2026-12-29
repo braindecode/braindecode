@@ -103,6 +103,16 @@ CROSS_MODEL_TEST_FILES = frozenset(
     }
 )
 
+# Heavy O(N_models) contract suites that can be partitioned across shards via
+# ``pytest --model-shard=k/N`` during multi-shard runs without ``--select-models``.
+MODEL_SHARDABLE_TEST_FILES = frozenset(
+    {
+        "test/unit_tests/models/contracts/test_integration.py",
+        "test/unit_tests/models/test_pretrained_compat.py",
+        "test/unit_tests/models/contracts/test_model_contract.py",
+    }
+)
+
 # Additional test files parametrized over subsets of models where editing test
 # function logic must disable --select-models so all parametrized cases run.
 PARAMETRIZED_MODEL_TEST_FILES = CROSS_MODEL_TEST_FILES | frozenset(
@@ -1230,6 +1240,7 @@ def _pack_plan(
             "shard_count": 0,
             "shards": [],
             "shard_files": {},
+            "model_sharded_files": [],
             "slow_files_by_shard": {},
             "select_models": "",
             "run_acceptance": run_acceptance,
@@ -1265,6 +1276,7 @@ def _pack_plan(
     )
     shards = list(range(shard_count))
     shard_files: dict[str, list[str]] = {str(s): [] for s in shards}
+    model_sharded_files: list[str] = []
     slow_by_shard: dict[str, list[str]] = {str(s): [] for s in shards}
 
     if shard_count == 1:
@@ -1272,9 +1284,10 @@ def _pack_plan(
         slow_by_shard["0"] = list(slow_files)
         est_max_wall = est_single_shard_wall
     else:
-        # LPT balancing across 4 shards; place slow_files on Shard 3 and keep
-        # mixed default+slow files on the same shard so shard file-unions are
-        # strictly pairwise disjoint across shards 0..3.
+        # LPT balancing across shards; place slow_files on the last shard and
+        # keep mixed default+slow files on the same shard so shard_files are
+        # strictly pairwise disjoint. Split heavy O(N_models) suites across all
+        # shards via ``--model-shard=k/N`` when no --select-models filter is active.
         loads = [0.0] * shard_count
         slow_set = set(slow_files)
         slow_shard_idx = shard_count - 1
@@ -1282,12 +1295,29 @@ def _pack_plan(
             slow_by_shard[str(slow_shard_idx)] = list(slow_files)
             loads[slow_shard_idx] += slow_serial_s
 
+        if not select_models:
+            model_sharded_files = sorted(
+                f
+                for f in suite_files
+                if f in MODEL_SHARDABLE_TEST_FILES and f not in slow_set
+            )
+            per_shard_model_wall = (
+                sum(_est_cpu(f) for f in model_sharded_files) / (2.0 * shard_count)
+            )
+            for s in range(shard_count):
+                loads[s] += per_shard_model_wall
+        model_sharded_set = set(model_sharded_files)
+
         pinned_mixed = [f for f in suite_files if f in slow_set]
         for f in pinned_mixed:
             shard_files[str(slow_shard_idx)].append(f)
             loads[slow_shard_idx] += _est_cpu(f) / 2.0
 
-        remaining = [f for f in suite_files if f not in slow_set]
+        remaining = [
+            f
+            for f in suite_files
+            if f not in slow_set and f not in model_sharded_set
+        ]
         for f in sorted(remaining, key=lambda x: (-_est_cpu(x), x)):
             best = min(range(shard_count), key=lambda s: loads[s])
             shard_files[str(best)].append(f)
@@ -1300,6 +1330,7 @@ def _pack_plan(
         "shard_count": shard_count,
         "shards": shards,
         "shard_files": shard_files,
+        "model_sharded_files": model_sharded_files,
         "slow_files_by_shard": slow_by_shard,
         "select_models": ",".join(sorted(select_models)),
         "run_acceptance": run_acceptance,

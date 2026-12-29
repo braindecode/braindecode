@@ -203,3 +203,61 @@ def test_select_models_alias_restores_env(pytester, monkeypatch):
     res = pytester.inline_run("-p", "no:xdist", "--select-models=PopT")
     passed = {r.nodeid.split("::")[-1] for r in res.listoutcomes()[0]}
     assert "test_by_string[PopT]" in passed and "test_by_string[SAMBA]" not in passed and os.environ["BRAINDECODE_SELECT_MODELS"] == "SAMBA"
+
+
+def test_model_shard_partitions_models_and_unparametrized_disjointly(
+    pytester, monkeypatch
+):
+    monkeypatch.delenv("BRAINDECODE_SELECT_MODELS", raising=False)
+    pytester.makeconftest(CONFTEST)
+    pytester.makepyfile(
+        test_shard="""
+import pytest
+
+def test_unparametrized():
+    pass
+
+@pytest.mark.parametrize("model_name", ["EEGNet", "SAMBA", "Deep4Net", "PopT", "ShallowFBCSPNet"])
+def test_by_string(model_name):
+    pass
+"""
+    )
+    per_shard = []
+    for k in range(4):
+        reprec = pytester.inline_run(
+            "-p", "no:cacheprovider", "-p", "no:xdist", f"--model-shard={k}/4"
+        )
+        passed = {r.nodeid.split("::")[-1] for r in reprec.listoutcomes()[0]}
+        per_shard.append(passed)
+
+    assert "test_unparametrized" in per_shard[0]
+    for k in range(1, 4):
+        assert "test_unparametrized" not in per_shard[k]
+    for i in range(4):
+        for j in range(i + 1, 4):
+            assert not (per_shard[i] & per_shard[j])
+    expected_all = {
+        "test_unparametrized",
+        "test_by_string[EEGNet]",
+        "test_by_string[SAMBA]",
+        "test_by_string[Deep4Net]",
+        "test_by_string[PopT]",
+        "test_by_string[ShallowFBCSPNet]",
+    }
+    assert set().union(*per_shard) == expected_all
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--model-shard=bad"],
+        ["--model-shard=4/4"],
+        ["--model-shard=0/0"],
+        ["--model-shard=0/4", "--select-models=EEGNet"],
+    ],
+)
+def test_invalid_model_shard_fails(pytester, monkeypatch, args):
+    monkeypatch.delenv("BRAINDECODE_SELECT_MODELS", raising=False)
+    pytester.makeconftest(CONFTEST)
+    res = pytester.runpytest_inprocess("-p", "no:xdist", *args)
+    assert res.ret == pytest.ExitCode.USAGE_ERROR
