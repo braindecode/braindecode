@@ -44,7 +44,7 @@ def _loc_from_json(loc):
     return np.asarray(loc, dtype=np.float64) if isinstance(loc, list) else loc
 
 
-@pydantic.with_config(pydantic.ConfigDict(extra="forbid"))
+@pydantic.with_config(pydantic.ConfigDict(extra="forbid", arbitrary_types_allowed=True))
 class ChsInfoType(TypedDict, total=False):
     cal: float
     ch_name: str
