@@ -3,11 +3,13 @@ from math import ceil
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import nn
 from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import fft_conv1d, init_weights_, prefer_fft_conv
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import Ensure4d
 
 # Xavier-normal classifier weight, zero bias.
@@ -66,6 +68,8 @@ class TIDNet(EEGModuleMixin, nn.Module):
         people.
         J. Neural Eng. 17, 056008 (2020).
         doi: 10.1088/1741-2552/abb7a7.
+
+    .. versionadded:: 0.6
     """
 
     _time_axis = "free"
@@ -79,14 +83,14 @@ class TIDNet(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         chs_info: list[dict] | None = None,
-        s_growth: int = 24,
-        t_filters: int = 32,
-        drop_prob: float = 0.4,
-        pooling: int = 15,
-        temp_layers: int = 2,
-        spat_layers: int = 2,
-        temp_span: float = 0.05,
-        bottleneck: int = 3,
+        s_growth: PositiveInt = 24,
+        t_filters: PositiveInt = 32,
+        drop_prob: Probability = 0.4,
+        pooling: PositiveInt = 15,
+        temp_layers: NonNegativeInt = 2,
+        spat_layers: NonNegativeInt = 2,
+        temp_span: NonNegativeFloat = 0.05,
+        bottleneck: PositiveInt = 3,
         summary: int = -1,
         activation: type[nn.Module] = nn.LeakyReLU,
     ) -> None:

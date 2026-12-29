@@ -4,13 +4,17 @@
 
 from __future__ import annotations
 
-import math
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Fraction,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 from braindecode.modules import Conv2dWithConstraint
 
 
@@ -19,7 +23,7 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify the stimulus frequency of a steady-state visual evoked
     potential (SSVEP) from a fixed-length EEG window. This implementation
@@ -27,6 +31,11 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
     `DG4BCI <https://github.com/wzwvv/DG4BCI/blob/6a0c3b2ee640283f3ce7110593da9e59d4b003f4/Synthetic_Data_Generation/Model_based/SSVEP_AUG/Models/DeepL/SSVEPNet.py>`_.
     Each trial is packed independently to reproduce the reference's
     single-trial layout. Its batched views mix data from different trials.
+
+    .. figure:: ../_static/model/ssvepnet_arch.png
+       :align: center
+       :alt: SSVEPNet Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -107,20 +116,22 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        # braindecode parameters
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        filter_multipliers: tuple[int, int] = (2, 4),
-        kernel_size: int = 10,
-        stride: int = 2,
-        dense_divisors: tuple[int, int] = (10, 5),
-        max_norm: float = 1.0,
-        drop_prob: float = 0.5,
-        activation: type[nn.Module] = nn.PReLU,
+        # model-specific parameters
+        filter_multipliers: tuple[PositiveInt, PositiveInt] = (2, 4),
+        kernel_size: PositiveInt = 10,
+        stride: PositiveInt = 2,
+        dense_divisors: tuple[PositiveInt, PositiveInt] = (10, 5),
+        max_norm: PositiveFloat = 1.0,
+        drop_prob: Fraction = 0.5,
+        activation: Annotated[type[nn.Module], Field()] = nn.PReLU,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -132,46 +143,15 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("kernel_size", kernel_size),
-            ("stride", stride),
-        ):
-            if not isinstance(size, int) or isinstance(size, bool) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
-        for name, sizes in (
-            ("filter_multipliers", filter_multipliers),
-            ("dense_divisors", dense_divisors),
-        ):
-            if len(sizes) != 2 or any(
-                not isinstance(v, int) or isinstance(v, bool) or v < 1 for v in sizes
-            ):
-                raise ValueError(
-                    f"{name} must contain two positive integers, got {sizes}."
-                )
-        if not math.isfinite(max_norm) or max_norm <= 0:
-            raise ValueError(f"max_norm must be finite and positive, got {max_norm}.")
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
-            raise ValueError(
-                f"activation must be an nn.Module class, got {activation}."
-            )
-
         spatial, temporal = (self.n_chans * m for m in filter_multipliers)
+        min_steps = -(-(dense_divisors[0] * dense_divisors[1]) // (2 * temporal))
+        self._min_n_times = kernel_size + (min_steps - 1) * stride
+        self._check_declared_n_times()
         # One step per valid temporal kernel, two hidden vectors per step.
         steps = (self.n_times - kernel_size) // stride + 1
         width = 2 * temporal * steps
         d1 = width // dense_divisors[0]
         d2 = d1 // dense_divisors[1]
-        if d2 < 1:
-            raise ValueError(
-                f"n_times={self.n_times} gives too few steps for kernel_size={kernel_size}, "
-                f"stride={stride}, {temporal} filters and dense_divisors={dense_divisors}. "
-                "The last hidden layer must have at least one unit."
-            )
         self.spatial = nn.Sequential(
             Conv2dWithConstraint(1, spatial, (self.n_chans, 1), max_norm=max_norm),
             nn.BatchNorm2d(spatial),

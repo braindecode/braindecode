@@ -63,5 +63,10 @@ def test_ssvepnet_recurrent_layout():
 def test_ssvepnet_invalid_configuration(name, value):
     kwargs = dict(n_chans=3, n_outputs=4, n_times=43)
     kwargs[name] = value
-    with pytest.raises(ValueError, match=name):
+    pattern = (
+        rf"needs at least 14 time samples and got n_times={value}"
+        if name == "n_times" and isinstance(value, int)
+        else rf"invalid {name}="
+    )
+    with pytest.raises(ValueError, match=pattern):
         SSVEPNet(**kwargs)
