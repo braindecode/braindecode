@@ -43,7 +43,14 @@ class CHBMIT(_ZenodoBIDSDataset):
 
     **Description of the contents of the dataset:**
 
-    Each folder (sub-01, sub-01, etc.) contains between 9 and 42 continuous .edf
+    .. note::
+        The original PhysioNet cases ``chb01`` and ``chb21`` come from the
+        same patient. In the BIDS archive they are ``sub-01/ses-01`` and
+        ``sub-01/ses-02``. For a patient-independent evaluation, group
+        recordings by ``dataset.description["subject"]`` before creating
+        windows. Keep both sessions in the same fold.
+
+    Each original PhysioNet case contains between 9 and 42 continuous EDF
     files from a single subject. Hardware limitations resulted in gaps between
     consecutively-numbered .edf files, during which the signals were not recorded;
     in most cases, the gaps are 10 seconds or less, but occasionally there are much
