@@ -145,11 +145,15 @@ def corr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     Correlation between features in x and features in y
     """
     _warn_orphaned_api("corr")
-    # Difference to numpy:
-    # Correlation only between terms of x and y
-    # not between x and x or y and y
-    this_cov = _cov(a, b)
-    return _cov_to_corr(this_cov, a, b)
+    # Difference to numpy: correlation only between terms of a and b,
+    # not within a or within b.
+    demeaned_a = a - np.mean(a, axis=1, keepdims=True)
+    demeaned_b = b - np.mean(b, axis=1, keepdims=True)
+    this_cov = np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
+    divisor = np.outer(
+        np.sqrt(np.var(a, axis=1, ddof=1)), np.sqrt(np.var(b, axis=1, ddof=1))
+    )
+    return this_cov / divisor
 
 
 def cov(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -170,26 +174,9 @@ def cov(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     Covariance between features in x and features in y
     """
     _warn_orphaned_api("cov")
-    return _cov(a, b)
-
-
-def _cov(a, b):
     demeaned_a = a - np.mean(a, axis=1, keepdims=True)
     demeaned_b = b - np.mean(b, axis=1, keepdims=True)
     return np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
-
-
-def _cov_to_corr(this_cov, a, b):
-    # computing "unbiased" corr
-    # ddof=1 for unbiased..
-    var_a = np.var(a, axis=1, ddof=1)
-    var_b = np.var(b, axis=1, ddof=1)
-    return _cov_and_var_to_corr(this_cov, var_a, var_b)
-
-
-def _cov_and_var_to_corr(this_cov, var_a, var_b):
-    divisor = np.outer(np.sqrt(var_a), np.sqrt(var_b))
-    return this_cov / divisor
 
 
 def wrap_reshape_apply_fn(
