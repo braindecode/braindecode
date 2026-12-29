@@ -33,8 +33,8 @@ def test_tsinalis_receptive_field():
     [
         ("n_chans", 0),
         ("n_outputs", 0),
-        ("n_filters", (True, 1)),
-        ("pool_strides", (True, 2)),
+        ("n_filters", (1, 0)),
+        ("pool_strides", (0, 2)),
         ("kernel_seconds", float("inf")),
         ("kernel_seconds", float("nan")),
         ("kernel_size", True),

@@ -5,11 +5,11 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
-from numbers import Integral, Real
 
+from pydantic import PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
+from braindecode._validation import Probability
 from braindecode.models.base import EEGModuleMixin
 
 
@@ -18,12 +18,17 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This adaptation of the PhysioEx network [tsinaliscode]_ scores the middle
     epoch of five consecutive 30 s EEG epochs. Concatenate the epochs in time
     before passing them to the model. Convolutions can then span an epoch
     boundary. The target is the label of the third epoch.
+
+    .. figure:: ../_static/model/tsinaliscnn_arch.png
+       :align: center
+       :alt: TsinalisCNN Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -106,20 +111,20 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: Sequence[int] = (20, 400),
-        kernel_seconds: float = 2.0,
-        kernel_size: int = 30,
-        pool_sizes: Sequence[int] = (20, 10),
-        pool_strides: Sequence[int] = (10, 2),
-        fc_size: int = 500,
-        drop_prob: float = 0.5,
+        n_filters: tuple[PositiveInt, PositiveInt] = (20, 400),
+        kernel_seconds: PositiveFloat = 2.0,
+        kernel_size: PositiveInt = 30,
+        pool_sizes: tuple[PositiveInt, PositiveInt] = (20, 10),
+        pool_strides: tuple[PositiveInt, PositiveInt] = (10, 2),
+        fc_size: PositiveInt = 500,
+        drop_prob: Probability = 0.5,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -132,34 +137,11 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, pair in (
-            ("n_filters", n_filters),
-            ("pool_sizes", pool_sizes),
-            ("pool_strides", pool_strides),
-        ):
-            if len(pair) != 2 or any(
-                not isinstance(n, Integral) or isinstance(n, bool) or n < 1
-                for n in pair
-            ):
-                raise ValueError(f"{name} must have two positive integers, got {pair}.")
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("kernel_size", kernel_size),
-            ("fc_size", fc_size),
-        ):
-            if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
             )
-
-        if not isinstance(kernel_seconds, Real) or not math.isfinite(
-            kernel_seconds * self.sfreq
-        ):
+        if not math.isfinite(kernel_seconds * self.sfreq):
             raise ValueError(
                 f"kernel_seconds must give a finite sample count, got {kernel_seconds}."
             )
