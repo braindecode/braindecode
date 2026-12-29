@@ -7,8 +7,10 @@ from __future__ import annotations
 import math
 
 import torch
+from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, Probability
 from braindecode.models.base import EEGModuleMixin
 
 
@@ -17,12 +19,17 @@ class STAnet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Decode the attended side from EEG alone. The authors' single-block
     configuration [stanetcode]_ uses 64 electrodes and 128 samples
     (one second at 128 Hz). A spatial gate weights each electrode at each
     time sample before a temporal attention layer mixes pooled observations.
+
+    .. figure:: ../_static/model/stanet_arch.png
+       :align: center
+       :alt: STAnet Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -112,23 +119,23 @@ class STAnet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_spatial_filters: int = 10,
-        spatial_hidden_size: int = 8,
-        n_filters: int = 5,
-        kernel_length: int = 5,
-        pool_length: int = 4,
-        attention_size: int = 50,
-        drop_prob: float = 0.5,
+        n_spatial_filters: PositiveInt = 10,
+        spatial_hidden_size: PositiveInt = 8,
+        n_filters: PositiveInt = 5,
+        kernel_length: PositiveInt = 5,
+        pool_length: PositiveInt = 4,
+        attention_size: PositiveInt = 50,
+        drop_prob: Fraction = 0.5,
         activation: type[nn.Module] = nn.ELU,
-        batch_norm_eps: float = 0.001,
-        batch_norm_momentum: float = 0.01,
+        batch_norm_eps: PositiveFloat = 0.001,
+        batch_norm_momentum: Probability = 0.01,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -139,35 +146,14 @@ class STAnet(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("n_spatial_filters", n_spatial_filters),
-            ("spatial_hidden_size", spatial_hidden_size),
-            ("n_filters", n_filters),
-            ("kernel_length", kernel_length),
-            ("pool_length", pool_length),
-            ("attention_size", attention_size),
-        ):
-            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
         self._min_n_times = pool_length
         self._check_declared_n_times()
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
             )
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not 0 <= batch_norm_momentum <= 1:
-            raise ValueError(
-                f"batch_norm_momentum must be in [0, 1], got {batch_norm_momentum}."
-            )
-        if not math.isfinite(batch_norm_eps) or batch_norm_eps <= 0:
-            raise ValueError(
-                f"batch_norm_eps must be finite and positive, got {batch_norm_eps}."
-            )
+        if not math.isfinite(batch_norm_eps):
+            raise ValueError(f"batch_norm_eps must be finite, got {batch_norm_eps}.")
 
         self.norm = nn.BatchNorm1d(
             self.n_chans, eps=batch_norm_eps, momentum=batch_norm_momentum
