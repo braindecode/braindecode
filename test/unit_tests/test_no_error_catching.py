@@ -18,17 +18,28 @@ _ALLOWED_EXCEPT = {
     # Same for the card download: a network failure warns, the weights still load.
     ("braindecode/models/base.py", "OSError"),
     ("braindecode/models/base.py", "NotImplementedError"),  # removed by Task 9
-    # pydantic reports range violations by raising ValidationError.
-    ("braindecode/models/util.py", "pydantic.ValidationError"),
-    # A user's subclass may import annotations only under TYPE_CHECKING.
-    ("braindecode/models/util.py", "(NameError, AttributeError)"),
+    # Numerical fallback for singular covariance matrices in SensorsRotation.
+    ("braindecode/augmentation/functional.py", "torch.linalg.LinAlgError"),
+    # Optional eegprep dependency and I/O / JSON parsing in preprocessing.
+    ("braindecode/preprocessing/eegprep_preprocess.py", "ImportError"),
+    ("braindecode/preprocessing/preprocess.py", "RuntimeError"),
+    ("braindecode/preprocessing/preprocess.py", "(BufferError, ValueError, OSError)"),
+    ("braindecode/preprocessing/util.py", "(ValueError, json.JSONDecodeError)"),
 }
 
 
 def test_no_error_catching_outside_optional_imports():
     repo = Path(braindecode.__file__).parent.parent
     found = set()
-    for package in ("models", "modules", "functional"):
+    for package in (
+        "models",
+        "modules",
+        "functional",
+        "augmentation",
+        "preprocessing",
+        "samplers",
+        "training",
+    ):
         for path in (repo / "braindecode" / package).rglob("*.py"):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.ExceptHandler):
