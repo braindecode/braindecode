@@ -21,7 +21,7 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/SleepStagerChambon2018.jpg
+    .. figure:: ../_static/model/SleepStagerChambon2018.jpg
         :align: center
         :alt: SleepStagerChambon2018 Architecture
 
@@ -61,6 +61,8 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
            stage classification using multivariate and multimodal time series.
            IEEE Transactions on Neural Systems and Rehabilitation Engineering,
            26(4), 758-769.
+
+    .. versionadded:: 0.5
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight

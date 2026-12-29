@@ -25,7 +25,7 @@ class EEGSym(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
-    .. figure:: ../../docs/_static/model/eegsym.png
+    .. figure:: ../_static/model/eegsym.png
         :align: center
         :alt: EEGSym Architecture
 
@@ -166,6 +166,8 @@ class EEGSym(EEGModuleMixin, nn.Module):
        Vaquerizo-Villar, F., & Hornero, R. (2020). EEG-Inception: A novel deep
        convolutional neural network for assistive ERP-based brain-computer interfaces.
        IEEE Transactions on Neural Systems and Rehabilitation Engineering, 28, 2773-2782.
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = (

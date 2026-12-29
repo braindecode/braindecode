@@ -201,6 +201,8 @@ class BENDR(EEGModuleMixin, nn.Module):
        International Conference on Learning Representations.
        Retrieved from https://openreview.net/forum?id=SylO2yStDr
 
+    .. versionadded:: 1.2
+
     Parameters
     ----------
     encoder_h : int, default=512

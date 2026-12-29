@@ -31,7 +31,7 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/tccnet.png
+    .. figure:: ../_static/model/tccnet.png
        :align: center
        :alt: TCCNet architecture
 
@@ -246,7 +246,6 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Swap the classifier for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
         old = self.final_layer
         self.final_layer = nn.Linear(old.in_features, n_outputs).to(
             device=old.weight.device, dtype=old.weight.dtype

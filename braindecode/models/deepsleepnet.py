@@ -171,6 +171,8 @@ class DeepSleepNet(EEGModuleMixin, nn.Module):
        DeepSleepNet: A model for automatic sleep stage scoring based
        on raw single-channel EEG. IEEE Transactions on Neural Systems
        and Rehabilitation Engineering, 25(11), 1998-2008.
+
+    .. versionadded:: 0.8
     """
 
     _time_axis = "fixed"  # fixed: bilstm.weight_ih_l0

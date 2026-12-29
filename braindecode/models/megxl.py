@@ -18,7 +18,7 @@ from einops.layers.torch import Rearrange
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 
 from braindecode.functional import check_n_chans
-from braindecode.models.base import EEGModuleMixin
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
 from braindecode.models.util import (
     Probability,
     check_divisible,
@@ -28,6 +28,7 @@ from braindecode.models.util import (
 from braindecode.modules import SEANetEncoder, SpatialTemporalBlock
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     r"""MEG-XL from Jayalath and Parker Jones (2026) [megxl]_.
 
@@ -135,7 +136,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     ----------
     latent_dim : int
         Transformer dimension.
-    num_layers : int
+    n_layers : int
         Number of criss-cross blocks.
     num_heads : int
         Attention heads (even: half temporal, half spatial).
@@ -175,6 +176,8 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     min_rms : float
         Floor of the per-channel RMS that the tokenizer divides by (1e-8), so that
         a flat channel is not divided by zero.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -198,7 +201,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         *,
         # model-specific parameters
         latent_dim: PositiveInt = 512,
-        num_layers: NonNegativeInt = 8,
+        n_layers: NonNegativeInt = 8,
         num_heads: Annotated[int, Field(gt=0, multiple_of=2)] = 8,
         drop_prob: Probability = 0.1,
         n_rope_positions: PositiveInt = 625,
@@ -215,6 +218,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         codebook_size: PositiveInt = 256,
         codebook_dim: PositiveInt = 16,
         min_rms: NonNegativeFloat = 1e-8,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -272,7 +276,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         self.blocks = nn.ModuleList(
             [
                 SpatialTemporalBlock(latent_dim, num_heads, drop_prob, n_rope_positions)
-                for _ in range(num_layers)
+                for _ in range(n_layers)
             ]
         )
         self.flatten_sensor_batch = Rearrange(
@@ -283,7 +287,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head for ``n_outputs`` classes."""
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.n_chans * self.latent_dim, n_outputs)
 
     def tokenize(self, x: torch.Tensor) -> torch.Tensor:

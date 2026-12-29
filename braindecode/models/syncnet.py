@@ -18,7 +18,7 @@ class SyncNet(EEGModuleMixin, nn.Module):
 
     :bdg-warning:`Interpretability`
 
-    .. figure:: https://braindecode.org/dev/_static/model/SyncNet.png
+    .. figure:: ../_static/model/SyncNet.png
         :align: center
         :alt: SyncNet Architecture
 
@@ -80,6 +80,7 @@ class SyncNet(EEGModuleMixin, nn.Module):
        Grand Challenge at ICASSP 2025.
        https://github.com/SalvoCalcagno/eeg-music-challenge-icassp-2025-baselines
 
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.weight

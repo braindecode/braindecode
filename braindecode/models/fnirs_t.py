@@ -35,7 +35,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirst.png
+    .. figure:: ../_static/model/fnirst.png
        :align: center
        :alt: fNIRS-T and fNIRS-PreT architecture
 
@@ -275,7 +275,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
         self.dropout_patch = nn.Dropout(embed_drop_prob)
         # Transformer Encoder: ``depth`` pre-norm blocks of bias-free
         # multi-head self-attention and a feed-forward layer of width mlp_dim
-        self.transformer_patch = _TransformerEncoder(
+        self.transformer_patch = _make_transformer_encoder(
             embed_dim=embed_dim,
             depth=depth,
             num_heads=num_heads,
@@ -306,7 +306,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.dropout_channel = nn.Dropout(embed_drop_prob)
         # Transformer Encoder of the channel level, same layout as above
-        self.transformer_channel = _TransformerEncoder(
+        self.transformer_channel = _make_transformer_encoder(
             embed_dim=embed_dim,
             depth=depth,
             num_heads=num_heads,
@@ -334,10 +334,6 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
             self.pos_embedding_patch.normal_()
             self.cls_token_channel.normal_()
             self.pos_embedding_channel.normal_()
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
 
     def forward(
         self,
@@ -445,7 +441,7 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirst.png
+    .. figure:: ../_static/model/fnirst.png
        :align: center
        :alt: fNIRS-T and fNIRS-PreT architecture
 
@@ -601,61 +597,30 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
         )
 
 
-class _TransformerEncoder(nn.Sequential):
-    """Transformer Encoder of one level (the authors' ``Transformer``).
-
-    ``depth`` pre-norm blocks, each a multi-head self-attention with bias-free
-    query, key and value maps and a feed-forward layer, both with a residual
-    connection. Built only from the shared ``PreNormTransformerBlock``,
-    ``MultiHeadAttention`` and ``FeedForwardBlock``; the class groups them
-    under the authors' name for the two levels of the model.
-
-    Parameters
-    ----------
-    embed_dim : int
-        Size of the tokens.
-    depth : int
-        Number of blocks.
-    num_heads : int
-        Number of attention heads.
-    head_dim : int
-        Width of each attention head.
-    mlp_dim : int
-        Hidden width of the feed-forward layer.
-    drop_prob : float
-        Dropout probability inside the blocks.
-    activation : type[nn.Module]
-        Activation of the feed-forward layer.
-    """
-
-    def __init__(
-        self,
-        embed_dim: int,
-        depth: int,
-        num_heads: int,
-        head_dim: int,
-        mlp_dim: int,
-        drop_prob: float,
-        activation: type[nn.Module],
-    ) -> None:
-        super().__init__(
-            *[
-                PreNormTransformerBlock(
-                    embed_dim,
-                    # Self-attention: the tokens (channels or groups of
-                    # channels) attend to each other
-                    MultiHeadAttention(
-                        embed_dim, num_heads, head_dim=head_dim, qkv_bias=False
-                    ),
-                    # Feed-forward layer of hidden width mlp_dim
-                    FeedForwardBlock(
-                        embed_dim, 1, drop_prob, activation, hidden_features=mlp_dim
-                    ),
-                    drop_prob,
-                )
-                for _ in range(depth)
-            ]
-        )
+def _make_transformer_encoder(
+    embed_dim: int,
+    depth: int,
+    num_heads: int,
+    head_dim: int,
+    mlp_dim: int,
+    drop_prob: float,
+    activation: type[nn.Module],
+) -> nn.Sequential:
+    return nn.Sequential(
+        *[
+            PreNormTransformerBlock(
+                embed_dim,
+                MultiHeadAttention(
+                    embed_dim, num_heads, head_dim=head_dim, qkv_bias=False
+                ),
+                FeedForwardBlock(
+                    embed_dim, 1, drop_prob, activation, hidden_features=mlp_dim
+                ),
+                drop_prob,
+            )
+            for _ in range(depth)
+        ]
+    )
 
 
 class _PreprocessingModule(nn.Module):

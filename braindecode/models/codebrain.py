@@ -147,6 +147,8 @@ class CodeBrain(EEGModuleMixin, nn.Module):
     .. [codebrain] Yi Ding, Xuyang Chen, Yong Li, Rui Yan, Tao Wang, Le Wu (2025).
        CodeBrain: Scalable Code EEG Pre-Training for Unified Downstream BCI Tasks.
        https://arxiv.org/abs/2506.09110
+
+    .. versionadded:: 1.5
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
@@ -320,7 +322,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         n_outputs : int
             New number of outputs.
         """
-        self._set_n_outputs(n_outputs)
         # The hidden layers do not change, so the new layer keeps its input width
         self.final_layer[-1] = nn.Linear(self.final_layer[-1].in_features, n_outputs)
 

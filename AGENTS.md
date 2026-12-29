@@ -43,7 +43,7 @@ model (`<Model>` is the class name):
 
 ```
 pytest -rfEs test/unit_tests/models/ --select-models=<Model> -k "<Model> or completeness or summary_csv or categorization"
-pytest -rfEs test/unit_tests/models/test_model_contract.py --select-models=<Model> -k <Model>
+pytest -rfEs test/unit_tests/models/contracts/test_model_contract.py --select-models=<Model> -k <Model>
 pytest -rfEs test/unit_tests/models/test_pretrained_compat.py --select-models=<Model> -k "<Model> or covers_every or no_strategy"
 pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model>.py>
 ```
@@ -66,8 +66,22 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
   your PR, and its `reason` says why.
 - Two rule files take no model parameter, so no line above selects them, and the plan
   lists them only once you have committed. Before the first commit of a new model, run
-  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/test_model_rules.py`
+  `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/contracts/test_model_rules.py`
   and `python -m braindecode.models._summary --check`.
+- Before pushing any PR that moves/renames test files, adds `@pytest.mark.parametrize`,
+  or deletes a private `_Block` class in `braindecode/models/`:
+  1. Run `pytest --collect-only -q test/` (caught by `test_all_test_internal_imports_resolve`).
+  2. Never use unseeded `torch.randn`/`np.random` inside `@pytest.mark.parametrize`
+     without deterministic `ids=` (breaks `pytest-xdist` collection).
+  3. Run `pytest test/unit_tests/models/test_base.py -k v2` to verify v2.0 whole-model
+     pickle compatibility.
+- **No nested functions (`def` inside `def`).** Keep helper functions at module scope
+  or inline simple one-liners; never introduce nested helper functions inside functions
+  or methods.
+- **Replicate new models in their original setup and reference benchmark.** Every new
+  model PR must verify parity against the authors' original implementation/setup
+  (architecture, default hyperparameters, and forward/pretrained-weight outputs when
+  available) and include reference benchmark validation in the PR evidence.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
   and the path. `--select-models` and `BRAINDECODE_SELECT_MODELS` require exact class
   names (unknown names such as `LaBraM` for `Labram` fail with pytest exit code 4);
@@ -91,7 +105,7 @@ What the gates enforce:
 | `torch.export`, TorchScript and `torch.compile` pass, unless the model is on a skip list | `test_integration.py` |
 | A model that changes `embed_dim` alone still builds and runs | `test_integration.py::test_if_models_with_embedding_parameter` |
 | Runtime, serialization, training, device, host-sync, accelerator-gap, reset-head, `ch_mask` and fewer-channel contracts; every `mapping` value is a distinct `state_dict` key | `test_model_contract.py` |
-| Public model class before `_`-prefixed helpers; `del` of signal params after `super().__init__`; no `get_output_shape()` dummy forward in `__init__` | `test_model_rules.py` |
+| Public model class before `_`-prefixed helpers; `del` of signal params after `super().__init__`; no `get_output_shape()` dummy forward in `__init__`; canonical hyperparameter names (`embed_dim`, `n_heads`/`num_heads`, `n_layers`/`depth`, `patch_size`, `patch_stride`, `drop_prob`); `.. versionadded::` and (for 2.2+) `.. rubric:: Architecture Overview` | `test_model_rules.py` |
 | A model whose source mentions released weights has an entry in `COMPAT` or `EXCLUDED` | `test_pretrained_compat.py::test_compat_covers_every_pretrained_model` |
 
 Never add a skip or an exemption to make a test pass while the model could meet the
@@ -160,6 +174,11 @@ public model. That covers sizes, kernels, head widths, numbers of slots or posit
 norm epsilons, numerical floors, initialization ranges and standard deviations, chunk
 sizes and frequency ranges.
 
+- **Canonical names.** New models use `embed_dim` (not `emb_size`, `emb_dim`,
+  `embedding_dim`), `n_heads` or `num_heads` (not `nhead`, `att_num_heads`),
+  `n_layers` or `depth` (not `num_layers`, `e_layers`), `patch_size` and
+  `patch_stride` (not `patch_len`, `hop_length`), and `drop_prob` (not `dropout`).
+  Existing released models keep their parameter names for backwards compatibility.
 - **Defaults.** The default is the current value, so outputs and checkpoints do not
   change. Document it in the Parameters section with its default.
 - **Blocks.** Pass the value to every private block that uses it, as a constructor argument

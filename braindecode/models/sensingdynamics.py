@@ -39,7 +39,7 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
-    .. figure:: https://braindecode.org/dev/_static/model/sensingdynamics.png
+    .. figure:: ../_static/model/sensingdynamics.png
        :align: center
        :alt: SensingDynamics architecture with circular electrode padding
 
@@ -321,7 +321,6 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
 
     def reset_head(self, n_outputs: int) -> None:
         """Swap the output layer for a new output dimensionality."""
-        self._set_n_outputs(n_outputs)
         old = self.final_layer
         self.final_layer = nn.Linear(
             in_features=old.in_features, out_features=n_outputs

@@ -2016,7 +2016,7 @@ def default_biot_params():
     return {
         "embed_dim": 256,
         "num_heads": 8,
-        "num_layers": 4,
+        "n_layers": 4,
         "sfreq": 200,
         "hop_length": 50,
         "n_outputs": 2,
@@ -2031,6 +2031,7 @@ def test_initialization_default_parameters(default_biot_params):
 
     assert biot.embed_dim == 256
     assert biot.num_heads == 8
+    assert biot.n_layers == 4
     assert biot.num_layers == 4
 
 
@@ -2084,15 +2085,15 @@ def default_labram_params():
 def test_model_trainable_parameters_labram(default_labram_params):
     """Test the number of trainable parameters in Labram variants on meta."""
     variants = [
-        (dict(num_layers=12, num_heads=12), 12, 1, 5.7),
+        (dict(n_layers=12, num_heads=12), 12, 1, 5.7),
         (
-            dict(num_layers=24, num_heads=16, conv_out_channels=16, embed_dim=400),
+            dict(n_layers=24, num_heads=16, conv_out_channels=16, embed_dim=400),
             24,
             0,
             46,
         ),
         (
-            dict(num_layers=48, num_heads=16, conv_out_channels=32, embed_dim=800),
+            dict(n_layers=48, num_heads=16, conv_out_channels=32, embed_dim=800),
             48,
             0,
             369,
@@ -2134,7 +2135,7 @@ def test_labram_returns(default_labram_params, use_mean_pooling):
 
     """
     labram_base = Labram(
-        num_layers=12,
+        n_layers=12,
         num_heads=12,
         use_mean_pooling=use_mean_pooling,
         **default_labram_params,
@@ -2167,7 +2168,7 @@ def test_labram_returns(default_labram_params, use_mean_pooling):
 
 def test_labram_without_pos_embed(default_labram_params):
     labram_base_not_pos_emb = Labram(
-        num_layers=12, num_heads=12, use_abs_pos_emb=False, **default_labram_params
+        n_layers=12, num_heads=12, use_abs_pos_emb=False, **default_labram_params
     )
 
     X = torch.rand(
@@ -3916,7 +3917,7 @@ def test_medformer_more_than_5000_patches():
     # 5000-row patch position table held before.
     model = MEDFormer(
         n_chans=1, n_outputs=2, n_times=10000, patch_len_list=[2], embed_dim=8,
-        num_heads=1, num_layers=1, dim_feedforward=8,
+        num_heads=1, n_layers=1, dim_feedforward=8,
     ).eval()
     with torch.no_grad():
         assert model(torch.randn(1, 1, 10000)).shape == (1, 2)
@@ -3927,7 +3928,7 @@ def test_medformer_short_window_keeps_v2_patch_position_table():
     # fewer patches keeps that shape, so they still load with strict=True.
     model = MEDFormer(
         n_chans=1, n_outputs=2, n_times=16, patch_len_list=[2], embed_dim=8,
-        num_heads=1, num_layers=1, dim_feedforward=8,
+        num_heads=1, n_layers=1, dim_feedforward=8,
     )
     pe = model.state_dict()["enc_embedding.position_embedding.pe"]
     assert pe.shape == (1, 5000, 8)
@@ -5383,7 +5384,7 @@ def _small_seizure_transformer(n_times):
     from braindecode.models import SeizureTransformer
 
     return SeizureTransformer(
-        n_chans=4, n_outputs=2, n_times=n_times, num_layers=1, dim_feedforward=64
+        n_chans=4, n_outputs=2, n_times=n_times, n_layers=1, dim_feedforward=64
     ).eval()
 
 
@@ -5583,7 +5584,7 @@ def test_csbrain_forward_with_region_structure():
 def test_csbrain_features_skip_pretraining_proj_out():
     """Features and head see the encoder output, not the reconstruction layer."""
     model = CSBrain(
-        n_outputs=2, n_chans=3, n_times=400, n_layer=1, nhead=2, emb_dim=16
+        n_outputs=2, n_chans=3, n_times=400, n_layer=1, n_heads=2, embed_dim=16
     ).eval()
     x = torch.randn(2, 3, 400)
     with torch.no_grad():
@@ -6428,13 +6429,13 @@ def test_biot_hop_length_larger_than_sfreq():
     [
         (
             BIOT,
-            dict(n_chans=2, n_outputs=2, embed_dim=8, num_heads=2, num_layers=1),
+            dict(n_chans=2, n_outputs=2, embed_dim=8, num_heads=2, n_layers=1),
             dict(n_times=512, input_window_seconds=2.0),
             256,
         ),
         (
             BIOT,
-            dict(n_chans=2, n_outputs=2, embed_dim=8, num_heads=2, num_layers=1),
+            dict(n_chans=2, n_outputs=2, embed_dim=8, num_heads=2, n_layers=1),
             dict(n_times=400),
             200,
         ),
@@ -6638,7 +6639,7 @@ def test_megxl_meg_geometry_and_codes():
                 "loc": loc,
             }
         )
-    model = MEGXL(chs_info=chs, n_outputs=2, n_times=100, sfreq=50.0, num_layers=1)
+    model = MEGXL(chs_info=chs, n_outputs=2, n_times=100, sfreq=50.0, n_layers=1)
     model.eval()
     assert model.sensor_type.tolist() == [1, 0, 0]
     expected = torch.tensor([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
@@ -6653,7 +6654,7 @@ def _megxl(n_chans=3, n_times=25, **kwargs):
     from braindecode.models import MEGXL
 
     kw = dict(
-        latent_dim=32, num_layers=1, num_heads=4, fourier_pos_dim=16,
+        latent_dim=32, n_layers=1, num_heads=4, fourier_pos_dim=16,
         tokenizer_dim=16, n_filters=4, n_q=2, codebook_size=8, codebook_dim=4,
         drop_prob=0.0,
     )  # fmt: skip
@@ -6673,7 +6674,7 @@ def test_megxl_batched_geometry_gradients():
     """The geometry projections accumulate gradients over the flattened batch,
     as the reference does: bitwise the same output and gradients."""
     torch.manual_seed(0)
-    model = _megxl(n_chans=4, n_times=100, num_layers=0)
+    model = _megxl(n_chans=4, n_times=100, n_layers=0)
     x = torch.randn(2, 4, 100)
     # Reference: Fourier features of the (batch * n_chans, 3) coordinates, the
     # batch axis restored before each Linear, the time axis added after it.
@@ -6701,7 +6702,7 @@ def test_megxl_batched_geometry_gradients():
 
 
 def test_megxl_runs_in_half_precision():
-    model = _megxl(n_chans=2, num_layers=0).half()
+    model = _megxl(n_chans=2, n_layers=0).half()
     x = torch.randn(2, 2, 25, dtype=torch.float16)
     with torch.no_grad():
         latents = model.encode_codes(model.tokenize(x))
@@ -6729,7 +6730,7 @@ def test_megxl_masked_codes_before_context():
     changed[mask] = (changed[mask] + 1) % 8  # other code values under the mask
     assert torch.equal(masked, model.encode_codes(changed, mask, value))
     assert not torch.equal(masked, clean)
-    flat = _megxl(num_layers=0)  # encode_codes gives the tokens before attention
+    flat = _megxl(n_layers=0)  # encode_codes gives the tokens before attention
     flat_codes = flat.tokenize(x)
     hidden = flat.encode_codes(flat_codes, mask, value)
     assert torch.equal(hidden[~mask], flat.encode_codes(flat_codes)[~mask])
@@ -6744,7 +6745,7 @@ def test_megxl_masked_codes_before_context():
 @pytest.mark.parametrize("n_times", [11, 12, 13, 2])
 def test_megxl_mask_token_hops(n_times):
     """Equal-length windows include the native partial final boundary token."""
-    model = _megxl(n_chans=2, n_times=n_times, num_layers=0)
+    model = _megxl(n_chans=2, n_times=n_times, n_layers=0)
     x = torch.randn(1, 2, n_times)
     codes = model.tokenize(x)
     assert codes.shape == (1, 2, (n_times + 11) // 12, 2)
@@ -7614,7 +7615,7 @@ def test_tccnet_pre_padding_matches_unpadded_input(classification_head):
 
 def test_cbramod_features_skip_pretraining_proj_out():
     """Features and head see the encoder output, not the reconstruction layer."""
-    model = CBraMod(n_outputs=2, n_chans=3, n_times=400, n_layer=1, nhead=2).eval()
+    model = CBraMod(n_outputs=2, n_chans=3, n_times=400, n_layer=1, n_heads=2).eval()
     x = torch.randn(2, 3, 400)
     with torch.no_grad():
         model.proj_out[0].weight.fill_(7.0)  # would dominate the features if applied
@@ -7625,7 +7626,7 @@ def test_cbramod_features_skip_pretraining_proj_out():
 
 
 @pytest.mark.parametrize(
-    "model_class, kwargs", [(CBraMod, {"nhead": 2}), (CSBrain, {"dim_feedforward": 64})]
+    "model_class, kwargs", [(CBraMod, {"n_heads": 2}), (CSBrain, {"dim_feedforward": 64})]
 )
 @pytest.mark.parametrize("encoder_only", [False, True])
 def test_only_the_flattened_head_is_tied_to_the_channel_count(
@@ -7670,7 +7671,7 @@ def test_pbt_patches_stay_inside_their_channel(n_times):
         d_input=d_input,
         embed_dim=8,
         num_heads=2,
-        num_layers=1,
+        n_layers=1,
     )
     x = torch.arange(n_chans * (n_times + 5.0)).reshape(1, n_chans, -1)
     starts = range(0, n_times - d_input + 1, d_input)
@@ -7696,7 +7697,7 @@ def test_pbt_fixed_cls_token_follows_dtype_and_device_without_saving_state():
         d_input=4,
         embed_dim=8,
         num_heads=2,
-        num_layers=1,
+        n_layers=1,
         learnable_cls=False,
     ).double()
     assert "cls_token" not in model.state_dict()

@@ -44,6 +44,8 @@ class BDTCN(EEGModuleMixin, nn.Module):
     .. [gemein2020] Gemein, L. A., Schirrmeister, R. T., Chrabąszcz, P., Wilson, D.,
        Boedecker, J., Schulze-Bonhage, A., ... & Ball, T. (2020). Machine-learning-based
        diagnostics of EEG pathology. NeuroImage, 220, 117021.
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"
@@ -111,7 +113,6 @@ class BDTCN(EEGModuleMixin, nn.Module):
         return x
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         head = self.base_tcn.final_layer
         head.fc = nn.Linear(head.fc.in_features, n_outputs)
 

@@ -34,7 +34,7 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirs4d.png
+    .. figure:: ../_static/model/fnirs4d.png
        :align: center
        :alt: fNIRS4D architecture
 
@@ -332,10 +332,6 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
             in_features=2 * self.n_chans,
             out_features=self.n_outputs,
         )
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(

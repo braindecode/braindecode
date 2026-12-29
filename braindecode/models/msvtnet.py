@@ -9,10 +9,15 @@ import torch.nn.functional as F
 from einops.layers.torch import Rearrange
 from pydantic import PositiveFloat, PositiveInt
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
 from braindecode.models.util import Probability, Sizes, check_same_length
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 @deprecated_init_flags(
     return_features=("logits", "branch_logits"),
 )
@@ -51,13 +56,15 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         Ratio to compute feedforward dimension in the transformer, by default 1.
     att_drop_prob : float, optional
         Dropout probability for the transformer, by default 0.5.
-    num_layers : int, optional
+    n_layers : int, optional
         Number of transformer encoder layers, by default 2.
     activation : Type[nn.Module], optional
         Activation function class to use, by default nn.ELU.
     return_features : bool, optional
         Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
         Whether to return predictions from branch classifiers, by default False.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -72,6 +79,8 @@ class MSVTNet(EEGModuleMixin, nn.Module):
     .. [msvt2024code] Liu, K., et al. (2024). MSVTNet: Multi-Scale Vision
        Transformer Neural Network for EEG-Based Motor Imagery Decoding.
        Source Code: https://github.com/SheepTAO/MSVTNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: transformer.pos_embedding.pe is sized by n_times
@@ -97,9 +106,11 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         num_heads: PositiveInt = 8,
         ffn_expansion_factor: PositiveFloat = 1,
         att_drop_prob: Probability = 0.5,
-        num_layers: PositiveInt = 2,
+        n_layers: PositiveInt = 2,
         activation: Type[nn.Module] = nn.ELU,
         return_features: bool = False,
+        *,
+        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -156,7 +167,7 @@ class MSVTNet(EEGModuleMixin, nn.Module):
             num_heads,
             ffn_expansion_factor,
             att_drop_prob,
-            num_layers,
+            n_layers,
         )
 
         # The transformer returns its class token
@@ -164,9 +175,8 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         self.flatten_layer = nn.Flatten()
         self.final_layer = nn.Linear(linear_in, self.n_outputs)
 
-    def _head_swap_refusal(self) -> str | None:
-        # branch_head is also sized by n_outputs, outside final_layer.
-        return "its branch heads are sized by n_outputs"
+    # branch_head is also sized by n_outputs, outside final_layer.
+    _head_swap_refusal_reason = "its branch heads are sized by n_outputs"
 
     def forward(
         self, x: torch.Tensor, return_features: bool = False

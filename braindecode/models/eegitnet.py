@@ -24,7 +24,7 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegitnet.jpg
+    .. figure:: ../_static/model/eegitnet.jpg
         :align: center
         :alt: EEG-ITNet Architecture
 
@@ -78,6 +78,8 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
         An Explainable Inception Temporal Convolutional Network for motor
         imagery classification," in IEEE Access,
         doi: 10.1109/ACCESS.2022.3161489.
+
+    .. versionadded:: 0.7
     """
 
     _time_axis = "fixed"  # fixed: final_layer.parametrizations.weight.original

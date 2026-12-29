@@ -41,7 +41,7 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/mtrenirs.png
+    .. figure:: ../_static/model/mtrenirs.png
        :align: center
        :alt: MtReNIRS preprocessing, montage harmonization, token embedding and pretraining
 
@@ -543,7 +543,6 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head with a new one of ``n_outputs``."""
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.feature_dim, n_outputs)
 
     def forward(

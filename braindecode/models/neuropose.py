@@ -39,7 +39,7 @@ class NeuroPose(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/neuropose.png
+    .. figure:: ../_static/model/neuropose.png
        :align: center
        :alt: NeuroPose encoder / ResNet / decoder architecture
 
@@ -342,7 +342,6 @@ class NeuroPose(EEGModuleMixin, nn.Module):
 
     def reset_head(self, n_outputs: int) -> None:
         """Swap the output layer for a new output dimensionality."""
-        self._set_n_outputs(n_outputs)
         old = self.final_layer
         self.final_layer = nn.Linear(
             in_features=old.in_features, out_features=n_outputs

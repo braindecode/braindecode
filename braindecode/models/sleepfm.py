@@ -26,11 +26,13 @@ from braindecode.models.base import (
     EEGModuleMixin,
     _warn_deprecated_argument,
     deprecated_forward_kwargs,
+    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability, warn_if_sfreq_differs
 from braindecode.modules import PatchTokenizer
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     r"""Sleep foundation model for multimodal polysomnography [sleepfm2026]_.
 
@@ -68,7 +70,7 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         Token and Transformer embedding dimension.
     num_heads : int, default=8
         Heads of the temporal Transformer.
-    num_layers : int, default=6
+    n_layers : int, default=6
         Layers of the temporal Transformer.
     pooling_heads : int, default=8
         Heads of the channel and temporal attention pooling.
@@ -84,6 +86,8 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         The reference implementation crops (``"crop"``); both give the same
         output when ``n_times`` is a multiple of ``patch_size``. The
         ``max_seq_length`` check counts the padded patch.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -140,7 +144,7 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         patch_size: Annotated[int, Field(gt=0, multiple_of=64)] = 640,
         embed_dim: PositiveInt = 128,
         num_heads: PositiveInt = 8,
-        num_layers: PositiveInt = 6,
+        n_layers: PositiveInt = 6,
         pooling_heads: PositiveInt = 8,
         drop_prob: Probability = 0.3,
         max_seq_length: PositiveInt = 128,
@@ -148,6 +152,8 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
         on_non_divisible: str = "pad",
+        *,
+        num_layers: PositiveInt | None = None,
     ) -> None:
         if channel_strategy != "native" or channel_strategy_kwargs:
             raise ValueError(
@@ -184,7 +190,7 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             self,
             embed_dim,
             num_heads,
-            num_layers,
+            n_layers,
             pooling_heads,
             drop_prob,
             max_seq_length,
@@ -298,12 +304,6 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             }
             return out
         return self.final_layer(pooled)
-
-    def reset_head(self, n_outputs: int) -> Self:
-        """Replace the trial-level output layer."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        return self
 
 
 class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
@@ -679,12 +679,6 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             }
             return out
         return self.final_layer(features).transpose(1, 2)  # (batch, cls, patch)
-
-    def reset_head(self, n_outputs: int) -> Self:
-        """Replace the patch-wise output layer."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        return self
 
 
 class _SleepFMTokenizer(nn.Module):

@@ -317,11 +317,6 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         constructor draws the token as it builds it."""
         nn.init.normal_(self.shared_subject_token)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head; the encoder is kept."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-
     def forward(
         self,
         x: Tensor,

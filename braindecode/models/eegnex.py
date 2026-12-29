@@ -21,7 +21,7 @@ class EEGNeX(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegnex.jpg
+    .. figure:: ../_static/model/eegnex.jpg
         :align: center
         :alt: EEGNeX Architecture
         :width: 620px

@@ -351,7 +351,6 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
         return self.final_layer(x)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
         _init_weights(self.final_layer)
 

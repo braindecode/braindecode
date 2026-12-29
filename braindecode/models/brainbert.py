@@ -273,12 +273,6 @@ class BrainBERT(EEGModuleMixin, nn.Module, license="unknown"):
             else self.spectrogram.min_n_times(self.min_frames)
         )
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the classification head for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        head = nn.Linear(self.final_layer.in_features, n_outputs)
-        self.final_layer = head.to(self.final_layer.weight)
-
     def forward(
         self,
         x: torch.Tensor,

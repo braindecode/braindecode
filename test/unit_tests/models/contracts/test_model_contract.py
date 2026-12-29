@@ -38,7 +38,7 @@ from braindecode.models import (
     EEGNeX,
     GCNsNet,
 )
-from braindecode.models.base import HAS_HF_HUB
+from braindecode.models.base import HAS_HF_HUB, _can_reset_head
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import (
     _summary_table,
@@ -814,7 +814,7 @@ def test_reset_head_on_every_model(model_name, required_params, signal_params):
         pytest.skip("tokenizer")
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
-    if not model._can_reset_head():
+    if not _can_reset_head(model):
         keys = {k: v.shape for k, v in model.state_dict().items()}
         with pytest.raises(NotImplementedError, match="needs its own reset_head"):
             model.reset_head(3)
@@ -848,7 +848,7 @@ def test_headless_build_and_reset_head(model_name, required_params, signal_param
         return
     with pytest.raises(ValueError, match="headless"):
         model(x)
-    if not model._can_reset_head():
+    if not _can_reset_head(model):
         with pytest.raises(NotImplementedError, match="needs its own reset_head"):
             model.reset_head(4)
         with pytest.raises(ValueError, match="headless"):

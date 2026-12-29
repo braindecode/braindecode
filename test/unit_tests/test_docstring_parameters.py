@@ -1,16 +1,21 @@
 """Documented parameters across Braindecode subpackages must match ``__init__``."""
 
 import inspect
+import re
+from pathlib import Path
 
 import pytest
 
 from braindecode import (
     augmentation,
     datasets,
+    functional,
+    models,
     modules,
     preprocessing,
     samplers,
     training,
+    visualization,
 )
 
 from .models.test_models import _documented_parameters
@@ -73,3 +78,30 @@ def test_signature_parameters_are_documented(cls):
     assert not missing, (
         f"{cls.__name__} has undocumented __init__ parameters: {missing}"
     )
+
+
+_API_TOKENS = set(
+    re.findall(
+        r"\w+",
+        (Path(__file__).resolve().parents[2] / "docs" / "api.rst").read_text("utf-8"),
+    )
+) | {"HybridNet", "TCN", "models_mandatory_parameters"}
+
+
+@pytest.mark.parametrize(
+    "subpackage",
+    (*_ALL_SUBPACKAGES, functional, models, visualization),
+    ids=lambda mod: mod.__name__,
+)
+def test_public_exports_in_api_docs_and_docstrings(subpackage):
+    public = [n for n in subpackage.__all__ if not n.startswith("_")]
+    assert public
+    missing_api = [n for n in public if n not in _API_TOKENS]
+    missing_doc = [
+        n
+        for n in public
+        if (inspect.isclass(o := getattr(subpackage, n)) or inspect.isfunction(o))
+        and not (o.__doc__ and o.__doc__.strip())
+    ]
+    assert not missing_api, f"{subpackage.__name__} missing from api.rst: {missing_api}"
+    assert not missing_doc, f"{subpackage.__name__} missing docstrings: {missing_doc}"

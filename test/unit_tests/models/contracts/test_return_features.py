@@ -14,7 +14,7 @@ from braindecode.models import (
     EEGDINO,
     Labram,
 )
-from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
+from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin, _can_reset_head
 from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 from braindecode.models.util import (
     models_dict,
@@ -274,7 +274,7 @@ def test_default_reset_head_refuses_heads_it_cannot_swap(name):
     state = {k: v.clone() for k, v in model.state_dict().items()}
     with pytest.raises(NotImplementedError, match=f"{name} needs its own reset_head"):
         model.reset_head(model.n_outputs + 3)
-    assert not model._can_reset_head()
+    assert not _can_reset_head(model)
     torch.testing.assert_close(model.state_dict(), state)
 
 
@@ -320,7 +320,7 @@ def test_reset_head_on_feature_extractor_reloads_as_classifier(name, kwargs, tmp
 @pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize("via_pretrained", [False, True])
 def test_labram_reset_to_zero_reloads_as_identity(tmp_path, via_pretrained):
-    model = Labram(n_chans=2, n_times=200, n_outputs=2, num_layers=1, num_heads=10)
+    model = Labram(n_chans=2, n_times=200, n_outputs=2, n_layers=1, num_heads=10)
     if via_pretrained:
         model.save_pretrained(tmp_path / "positive")
         model = Labram.from_pretrained(tmp_path / "positive", n_outputs=0)

@@ -37,7 +37,7 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. figure:: https://braindecode.org/dev/_static/model/tcformer.png
+    .. figure:: ../_static/model/tcformer.png
         :align: center
         :alt: TCFormer Architecture
 
@@ -310,7 +310,6 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
         return self.final_layer(last_step)  # (batch, n_outputs)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         head = self.final_layer
         self.final_layer = _ClassificationHead(
             head.conv.in_channels, head.n_groups, n_outputs, self.classifier_max_norm

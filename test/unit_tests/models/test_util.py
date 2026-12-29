@@ -143,6 +143,11 @@ def test_models_dict():
     assert set(all_models) == set(models_dict.items())
 
 
+@pytest.mark.parametrize("name", [None, 3])
+def test_resolve_channel_indices_non_string_name(name):
+    assert resolve_channel_indices([{"ch_name": name}], ["Cz"]) is None
+
+
 @pytest.mark.parametrize("metric", ["cosine", "euclidean", "manhattan"])
 def test_resolve_channel_indices_transformed_head_geometry(metric):
     """Independent MNE head coordinates expose native/head reference mismatches."""

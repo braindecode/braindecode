@@ -14,6 +14,7 @@ from typing import Any, Self
 
 import numpy as np
 import pandas as pd
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 
 from . import DistributedRecordingSampler, RecordingSampler
 
@@ -56,10 +57,10 @@ class RelativePositioningSampler(RecordingSampler):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        tau_pos: int,
-        tau_neg: int,
-        n_examples: int,
-        tau_max: float | None = None,
+        tau_pos: PositiveFloat,
+        tau_neg: NonNegativeFloat,
+        n_examples: PositiveInt,
+        tau_max: PositiveFloat | None = None,
         same_rec_neg: bool = True,
         random_state: int | np.random.RandomState | None = None,
     ) -> None:
@@ -182,10 +183,10 @@ class DistributedRelativePositioningSampler(DistributedRecordingSampler):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        tau_pos: int,
-        tau_neg: int,
-        n_examples: int,
-        tau_max: float | None = None,
+        tau_pos: PositiveFloat,
+        tau_neg: NonNegativeFloat,
+        n_examples: NonNegativeInt,
+        tau_max: PositiveFloat | None = None,
         same_rec_neg: bool = True,
         random_state: int | np.random.RandomState | None = None,
         **kwargs: Any,

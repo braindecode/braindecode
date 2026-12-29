@@ -71,6 +71,8 @@ class EEGInceptionMI(EEGModuleMixin, nn.Module):
         EEG-inception: an accurate and robust end-to-end neural network
         for EEG-based motor imagery classification.
         Journal of Neural Engineering, 18(4), 046014.
+
+    .. versionadded:: 0.8
     """
 
     _time_axis = "free"
