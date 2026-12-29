@@ -4,12 +4,19 @@
 
 from __future__ import annotations
 
-import math
-from collections.abc import Sequence
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import (
+    Fraction,
+    Probability,
+    Sizes,
+    check_bounds,
+    check_same_length,
+)
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import MLP
 
@@ -19,13 +26,18 @@ class MyoCrossUser(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     The LibEMG classifier [myolibemg]_ combines a short-window convolutional
     encoder with a three-layer GRU [myodiscrete]_. Supply one segmented,
     fixed-duration sEMG template per example. The network returns logits
     from randomly initialized weights. Gesture detection and calibration
     are outside the model.
+
+    .. figure:: ../_static/model/myocrossuser_arch.png
+       :align: center
+       :alt: MyoCrossUser Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -111,25 +123,25 @@ class MyoCrossUser(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        window_size: int = 10,
-        window_increment: int = 5,
-        conv_out_channels: Sequence[int] = (16, 32, 64),
-        conv_kernel_sizes: Sequence[int] = (3, 3, 3),
-        pool_size: int = 2,
-        temporal_hidden_size: int = 128,
-        temporal_layers: int = 3,
-        mlp_layers: Sequence[int] = (128, 64, 32),
-        activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.2,
-        batch_norm_eps: float = 1e-5,
-        batch_norm_momentum: float = 0.1,
+        window_size: PositiveInt = 10,
+        window_increment: PositiveInt = 5,
+        conv_out_channels: Sizes = (16, 32, 64),
+        conv_kernel_sizes: Sizes = (3, 3, 3),
+        pool_size: PositiveInt = 2,
+        temporal_hidden_size: PositiveInt = 128,
+        temporal_layers: PositiveInt = 3,
+        mlp_layers: tuple[PositiveInt, PositiveInt, PositiveInt] = (128, 64, 32),
+        activation: Annotated[type[nn.Module], Field()] = nn.ReLU,
+        drop_prob: Fraction = 0.2,
+        batch_norm_eps: PositiveFloat = 1e-5,
+        batch_norm_momentum: Probability = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -140,51 +152,13 @@ class MyoCrossUser(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if not conv_out_channels or len(conv_out_channels) != len(conv_kernel_sizes):
-            raise ValueError(
-                f"conv_out_channels={conv_out_channels} and conv_kernel_sizes={conv_kernel_sizes} must have the same nonzero length."
-            )
-        if len(mlp_layers) != 3:
-            raise ValueError(f"mlp_layers must give three widths, got {mlp_layers}.")
-        for name, values in (
-            ("n_chans", (self.n_chans,)),
-            ("n_outputs", (self.n_outputs,)),
-            ("window_size", (window_size,)),
-            ("window_increment", (window_increment,)),
-            ("pool_size", (pool_size,)),
-            ("temporal_hidden_size", (temporal_hidden_size,)),
-            ("temporal_layers", (temporal_layers,)),
-            ("conv_out_channels", conv_out_channels),
-            ("conv_kernel_sizes", conv_kernel_sizes),
-            ("mlp_layers", mlp_layers),
-        ):
-            if any(
-                not isinstance(v, int) or isinstance(v, bool) or v < 1 for v in values
-            ):
-                raise ValueError(f"{name} requires positive integers, got {values}.")
+        check_same_length(
+            conv_out_channels=conv_out_channels,
+            conv_kernel_sizes=conv_kernel_sizes,
+        )
         stride = pool_size ** len(conv_out_channels)
-        if window_size < stride:
-            raise ValueError(
-                f"window_size must be at least {stride}, got {window_size}."
-            )
-        if self.n_times < window_size:
-            raise ValueError(
-                f"n_times must be at least {window_size}, got {self.n_times}."
-            )
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not math.isfinite(batch_norm_eps) or batch_norm_eps <= 0:
-            raise ValueError(
-                f"batch_norm_eps must be finite and positive, got {batch_norm_eps}."
-            )
-        if not 0 <= batch_norm_momentum <= 1:
-            raise ValueError(
-                f"batch_norm_momentum must be in [0, 1], got {batch_norm_momentum}."
-            )
-        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
-            raise ValueError(
-                f"activation must be an nn.Module class, got {activation!r}."
-            )
+        check_bounds(pool_stride=stride, window_size=window_size)
+        check_bounds(window_size=window_size, n_times=self.n_times)
 
         self.window_size = window_size
         self.window_increment = window_increment

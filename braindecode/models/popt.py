@@ -15,15 +15,16 @@ from __future__ import annotations
 import warnings
 from collections import OrderedDict
 from collections.abc import Mapping
-from typing import Any
+from typing import Annotated, Any, Literal
 
 import numpy as np
 import torch
 import torch.nn as nn
+from pydantic import Field, PositiveInt
 
 from braindecode.functional import check_ch_mask, sinusoidal_positional_encoding
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import extract_channel_locations_from_chs_info
+from braindecode.models.util import Probability, extract_channel_locations_from_chs_info
 
 
 class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
@@ -157,15 +158,16 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         # model-specific parameters
         *,
-        hidden_dim: int = 512,
-        ffn_dim: int = 2048,
-        n_layers: int = 6,
-        n_heads: int = 8,
-        max_len: int = 5000,
-        coord_units: str = "m",
+        # one even quarter per X/Y/Z axis and sequence id
+        hidden_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 512,
+        ffn_dim: PositiveInt = 2048,
+        n_layers: PositiveInt = 6,
+        n_heads: PositiveInt = 8,
+        max_len: PositiveInt = 5000,
+        coord_units: Literal["m", "raw"] = "m",
         shift_coords: bool = False,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -180,8 +182,6 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if coord_units not in ("m", "raw"):
-            raise ValueError(f"coord_units must be 'm' or 'raw', got {coord_units!r}.")
 
         self.input_dim = self.n_times
         self.hidden_dim = hidden_dim
@@ -267,7 +267,6 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
     def reset_head(self, n_outputs: int) -> None:
         """Swap the classification head for a new number of outputs."""
         old = self.final_layer.weight
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.hidden_dim, n_outputs).to(
             device=old.device, dtype=old.dtype
         )
@@ -377,12 +376,6 @@ class _PopTSpatialPositionalEncoding(nn.Module):
 
     def __init__(self, hidden_dim: int, max_len: int = 5000):
         super().__init__()
-        if hidden_dim % 8 != 0:
-            raise ValueError(
-                f"hidden_dim ({hidden_dim}) must be divisible by 8 for the "
-                "spatial positional encoding (one even-sized quarter per X/Y/Z "
-                "axis and the sequence id)."
-            )
         pe_dim = hidden_dim // 4
         pe = sinusoidal_positional_encoding(max_len, pe_dim)
         self.register_buffer("pe", pe.unsqueeze(0), persistent=False)
