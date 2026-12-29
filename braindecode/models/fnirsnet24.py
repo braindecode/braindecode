@@ -4,12 +4,13 @@
 
 from __future__ import annotations
 
-import math
-from numbers import Integral
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, check_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 from braindecode.modules import (
@@ -19,13 +20,15 @@ from braindecode.modules import (
     Square,
 )
 
+_PosFloat = Annotated[PositiveFloat, Field(allow_inf_nan=False)]
+
 
 class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
     r"""FNIRSNet24 from Pandey et al. (2024) [pandey2024]_.
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify paired fNIRS responses using the two views in
     `fNIRSAtlas <https://github.com/kalomak/fNIRSAtlas/blob/1f347de3106ea995cdab997516cd790ed94bcb48/fnirsatlas/pipelines/dl/fnirsnet24.py>`_.
@@ -43,6 +46,11 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
         performs no unit conversion. At molar scale, all pooled powers can
         fall below ``log_eps``, yielding identical features and zero gradients
         through the encoder.
+
+    .. figure:: ../_static/model/fnirsnet24_arch.png
+       :align: center
+       :alt: FNIRSNet24 Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -130,31 +138,31 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        # Signal parameters
-        n_outputs: int | None = None,
+        # Braindecode parameters
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        # Model parameters
-        temporal_filters: int = 20,
-        spatial_filters: int = 60,
-        fusion_filters: int = 10,
-        temporal_kernel: int = 5,
-        fusion_kernel: int = 10,
-        pool_kernel: int = 25,
-        pool_stride: int = 8,
+        # Model-specific parameters
+        temporal_filters: PositiveInt = 20,
+        spatial_filters: PositiveInt = 60,
+        fusion_filters: PositiveInt = 10,
+        temporal_kernel: PositiveInt = 5,
+        fusion_kernel: PositiveInt = 10,
+        pool_kernel: PositiveInt = 25,
+        pool_stride: PositiveInt = 8,
         activation: type[nn.Module] = Square,
-        drop_prob: float = 0.3,
-        log_eps: float = 1e-6,
-        norm_eps: float = 1e-5,
-        spatial_eps: float = 1e-2,
-        fusion_eps: float = 1.93e-3,
-        max_norm: float = 2.0,
-        spatial_max_norm: float = 1.0,
-        head_max_norm: float = 0.5,
+        drop_prob: Fraction = 0.3,
+        log_eps: _PosFloat = 1e-6,
+        norm_eps: _PosFloat = 1e-5,
+        spatial_eps: _PosFloat = 1e-2,
+        fusion_eps: _PosFloat = 1.93e-3,
+        max_norm: _PosFloat = 2.0,
+        spatial_max_norm: _PosFloat = 1.0,
+        head_max_norm: _PosFloat = 0.5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -165,40 +173,11 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, size in (
-            ("n_outputs", self.n_outputs),
-            ("n_chans", self.n_chans),
-            ("temporal_filters", temporal_filters),
-            ("spatial_filters", spatial_filters),
-            ("fusion_filters", fusion_filters),
-            ("temporal_kernel", temporal_kernel),
-            ("fusion_kernel", fusion_kernel),
-            ("pool_kernel", pool_kernel),
-            ("pool_stride", pool_stride),
-        ):
-            if not isinstance(size, Integral) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
-        if self.n_chans % 2:
-            raise ValueError(
-                f"n_chans must be even for HbO/HbR pairs, got {self.n_chans}."
-            )
-        for name, value in (
-            ("log_eps", log_eps),
-            ("norm_eps", norm_eps),
-            ("spatial_eps", spatial_eps),
-            ("fusion_eps", fusion_eps),
-            ("max_norm", max_norm),
-            ("spatial_max_norm", spatial_max_norm),
-            ("head_max_norm", head_max_norm),
-        ):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value}.")
+        check_divisible(n_chans=self.n_chans, chromophores=2)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
             )
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
 
         # Valid convolution must leave at least one complete pooling window.
         self._min_n_times = temporal_kernel + pool_kernel - 1
@@ -277,7 +256,6 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the readout while retaining the per-class norm limit."""
-        self._set_n_outputs(n_outputs)
         self.final_layer = LinearWithConstraint(
             self.final_layer.in_features, n_outputs, max_norm=self.head_max_norm
         )

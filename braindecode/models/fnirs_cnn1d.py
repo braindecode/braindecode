@@ -10,9 +10,11 @@ from collections import OrderedDict
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 
 
 class FNIRSCNN1D(EEGModuleMixin, nn.Module):
@@ -145,13 +147,13 @@ class FNIRSCNN1D(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_filters_conv1: int = 64,
-        n_filters_conv2: int = 128,
-        kernel_size_conv1: int = 7,
-        kernel_size_conv2: int = 5,
-        pool_size: int = 2,
-        n_norm_groups: int = 8,
-        drop_prob: float = 0.5,
+        n_filters_conv1: PositiveInt = 64,
+        n_filters_conv2: PositiveInt = 128,
+        kernel_size_conv1: PositiveInt = 7,
+        kernel_size_conv2: PositiveInt = 5,
+        pool_size: PositiveInt = 2,
+        n_norm_groups: PositiveInt = 8,
+        drop_prob: Probability = 0.5,
         activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__(
@@ -279,9 +281,3 @@ class FNIRSCNN1D(EEGModuleMixin, nn.Module):
         # (batch, F2) -> (batch, n_outputs)
         x = self.final_layer(x)
         return x
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        # A new classifier over the same F2 features, with PyTorch's default
-        # initialization, as in the constructor
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
