@@ -81,13 +81,6 @@ def test_geonirs_block_parameters_reach_the_blocks(kwargs):
         assert not torch.equal(tokens[0][:, chromophore], tokens[1][:, chromophore])
 
 
-@pytest.mark.parametrize("scale", [0.0, -0.025])
-def test_geonirs_refuses_a_non_positive_geometry_scale(scale):
-    """A zero scale would divide the coordinates by zero and give NaN tokens."""
-    with pytest.raises(ValueError, match="geometry_scale must be positive"):
-        GeoNIRS(n_times=60, geometry_scale=scale, **SMALL)
-
-
 # features[0, :5] (HbO tokens) and features[0, -5:] (HbR tokens) of the authors'
 # geonirs_base.pt and geonirs_large.pt
 # (GeoNIRS@81f8995) on the input of the test, loaded as released

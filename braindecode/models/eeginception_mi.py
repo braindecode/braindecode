@@ -5,6 +5,7 @@
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import fft_conv1d, prefer_fft_conv
@@ -70,6 +71,8 @@ class EEGInceptionMI(EEGModuleMixin, nn.Module):
         EEG-inception: an accurate and robust end-to-end neural network
         for EEG-based motor imagery classification.
         Journal of Neural Engineering, 18(4), 046014.
+
+    .. versionadded:: 0.8
     """
 
     _time_axis = "free"
@@ -81,9 +84,9 @@ class EEGInceptionMI(EEGModuleMixin, nn.Module):
         n_outputs: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        n_convs: int = 5,
-        n_filters: int = 48,
-        kernel_unit_s: float = 0.1,
+        n_convs: PositiveInt = 5,
+        n_filters: PositiveInt = 48,
+        kernel_unit_s: PositiveFloat = 0.1,
         activation: type[nn.Module] = nn.ReLU,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,

@@ -1,35 +1,35 @@
-"""
-Functionality for skorch-based training.
-"""
+"""Functionality for skorch-based training."""
 
-from .losses import CroppedLoss, DanceLoss, TimeSeriesLoss, info_nce, mixup_criterion
-from .scoring import (
-    CroppedTimeSeriesEpochScoring,
-    CroppedTrialEpochScoring,
-    PostEpochTrainScoring,
-    TrialPredictionChunk,
-    f1_event,
-    iter_trial_prediction_chunks,
-    iter_trial_predictions,
-    predict_trials,
-    szcore_event_scores,
-    trial_preds_from_window_preds,
-)
+from typing import TYPE_CHECKING
 
-__all__ = [
-    "CroppedLoss",
-    "DanceLoss",
-    "mixup_criterion",
-    "info_nce",
-    "TimeSeriesLoss",
-    "CroppedTrialEpochScoring",
-    "PostEpochTrainScoring",
-    "CroppedTimeSeriesEpochScoring",
-    "trial_preds_from_window_preds",
-    "predict_trials",
-    "iter_trial_predictions",
-    "iter_trial_prediction_chunks",
-    "TrialPredictionChunk",
-    "f1_event",
-    "szcore_event_scores",
-]
+if TYPE_CHECKING:
+    from .losses import (
+        CroppedLoss,
+        DanceLoss,
+        TimeSeriesLoss,
+        info_nce,
+        mixup_criterion,
+    )
+    from .scoring import (
+        CroppedTimeSeriesEpochScoring,
+        CroppedTrialEpochScoring,
+        PostEpochTrainScoring,
+        TrialPredictionChunk,
+        f1_event,
+        iter_trial_prediction_chunks,
+        iter_trial_predictions,
+        predict_trials,
+        szcore_event_scores,
+        trial_preds_from_window_preds,
+    )
+else:
+    from braindecode._lazy import lazy_getattr, type_checking_imports
+
+    _LAZY = type_checking_imports(__name__, __spec__)
+    __all__ = list(_LAZY)
+
+    def __getattr__(name):
+        return lazy_getattr(__name__, name, _LAZY, globals())
+
+    def __dir__():
+        return sorted(set(globals()) | set(__all__))
