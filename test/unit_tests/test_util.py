@@ -17,8 +17,6 @@ from numpy.testing import assert_allclose, assert_array_equal
 from sklearn.utils import check_random_state
 
 from braindecode.util import (
-    _cov_and_var_to_corr,
-    _cov_to_corr,
     channel_type_of,
     corr,
     cov,
@@ -191,53 +189,17 @@ def test_np_to_th_single_number_conversion():
     assert tensor.item() == 42  # Check if the value is correct
 
 
-def test_cov_and_var_to_corr_zero_variance():
-    # Scenario with zero variance, expecting result to handle divide by zero
-    this_cov = np.array([[1, 0],
-                         [0, 1]])
-    var_a = np.array([0, 1])  # Zero variance in the first variable
-    var_b = np.array([1, 0])  # Zero variance in the second variable
-    calculated_corr = _cov_and_var_to_corr(this_cov, var_a, var_b)
-
-    # Expected correlation matrix
-    expected_corr = np.array([[np.inf, np.nan],
-                               [0, np.inf]])
-    assert_array_equal(calculated_corr, expected_corr)
-
-
-def test_cov_and_var_to_corr_single_element():
-    # Testing with single-element arrays
-    this_cov = np.array([[1]])
-    var_a = np.array([1])
-    var_b = np.array([1])
-    expected_corr = np.array([[1]])
-    calculated_corr = _cov_and_var_to_corr(this_cov, var_a, var_b)
-    assert_array_equal(calculated_corr, expected_corr)
-
-
-
-def test_cov_to_corr_unbiased():
-    # Create datasets a and b with known covariance and variance characteristics
-    a = np.array([[1, 2, 3, 4],
-                  [2, 3, 4, 5]])
-    b = np.array([[1, 3, 5, 7],
-                  [5, 6, 7, 8]])
-    # Covariance between the features of a and b
-    # Calculating covariance manually for known values
+def test_corr_unbiased():
+    a = np.array([[1, 2, 3, 4], [2, 3, 4, 5]])
+    b = np.array([[1, 3, 5, 7], [5, 6, 7, 8]])
     demeaned_a = a - np.mean(a, axis=1, keepdims=True)
     demeaned_b = b - np.mean(b, axis=1, keepdims=True)
     this_cov = np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
-
-    # Compute expected correlation using standard formulas for correlation
-    var_a = np.var(a, axis=1, ddof=1)
-    var_b = np.var(b, axis=1, ddof=1)
-    expected_divisor = np.outer(np.sqrt(var_a), np.sqrt(var_b))
+    expected_divisor = np.outer(
+        np.sqrt(np.var(a, axis=1, ddof=1)), np.sqrt(np.var(b, axis=1, ddof=1))
+    )
     expected_corr = this_cov / expected_divisor
-
-    # Compute correlation using the function
-    calculated_corr = _cov_to_corr(this_cov, a, b)
-
-    # Assert that the calculated correlation matches the expected correlation
+    calculated_corr = corr(a, b)
     assert_allclose(calculated_corr, expected_corr, rtol=1e-5)
 
 
@@ -306,12 +268,8 @@ def test_corr_correlation_computation():
     # Compute the known correlation
     known_corr = np.array([np.corrcoef(a[i], b[i]) for i in range(a.shape[0])])
 
-    # Extract the correlation computation from the corr function
-    computed_corr = _cov_to_corr(cov(a, b), a, b)
-
     # Assert that the computed correlation matches the known correlation
-    assert np.allclose(computed_corr, known_corr)
-    assert np.allclose(corr_result, computed_corr)
+    assert np.allclose(corr_result, known_corr)
 
 
 def test_get_balanced_batches_zero_batches():
