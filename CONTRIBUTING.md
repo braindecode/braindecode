@@ -327,25 +327,10 @@ from braindecode.models.base import EEGModuleMixin
 
 
 class MyNewModel(EEGModuleMixin, nn.Module):
-    r"""MyNewModel from Author et al (YEAR) [1]_.
+    '''
+    My new model.
 
-    :bdg-success:`Convolution`
-
-    .. versionadded:: 2.2
-
-    .. figure:: ../_static/model/my_new_model_arch.png
-       :align: center
-       :alt: MyNewModel Architecture
-
-    Short summary of the model and its source paper/implementation.
-
-    .. rubric:: Architecture Overview
-
-    .. code-block:: text
-
-        x (batch, n_chans, n_times)
-          -> encoder     (batch, emb_dim)
-          -> final_layer (batch, n_outputs)
+    Model described in [1]_.
 
     Parameters
     ----------
@@ -359,18 +344,17 @@ class MyNewModel(EEGModuleMixin, nn.Module):
        Title of the Article that Introduces this Architecture.
        Journal or Conference name, DATE.
        Online: URL/DOI OF THE PUBLICATION
-    """
+    '''
 
     def __init__(
-        self,
-        n_outputs=None,
-        n_chans=None,
-        chs_info=None,
-        n_times=None,
-        input_window_seconds=None,
-        sfreq=None,
-        *,
-        my_parameter: int = 10,  # ADD YOUR KEYWORD-ONLY PARAMETERS HERE
+            self,
+            n_outputs=None,
+            n_chans=None,
+            chs_info=None,
+            n_times=None,
+            input_window_seconds=None,
+            sfreq=None,
+            my_parameter=10,  # ADD YOUR PARAMETERS HERE
     ):
         super().__init__(
             n_outputs=n_outputs,
@@ -380,10 +364,9 @@ class MyNewModel(EEGModuleMixin, nn.Module):
             input_window_seconds=input_window_seconds,
             sfreq=sfreq,
         )
-        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.my_parameter = my_parameter
 
-        # DEFINE YOUR MODEL HERE (compute sizes with arithmetic, not dummy forwards)
+        # DEFINE YOUR MODEL HERE
         emb_dim = 1  # CHANGE THIS
 
         self.final_layer = nn.Linear(emb_dim, self.n_outputs)
@@ -499,12 +482,6 @@ Explaining the template and internal convention:
 8. **Avoid Softmax or Log-Softmax:** Not adding softmax or log-softmax layers after the final layer is a good practice
    in general and mandatory for braindecode models.
    Braindecode's `EEGClassifier` class handles the softmax, which allows compatibility with both classification and
-   regression (`EEGRegressor`) tasks.
-
-9. **Architecture figure and style rules:** Every new model must include an architecture figure in its docstring
-   (`.. figure:: ../_static/model/<name>_arch.png`, with the image file in `docs/_static/model/` and its source/license
-   in `NOTICE.txt`, enforced by `test_integration.py::test_model_has_figure_in_docstring`). Run
-   `pytest test/unit_tests/models/test_model_rules.py test/unit_tests/models/test_private_blocks.py` and
-   `python -m braindecode.models._summary --check` before opening your PR.
+   regression tasks.
 
 Alternatively, you can implement your model as a `nn.Sequential`. All the above notes still hold in that case.

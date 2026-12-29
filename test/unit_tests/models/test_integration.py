@@ -47,7 +47,6 @@ from braindecode.models import (
     ResBiLSTM,
     ShallowFBCSPNet,
     SyncNet,
-    UniversalBrainModel,
     USleep,
 )
 from braindecode.models.util import (
@@ -406,40 +405,17 @@ def test_model_has_drop_prob_parameter(model_class):
 
 @pytest.mark.parametrize("model_class", all_models_dict.values())
 def test_model_has_figure_in_docstring(model_class):
-    """Check that each model docstring imports an architecture figure and local paths exist."""
-    if model_class in [
-        # Tracked in https://github.com/braindecode/braindecode/issues/2050
-        ATMS,
-        DeepSOZ,
-        EEGX,
-        ResBiLSTM,
-        UniversalBrainModel,  # figures drafted in #1986
-    ]:
-        pytest.skip(
-            f"Skipping {model_class.__name__} as missing architecture figure (#2050)"
-        )
+    """Check that each model docstring imports an architecture figure and local files exist."""
+    if model_class in [ATMS, DeepSOZ, EEGX, ResBiLSTM]:  # tracked in #2050
+        pytest.skip(f"Skipping {model_class.__name__} as missing architecture figure (#2050)")
 
-    doc = model_class.__doc__ or ""
-    imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", doc)
-    assert imgs, (
-        f"{model_class.__name__} docstring must include a `.. figure::` or `.. image::` "
-        "directive (e.g. `.. figure:: ../_static/model/<name>_arch.png`)."
-    )
-
+    imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
+    assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
     docs_dir = Path(__file__).resolve().parents[3] / "docs"
-    docs_generated = docs_dir / "generated"
     for target in imgs:
-        if re.match(r"https?://", target):
-            continue
-        img_path = (
-            (docs_dir / target.lstrip("/")).resolve()
-            if target.startswith("/")
-            else (docs_generated / target).resolve()
-        )
-        assert img_path.is_file(), (
-            f"{model_class.__name__} docstring references missing local image "
-            f"{target!r} (resolved to {img_path})."
-        )
+        if not re.match(r"https?://", target):
+            base = docs_dir if target.startswith("/") else docs_dir / "generated"
+            assert (base / target.lstrip("/")).resolve().is_file(), f"Missing image {target!r}"
 
 
 # torch.compile takes ~38 min of CI workers over all models. Pull requests

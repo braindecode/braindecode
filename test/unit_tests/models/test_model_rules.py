@@ -856,138 +856,66 @@ def _find_c11_configuring_constants(source: str, stem: str) -> set[tuple[str, st
     return found
 
 
-def _find_c12_helper_before_public(
-    source: str, stem: str, registered: set[str]
-) -> set[tuple[str, str]]:
+def _registered_inits(source: str, stem: str, registered: set[str]):
+    if stem in _INFRA_STEMS:
+        return
+    for cls in ast.parse(source).body:
+        if isinstance(cls, ast.ClassDef) and cls.name in registered:
+            fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
+            if fn is not None:
+                yield cls.name, fn
+
+
+def _find_c12_helper_before_public(source: str, stem: str, registered: set[str]) -> set[tuple[str, str]]:
     if stem in _INFRA_STEMS:
         return set()
-    tree = ast.parse(source)
-    top_classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
-    first_private_line = min(
-        (cls.lineno for cls in top_classes if cls.name.startswith("_")),
-        default=10**9,
-    )
+    classes = [n for n in ast.parse(source).body if isinstance(n, ast.ClassDef)]
+    first_priv = min((c.lineno for c in classes if c.name.startswith("_")), default=10**9)
+    return {(stem, c.name) for c in classes if c.name in registered and c.lineno > first_priv}
+
+
+def _find_c14_init_get_output_shape(source: str, stem: str, registered: set[str]) -> set[tuple[str, str]]:
     return {
-        (stem, cls.name)
-        for cls in top_classes
-        if cls.name in registered and cls.lineno > first_private_line
+        (stem, name)
+        for name, fn in _registered_inits(source, stem, registered)
+        if any(
+            isinstance(n, ast.Call)
+            and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == "get_output_shape"
+            for n in ast.walk(fn)
+        )
     }
 
 
-def _find_c14_init_get_output_shape(
-    source: str, stem: str, registered: set[str]
-) -> set[tuple[str, str]]:
-    if stem in _INFRA_STEMS:
-        return set()
-    tree = ast.parse(source)
+def _find_b4_undeleted_signal_params(source: str, stem: str, registered: set[str]) -> set[tuple[str, str]]:
+    sig = set(_CANONICAL_SIGNAL_PARAMS)
     found: set[tuple[str, str]] = set()
-    for cls in tree.body:
-        if not (isinstance(cls, ast.ClassDef) and cls.name in registered):
-            continue
-        init_fn = next(
-            (
-                fn
-                for fn in cls.body
-                if isinstance(fn, ast.FunctionDef) and fn.name == "__init__"
-            ),
-            None,
-        )
-        if init_fn is None:
-            continue
-        for sub in ast.walk(init_fn):
-            if isinstance(sub, ast.Call):
-                func = sub.func
-                name = (
-                    func.attr
-                    if isinstance(func, ast.Attribute)
-                    else (func.id if isinstance(func, ast.Name) else "")
-                )
-                if name == "get_output_shape":
-                    found.add((stem, cls.name))
-                    break
-    return found
-
-
-def test_no_new_helper_before_public_model() -> None:
-    registered = _registered_model_names()
-    found = _scan_all(
-        _model_sources(),
-        lambda src, stem: _find_c12_helper_before_public(src, stem, registered),
-    )
-    _check_allowlist(
-        found,
-        _KNOWN_HELPER_BEFORE_PUBLIC,
-        rule="C12 (private helper defined before public model class)",
-        remediation=(
-            "Place the public model class first and move _-prefixed helpers below it."
-        ),
-    )
-
-
-def test_no_get_output_shape_in_model_init() -> None:
-    registered = _registered_model_names()
-    found = _scan_all(
-        _model_sources(),
-        lambda src, stem: _find_c14_init_get_output_shape(src, stem, registered),
-    )
-    _check_allowlist(
-        found,
-        _KNOWN_INIT_GET_OUTPUT_SHAPE,
-        rule="C14 (get_output_shape() dummy forward in __init__)",
-        remediation=(
-            "Compute output sizes with arithmetic in __init__ instead of running a dummy forward."
-        ),
-    )
-
-
-def _find_b4_undeleted_signal_params(
-    source: str, stem: str, registered: set[str]
-) -> set[tuple[str, str]]:
-    if stem in _INFRA_STEMS:
-        return set()
-    sig_set = set(_CANONICAL_SIGNAL_PARAMS)
-    tree = ast.parse(source)
-    found: set[tuple[str, str]] = set()
-    for cls in tree.body:
-        if not (isinstance(cls, ast.ClassDef) and cls.name in registered):
-            continue
-        init_fn = next(
-            (
-                fn
-                for fn in cls.body
-                if isinstance(fn, ast.FunctionDef) and fn.name == "__init__"
-            ),
-            None,
-        )
-        if init_fn is None:
-            continue
-        present = {a.arg for a in init_fn.args.args if a.arg in sig_set}
-        deleted = {
-            t.id
-            for sub in ast.walk(init_fn)
-            if isinstance(sub, ast.Delete)
-            for t in sub.targets
-            if isinstance(t, ast.Name)
-        }
+    for name, fn in _registered_inits(source, stem, registered):
+        present = {a.arg for a in fn.args.args if a.arg in sig}
+        deleted = {t.id for n in ast.walk(fn) if isinstance(n, ast.Delete) for t in n.targets if isinstance(t, ast.Name)}
         if present and not (present <= deleted):
-            found.add((stem, cls.name))
+            found.add((stem, name))
     return found
 
 
-def test_no_new_undeleted_signal_params() -> None:
-    registered = _registered_model_names()
-    found = _scan_all(
-        _model_sources(),
-        lambda src, stem: _find_b4_undeleted_signal_params(src, stem, registered),
+def test_no_new_model_style_violations() -> None:
+    reg, srcs = _registered_model_names(), _model_sources()
+    _check_allowlist(
+        _scan_all(srcs, lambda s, m: _find_c12_helper_before_public(s, m, reg)),
+        _KNOWN_HELPER_BEFORE_PUBLIC,
+        rule="C12 (helper before public model)",
+        remediation="Put the public model class before _-prefixed helpers.",
     )
     _check_allowlist(
-        found,
+        _scan_all(srcs, lambda s, m: _find_c14_init_get_output_shape(s, m, reg)),
+        _KNOWN_INIT_GET_OUTPUT_SHAPE,
+        rule="C14 (get_output_shape() in __init__)",
+        remediation="Compute sizes with arithmetic in __init__.",
+    )
+    _check_allowlist(
+        _scan_all(srcs, lambda s, m: _find_b4_undeleted_signal_params(s, m, reg)),
         _KNOWN_UNDELETED_SIGNAL_PARAMS,
-        rule="B4 (signal parameters not deleted after super().__init__)",
-        remediation=(
-            "Delete the six signal parameters after super().__init__ and read self.n_chans, "
-            "self.n_times, and self.n_outputs."
-        ),
+        rule="B4 (undeleted signal params in __init__)",
+        remediation="Delete the six signal params after super().__init__.",
     )
 
 
@@ -1213,32 +1141,18 @@ def test_unallowlisted_configuring_constant_fails_and_tables_ignored() -> None:
     assert _find_c11_configuring_constants(benign, "dummy_model") == set()
 
 
-def test_c12_c14_b4_style_rules_catch_violations_and_accept_clean_model() -> None:
+def test_c12_c14_b4_style_rules() -> None:
     bad = (
-        "class _Helper:\n"
-        "    pass\n\n"
-        "class DummyModel:\n"
-        "    def __init__(self, n_outputs=None, n_chans=None):\n"
-        "        super().__init__(n_outputs=n_outputs, n_chans=n_chans)\n"
-        "        self.out = self.get_output_shape()\n"
+        "class _H: pass\n"
+        "class M:\n"
+        "    def __init__(self, n_outputs=None):\n"
+        "        self.get_output_shape()\n"
     )
-    reg = {"DummyModel"}
-    assert _find_c12_helper_before_public(bad, "dummy", reg) == {("dummy", "DummyModel")}
-    assert _find_c14_init_get_output_shape(bad, "dummy", reg) == {
-        ("dummy", "DummyModel")
-    }
-    assert _find_b4_undeleted_signal_params(bad, "dummy", reg) == {
-        ("dummy", "DummyModel")
-    }
-
     good = (
-        "class DummyModel:\n"
-        "    def __init__(self, n_outputs=None, n_chans=None):\n"
-        "        super().__init__(n_outputs=n_outputs, n_chans=n_chans)\n"
-        "        del n_outputs, n_chans\n\n"
-        "class _Helper:\n"
-        "    pass\n"
+        "class M:\n"
+        "    def __init__(self, n_outputs=None):\n"
+        "        del n_outputs\n"
+        "class _H: pass\n"
     )
-    assert _find_c12_helper_before_public(good, "dummy", reg) == set()
-    assert _find_c14_init_get_output_shape(good, "dummy", reg) == set()
-    assert _find_b4_undeleted_signal_params(good, "dummy", reg) == set()
+    for fn in (_find_c12_helper_before_public, _find_c14_init_get_output_shape, _find_b4_undeleted_signal_params):
+        assert fn(bad, "m", {"M"}) == {("m", "M")} and fn(good, "m", {"M"}) == set()
