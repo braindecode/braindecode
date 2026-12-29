@@ -191,7 +191,7 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("codebrain", "_PatchEmbedding.proj_padding"),
     ("codebrain", "_PatchEmbedding.proj_refine_kernel"),
     ("codebrain", "_PatchEmbedding.spectral_dropout"),
-    ("codebrain", "_RMSNorm.eps"),
+    ("codebrain", "_ChannelRMSNorm.eps"),
     ("codebrain", "_ResidualBlock.swa_window_size"),
     ("codebrain", "_ResidualGroup.swa_window_size"),
     ("contrawr", "_ResBlock.drop_prob"),
@@ -459,11 +459,7 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
 
 _KNOWN_HELPER_BEFORE_PUBLIC = {
     (braindecode.models._LAZY[n], n)
-    for n in "DGCNN Guetschel2026 NeuroRVQ NeuroRVQTokenizer SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
-}
-_KNOWN_UNDELETED_SIGNAL_PARAMS = {
-    (braindecode.models._LAZY[n], n)
-    for n in "BIOT BrainModule CodeBrain DGCNN EEGCLIP FNIRSPreT GCNsNet Labram NeuroRVQTokenizer REVE SleepFM SleepFMStager TFMTokenizer".split()
+    for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
 }
 
 
@@ -514,16 +510,21 @@ def _scope_table(tree: ast.AST) -> list[tuple[int, int, str]]:
 
 
 def _symbol_at(scopes: list[tuple[int, int, str]], line: int) -> str:
-    inside = [(end - start, name) for start, end, name in scopes if start <= line <= end]
+    inside = [
+        (end - start, name) for start, end, name in scopes if start <= line <= end
+    ]
     return min(inside)[1] if inside else "<module>"
 
 
 def _docstring_node_ids(tree: ast.AST) -> set[int]:
     docs: set[int] = set()
     for node in ast.walk(tree):
-        if isinstance(
-            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-        ) and node.body:
+        if (
+            isinstance(
+                node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+            )
+            and node.body
+        ):
             first = node.body[0]
             if (
                 isinstance(first, ast.Expr)
@@ -604,7 +605,11 @@ def _is_number(node: ast.AST) -> bool:
         else:
             return False
         first = node.args[0]
-        if name == "float" and isinstance(first, ast.Constant) and isinstance(first.value, str):
+        if (
+            name == "float"
+            and isinstance(first, ast.Constant)
+            and isinstance(first.value, str)
+        ):
             return first.value.strip().lower().lstrip("+-") in {
                 "inf",
                 "infinity",
@@ -815,7 +820,14 @@ def _find_c11_configuring_constants(source: str, stem: str) -> set[tuple[str, st
     return found
 
 
-_SIG_PARAMS = {"n_outputs", "n_chans", "chs_info", "n_times", "input_window_seconds", "sfreq"}
+_SIG_PARAMS = {
+    "n_outputs",
+    "n_chans",
+    "chs_info",
+    "n_times",
+    "input_window_seconds",
+    "sfreq",
+}
 
 
 def _scan_style(sources: dict[str, str], reg: set[str]):
@@ -826,23 +838,39 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
         if stem in _INFRA_STEMS:
             continue
         classes = [n for n in ast.parse(src).body if isinstance(n, ast.ClassDef)]
-        first_priv = min((c.lineno for c in classes if c.name.startswith("_")), default=10**9)
+        first_priv = min(
+            (c.lineno for c in classes if c.name.startswith("_")), default=10**9
+        )
         for cls in classes:
             if cls.name not in reg:
                 continue
             if cls.lineno > first_priv:
                 c12.add((stem, cls.name))
-            fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
+            fn = next(
+                (
+                    n
+                    for n in cls.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "__init__"
+                ),
+                None,
+            )
             if fn is None:
                 continue
             if any(
                 isinstance(n, ast.Call)
-                and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == "get_output_shape"
+                and (getattr(n.func, "attr", None) or getattr(n.func, "id", None))
+                == "get_output_shape"
                 for n in ast.walk(fn)
             ):
                 c14.add((stem, cls.name))
             pres = {a.arg for a in fn.args.args} & _SIG_PARAMS
-            dels = {t.id for n in ast.walk(fn) if isinstance(n, ast.Delete) for t in n.targets if isinstance(t, ast.Name)}
+            dels = {
+                t.id
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Delete)
+                for t in n.targets
+                if isinstance(t, ast.Name)
+            }
             if pres and not (pres <= dels):
                 b4.add((stem, cls.name))
     return c12, c14, b4
@@ -850,9 +878,16 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
 
 def test_no_new_model_style_violations() -> None:
     c12, c14, b4 = _scan_style(_model_sources(), set(_summary_table.index))
-    _check_allowlist(c12, _KNOWN_HELPER_BEFORE_PUBLIC, rule="C12", remediation="Public class before _Helper.")
-    _check_allowlist(c14, set(), rule="C14", remediation="No get_output_shape() in __init__.")
-    _check_allowlist(b4, _KNOWN_UNDELETED_SIGNAL_PARAMS, rule="B4", remediation="del signal params in __init__.")
+    _check_allowlist(
+        c12,
+        _KNOWN_HELPER_BEFORE_PUBLIC,
+        rule="C12",
+        remediation="Public class before _Helper.",
+    )
+    _check_allowlist(
+        c14, set(), rule="C14", remediation="No get_output_shape() in __init__."
+    )
+    _check_allowlist(b4, set(), rule="B4", remediation="del signal params in __init__.")
 
 
 def test_no_new_load_state_dict_overrides() -> None:
@@ -1082,3 +1117,52 @@ def test_c12_c14_b4_style_rules() -> None:
     good = "class M:\n    def __init__(self, n_outputs=None): del n_outputs\nclass _H: pass\n"
     assert _scan_style({"m": bad}, {"M"}) == ({("m", "M")}, {("m", "M")}, {("m", "M")})
     assert _scan_style({"m": good}, {"M"}) == (set(), set(), set())
+
+
+_CANONICAL_SHARED_MODULES = frozenset(
+    {
+        "AvgPool2dWithConv",
+        "CausalConv1d",
+        "Chomp1d",
+        "CombinedConv",
+        "Conv1dWithConstraint",
+        "Conv2dWithConstraint",
+        "DepthwiseConv2d",
+        "DropPath",
+        "Ensure4d",
+        "Expression",
+        "FilterBankLayer",
+        "GeneralizedGaussianFilter",
+        "LinearWithConstraint",
+        "LogVarLayer",
+        "PatchTokenizer",
+        "PreNormBlock",
+        "PreNormTransformerBlock",
+        "RMSNorm",
+        "SafeLog",
+        "SqueezeFinalOutput",
+        "StatLayer",
+        "TimeDistributed",
+        "TimmMlp",
+    }
+)
+
+
+def test_no_duplicate_shared_building_blocks() -> None:
+    found: set[tuple[str, str]] = set()
+    for stem, src in _model_sources().items():
+        if stem in {"__init__", "base", "config", "util", "_summary"}:
+            continue
+        for node in ast.parse(src).body:
+            if (
+                isinstance(node, ast.ClassDef)
+                and node.name.startswith("_")
+                and node.name.lstrip("_") in _CANONICAL_SHARED_MODULES
+            ):
+                found.add((stem, node.name))
+    _check_allowlist(
+        found,
+        set(),
+        rule="C15 (duplicate shared building block)",
+        remediation="Import the canonical block from braindecode.modules instead.",
+    )

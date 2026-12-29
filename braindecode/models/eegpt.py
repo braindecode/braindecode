@@ -975,7 +975,7 @@ class _EEGTransformer(nn.Module):
         self.chan_embed = nn.Embedding(num_embeddings, embed_dim)
 
         dpr = [
-            x.item() for x in torch.linspace(0, drop_path_rate, depth)
+            x.item() for x in torch.linspace(0, drop_path_rate, depth, device="cpu")
         ]  # stochastic depth decay rule
 
         self.blocks = nn.ModuleList(

@@ -132,77 +132,6 @@ def _build_initial_adjacency(chs_info, n_chans, n_neighbors=5):
     return adjacency
 
 
-class _LearnableAdjacency(nn.Module):
-    r"""Learnable adjacency matrix with ReLU non-negativity.
-
-    Implements the dynamical adjacency learning described in Section 3
-    and Algorithm 1 of Song et al. (2018).  The adjacency matrix
-    :math:`\mathbf{W}^*` is initialized from electrode spatial
-    positions (Eq. 1) and then optimized jointly with all other model
-    parameters via back-propagation (Eqs. 15-16):
-
-    .. math::
-
-        \mathbf{W}^* \leftarrow (1 - \rho)\,\mathbf{W}^*
-        + \rho\,\frac{\partial Loss}{\partial \mathbf{W}^*}.
-
-    Following Algorithm 1 (step 3), a ReLU operation is applied after
-    every update to keep all entries non-negative.  The normalized
-    graph Laplacian is then derived as (Eq. 2, normalized form):
-
-    .. math::
-
-        \mathbf{L} = \mathbf{I}
-        - \mathbf{D}^{-1/2}\,\mathbf{W}^*\,\mathbf{D}^{-1/2},
-
-    where :math:`D_{ii} = \sum_j w^*_{ij}`.
-
-    Parameters
-    ----------
-    n_chans : int
-        Number of graph nodes :math:`N` (EEG channels).
-    chs_info : list of dict
-        MNE-style channel information with 3-D positions used to
-        build the initial adjacency via :func:`_build_initial_adjacency`.
-    n_neighbors : int
-        Neighbors per node for the initial spatial kNN graph.
-    """
-
-    def __init__(self, n_chans, chs_info, n_neighbors=5):
-        super().__init__()
-        self.n_chans = n_chans
-
-        init_adj = _build_initial_adjacency(chs_info, n_chans, n_neighbors)
-        self.adjacency = nn.Parameter(
-            torch.from_numpy(init_adj) + 0.1 * torch.randn(n_chans, n_chans)
-        )
-        self.bias = nn.Parameter(torch.tensor(0.0))
-
-    def forward(self):
-        r"""Compute the normalized Laplacian from the current adjacency.
-
-        Applies ReLU to enforce non-negativity (Algorithm 1, step 3)
-        and returns
-        :math:`\mathbf{L} = \mathbf{I}
-        - \mathbf{D}^{-1/2}\,\mathbf{A}\,\mathbf{D}^{-1/2}`.
-
-        Returns
-        -------
-        Tensor, shape (N, N)
-            Normalized graph Laplacian.
-        """
-        adjacency = F.relu(self.adjacency + self.bias)
-
-        degree = adjacency.sum(dim=1)
-        degree_inv_sqrt = 1.0 / (torch.sqrt(degree) + 1e-5)
-        degree_inv_sqrt_diag = torch.diag(degree_inv_sqrt)
-
-        identity = torch.eye(
-            self.n_chans, device=adjacency.device, dtype=adjacency.dtype
-        )
-        return identity - degree_inv_sqrt_diag @ adjacency @ degree_inv_sqrt_diag
-
-
 class DGCNN(EEGModuleMixin, nn.Module):
     r"""DGCNN for EEG classification from Song et al. (2018) [dgcnn]_.
 
@@ -388,7 +317,7 @@ class DGCNN(EEGModuleMixin, nn.Module):
             input_window_seconds=input_window_seconds,
         )
 
-        del n_outputs, n_chans, n_times, input_window_seconds, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         self.activation = activation()
         self.drop_prob = drop_prob
@@ -468,3 +397,74 @@ class DGCNN(EEGModuleMixin, nn.Module):
         x = x.reshape(x.size(0), -1)
         x = self.classifier(x)
         return self.final_layer(x)
+
+
+class _LearnableAdjacency(nn.Module):
+    r"""Learnable adjacency matrix with ReLU non-negativity.
+
+    Implements the dynamical adjacency learning described in Section 3
+    and Algorithm 1 of Song et al. (2018).  The adjacency matrix
+    :math:`\mathbf{W}^*` is initialized from electrode spatial
+    positions (Eq. 1) and then optimized jointly with all other model
+    parameters via back-propagation (Eqs. 15-16):
+
+    .. math::
+
+        \mathbf{W}^* \leftarrow (1 - \rho)\,\mathbf{W}^*
+        + \rho\,\frac{\partial Loss}{\partial \mathbf{W}^*}.
+
+    Following Algorithm 1 (step 3), a ReLU operation is applied after
+    every update to keep all entries non-negative.  The normalized
+    graph Laplacian is then derived as (Eq. 2, normalized form):
+
+    .. math::
+
+        \mathbf{L} = \mathbf{I}
+        - \mathbf{D}^{-1/2}\,\mathbf{W}^*\,\mathbf{D}^{-1/2},
+
+    where :math:`D_{ii} = \sum_j w^*_{ij}`.
+
+    Parameters
+    ----------
+    n_chans : int
+        Number of graph nodes :math:`N` (EEG channels).
+    chs_info : list of dict
+        MNE-style channel information with 3-D positions used to
+        build the initial adjacency via :func:`_build_initial_adjacency`.
+    n_neighbors : int
+        Neighbors per node for the initial spatial kNN graph.
+    """
+
+    def __init__(self, n_chans, chs_info, n_neighbors=5):
+        super().__init__()
+        self.n_chans = n_chans
+
+        init_adj = _build_initial_adjacency(chs_info, n_chans, n_neighbors)
+        self.adjacency = nn.Parameter(
+            torch.as_tensor(init_adj) + 0.1 * torch.randn(n_chans, n_chans)
+        )
+        self.bias = nn.Parameter(torch.tensor(0.0))
+
+    def forward(self):
+        r"""Compute the normalized Laplacian from the current adjacency.
+
+        Applies ReLU to enforce non-negativity (Algorithm 1, step 3)
+        and returns
+        :math:`\mathbf{L} = \mathbf{I}
+        - \mathbf{D}^{-1/2}\,\mathbf{A}\,\mathbf{D}^{-1/2}`.
+
+        Returns
+        -------
+        Tensor, shape (N, N)
+            Normalized graph Laplacian.
+        """
+        adjacency = F.relu(self.adjacency + self.bias)
+
+        degree = adjacency.sum(dim=1)
+        degree_inv_sqrt = 1.0 / (torch.sqrt(degree) + 1e-5)
+        degree_inv_sqrt_diag = torch.diag(degree_inv_sqrt)
+
+        identity = torch.eye(
+            self.n_chans, device=adjacency.device, dtype=adjacency.dtype
+        )
+        return identity - degree_inv_sqrt_diag @ adjacency @ degree_inv_sqrt_diag

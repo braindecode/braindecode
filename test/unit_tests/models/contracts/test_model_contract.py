@@ -49,6 +49,7 @@ from test.unit_tests.models._fixtures import (
     _TOKENIZERS,
     PARAMS,
     _build_case,
+    _get_signal_params,
     _materialize,
     _tensor_leaves,
 )
@@ -932,3 +933,60 @@ def test_from_pretrained_refused_head_change_is_a_value_error(tmp_path):
     EEGNeX(n_chans=3, n_times=256, n_outputs=2).save_pretrained(tmp_path)
     with pytest.raises(ValueError, match="does not support changing n_outputs"):
         EEGNeX.from_pretrained(tmp_path, n_outputs=4)
+
+
+@PARAMS
+def test_registered_model_constructs_on_meta_device(
+    model_name, required_params, signal_params
+):
+    kwargs = _get_signal_params(signal_params, required_params)
+    with torch.device("meta"):
+        model = models_dict[model_name](**kwargs)
+    non_meta = [
+        name
+        for name, tensor in (*model.named_parameters(), *model.named_buffers())
+        if not tensor.is_meta
+    ]
+    assert not non_meta, f"{model_name} left tensors off meta device: {non_meta[:5]}"
+
+
+@PARAMS
+def test_registered_model_init_does_not_mutate_inputs(
+    model_name, required_params, signal_params
+):
+    def _equal(a, b):
+        if type(a) is not type(b):
+            return False
+        if isinstance(a, np.ndarray):
+            return a.shape == b.shape and np.array_equal(a, b, equal_nan=True)
+        if isinstance(a, dict):
+            return a.keys() == b.keys() and all(_equal(a[k], b[k]) for k in a)
+        if isinstance(a, (list, tuple)):
+            return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b))
+        return a == b
+
+    kwargs = _get_signal_params(signal_params, required_params)
+    before = copy.deepcopy(kwargs)
+    models_dict[model_name](**kwargs)
+    assert _equal(kwargs, before), f"{model_name}.__init__ mutated caller kwargs"
+
+
+@PARAMS
+def test_registered_model_backward_gradients_are_finite(
+    model_name, required_params, signal_params
+):
+    model, x = _build_case(model_name, required_params, signal_params)
+    model.train()
+    out = model(x)
+    target = out[0] if isinstance(out, tuple) else out
+    if not target.requires_grad:
+        pytest.skip(f"{model_name} returns non-differentiable outputs (e.g. tokenizer)")
+    target.sum().backward()
+    grads = [
+        (name, param.grad)
+        for name, param in model.named_parameters()
+        if param.requires_grad and param.grad is not None
+    ]
+    assert grads, f"{model_name} produced no parameter gradients"
+    bad = [name for name, grad in grads if not torch.isfinite(grad).all()]
+    assert not bad, f"{model_name} produced non-finite gradients: {bad[:5]}"

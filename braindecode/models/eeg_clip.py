@@ -178,6 +178,7 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.text_pooling = text_pooling
         self.text_embedding_dim = text_embedding_dim
         self.eeg_embedding_dim = eeg_embedding_dim

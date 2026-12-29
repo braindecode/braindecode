@@ -363,6 +363,7 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             input_window_seconds=input_window_seconds,
             sfreq=sfreq,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Store parameters for later use
         self.subject_dim = subject_dim
@@ -464,7 +465,7 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             # ch_info=None drops any sensor (type selection is rejected above).
             self.channel_dropout = _ChannelDropout(
                 dropout_prob=channel_dropout_prob,
-                ch_info=None if self.use_merger else chs_info,
+                ch_info=None if self.use_merger else self._chs_info,
                 channel_type=channel_dropout_type,
             )
 

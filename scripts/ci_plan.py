@@ -86,14 +86,14 @@ UTIL_CORE_SYMBOLS = frozenset(
 # Universal model-registry test files that dynamically exercise registered models.
 CROSS_MODEL_TEST_FILES = frozenset(
     {
-        "test/unit_tests/models/test_integration.py",
-        "test/unit_tests/models/test_input_contract.py",
-        "test/unit_tests/models/test_model_contract.py",
+        "test/unit_tests/models/contracts/test_integration.py",
+        "test/unit_tests/models/contracts/test_input_contract.py",
+        "test/unit_tests/models/contracts/test_model_contract.py",
         "test/unit_tests/models/test_pretrained_compat.py",
         "test/unit_tests/models/test_config.py",
-        "test/unit_tests/models/test_model_init.py",
+        "test/unit_tests/models/contracts/test_model_init.py",
         "test/unit_tests/models/test_huggingface.py",
-        "test/unit_tests/models/test_return_features.py",
+        "test/unit_tests/models/contracts/test_return_features.py",
         "test/unit_tests/models/test_ssl_contract.py",
         "test/unit_tests/models/test_models.py",
         "test/unit_tests/models/test_model_categorization.py",
@@ -108,8 +108,8 @@ CROSS_MODEL_TEST_FILES = frozenset(
 PARAMETRIZED_MODEL_TEST_FILES = CROSS_MODEL_TEST_FILES | frozenset(
     {
         "test/unit_tests/models/test_foundation_models.py",
-        "test/unit_tests/models/test_ch_mask.py",
-        "test/unit_tests/models/test_on_non_divisible.py",
+        "test/unit_tests/models/contracts/test_ch_mask.py",
+        "test/unit_tests/models/contracts/test_on_non_divisible.py",
     }
 )
 
@@ -127,14 +127,14 @@ DOCS_CONTRACT_TARGETS = frozenset(
 # Measured per-file CPU durations (seconds) on Ubuntu 2-vCPU GitHub runners;
 # newly added or unlisted test files default to 0.3 s.
 DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
-    "test/unit_tests/models/test_integration.py": 559.69,
+    "test/unit_tests/models/contracts/test_integration.py": 559.69,
     "test/unit_tests/models/test_pretrained_compat.py": 232.12,
-    "test/unit_tests/models/test_model_contract.py": 216.70,
+    "test/unit_tests/models/contracts/test_model_contract.py": 216.70,
     "test/unit_tests/models/test_models.py": 110.97,
     "test/unit_tests/models/test_foundation_models.py": 42.99,
-    "test/unit_tests/models/test_return_features.py": 36.28,
+    "test/unit_tests/models/contracts/test_return_features.py": 36.28,
     "test/unit_tests/models/test_huggingface.py": 29.79,
-    "test/unit_tests/models/test_model_init.py": 27.78,
+    "test/unit_tests/models/contracts/test_model_init.py": 27.78,
     "test/unit_tests/preprocessing/test_preprocess.py": 26.33,
     "test/unit_tests/datasets/test_zarr_to_memmap_concurrency.py": 24.78,
     "test/unit_tests/test_lazy_imports.py": 18.77,
@@ -143,7 +143,7 @@ DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
     "test/unit_tests/models/test_config.py": 16.00,
     "test/unit_tests/training/test_ch_mask_training.py": 15.59,
     "test/unit_tests/preprocessing/test_mne_preprocessor.py": 15.10,
-    "test/unit_tests/models/test_ch_mask.py": 14.01,
+    "test/unit_tests/models/contracts/test_ch_mask.py": 14.01,
     "test/unit_tests/datautil/test_serialization.py": 13.22,
     "test/unit_tests/datasets/test_hub_integration.py": 9.68,
     "test/unit_tests/preprocessing/test_windowers.py": 8.69,
@@ -167,7 +167,7 @@ DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
     "test/unit_tests/test_eegneuralnet.py": 1.68,
     "test/unit_tests/test_conftest_selection.py": 1.61,
     "test/unit_tests/datasets/test_moabb.py": 1.61,
-    "test/unit_tests/models/test_on_non_divisible.py": 1.57,
+    "test/unit_tests/models/contracts/test_on_non_divisible.py": 1.57,
     "test/unit_tests/training/test_scoring.py": 1.35,
     "test/unit_tests/datasets/test_bids.py": 1.24,
     "test/unit_tests/models/test_config_numpydantic_fallback.py": 1.19,
@@ -947,12 +947,12 @@ def compute_plan(
                 impacted_models.update(csv_models & graph.known_model_names)
             impacted_tests.update(
                 {
-                    "test/unit_tests/models/test_input_contract.py",
+                    "test/unit_tests/models/contracts/test_input_contract.py",
                     "test/unit_tests/models/test_model_categorization.py",
                     "test/unit_tests/models/test_model_modality.py",
-                    "test/unit_tests/models/test_integration.py",
+                    "test/unit_tests/models/contracts/test_integration.py",
                     "test/unit_tests/models/test_pretrained_compat.py",
-                    "test/unit_tests/models/test_model_contract.py",
+                    "test/unit_tests/models/contracts/test_model_contract.py",
                     "test/unit_tests/test_lazy_imports.py",
                 }
             )
@@ -1081,7 +1081,7 @@ def compute_plan(
                     durations_map=durations,
                 )
             impacted_tests.add("test/unit_tests/models/test_util.py")
-            impacted_tests.add("test/unit_tests/models/test_model_rules.py")
+            impacted_tests.add("test/unit_tests/models/contracts/test_model_rules.py")
             impacted_tests.add("test/unit_tests/test_no_error_catching.py")
             impacted_tests.add("test/unit_tests/test_dependencies.py")
             if util_models:
@@ -1122,7 +1122,7 @@ def compute_plan(
         visited_mods.add(m)
         if m == "braindecode.models._onnx":
             disable_model_filter = True
-            impacted_tests.add("test/unit_tests/models/test_integration.py")
+            impacted_tests.add("test/unit_tests/models/contracts/test_integration.py")
             reasons.append("shared model exporter changed")
         if m in graph.model_mod_to_classes:
             impacted_models.update(graph.model_mod_to_classes[m])
@@ -1248,7 +1248,7 @@ def _pack_plan(
         base = durations_map.get(f, {}).get(
             "fast_cpu", DEFAULT_FAST_CPU_SECONDS.get(f, 0.3)
         )
-        if f == "test/unit_tests/models/test_integration.py":
+        if f == "test/unit_tests/models/contracts/test_integration.py":
             base = max(10.0, base - 53.5)
         elif f == "test/unit_tests/models/test_config.py":
             base = max(1.0, base - 14.6)

@@ -564,10 +564,10 @@ class _DepthwiseTemporalConv1d(nn.Module):
         self.weight_softmax = weight_softmax
 
         self.weight = nn.Parameter(
-            torch.Tensor(num_heads * n_spectral_filters_temporal, 1, kernel_size)
+            torch.empty(num_heads * n_spectral_filters_temporal, 1, kernel_size)
         )
         self.bias = (
-            nn.Parameter(torch.Tensor(num_heads * n_spectral_filters_temporal))
+            nn.Parameter(torch.empty(num_heads * n_spectral_filters_temporal))
             if bias
             else None
         )

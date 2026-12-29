@@ -1404,6 +1404,7 @@ def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.
     locations = torch.as_tensor(
         extract_channel_locations_from_chs_info(chs_info, fill_missing=True),
         dtype=torch.float32,
+        device="cpu",
     )
     placed = valid_location_mask(locations)[:, 0].tolist()
     if not any(placed):
@@ -1415,7 +1416,7 @@ def chs_info_positions(chs_info: list[dict], model_name: str) -> Optional[torch.
             f"none for {names}; drop these channels, or pass the positions at each "
             "call."
         )
-    return locations
+    return locations.to(torch.get_default_device())
 
 
 def warn_if_sfreq_differs(

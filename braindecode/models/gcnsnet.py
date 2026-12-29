@@ -95,7 +95,7 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
             input_window_seconds=input_window_seconds,
         )
-        del n_outputs, n_chans, n_times, input_window_seconds, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         check_same_length(
             n_features=n_features, cheb_orders=cheb_orders, pool_sizes=pool_sizes

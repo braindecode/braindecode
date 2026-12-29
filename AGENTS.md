@@ -190,8 +190,12 @@ message names the parameter, its value and the bound, and each error has a test.
   `PositiveInt`, `NonNegativeInt`, `PositiveFloat`, `NonNegativeFloat` from `pydantic`,
   `Probability` ([0, 1]), `Fraction` ([0, 1)) and `OddInt` from `braindecode.models.util`,
   and `Annotated[int, Field(gt=0, multiple_of=8)]` for the rest. The base class checks them
-  before `__init__` runs, and `test_parameter_ranges.py` tests every model, so they need no
-  test of their own.
+  before `__init__` runs, and `test/unit_tests/models/contracts/test_parameter_ranges.py`
+  tests every model, so they need no test of their own.
+- **Catalog-wide contracts live in `test/unit_tests/models/contracts/`.** Every registered
+  model must also construct on `torch.device("meta")`, leave caller inputs (`chs_info`,
+  lists/dicts) unmutated in `__init__`, produce finite gradients on backward, and reuse
+  canonical primitives from `braindecode.modules` rather than redefining private copies.
 - **Relations stay in `__init__`:** `check_divisible(embed_dim=embed_dim,
   num_heads=num_heads)`, `check_same_length(widths=widths, strides=strides)`,
   `check_bounds(patch_size=patch_size, n_times=self.n_times)`, or an `if` for

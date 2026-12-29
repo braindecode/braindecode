@@ -141,12 +141,12 @@ class SyncNet(EEGModuleMixin, nn.Module):
 
         # Initialize parameters
         self.amplitude = nn.Parameter(
-            torch.FloatTensor(1, 1, self.n_chans, self.num_filters).uniform_(
+            torch.empty(1, 1, self.n_chans, self.num_filters).uniform_(
                 self.ampli_init_values[0], self.ampli_init_values[1]
             )
         )
         self.omega = nn.Parameter(
-            torch.FloatTensor(1, 1, 1, self.num_filters).uniform_(
+            torch.empty(1, 1, 1, self.num_filters).uniform_(
                 self.omega_init_values[0], self.omega_init_values[1]
             )
         )
@@ -162,15 +162,15 @@ class SyncNet(EEGModuleMixin, nn.Module):
             )
 
         t_np = t_range.reshape(1, self.filter_width, 1, 1)
-        self.t = nn.Parameter(torch.FloatTensor(t_np))
+        self.t = nn.Parameter(torch.as_tensor(t_np, dtype=torch.float32))
         # Phase Shift
         self.phi_ini = nn.Parameter(
-            torch.FloatTensor(1, 1, self.n_chans, self.num_filters).normal_(
+            torch.empty(1, 1, self.n_chans, self.num_filters).normal_(
                 self.phase_init_values[0], self.phase_init_values[1]
             )
         )
         self.beta = nn.Parameter(
-            torch.FloatTensor(1, 1, 1, self.num_filters).uniform_(
+            torch.empty(1, 1, 1, self.num_filters).uniform_(
                 self.beta_init_values[0], self.beta_init_values[1]
             )
         )

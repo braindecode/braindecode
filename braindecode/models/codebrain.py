@@ -201,6 +201,7 @@ class CodeBrain(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # ========== Parameters ==========
         self.patch_size = patch_size
@@ -744,7 +745,7 @@ class _ZeroConv1d(nn.Module):
         return self.conv(x)
 
 
-class _RMSNorm(nn.Module):
+class _ChannelRMSNorm(nn.Module):
     def __init__(self, dim, eps=1e-8):
         super().__init__()
 
@@ -784,7 +785,7 @@ class _ResidualBlock(nn.Module):
         self.swa_window_size = swa_window_size
 
         # ========== Layers ==========
-        self.rms_norm = _RMSNorm(res_channels)
+        self.rms_norm = _ChannelRMSNorm(res_channels)
         self.conv_layer = _Conv(res_channels, 2 * res_channels, kernel_size=3)
         self.gelu = nn.GELU()
 

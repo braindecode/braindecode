@@ -232,11 +232,11 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         self.min_rms = min_rms  # read by tokenize
         # Derived from chs_info, so not saved: one checkpoint serves any montage.
         pos, sensor_type = geometry_from_chs_info(self.chs_info)
-        pos = torch.from_numpy(pos)
+        pos = torch.as_tensor(pos)
         self.register_buffer("sensor_xyz", pos[:, :3], persistent=False)
         self.register_buffer("sensor_abc", pos[:, 3:], persistent=False)
         # BrainOmni codes MAG as 1; MEG-XL types sensors GRAD (0) or MAG (1).
-        sensor_type = torch.from_numpy(sensor_type == 1).long()
+        sensor_type = torch.as_tensor(sensor_type == 1, dtype=torch.long)
         self.register_buffer("sensor_type", sensor_type, persistent=False)
 
         # BioCodec: causal SEANet, two dilated residual blocks per stage.

@@ -244,7 +244,10 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.to_tokens = Rearrange("batch feat time -> batch time feat")
 
-        drop_rates = torch.linspace(0, 1, n_transformer_layers) ** 2 * drop_path_max
+        drop_rates = (
+            torch.linspace(0, 1, n_transformer_layers, device="cpu") ** 2
+            * drop_path_max
+        )
         self.transformer = nn.ModuleList(
             [
                 _TransformerBlock(

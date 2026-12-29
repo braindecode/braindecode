@@ -1,6 +1,6 @@
 <!--
 Thank you for contributing a new model! Follow CONTRIBUTING.md ("Adding a model
-to Braindecode") and test/unit_tests/models/test_integration.py. Tick completed
+to Braindecode") and test/unit_tests/models/contracts/test_integration.py. Tick completed
 items; keep inapplicable items with "N/A — reason". Explain exceptions rather
 than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 -->

@@ -302,10 +302,10 @@ class _LightweightConv1d(nn.Module):
         self.heads = heads
         self.padding = padding
         self.weight_softmax = weight_softmax
-        self.weight = nn.Parameter(torch.Tensor(heads, 1, kernel_size))
+        self.weight = nn.Parameter(torch.empty(heads, 1, kernel_size))
 
         if bias:
-            self.bias = nn.Parameter(torch.Tensor(input_size))
+            self.bias = nn.Parameter(torch.empty(input_size))
         else:
             self.bias = None
 

@@ -280,17 +280,17 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         # Checks
         warn_if_sfreq_differs("ZUNA", self._sfreq, 256)
-        channel_positions = torch.as_tensor(
-            _channel_positions(self._chs_info, self.num_channels), dtype=torch.float32
-        )
-        if channel_positions.abs().max() > 1.0:  # a head is ~0.1 m across
+        raw_positions = _channel_positions(self._chs_info, self.num_channels)
+        max_coord = float(np.abs(raw_positions).max())
+        if max_coord > 1.0:  # a head is ~0.1 m across
             warnings.warn(
                 "ZUNA expects channel locations in metres (MNE head frame); got "
-                f"coordinates up to {float(channel_positions.abs().max()):g}, which "
+                f"coordinates up to {max_coord:g}, which "
                 f"are clipped to +/-{pos_half_range} m.",
                 UserWarning,
                 stacklevel=2,
             )
+        channel_positions = torch.as_tensor(raw_positions, dtype=torch.float32)
 
         # Layers
         self.patch_embedding = nn.Sequential(
