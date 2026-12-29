@@ -31,6 +31,7 @@ from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
 
 from braindecode.models._adapt import (
+    _adapted_forward,
     _first_input,
     _forward_param_names,
     _prepare_inputs,
@@ -673,6 +674,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     ) -> tuple[bool, bool]:
         """Return ``(any_n_chans, any_n_times)`` overrides for this forward call."""
         return False, False
+
+    _adapted_forward = _adapted_forward
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         fast_shape = self._fast_call_shape

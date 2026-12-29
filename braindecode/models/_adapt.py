@@ -430,7 +430,7 @@ def attach_init_channel_layer(model: EEGModuleMixin, layer) -> None:
     """Register ``layer`` as a submodule and wrap ``model.forward``."""
     if layer is not None:
         model.channel_layer = layer
-        setattr(model, "forward", functools.partial(_adapted_forward, model))
+        setattr(model, "forward", model._adapted_forward)
 
 
 def adapt_model_input(

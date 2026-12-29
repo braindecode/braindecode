@@ -6438,16 +6438,16 @@ def test_biot_hop_length_larger_than_sfreq():
             dict(n_times=400),
             200,
         ),
-        (EMG2QwertyNet, dict(), dict(n_times=1000, input_window_seconds=1.0), 1000),
+        (EMG2QwertyNet, dict(), dict(n_times=3000, input_window_seconds=3.0), 1000),
         (EMG2QwertyNet, dict(), dict(n_times=8000), 2000),
         (
             MetaNeuromotorHand,
             # the default frequency bands are set for 2000 Hz
             dict(mpf_frequency_bins=None),
-            dict(n_times=1000, input_window_seconds=1.0),
+            dict(n_times=20000, input_window_seconds=20.0),
             1000,
         ),
-        (MetaNeuromotorHand, dict(), dict(n_times=8000), 2000),
+        (MetaNeuromotorHand, dict(), dict(n_times=20000), 2000),
     ],
 )
 def test_default_sfreq_yields_to_given_geometry(model_cls, kwargs, geometry, sfreq):
