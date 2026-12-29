@@ -34,7 +34,7 @@ _MODELS = {
     "BaRISTA": (BaRISTA, dict(n_chans=4, n_outputs=2, spatial_scale="none", patch_size=32, d_model=16,
                               n_layers=1, num_heads=2, cnn_depth=1), 32, 32, 128, 140),
     "SleepFM": (SleepFM, dict(n_chans=3, n_outputs=5, sfreq=128.0, patch_size=64, embed_dim=16, drop_prob=0.0,
-                              max_seq_length=32, num_heads=4, num_layers=1, pooling_heads=4), 64, 64, 256, 300),
+                              max_seq_length=32, num_heads=4, n_layers=1, pooling_heads=4), 64, 64, 256, 300),
     "SleepFMStager": (SleepFMStager, dict(n_chans=3, n_outputs=5, sfreq=128.0, patch_size=64, embed_dim=16,
                                           drop_prob=0.0, max_seq_length=32, channel_modalities=["A", "A", "B"],
                                           encoder_chunk_patches=2, encoder_num_heads=4, encoder_num_layers=1,
@@ -45,7 +45,7 @@ _MODELS = {
     "DuIN": (DuIN, dict(n_chans=3, n_outputs=2, sfreq=1000.0, patch_size=20, n_filters=(8, 4), kernel_sizes=(5, 3),
                         strides=(5, 1), n_layers=1, n_heads=2, head_dim=8, ffn_dim=16, head_hidden_dim=8),
              20, 20, 60, 70),
-    "CSBrain": (CSBrain, dict(n_chans=3, n_outputs=2, n_layer=1, nhead=2), 200, 200, 400, 450),
+    "CSBrain": (CSBrain, dict(n_chans=3, n_outputs=2, n_layer=1, n_heads=2), 200, 200, 400, 450),
     "DeepSOZ": (DeepSOZ, dict(n_chans=3, n_outputs=2, patch_size=16, num_heads=2, dim_feedforward=16,
                               lstm_hidden_size=8), 16, 16, 64, 70),
     # Keyed "REVE-overlap", not "REVE": conftest marks the "REVE" cases slow; this one is tiny.
