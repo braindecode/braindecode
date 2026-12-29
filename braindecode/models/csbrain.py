@@ -419,14 +419,7 @@ class CSBrain(EEGModuleMixin, nn.Module):
         self.on_non_divisible = on_non_divisible
         self._n_times_step = patch_size
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        return self.sorted_indices is None and self._accepts_any_n_times(args, kwargs)
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
+        self._feature_axes_flexible = (self.sorted_indices is None, True)
 
     def _n_patch(self) -> int | None:
         n_times = self._signal_param("n_times")

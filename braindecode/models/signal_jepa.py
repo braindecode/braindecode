@@ -323,7 +323,6 @@ class _BaseSignalJEPA(EEGModuleMixin, nn.Module):
             for _, k, s in reversed(feature_encoder__conv_layers_spec):
                 min_time = (min_time - 1) * s + k
             self._min_n_times = min_time
-            self._check_declared_n_times()
 
         if _init_transformer:
             assert channel_locations is not None  # narrowing for type checker
@@ -754,8 +753,6 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         )
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _get_separable_clf_layer(
             conv_layers_spec=self._clf_conv_layers_spec,
             n_chans=self.n_chans,
@@ -1028,8 +1025,6 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         )
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _get_separable_clf_layer(
             conv_layers_spec=self._clf_conv_layers_spec,
             n_chans=self.n_chans,

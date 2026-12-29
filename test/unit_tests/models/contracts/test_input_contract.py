@@ -996,8 +996,7 @@ class _Lazy4d(base_mod.EEGModuleMixin, nn.Module):
 class _Lazy4dChannelsOnAxis2(_Lazy4d):
     """The (batch, 1, n_chans, n_times) layout of SleepStagerChambon2018."""
 
-    def _input_chans_and_times(self, x):
-        return x.shape[2], x.shape[3], True
+    _four_d_layout = "b1ct"
 
 
 @pytest.mark.parametrize(
