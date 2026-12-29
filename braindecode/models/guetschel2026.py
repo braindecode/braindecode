@@ -487,7 +487,6 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         n_outputs : int
             New number of outputs.
         """
-        self._set_n_outputs(n_outputs)
         old = self.final_layer[-1]
         self.final_layer[-1] = nn.Linear(
             old.in_features, n_outputs, device=old.weight.device, dtype=old.weight.dtype

@@ -226,7 +226,6 @@ class EpiNT(EEGModuleMixin, nn.Module, license="mit"):
         _init_head(self.final_layer[1])
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         old = self.final_layer[1]
         head = nn.Linear(old.in_features, n_outputs).to(old.weight)
         _init_head(head)

@@ -455,7 +455,6 @@ class JungMAE(EEGModuleMixin, nn.Module):
         return {"foundation": x, "valid": valid_patches}
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         # A new classifier over the same C * P * D features, drawn as the
         # constructor draws it
         self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)

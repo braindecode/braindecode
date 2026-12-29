@@ -845,8 +845,9 @@ def _create_windows_from_events(
                 type_stops if isinstance(type_stops, list) else type_stops.tolist()
             )
 
-        # Sort chronologically by start sample
-        sort_order = np.argsort(all_starts)
+        # Sort trials by their first window, keeping each trial's windows together
+        first_starts = pd.Series(all_starts).groupby(all_i_trials).transform("min")
+        sort_order = np.lexsort((all_i_trials, first_starts))
         i_trials = [all_i_trials[i] for i in sort_order]
         i_window_in_trials = [all_i_window_in_trials[i] for i in sort_order]
         starts = [all_starts[i] for i in sort_order]
@@ -1201,7 +1202,7 @@ def create_windows_from_target_channels(
     concat_ds : BaseConcatDataset[RawDataset]
         Concatenated raw datasets containing ``misc`` target channels.
     window_size_samples : int | None
-        Window length in samples.
+        Window length in samples. Must be an integer; ``None`` raises an error.
     preload, picks, reject, flat, verbose
         Recorded in ``window_kwargs`` for serialization; unused during windowing.
     n_jobs : int
@@ -1215,6 +1216,10 @@ def create_windows_from_target_channels(
     BaseConcatDataset[EEGWindowsDataset]
         Windowed datasets reading targets from ``misc`` channels.
     """
+    # Every window ends at a target, so there is no size to infer from None.
+    if window_size_samples is None:
+        raise ValueError("window_size_samples must be an int, got None.")
+    _check_windowing_arguments(0, 0, window_size_samples, window_size_samples)
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(
             ds,
@@ -1407,23 +1412,25 @@ def _compute_window_inds(
     return i_trials, i_window_in_trials, window_starts, window_stops
 
 
+def _is_int_or_none(v, allow_none=False):
+    if allow_none and v is None:
+        return True
+    # bool is an int subclass, but True is not a sample count.
+    return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
+
+
+def _is_int_or_dict(v, allow_none=False):
+    if isinstance(v, dict):
+        return all(_is_int_or_none(val) for val in v.values())
+    return _is_int_or_none(v, allow_none=allow_none)
+
+
 def _check_windowing_arguments(
     trial_start_offset_samples,
     trial_stop_offset_samples,
     window_size_samples,
     window_stride_samples,
 ):
-    def _is_int_or_none(v, allow_none=False):
-        if allow_none and v is None:
-            return True
-        # bool is an int subclass, but True is not a sample count.
-        return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
-
-    def _is_int_or_dict(v, allow_none=False):
-        if isinstance(v, dict):
-            return all(_is_int_or_none(val) for val in v.values())
-        return _is_int_or_none(v, allow_none=allow_none)
-
     # ValueError rather than assert: python -O would drop these checks.
     if not _is_int_or_dict(trial_start_offset_samples):
         raise ValueError(

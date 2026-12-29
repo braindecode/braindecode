@@ -401,9 +401,9 @@ def test_get_torchinfo_statistics():
         input_window_seconds=2.0,
         sfreq=100.0,
     )
-    with patch("braindecode.models.base.ModelStatistics") as patch_stats:
+    with patch("torchinfo.ModelStatistics") as patch_stats:
         with patch(
-            "braindecode.models.base.summary", return_value=patch_stats
+            "torchinfo.summary", return_value=patch_stats
         ) as patch_summary:
             result = model.get_torchinfo_statistics()
     patch_summary.assert_called_once_with(
@@ -432,7 +432,7 @@ def test__str__():
         input_window_seconds=2.0,
         sfreq=100.0,
     )
-    with patch("braindecode.models.base.ModelStatistics") as patch_stats:
+    with patch("torchinfo.ModelStatistics") as patch_stats:
         with patch.object(
             model, "get_torchinfo_statistics", return_value=patch_stats
         ) as patch_method_stats:

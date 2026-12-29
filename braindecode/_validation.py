@@ -31,6 +31,12 @@ Sizes = Annotated[Sequence[pydantic.PositiveInt], pydantic.Field(min_length=1)]
 _RANGE_VALIDATORS: dict[Callable, dict[str, pydantic.TypeAdapter]] = {}
 
 
+def _has_range(annotation: Any) -> bool:
+    return get_origin(annotation) in (Annotated, Literal) or any(
+        _has_range(arg) for arg in get_args(annotation)
+    )
+
+
 def check_ranges(
     init: Callable,
     arguments: dict[str, Any],
@@ -48,15 +54,10 @@ def check_ranges(
             parameters = {}
         config = pydantic.ConfigDict(arbitrary_types_allowed=True)
 
-        def has_range(annotation: Any) -> bool:
-            return get_origin(annotation) in (Annotated, Literal) or any(
-                has_range(arg) for arg in get_args(annotation)
-            )
-
         validators = _RANGE_VALIDATORS[init] = {
             name: pydantic.TypeAdapter(param.annotation, config=config)
             for name, param in parameters.items()
-            if has_range(param.annotation)
+            if _has_range(param.annotation)
         }
 
     for name, validator in validators.items():

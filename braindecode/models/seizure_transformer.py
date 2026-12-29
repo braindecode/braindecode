@@ -292,7 +292,6 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the output convolution for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
         old_head = self.final_layer
         head = nn.Conv1d(
             old_head.in_channels, n_outputs, old_head.kernel_size[0], padding="same"

@@ -19,6 +19,12 @@ assert Labram.__module__ == "braindecode.models.labram"
 assert "braindecode.models.labram" in sys.modules
 assert "braindecode.models.eegnet" not in sys.modules
 assert "sklearn" not in sys.modules and "pandas" not in sys.modules
+assert not {
+    "huggingface_hub",
+    "scipy",
+    "torchaudio",
+    "braindecode.modules.channels",
+}.intersection(sys.modules)
 from braindecode.models import export_onnx
 assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
 """
@@ -116,6 +122,42 @@ assert "wfdb" not in sys.modules
 
 def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
+
+
+ALL_SUBPACKAGES_LAZY_CODE = """
+import importlib, sys
+for subpkg in (
+    "augmentation",
+    "datasets",
+    "datautil",
+    "functional",
+    "models",
+    "modules",
+    "preprocessing",
+    "samplers",
+    "training",
+    "visualization",
+):
+    importlib.import_module(f"braindecode.{subpkg}")
+heavy = {
+    "torch",
+    "scipy",
+    "sklearn",
+    "pandas",
+    "mne",
+    "mne_bids",
+    "matplotlib",
+    "skorch",
+    "h5py",
+    "huggingface_hub",
+}
+loaded = heavy.intersection(sys.modules)
+assert not loaded, f"Eager heavy imports on subpackage import: {sorted(loaded)}"
+"""
+
+
+def test_subpackage_imports_are_lazy():
+    _run(ALL_SUBPACKAGES_LAZY_CODE)
 
 
 def test_public_type_hints_resolve_classes():

@@ -156,3 +156,47 @@ def _map_deprecated_args(name, args, kwargs, removed_in, aliases, old_positional
             name, old, new, convert, removed_in=removed_in, stacklevel=4
         )
     return args, kwargs
+
+
+def _apply_deprecated_init_flags(model) -> None:
+    """Warn for a 2.0 constructor feature flag; remember a true one's output."""
+    spec = getattr(type(model), "_deprecated_init_flags", None)
+    if spec is None:
+        return
+    removed_in, flags, identity_head = spec
+    for flag in flags:
+        if flag in model._braindecode_explicit_init_keys:
+            warnings.warn(
+                f"{type(model).__name__}({flag}=...) is deprecated and will be "
+                f"removed in braindecode {removed_in}; call "
+                "model(x, return_features=True) instead.",
+                FutureWarning,
+                stacklevel=3,
+            )
+        if flag in identity_head and model._braindecode_init_kwargs.get(flag):
+            if model._head_spec is None:  # 2.0 built no head: like n_outputs=None
+                model._head_spec = (model.final_layer,)
+                model.final_layer = torch.nn.Identity()
+            model._legacy_head_flag = flag
+    model._legacy_flag = _true_legacy_flag(model)
+
+
+def _true_legacy_flag(model):
+    """The last true deprecated flag, which decides the output (as in 2.0)."""
+    flags = type(model)._deprecated_init_flags[1]
+    kwargs = model._braindecode_init_kwargs
+    return next((f for f in reversed(list(flags)) if kwargs.get(f)), None)
+
+
+def _legacy_call(model, args, kwargs):
+    """The 2.0 output of the true constructor feature flag."""
+    output = type(model)._deprecated_init_flags[1][model._legacy_flag]
+    kwargs = {k: v for k, v in kwargs.items() if k != "return_features"}
+    out = model(*args, return_features=True, **kwargs)
+    if callable(output):
+        return output(out)
+    if isinstance(output, str):
+        return out[output]
+    if isinstance(output, tuple):
+        return tuple(out[k] for k in output)
+    return {k: out.get(v) for k, v in output.items()}

@@ -267,7 +267,6 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
     def reset_head(self, n_outputs: int) -> None:
         """Swap the classification head for a new number of outputs."""
         old = self.final_layer.weight
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.hidden_dim, n_outputs).to(
             device=old.device, dtype=old.dtype
         )
