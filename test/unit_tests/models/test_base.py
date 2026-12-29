@@ -152,17 +152,13 @@ def test_init_subclass_propagates_extended_jit_ignored_property():
     torch.testing.assert_close(scripted(input_tensor), module(input_tensor))
 
 
-def test_init_subclass_with_license_without_hf_hub():
-    """A model license can be declared without the optional Hub dependency."""
+def test_init_subclass_with_license_keeps_hub_lazy():
+    """Declaring a model license keeps huggingface_hub lazily unimported."""
     code = """
 import sys
 
-sys.modules["huggingface_hub"] = None
-
 from braindecode.models import base
 from torch import nn
-
-assert not base.HAS_HF_HUB
 
 class LicensedTestModel(
     base.EEGModuleMixin,
@@ -172,6 +168,7 @@ class LicensedTestModel(
     pass
 
 assert issubclass(LicensedTestModel, base.EEGModuleMixin)
+assert "huggingface_hub" not in sys.modules
 """
 
     result = subprocess.run(
@@ -824,36 +821,21 @@ def test_init_kwargs_tracked_for_subclass():
     assert kwargs["n_times"] == 100
 
 
-def test_signal_jepa_subclass_config_without_hub():
-    """A subclass keeps its own constructor arguments in ``get_config`` without the Hub."""
+def test_signal_jepa_subclass_config_keeps_hub_lazy():
+    """A subclass keeps its own constructor arguments in ``get_config`` without importing Hub."""
     code = """
 import sys
-sys.modules["huggingface_hub"] = None
 import mne
 from braindecode.models import SignalJEPA_Contextual
-from braindecode.models.base import HAS_HF_HUB
-assert not HAS_HF_HUB
-info = mne.create_info(["Cz", "Pz"], 128, "eeg").set_montage("standard_1020")
+info = mne.create_info(["Cz", "Pz"], 128, "eeg").set_montage("colin27_1020")
 model = SignalJEPA_Contextual(chs_info=info["chs"], n_times=256, sfreq=128,
                              n_outputs=2, n_spat_filters=2,
                              transformer__num_encoder_layers=1,
                              transformer__num_decoder_layers=1)
 assert model.get_config()["n_spat_filters"] == 2
+assert "huggingface_hub" not in sys.modules
 """
     subprocess.run([sys.executable, "-c", code], check=True)  # nosec B603 - fixed test
-
-
-def test_hub_method_install_hint_no_hf():
-    """Stubs raise ImportError with install hint when huggingface_hub is absent."""
-    from braindecode.models.base import _BaseHubMixinStub
-
-    class M(_BaseHubMixinStub):
-        pass
-
-    with pytest.raises(ImportError, match=r"M\.from_pretrained.*braindecode\[hub\]"):
-        M.from_pretrained("any/repo")
-    with pytest.raises(ImportError, match=r"M\.push_to_hub.*braindecode\[hub\]"):
-        M().push_to_hub("any/repo")
 
 
 def test_get_output_shape_leaves_batchnorm_stats_and_modes_unchanged():

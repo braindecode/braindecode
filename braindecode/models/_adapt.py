@@ -19,7 +19,6 @@ from braindecode.models import util as model_util
 from braindecode.models.util import (
     _in_model_resample,
     _is_jsonable,
-    _modalities,
 )
 from braindecode.modules.layers import Ensure4d
 
@@ -103,12 +102,6 @@ def _adapt_pre_hook(model: EEGModuleMixin, args: tuple, kwargs: dict):
     if getattr(model, "channel_layer", None) is not None:
         args, kwargs = _map_channels(model, *args, **kwargs)
     return args, kwargs
-
-
-def _ensure_adapt_hook(model: EEGModuleMixin) -> None:
-    """Register ``_adapt_pre_hook`` on ``model`` once."""
-    if not any(h is _adapt_pre_hook for h in model._forward_pre_hooks.values()):
-        model.register_forward_pre_hook(_adapt_pre_hook, with_kwargs=True)
 
 
 def build_init_channel_layer(
@@ -219,7 +212,11 @@ def adapt_model_input(
         table = model_util._summary_table
         modality = table.at[name, "Modality"] if name in table.index else "EEG"
         kinds = sorted(set(_resolve(target)[3]) - set(_ELECTRODES))
-        if "EEG" not in _modalities(modality) or kinds or len(model._time_inputs) > 1:
+        if (
+            "EEG" not in {m.strip() for m in modality.split(",")}
+            or kinds
+            or len(model._time_inputs) > 1
+        ):
             raise ValueError(
                 f"{name}.adapt_input cannot map channels: the channel layer maps "
                 f"one input of EEG electrodes, and {name} takes {modality} "
@@ -265,7 +262,8 @@ def adapt_model_input(
             model.__dict__[key] = (
                 module if ref is None else module.to(ref.device, ref.dtype)
             )
-            _ensure_adapt_hook(model)
+            if not any(h is _adapt_pre_hook for h in model._forward_pre_hooks.values()):
+                model.register_forward_pre_hook(_adapt_pre_hook, with_kwargs=True)
     if sfreq is not None:
         if resample is None:
             model.__dict__.pop("input_resample", None)
