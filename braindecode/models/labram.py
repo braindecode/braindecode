@@ -14,6 +14,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.init import trunc_normal_
 
 from braindecode.functional import (
@@ -23,11 +24,13 @@ from braindecode.functional import (
     masked_mean,
     rescale_parameter,
 )
-from braindecode.models.base import EEGModuleMixin
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import MLP, DropPath
 from braindecode.modules.blocks import PatchTokenizer
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class Labram(EEGModuleMixin, nn.Module):
     r"""Labram from Jiang, W B et al (2024) [Jiang2024]_.
 
@@ -129,7 +132,7 @@ class Labram(EEGModuleMixin, nn.Module):
         The number of convolutional input channels.
     conv_out_channels : int
         The number of convolutional output channels.
-    num_layers :  int (default=12)
+    n_layers : int (default=12)
         The number of attention layers of the model.
     num_heads : int (default=10)
         The number of attention heads.
@@ -176,6 +179,8 @@ class Labram(EEGModuleMixin, nn.Module):
     activation : nn.Module, default=nn.GELU
         Activation function class to apply. Should be a PyTorch activation
         module class like ``nn.ReLU`` or ``nn.ELU``. Default is ``nn.GELU``.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -209,31 +214,33 @@ class Labram(EEGModuleMixin, nn.Module):
         n_chans: int | None = None,
         sfreq: float | None = None,
         input_window_seconds: float | None = None,
-        patch_size: int = 200,
+        patch_size: PositiveInt = 200,
         learned_patcher: bool = False,
-        embed_dim: int = 200,
-        conv_in_channels: int = 1,
-        conv_out_channels: int = 8,
-        num_layers: int = 12,
-        num_heads: int = 10,
-        mlp_ratio: float = 4.0,
+        embed_dim: PositiveInt | None = 200,
+        conv_in_channels: PositiveInt | None = 1,
+        conv_out_channels: PositiveInt = 8,
+        n_layers: NonNegativeInt = 12,
+        num_heads: PositiveInt = 10,
+        mlp_ratio: PositiveFloat = 4.0,
         qkv_bias: bool = False,
         qk_norm: type[nn.Module] = nn.LayerNorm,
-        qk_scale: float | None = None,
-        drop_prob: float = 0.0,
-        attn_drop_prob: float = 0.0,
-        drop_path_prob: float = 0.0,
+        qk_scale: NonNegativeFloat | None = None,
+        drop_prob: Probability = 0.0,
+        attn_drop_prob: Probability = 0.0,
+        drop_path_prob: Probability = 0.0,
         norm_layer: type[nn.Module] = nn.LayerNorm,
-        init_values: float = 0.1,
+        init_values: NonNegativeFloat | None = 0.1,
         use_abs_pos_emb: bool = True,
         use_mean_pooling: bool = True,
-        init_scale: float = 0.001,
+        init_scale: NonNegativeFloat = 0.001,
         neural_tokenizer: bool = True,
-        attn_head_dim: int | None = None,
+        attn_head_dim: PositiveInt | None = None,
         activation: type[nn.Module] = nn.GELU,
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        *,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -245,7 +252,7 @@ class Labram(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, n_times, input_window_seconds, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Non-canonical chs_info is accepted with a warning so callers can
         # resolve channels per batch via forward(ch_names=...).
@@ -270,12 +277,7 @@ class Labram(EEGModuleMixin, nn.Module):
 
         if patch_size > self.n_times:
             if not neural_tokenizer:
-                # The decoder's patch embedding takes patch_size as given, so
-                # it cannot use the clamp below.
-                raise ValueError(
-                    f"patch_size ({patch_size}) must be at most n_times "
-                    f"({self.n_times}) when neural_tokenizer=False."
-                )
+                check_bounds(patch_size=patch_size, n_times=self.n_times)
             warn(
                 f"patch_size ({patch_size}) > n_times ({self.n_times}); "
                 f"setting patch_size = {self.n_times}.",
@@ -346,11 +348,7 @@ class Labram(EEGModuleMixin, nn.Module):
                 ),
             )
             # Each token averages n_chans / conv_in_channels channels.
-            if self.n_chans % conv_in_channels:
-                raise ValueError(
-                    f"The input channel dimension ({self.n_chans}) must be "
-                    f"divisible by in_channels ({conv_in_channels})."
-                )
+            check_divisible(n_chans=self.n_chans, in_channels=conv_in_channels)
 
         # Token width: the temporal convolution's flattened output in the
         # Neural Tokenizer mode, embed_dim in the Neural Decoder mode.
@@ -401,7 +399,7 @@ class Labram(EEGModuleMixin, nn.Module):
         self.pos_drop = nn.Dropout(p=drop_prob)
 
         dpr = [
-            x.item() for x in torch.linspace(0, drop_path_prob, num_layers)
+            x.item() for x in torch.linspace(0, drop_path_prob, n_layers, device="cpu")
         ]  # stochastic depth decay rule
         self.blocks = nn.ModuleList(
             [
@@ -425,7 +423,7 @@ class Labram(EEGModuleMixin, nn.Module):
                     attn_head_dim=attn_head_dim,
                     activation=activation,
                 )
-                for i in range(num_layers)
+                for i in range(n_layers)
             ]
         )
         self.norm = (
@@ -768,9 +766,9 @@ class Labram(EEGModuleMixin, nn.Module):
                 {"final_layer.weight", "final_layer.bias"}
             )
 
+    _allows_zero_n_outputs = True
+
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.reset_classifier(n_outputs)
 
     def _adj_temporal_embedding(self, num_ch: int, batch_size: int, n_patches: int):
@@ -1845,7 +1843,7 @@ _LABRAM_TARGET_CHS_TUPLES: list[tuple[str, tuple[float, float, float]]] = [
 ]   # "FP1-F3", "F3-C3", "C3-P3", "P3-O1", "FP2-F4", "F4-C4", "C4-P4", "P4-O2"
 # fmt: on
 
-_LABRAM_TARGET_CHS_INFO = [
+LABRAM_TARGET_CHS_INFO = [
     {
         "ch_name": ch,
         "kind": "eeg",
@@ -1863,4 +1861,4 @@ _LABRAM_N_TIME_SLOTS = 16
 _LABRAM_CANONICAL_INDEX = {n.upper(): i for i, n in enumerate(LABRAM_CHANNEL_ORDER)}
 
 # Under a channel_strategy the backbone consumes this montage.
-Labram._channel_target = _LABRAM_TARGET_CHS_INFO
+Labram._channel_target = LABRAM_TARGET_CHS_INFO

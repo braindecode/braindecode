@@ -11,10 +11,12 @@ from functools import partial
 from numbers import Integral
 
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Fraction, Sizes, check_same_length
 
 
 class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
@@ -22,7 +24,7 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This model classifies the middle minute of a five-minute window as
     normal (0) or apnea (1). It needs two minutes of future context.
@@ -30,6 +32,11 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
     takes **two derived features from a single ECG lead**. Extract them
     before calling the model. The reference configuration is
     ``ApneaLeNet(n_chans=2, n_times=900, n_outputs=2)``.
+
+    .. figure:: ../_static/model/apnealenet_arch.png
+       :align: center
+       :alt: ApneaLeNet Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -118,20 +125,20 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: tuple[int, ...] = (32, 64),
-        kernel_sizes: tuple[int, ...] = (5, 5),
-        strides: tuple[int, ...] = (2, 2),
-        pool_sizes: tuple[int, ...] = (3, 3),
-        hidden_size: int = 32,
+        n_filters: Sizes = (32, 64),
+        kernel_sizes: Sizes = (5, 5),
+        strides: Sizes = (2, 2),
+        pool_sizes: Sizes = (3, 3),
+        hidden_size: PositiveInt = 32,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.8,
+        drop_prob: Fraction = 0.8,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -144,36 +151,31 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.on_non_divisible = "error"
 
+        for name, value in (
+            ("n_chans", self.n_chans),
+            ("n_times", self.n_times),
+            ("n_outputs", self.n_outputs),
+        ):
+            if not isinstance(value, Integral):
+                raise ValueError(f"{name} requires positive integers, got {value}.")
         for name, values in (
-            ("n_chans", (self.n_chans,)),
-            ("n_times", (self.n_times,)),
-            ("n_outputs", (self.n_outputs,)),
-            ("hidden_size", (hidden_size,)),
             ("n_filters", n_filters),
             ("kernel_sizes", kernel_sizes),
             ("strides", strides),
             ("pool_sizes", pool_sizes),
         ):
-            if (
-                not isinstance(values, (tuple, list))
-                or not values
-                or any(
-                    isinstance(v, bool) or not isinstance(v, Integral) or v < 1
-                    for v in values
-                )
-            ):
+            if any(isinstance(v, bool) for v in values):
                 raise ValueError(f"{name} requires positive integers, got {values}.")
-        if not len(n_filters) == len(kernel_sizes) == len(strides) == len(pool_sizes):
-            raise ValueError(
-                "Expected one entry per stage in "
-                f"{n_filters=}, {kernel_sizes=}, {strides=} and {pool_sizes=}."
-            )
+        check_same_length(
+            n_filters=n_filters,
+            kernel_sizes=kernel_sizes,
+            strides=strides,
+            pool_sizes=pool_sizes,
+        )
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
             )
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
 
         # Work back from one pooled position to its receptive field in samples.
         minimum = 1
