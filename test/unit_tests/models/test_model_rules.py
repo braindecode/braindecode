@@ -10,6 +10,7 @@ stay exact and shrink over time.
 """
 
 import ast
+import csv
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -44,6 +45,24 @@ _DOWNLOAD_PRIMITIVES = frozenset(
 _URL_RE = re.compile(r"https?://|huggingface\.co/", re.I)
 _LOAD_OVERRIDES = frozenset({"load_state_dict", "_load_from_state_dict"})
 _LOAD_HOOK_RE = re.compile(r"_?register_(?:module_)?load_state_dict\w*")
+_CANONICAL_SIGNAL_PARAMS = (
+    "n_outputs",
+    "n_chans",
+    "chs_info",
+    "n_times",
+    "input_window_seconds",
+    "sfreq",
+)
+_DOC_IMAGE_RE = re.compile(r"\.\.\s+(?:image|figure)::\s*(\S+)")
+_STEP_ARROW_RE = re.compile(r"(?:-->|──>|──▶|->|=>|→)")
+_TABULAR_STEP_RE = re.compile(
+    r"^\s*\S.+\s{2,}\([^)]*(?:batch|\bB\b|\bN\b)[^)]*\)",
+    re.I | re.M,
+)
+_ARCH_OVERVIEW_RE = re.compile(
+    r"\.\.\s+rubric::\s+Architecture Overview(.*?)(?:\.\.\s+rubric::|\n\s*Parameters\s*\n\s*----------|\Z)",
+    re.S,
+)
 
 # C4: load_state_dict / _load_from_state_dict overrides and load hooks (excluding base.py).
 _KNOWN_LOAD_STATE_DICT_OVERRIDES: set[tuple[str, str]] = {
@@ -456,10 +475,184 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("zuna", "_TransformerBlock.multiple_of"),
 }
 
+# C12: public registered model class defined after a private _Helper class.
+_KNOWN_HELPER_BEFORE_PUBLIC: set[tuple[str, str]] = {
+    ("dgcnn", "DGCNN"),
+    ("guetschel2026", "Guetschel2026"),
+    ("neurorvq", "NeuroRVQ"),
+    ("neurorvq_tokenizer", "NeuroRVQTokenizer"),
+    ("signal_jepa", "SignalJEPA"),
+    ("signal_jepa", "SignalJEPA_Contextual"),
+    ("signal_jepa", "SignalJEPA_PostLocal"),
+    ("signal_jepa", "SignalJEPA_PreLocal"),
+}
+
+# C13: registered model __init__ without canonical 6 signal params first + keyword-only model params.
+_KNOWN_NON_CANONICAL_SIGNATURE: set[tuple[str, str]] = {
+    ("atcnet", "ATCNet"),
+    ("attentionbasenet", "AttentionBaseNet"),
+    ("attn_sleep", "AttnSleep"),
+    ("axon", "AXON"),
+    ("bendr", "BENDR"),
+    ("biot", "BIOT"),
+    ("brainbert", "BrainBERT"),
+    ("brainmodule", "BrainModule"),
+    ("cbramod", "CBraMod"),
+    ("codebrain", "CodeBrain"),
+    ("contrawr", "ContraWR"),
+    ("csbrain", "CSBrain"),
+    ("ctnet", "CTNet"),
+    ("deep4", "Deep4Net"),
+    ("deepsleepnet", "DeepSleepNet"),
+    ("dgcnn", "DGCNN"),
+    ("diver1", "DIVER1"),
+    ("eeg_clip", "EEGCLIP"),
+    ("eegconformer", "EEGConformer"),
+    ("eegdino", "EEGDINO"),
+    ("eeginception_erp", "EEGInceptionERP"),
+    ("eeginception_mi", "EEGInceptionMI"),
+    ("eegitnet", "EEGITNet"),
+    ("eegminer", "EEGMiner"),
+    ("eegnet", "EEGNet"),
+    ("eegnex", "EEGNeX"),
+    ("eegpt", "EEGPT"),
+    ("eegsimpleconv", "EEGSimpleConv"),
+    ("eegsym", "EEGSym"),
+    ("eegtcnet", "EEGTCNet"),
+    ("emg2qwerty", "EMG2QwertyNet"),
+    ("epint", "EpiNT"),
+    ("fbcnet", "FBCNet"),
+    ("fblightconvnet", "FBLightConvNet"),
+    ("fbmsnet", "FBMSNet"),
+    ("gcnsnet", "GCNsNet"),
+    ("guetschel2026", "Guetschel2026"),
+    ("ifnet", "IFNet"),
+    ("labram", "Labram"),
+    ("luna", "LUNA"),
+    ("medformer", "MEDFormer"),
+    ("meta_neuromotor", "MetaNeuromotorHand"),
+    ("mscformer", "MSCFormer"),
+    ("msvtnet", "MSVTNet"),
+    ("patchedtransformer", "PBT"),
+    ("reve", "REVE"),
+    ("sccnet", "SCCNet"),
+    ("shallow_fbcsp", "ShallowFBCSPNet"),
+    ("sinc_shallow", "SincShallowNet"),
+    ("sleep_stager_blanco_2020", "SleepStagerBlanco2020"),
+    ("sleep_stager_chambon_2018", "SleepStagerChambon2018"),
+    ("sleepfm", "SleepFM"),
+    ("sleepfm", "SleepFMStager"),
+    ("sparcnet", "SPARCNet"),
+    ("sstdpn", "SSTDPN"),
+    ("steegformer", "STEEGFormer"),
+    ("syncnet", "SyncNet"),
+    ("tcformer", "TCFormer"),
+    ("tcn", "BDTCN"),
+    ("tfm_tokenizer", "TFMTokenizer"),
+    ("tidnet", "TIDNet"),
+    ("tmsanet", "TMSANet"),
+    ("tsinception", "TSception"),
+    ("usleep", "USleep"),
+}
+
+# C14: dummy forward via get_output_shape() inside a registered model's __init__.
+_KNOWN_INIT_GET_OUTPUT_SHAPE: set[tuple[str, str]] = set()
+
+# C15a: registered model docstring missing .. versionadded:: or .. rubric:: Architecture Overview.
+_KNOWN_MISSING_DOCSTRING_STRUCTURE: set[tuple[str, str]] = {
+    ("atcnet", "ATCNet"),
+    ("attentionbasenet", "AttentionBaseNet"),
+    ("attn_sleep", "AttnSleep"),
+    ("axon", "AXON"),
+    ("bendr", "BENDR"),
+    ("biot", "BIOT"),
+    ("brainbert", "BrainBERT"),
+    ("cbramod", "CBraMod"),
+    ("codebrain", "CodeBrain"),
+    ("contrawr", "ContraWR"),
+    ("csbrain", "CSBrain"),
+    ("ctnet", "CTNet"),
+    ("deep4", "Deep4Net"),
+    ("deepsleepnet", "DeepSleepNet"),
+    ("dgcnn", "DGCNN"),
+    ("diver1", "DIVER1"),
+    ("eeg_clip", "EEGCLIP"),
+    ("eegconformer", "EEGConformer"),
+    ("eegdino", "EEGDINO"),
+    ("eeginception_erp", "EEGInceptionERP"),
+    ("eeginception_mi", "EEGInceptionMI"),
+    ("eegitnet", "EEGITNet"),
+    ("eegminer", "EEGMiner"),
+    ("eegnet", "EEGNet"),
+    ("eegnex", "EEGNeX"),
+    ("eegpt", "EEGPT"),
+    ("eegsimpleconv", "EEGSimpleConv"),
+    ("eegsym", "EEGSym"),
+    ("eegtcnet", "EEGTCNet"),
+    ("emg2qwerty", "EMG2QwertyNet"),
+    ("fbcnet", "FBCNet"),
+    ("fblightconvnet", "FBLightConvNet"),
+    ("fbmsnet", "FBMSNet"),
+    ("gcnsnet", "GCNsNet"),
+    ("guetschel2026", "Guetschel2026"),
+    ("ifnet", "IFNet"),
+    ("labram", "Labram"),
+    ("luna", "LUNA"),
+    ("medformer", "MEDFormer"),
+    ("meta_neuromotor", "MetaNeuromotorHand"),
+    ("mscformer", "MSCFormer"),
+    ("msvtnet", "MSVTNet"),
+    ("neurorvq", "NeuroRVQ"),
+    ("neurorvq_tokenizer", "NeuroRVQTokenizer"),
+    ("patchedtransformer", "PBT"),
+    ("popt", "PopulationTransformer"),
+    ("reve", "REVE"),
+    ("sccnet", "SCCNet"),
+    ("shallow_fbcsp", "ShallowFBCSPNet"),
+    ("signal_jepa", "SignalJEPA"),
+    ("signal_jepa", "SignalJEPA_Contextual"),
+    ("signal_jepa", "SignalJEPA_PostLocal"),
+    ("signal_jepa", "SignalJEPA_PreLocal"),
+    ("sinc_shallow", "SincShallowNet"),
+    ("sleep_stager_blanco_2020", "SleepStagerBlanco2020"),
+    ("sleep_stager_chambon_2018", "SleepStagerChambon2018"),
+    ("sleepfm", "SleepFM"),
+    ("sleepfm", "SleepFMStager"),
+    ("sparcnet", "SPARCNet"),
+    ("sstdpn", "SSTDPN"),
+    ("syncnet", "SyncNet"),
+    ("tcn", "BDTCN"),
+    ("tfm_tokenizer", "TFMTokenizer"),
+    ("tidnet", "TIDNet"),
+    ("tmsanet", "TMSANet"),
+    ("tsinception", "TSception"),
+    ("usleep", "USleep"),
+}
+
+# C15b: registered model docstring with neither an image/figure nor an Architecture Overview steps trace.
+_KNOWN_MISSING_VISUAL_ELEMENT: set[tuple[str, str]] = set()
+
+# C15c: local .. figure:: / .. image:: path in a model docstring that does not exist on disk.
+_KNOWN_BROKEN_LOCAL_IMAGES: set[tuple[str, str]] = set()
+
 
 def _model_sources() -> dict[str, str]:
     models_dir = Path(braindecode.models.__file__).parent
     return {path.stem: path.read_text() for path in sorted(models_dir.glob("*.py"))}
+
+
+def _repo_root() -> Path:
+    return Path(braindecode.models.__file__).resolve().parents[2]
+
+
+def _registered_model_names() -> set[str]:
+    csv_path = Path(braindecode.models.__file__).with_name("summary.csv")
+    with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+        return {
+            (row.get("Model") or "").strip()
+            for row in csv.DictReader(handle, skipinitialspace=True)
+            if (row.get("Model") or "").strip()
+        }
 
 
 def _scan_all(
@@ -805,6 +998,217 @@ def _find_c11_configuring_constants(source: str, stem: str) -> set[tuple[str, st
     return found
 
 
+def _find_c12_helper_before_public(
+    source: str, stem: str, registered: set[str]
+) -> set[tuple[str, str]]:
+    if stem in _INFRA_STEMS:
+        return set()
+    tree = ast.parse(source)
+    top_classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+    first_private_line = min(
+        (cls.lineno for cls in top_classes if cls.name.startswith("_")),
+        default=10**9,
+    )
+    return {
+        (stem, cls.name)
+        for cls in top_classes
+        if cls.name in registered and cls.lineno > first_private_line
+    }
+
+
+def _find_c13_non_canonical_signature(
+    source: str, stem: str, registered: set[str]
+) -> set[tuple[str, str]]:
+    if stem in _INFRA_STEMS:
+        return set()
+    tree = ast.parse(source)
+    found: set[tuple[str, str]] = set()
+    for cls in tree.body:
+        if not (isinstance(cls, ast.ClassDef) and cls.name in registered):
+            continue
+        init_fn = next(
+            (
+                fn
+                for fn in cls.body
+                if isinstance(fn, ast.FunctionDef) and fn.name == "__init__"
+            ),
+            None,
+        )
+        if init_fn is None:
+            continue
+        pos = [a.arg for a in init_fn.args.args if a.arg != "self"]
+        if tuple(pos[:6]) != _CANONICAL_SIGNAL_PARAMS or len(pos) > 6:
+            found.add((stem, cls.name))
+    return found
+
+
+def _find_c14_init_get_output_shape(
+    source: str, stem: str, registered: set[str]
+) -> set[tuple[str, str]]:
+    if stem in _INFRA_STEMS:
+        return set()
+    tree = ast.parse(source)
+    found: set[tuple[str, str]] = set()
+    for cls in tree.body:
+        if not (isinstance(cls, ast.ClassDef) and cls.name in registered):
+            continue
+        init_fn = next(
+            (
+                fn
+                for fn in cls.body
+                if isinstance(fn, ast.FunctionDef) and fn.name == "__init__"
+            ),
+            None,
+        )
+        if init_fn is None:
+            continue
+        for sub in ast.walk(init_fn):
+            if isinstance(sub, ast.Call):
+                func = sub.func
+                name = (
+                    func.attr
+                    if isinstance(func, ast.Attribute)
+                    else (func.id if isinstance(func, ast.Name) else "")
+                )
+                if name == "get_output_shape":
+                    found.add((stem, cls.name))
+                    break
+    return found
+
+
+def _resolve_doc_image_path(repo_root: Path, target: str) -> Path:
+    if target.startswith("/"):
+        return (repo_root / "docs" / target.lstrip("/")).resolve()
+    # Autosummary model pages live under docs/generated/braindecode.models.<Model>.rst.
+    return (repo_root / "docs" / "generated" / target).resolve()
+
+
+def _find_c15_docstring_and_visuals(
+    source: str,
+    stem: str,
+    registered: set[str],
+    repo_root: Path,
+) -> tuple[set[tuple[str, str]], set[tuple[str, str]], set[tuple[str, str]]]:
+    if stem in _INFRA_STEMS:
+        return set(), set(), set()
+    tree = ast.parse(source)
+    missing_meta: set[tuple[str, str]] = set()
+    missing_visual: set[tuple[str, str]] = set()
+    broken_images: set[tuple[str, str]] = set()
+    for cls in tree.body:
+        if not (isinstance(cls, ast.ClassDef) and cls.name in registered):
+            continue
+        doc = ast.get_docstring(cls) or ""
+        if (
+            ".. versionadded::" not in doc
+            or ".. rubric:: Architecture Overview" not in doc
+        ):
+            missing_meta.add((stem, cls.name))
+        imgs = _DOC_IMAGE_RE.findall(doc)
+        for target in imgs:
+            if not re.match(r"https?://", target):
+                if not _resolve_doc_image_path(repo_root, target).is_file():
+                    broken_images.add((stem, f"{cls.name}:{target}"))
+        overview_match = _ARCH_OVERVIEW_RE.search(doc)
+        overview_sec = overview_match.group(1) if overview_match else ""
+        has_steps = (
+            bool(_STEP_ARROW_RE.search(overview_sec))
+            or len(_TABULAR_STEP_RE.findall(overview_sec)) >= 2
+        )
+        if not (imgs or has_steps):
+            missing_visual.add((stem, cls.name))
+    return missing_meta, missing_visual, broken_images
+
+
+def test_no_new_helper_before_public_model() -> None:
+    registered = _registered_model_names()
+    found = _scan_all(
+        _model_sources(),
+        lambda src, stem: _find_c12_helper_before_public(src, stem, registered),
+    )
+    _check_allowlist(
+        found,
+        _KNOWN_HELPER_BEFORE_PUBLIC,
+        rule="C12 (private helper defined before public model class)",
+        remediation=(
+            "Place the public model class first and move _-prefixed helpers below it."
+        ),
+    )
+
+
+def test_no_new_non_canonical_signal_signature() -> None:
+    registered = _registered_model_names()
+    found = _scan_all(
+        _model_sources(),
+        lambda src, stem: _find_c13_non_canonical_signature(src, stem, registered),
+    )
+    _check_allowlist(
+        found,
+        _KNOWN_NON_CANONICAL_SIGNATURE,
+        rule="C13 (non-canonical signal-parameter order or positional model params)",
+        remediation=(
+            "Start __init__ with (n_outputs, n_chans, chs_info, n_times, "
+            "input_window_seconds, sfreq) and place model-specific params after '*'."
+        ),
+    )
+
+
+def test_no_get_output_shape_in_model_init() -> None:
+    registered = _registered_model_names()
+    found = _scan_all(
+        _model_sources(),
+        lambda src, stem: _find_c14_init_get_output_shape(src, stem, registered),
+    )
+    _check_allowlist(
+        found,
+        _KNOWN_INIT_GET_OUTPUT_SHAPE,
+        rule="C14 (get_output_shape() dummy forward in __init__)",
+        remediation=(
+            "Compute output sizes with arithmetic in __init__ instead of running a dummy forward."
+        ),
+    )
+
+
+def test_model_docstrings_have_structure_and_visual_elements() -> None:
+    registered = _registered_model_names()
+    repo_root = _repo_root()
+    missing_meta: set[tuple[str, str]] = set()
+    missing_visual: set[tuple[str, str]] = set()
+    broken_images: set[tuple[str, str]] = set()
+    for stem, source in _model_sources().items():
+        meta, visual, broken = _find_c15_docstring_and_visuals(
+            source, stem, registered, repo_root
+        )
+        missing_meta.update(meta)
+        missing_visual.update(visual)
+        broken_images.update(broken)
+    _check_allowlist(
+        missing_meta,
+        _KNOWN_MISSING_DOCSTRING_STRUCTURE,
+        rule="C15a (missing .. versionadded:: or .. rubric:: Architecture Overview)",
+        remediation=(
+            "Add .. versionadded:: and .. rubric:: Architecture Overview to the class docstring."
+        ),
+    )
+    _check_allowlist(
+        missing_visual,
+        _KNOWN_MISSING_VISUAL_ELEMENT,
+        rule="C15b (missing docstring visual element)",
+        remediation=(
+            "Add a local .. figure:: ../_static/model/<name>_arch.png or a structured "
+            "Architecture Overview steps diagram (arrows or shape trace) to the docstring."
+        ),
+    )
+    _check_allowlist(
+        broken_images,
+        _KNOWN_BROKEN_LOCAL_IMAGES,
+        rule="C15c (broken local image path in docstring)",
+        remediation=(
+            "Ensure every local .. figure:: / .. image:: target exists under docs/."
+        ),
+    )
+
+
 def test_no_new_load_state_dict_overrides() -> None:
     found = _scan_all(_model_sources(), _find_c4_state_dict_overrides)
     _check_allowlist(
@@ -1025,3 +1429,116 @@ def test_unallowlisted_configuring_constant_fails_and_tables_ignored() -> None:
         "        pass\n"
     )
     assert _find_c11_configuring_constants(benign, "dummy_model") == set()
+
+
+def test_c12_c13_c14_style_rules_catch_violations_and_accept_clean_model() -> None:
+    bad = (
+        "class _Helper:\n"
+        "    pass\n\n"
+        "class DummyModel:\n"
+        "    def __init__(self, n_chans=None, n_outputs=None, hidden=16):\n"
+        "        self.out = self.get_output_shape()\n"
+    )
+    reg = {"DummyModel"}
+    assert _find_c12_helper_before_public(bad, "dummy", reg) == {("dummy", "DummyModel")}
+    assert _find_c13_non_canonical_signature(bad, "dummy", reg) == {
+        ("dummy", "DummyModel")
+    }
+    assert _find_c14_init_get_output_shape(bad, "dummy", reg) == {
+        ("dummy", "DummyModel")
+    }
+
+    good = (
+        "class DummyModel:\n"
+        "    def __init__(\n"
+        "        self,\n"
+        "        n_outputs=None,\n"
+        "        n_chans=None,\n"
+        "        chs_info=None,\n"
+        "        n_times=None,\n"
+        "        input_window_seconds=None,\n"
+        "        sfreq=None,\n"
+        "        *,\n"
+        "        hidden=16,\n"
+        "    ):\n"
+        "        self.hidden = hidden\n\n"
+        "class _Helper:\n"
+        "    pass\n"
+    )
+    assert _find_c12_helper_before_public(good, "dummy", reg) == set()
+    assert _find_c13_non_canonical_signature(good, "dummy", reg) == set()
+    assert _find_c14_init_get_output_shape(good, "dummy", reg) == set()
+
+
+def test_c15_docstring_visual_and_local_image_checks(tmp_path: Path) -> None:
+    (tmp_path / "docs" / "_static" / "model").mkdir(parents=True)
+    (tmp_path / "docs" / "generated").mkdir(parents=True)
+    (tmp_path / "docs" / "_static" / "model" / "dummy_arch.png").write_bytes(b"png")
+    reg = {"DummyModel"}
+
+    # Missing both figure and structured Architecture Overview steps
+    prose_only = (
+        "class DummyModel:\n"
+        '    """Dummy model.\n\n'
+        "    .. versionadded:: 2.2\n\n"
+        "    .. rubric:: Architecture Overview\n\n"
+        "    Plain prose with no diagram or shape trace.\n"
+        '    """\n'
+    )
+    meta, visual, broken = _find_c15_docstring_and_visuals(
+        prose_only, "dummy", reg, tmp_path
+    )
+    assert meta == set()
+    assert visual == {("dummy", "DummyModel")}
+    assert broken == set()
+
+    # Broken local image path fails C15c even though .. figure:: is present
+    broken_img = (
+        "class DummyModel:\n"
+        '    """Dummy model.\n\n'
+        "    .. figure:: ../_static/model/missing_arch.png\n\n"
+        "    .. versionadded:: 2.2\n\n"
+        "    .. rubric:: Architecture Overview\n\n"
+        "    x (batch, C, T) -> Encoder -> Head\n"
+        '    """\n'
+    )
+    meta, visual, broken = _find_c15_docstring_and_visuals(
+        broken_img, "dummy", reg, tmp_path
+    )
+    assert meta == set()
+    assert visual == set()
+    assert broken == {("dummy", "DummyModel:../_static/model/missing_arch.png")}
+
+    # Valid local figure passes
+    with_fig = (
+        "class DummyModel:\n"
+        '    """Dummy model.\n\n'
+        "    .. figure:: ../_static/model/dummy_arch.png\n\n"
+        "    .. versionadded:: 2.2\n\n"
+        "    .. rubric:: Architecture Overview\n\n"
+        "    See figure above.\n"
+        '    """\n'
+    )
+    assert _find_c15_docstring_and_visuals(with_fig, "dummy", reg, tmp_path) == (
+        set(),
+        set(),
+        set(),
+    )
+
+    # Valid tabular shape-trace steps diagram passes without a separate figure file
+    with_steps = (
+        "class DummyModel:\n"
+        '    """Dummy model.\n\n'
+        "    .. versionadded:: 2.2\n\n"
+        "    .. rubric:: Architecture Overview\n\n"
+        "    Steps::\n\n"
+        "        Input    (B, C, T)\n"
+        "        Encoder  (B, D)\n"
+        "        Logits   (B, n_outputs)\n"
+        '    """\n'
+    )
+    assert _find_c15_docstring_and_visuals(with_steps, "dummy", reg, tmp_path) == (
+        set(),
+        set(),
+        set(),
+    )

@@ -94,6 +94,7 @@ What the gates enforce:
 | `torch.export`, TorchScript and `torch.compile` pass, unless the model is on a skip list | `test_integration.py` |
 | A model that changes `embed_dim` alone still builds and runs | `test_integration.py::test_if_models_with_embedding_parameter` |
 | Runtime, serialization, training, device, host-sync, accelerator-gap, reset-head, `ch_mask` and fewer-channel contracts; every `mapping` value is a distinct `state_dict` key | `test_model_contract.py` |
+| Public model class before `_`-prefixed helpers; canonical six signal-param order with keyword-only model params (`*`); no `get_output_shape()` dummy forward in `__init__`; docstring has `.. versionadded::`, `.. rubric:: Architecture Overview`, a visual element (verified local `.. figure::`/`.. image::` or structured steps trace), and no broken local image paths | `test_model_rules.py` |
 | A model whose source mentions released weights has an entry in `COMPAT` or `EXCLUDED` | `test_pretrained_compat.py::test_compat_covers_every_pretrained_model` |
 
 Never add a skip or an exemption to make a test pass while the model could meet the
@@ -205,8 +206,12 @@ precision. There is no line-count target.
 
 - **Order:** a header line (`"<Name> from <Author> et al (<year>) [key]_."`, or the
   `:footcite:` form if the file uses it), the badges, `.. versionadded::`, a short paragraph
-  on what the model is and where the implementation comes from, then the rubrics
-  `Architecture Overview` (with a steps block giving each shape), `Macro Components` (each
+  on what the model is and where the implementation comes from, an architecture figure
+  (`.. figure:: ../_static/model/<name>_arch.png`, verified to exist on disk) when a
+  permissively licensed figure is available, then the rubrics
+  `Architecture Overview` (with a structured steps/shape-trace block — required by
+  `test_model_rules.py` when no figure is present, and parsed into the model page's
+  automatic SVG dataflow card), `Macro Components` (each
   `Model.attr` with *Operations* and *Role*), `Temporal, Spatial, and Spectral Encoding`
   (a modality axis such as chromophores gets a fourth bullet here), `Additional Mechanisms`
   and `Pretrained Weights` when weights are released (a `.. rubric::` section; #1724 and
