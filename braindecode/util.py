@@ -505,6 +505,7 @@ class ThrowAwayIndexLoader(object):
                 if n != "self"
             )
         params, signal_name = self._forward_params, self._signal_name
+        has_channel_layer = getattr(module, "channel_layer", None) is not None
         any_kwarg = any(p.kind is p.VAR_KEYWORD for p in params.values())
         hints = {
             "ch_mask": "this model needs a constant channel count; do not use "
@@ -512,7 +513,11 @@ class ThrowAwayIndexLoader(object):
             "pos": "disable channel positions with set_return_ch_pos(False)",
         }
         for name in extras:
-            if not (any_kwarg or name in params):
+            if not (
+                any_kwarg
+                or name in params
+                or (has_channel_layer and name in ("ch_mask", "pos"))
+            ):
                 raise ValueError(
                     f"{type(module).__name__}.forward takes no {name}: {hints[name]}."
                 )
