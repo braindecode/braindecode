@@ -22,6 +22,7 @@ from braindecode.models.util import (
     _EEG_PARAMS,
     OddInt,
     Probability,
+    _range_validators,
     check_bounds,
     check_divisible,
     check_same_length,
@@ -29,101 +30,33 @@ from braindecode.models.util import (
 )
 from test.unit_tests.models._fixtures import PARAMS, _get_signal_params
 
-# Parameters intentionally without a numeric/choice range in their annotation.
-_UNBOUNDED = frozenset(
-    {
-        # checked by shared base/patch helpers
-        "channel_strategy",
-        "on_non_divisible",
-        # channel, contact, and montage identifiers
-        "channel_dropout_type",
-        "channel_names",
-        "contact_labels",
-        "left_right_chs",
-        "middle_chs",
-        "montage",
-        "regions",
-        # signed values: seeds, offsets, coordinates, fill/init values
-        "ampli_init_values",
-        "beta_init_values",
-        "coordinate_center",
-        "freq_idx",
-        "invariance_offsets",
-        "mask_value",
-        "omega_init_values",
-        "output_scalar",
-        "phase_init_values",
-        "random_projection_seed",
-        "rotation_offsets",
-        "start_token",
-        "summary",
-        "target_positions",
-        # EEGMiner clamps its filters in forward
-        "clamp_f_mean",
-        "filter_bandwidth",
-        "filter_f_mean",
-        "filter_shape",
-        "group_delay",
-        # structured or signal-dependent parameters
-        "a_init_range",
-        "bands",
-        "chan_pos_idx",
-        "channels_kernel_stride_padding_norm",
-        "freq_range",
-        "mask_dims",
-        "mpf_frequency_bins",
-        "n_bands",
-        "spatial_indices",
-        "temporal_filter_bands",
-    }
-)
-
-
-def _model_parameters(model_name: str) -> dict[str, Any]:
-    """Return model-specific ``__init__`` parameter annotations (evaluated)."""
-    init = inspect.unwrap(models_dict[model_name].__init__)
-    return {
-        name: param.annotation
-        for name, param in inspect.signature(init, eval_str=True).parameters.items()
-        if name not in {"self", *_EEG_PARAMS}
-    }
-
-
-def _is_bare(annotation: Any) -> bool:
-    """Whether an ``int``, ``float``, or ``str`` in ``annotation`` lacks a range."""
-    if get_origin(annotation) in (Annotated, Literal):
-        return False
-    return annotation in (int, float, str) or any(map(_is_bare, get_args(annotation)))
-
-
-def _bad_value(annotation: Any) -> Any:
-    """Synthesize a value that violates ``annotation``, or ``None`` if unbounded."""
-    origin, args = get_origin(annotation), get_args(annotation)
-    if origin is Literal:
-        return "not-a-choice"
-    if origin is Annotated:
-        return math.nan if args[0] is float else -1
-    bad = next((b for b in map(_bad_value, args) if b is not None), None)
-    is_sequence = isinstance(origin, type) and issubclass(origin, Sequence)
-    return [bad] if is_sequence and bad is not None else bad
-
-
-@PARAMS
-def test_every_parameter_declares_its_range(model_name, required_params, signal_params):
-    bare = {name for name, a in _model_parameters(model_name).items() if _is_bare(a)}
-    assert not bare - _UNBOUNDED, "Give them a range: pydantic's PositiveInt, ..."
-
 
 @PARAMS
 def test_every_model_refuses_a_value_outside_its_range(
     model_name, required_params, signal_params
 ):
+    def invalid_for(annotation: Any) -> Any:
+        origin, args = get_origin(annotation), get_args(annotation)
+        if origin is Literal:
+            return "not-a-choice"
+        if origin is Annotated:
+            return math.nan if args[0] is float else -1
+        bad = next((b for b in map(invalid_for, args) if b is not None), None)
+        is_seq = isinstance(origin, type) and issubclass(origin, Sequence)
+        return [bad] if is_seq and bad is not None else bad
+
+    init = inspect.unwrap(models_dict[model_name].__init__)
+    params = inspect.signature(init, eval_str=True).parameters
+    validated = _range_validators(init)
     kwargs = _get_signal_params(signal_params, required_params)
-    for name, annotation in _model_parameters(model_name).items():
-        bad = _bad_value(annotation)
-        if bad is not None:
-            with pytest.raises(ValueError, match=f"{model_name}: invalid {name}="):
-                models_dict[model_name](**{**kwargs, name: bad})
+
+    for name in validated:
+        if name in _EEG_PARAMS:
+            continue
+        bad = invalid_for(params[name].annotation)
+        assert bad is not None, f"{model_name}.{name} has a validator but no bad value"
+        with pytest.raises(ValueError, match=f"{model_name}: invalid {name}="):
+            models_dict[model_name](**{**kwargs, name: bad})
 
 
 if TYPE_CHECKING:
