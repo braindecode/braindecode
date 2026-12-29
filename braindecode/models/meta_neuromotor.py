@@ -23,11 +23,19 @@ import torchaudio.functional as ta_functional
 import torchaudio.transforms as ta_transforms
 from einops import rearrange
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import spectral_input
 from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import (
+    Probability,
+    Sizes,
+    check_bounds,
+    check_divisible,
+    check_same_length,
+)
 
 _LPadType = int | Literal["none", "steady", "full"]
 
@@ -364,10 +372,10 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         n_chans: int = 16,
         sfreq: float | None = None,
         # MPF featurizer
-        mpf_window_length: int = 160,
-        mpf_stride: int = 40,
-        mpf_n_fft: int = 64,
-        mpf_fft_stride: int = 10,
+        mpf_window_length: PositiveInt = 160,
+        mpf_stride: PositiveInt = 40,
+        mpf_n_fft: PositiveInt = 64,
+        mpf_fft_stride: PositiveInt = 10,
         mpf_frequency_bins: Sequence[Sequence[float]] | None = (
             (0.0, 50.0),
             (30.0, 100.0),
@@ -377,24 +385,28 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             (700.0, 1000.0),
         ),
         # SpecAugment
-        mask_max_num_masks: Sequence[int] = (3, 2),
-        mask_max_lengths: Sequence[int] = (5, 1),
+        mask_max_num_masks: Sequence[NonNegativeInt] = (3, 2),
+        mask_max_lengths: Sequence[NonNegativeInt] = (5, 1),
         mask_dims: str = "TF",
         mask_value: float = 0.0,
         # Rotation-invariant MLP
-        invariance_hidden_dims: Sequence[int] = (64,),
+        invariance_hidden_dims: Sizes = (64,),
         invariance_offsets: Sequence[int] = (-1, 0, 1),
-        num_adjacent_cov: int = 8,
+        num_adjacent_cov: NonNegativeInt = 8,
         # Conformer
-        conformer_input_dim: int = 64,
-        conformer_ffn_dim: int = 128,
-        conformer_kernel_size: int | Sequence[int] = 8,
-        conformer_stride: int | Sequence[int] = ((1, 1, 1, 1, 2) * 2 + (1,) * 5),
-        conformer_num_heads: int = 4,
-        conformer_attn_window_size: int | Sequence[int] = ((16,) * 10 + (8,) * 5),
-        conformer_num_layers: int = 15,
-        drop_prob: float = 0.1,
-        time_reduction_stride: int = 2,
+        conformer_input_dim: PositiveInt = 64,
+        conformer_ffn_dim: PositiveInt = 128,
+        conformer_kernel_size: PositiveInt | Sequence[PositiveInt] = 8,
+        conformer_stride: PositiveInt | Sequence[PositiveInt] = (
+            (1, 1, 1, 1, 2) * 2 + (1,) * 5
+        ),
+        conformer_num_heads: PositiveInt = 4,
+        conformer_attn_window_size: NonNegativeInt | Sequence[NonNegativeInt] = (
+            (16,) * 10 + (8,) * 5
+        ),
+        conformer_num_layers: PositiveInt = 15,
+        drop_prob: Probability = 0.1,
+        time_reduction_stride: PositiveInt = 2,
         log_softmax: bool = False,
         activation: type[nn.Module] = nn.SiLU,
         invariance_activation: type[nn.Module] = nn.LeakyReLU,
@@ -1022,14 +1034,10 @@ class _MultivariatePowerFrequencyFeatures(nn.Module):
                 f"Expected bool for portable_matrix_log, got {portable_matrix_log!r}."
             )
         self.portable_matrix_log = portable_matrix_log
-        if window_length < n_fft:
-            raise ValueError("window_length must be greater than n_fft")
-        if fft_stride > n_fft:
-            raise ValueError("fft_stride must be lower than n_fft")
-        if fft_stride > stride:
-            raise ValueError("stride must be greater than fft_stride")
-        if stride % fft_stride != 0:
-            raise ValueError("stride must be a multiple of fft_stride")
+        check_bounds(n_fft=n_fft, window_length=window_length)
+        check_bounds(fft_stride=fft_stride, n_fft=n_fft)
+        check_bounds(fft_stride=fft_stride, stride=stride)
+        check_divisible(stride=stride, fft_stride=fft_stride)
 
         self.window_length = window_length
         self.stride = stride
@@ -1146,10 +1154,9 @@ class _VectorizeSymmetricMatrix(nn.Module):
         max_adjacent_cov = num_channels // 2
         if num_adjacent_cov is None:
             num_adjacent_cov = max_adjacent_cov
-        if num_adjacent_cov > max_adjacent_cov:
-            raise ValueError(
-                f"num_adjacent_cov={num_adjacent_cov} must be <= {max_adjacent_cov}"
-            )
+        check_bounds(
+            num_adjacent_cov=num_adjacent_cov, max_adjacent_cov=max_adjacent_cov
+        )
 
         triu_row, triu_col = torch.triu_indices(num_channels, num_channels)
         adj_mask = self._get_adjacent_cov_mask(num_channels, num_adjacent_cov)
@@ -1205,8 +1212,6 @@ class _RotationInvariantMPFMLP(nn.Module):
         activation: type[nn.Module] = nn.LeakyReLU,
     ) -> None:
         super().__init__()
-        if len(hidden_dims) == 0:
-            raise ValueError("hidden_dims must be non-empty")
         self.offsets = list(offsets)
         self.activation = activation()
         # Roll both channel axes by each offset, half-vectorize and flatten
@@ -1287,10 +1292,9 @@ class _MaskAug(nn.Module):
         mask_value: float = 0.0,
     ) -> None:
         super().__init__()
-        if len(max_num_masks) != len(dims):
-            raise ValueError("max_num_masks length must match dims length")
-        if len(max_mask_lengths) != len(dims):
-            raise ValueError("max_mask_lengths length must match dims length")
+        check_same_length(
+            max_num_masks=max_num_masks, max_mask_lengths=max_mask_lengths, dims=dims
+        )
         if axes_by_coord is None:
             axes_by_coord = {"N": (0,), "F": (1,), "C": (2, 3), "T": (4,)}
 
@@ -1440,11 +1444,7 @@ class _Window(nn.Module):
         self.receptive_field = 1 + dilation * (kernel_size - 1)
         self.stride = stride
         self.state_size = self.receptive_field - self.stride
-        if self.receptive_field < self.stride:
-            raise ValueError(
-                f"receptive_field={self.receptive_field} < stride={self.stride} "
-                "is not supported"
-            )
+        check_bounds(stride=self.stride, receptive_field=self.receptive_field)
         if isinstance(lpad, int):
             self.lpad: int = lpad
         else:
@@ -1455,10 +1455,7 @@ class _Window(nn.Module):
                 "steady": self.state_size,
                 "full": self.receptive_field - 1,
             }[lpad]
-        if self.lpad >= self.receptive_field:
-            raise ValueError(
-                f"lpad={self.lpad} should be < receptive_field={self.receptive_field}"
-            )
+        check_bounds(lpad=self.lpad, receptive_field=self.receptive_field, strict=True)
         self.extra_left_context = self.receptive_field - 1 - self.lpad
         self.dilation = dilation
         self.kernel_size = kernel_size

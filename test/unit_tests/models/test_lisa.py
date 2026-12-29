@@ -230,7 +230,7 @@ def test_lisa_published_configuration():
         ({"decoder_dilations": ()}, "decoder_dilations"),
         ({"decoder_dilations": (1, 0)}, "decoder_dilations"),
         ({"decoder_glu_dilation": 0}, "decoder_glu_dilation"),
-        ({"drop_prob": 1.5}, "dropout"),
+        ({"drop_prob": 1.5}, "drop_prob"),
         ({"sequence_head_kernel_size": 0}, "sequence_head_kernel_size"),
         ({"sequence_head_stride": 0}, "sequence_head_stride"),
         ({"output_mode": "window"}, "output_mode"),
@@ -246,7 +246,7 @@ def test_lisa_published_configuration():
         ({"temporal_filter_bands": [(12.0, 8.0)]}, "cutoff"),
         ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": None}, "sfreq"),
         ({"temporal_filter_bands": [(8.0, 12.0), (8.0, np.nan)]}, "finite"),
-        ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": np.nan}, "finite"),
+        ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": np.nan}, "sfreq"),
     ],
 )
 def test_lisa_rejects_invalid_configuration(kwargs, match):

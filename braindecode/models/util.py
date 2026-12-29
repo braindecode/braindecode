@@ -13,6 +13,7 @@ from functools import lru_cache, wraps
 from types import SimpleNamespace
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Callable,
     Dict,
@@ -28,6 +29,7 @@ from typing import (
 
 import mne
 import numpy as np
+import pydantic
 import torch  # noqa: F401  # exposed so TorchScript can resolve ``torch`` through the BatchNorm-guard wrapper's __globals__
 from mne.io.constants import FIFF
 from torch import nn
@@ -197,8 +199,96 @@ def _numpy_scalars_to_python(val):
     return val
 
 
+def _check_odd(value: int) -> int:
+    if value % 2 == 0:
+        raise ValueError("Input should be odd")
+    return value
+
+
+# Ranges for the annotations of model parameters, next to those of pydantic
+# (PositiveInt, NonNegativeInt, PositiveFloat, NonNegativeFloat).
+Probability = Annotated[float, pydantic.Field(ge=0, le=1)]
+Fraction = Annotated[float, pydantic.Field(ge=0, lt=1)]
+OddInt = Annotated[pydantic.PositiveInt, pydantic.AfterValidator(_check_odd)]
+# One size per stage: a non-empty sequence of positive integers.
+Sizes = Annotated[Sequence[pydantic.PositiveInt], pydantic.Field(min_length=1)]
+
+
+def _declares_range(annotation: Any) -> bool:
+    """Whether an annotation holds a range (``Annotated``) or choices (``Literal``)."""
+    return get_origin(annotation) in (Annotated, Literal) or any(
+        _declares_range(arg) for arg in get_args(annotation)
+    )
+
+
+@lru_cache(maxsize=None)
+def _range_validators(init: Callable) -> dict[str, pydantic.TypeAdapter]:
+    """Validators of the parameters of ``init`` that declare a range."""
+    try:
+        parameters = inspect.signature(init, eval_str=True).parameters
+    except (NameError, AttributeError):
+        # A user's model may import annotations for type checkers only.
+        return {}
+    config = pydantic.ConfigDict(arbitrary_types_allowed=True)
+    return {
+        name: pydantic.TypeAdapter(param.annotation, config=config)
+        for name, param in parameters.items()
+        if _declares_range(param.annotation)
+    }
+
+
+def _check_ranges(init: Callable, arguments: dict[str, Any], owner: str) -> None:
+    """Raise a ``ValueError`` for an argument outside the range ``init`` declares."""
+    for name, validator in _range_validators(init).items():
+        value = arguments[name]
+        try:
+            valid = validator.validate_python(
+                value.tolist() if isinstance(value, np.ndarray) else value
+            )
+        except pydantic.ValidationError as error:
+            reasons = "; ".join(dict.fromkeys(e["msg"] for e in error.errors()))
+        else:
+            # pydantic reads True, "8" and 8.0 as the integer 8. Only the signal
+            # parameters take a whole float: n_times=4 * sfreq.
+            coerced: tuple[type, ...] = (bool, str)
+            if type(valid) is int and name not in _EEG_PARAMS:
+                coerced = (bool, str, float)
+            if type(valid) not in (int, float) or not isinstance(value, coerced):
+                continue
+            reasons = f"Input should be a number of type {type(valid).__name__}"
+        raise ValueError(f"{owner}: invalid {name}={value!r}. {reasons}.")
+
+
+def check_divisible(*, factor: int = 1, **sizes: int) -> None:
+    """Raise a ``ValueError`` unless the first size is a multiple of ``factor``
+    times the second: ``check_divisible(embed_dim=embed_dim, num_heads=num_heads)``."""
+    (name, size), (divisor_name, divisor) = sizes.items()
+    if size % (factor * divisor):
+        prefix = f"{factor} * " if factor != 1 else ""
+        raise ValueError(
+            f"{name} ({size}) must be divisible by "
+            f"{prefix}{divisor_name} ({factor * divisor})."
+        )
+
+
+def check_same_length(**sequences: Sequence) -> None:
+    """Raise a ``ValueError`` unless all the sequences have the same length."""
+    if len({len(sequence) for sequence in sequences.values()}) > 1:
+        lengths = ", ".join(f"{name} ({len(s)})" for name, s in sequences.items())
+        raise ValueError(f"These must have the same length: {lengths}.")
+
+
+def check_bounds(*, strict: bool = False, **pair: float) -> None:
+    """Raise a ``ValueError`` unless the first value is <= (or <) the second:
+    ``check_bounds(patch_size=patch_size, n_times=self.n_times)``."""
+    (low_name, low), (high_name, high) = pair.items()
+    if (low >= high) if strict else (low > high):
+        op = "<" if strict else "<="
+        raise ValueError(f"{low_name} ({low}) must be {op} {high_name} ({high}).")
+
+
 def track_model_init_kwargs(cls) -> None:
-    """Instrument a model class so constructor kwargs are tracked."""
+    """Instrument a model class so constructor kwargs are checked and tracked."""
     init = cls.__init__
     if getattr(init, "_braindecode_tracks_init_kwargs", False):
         return
@@ -210,11 +300,8 @@ def track_model_init_kwargs(cls) -> None:
 
     @wraps(init)
     def wrapped(self, *args, **kwargs):
-        # Reached through super(): the subclass already captured its own kwargs,
-        # and this parent sees only the ones the subclass forwards.
-        if type(self).__init__ is not wrapped:
-            return init(self, *args, **kwargs)
-        if "channel_strategy" in kwargs and not accepts_channel_strategy:
+        outermost = type(self).__init__ is wrapped
+        if outermost and "channel_strategy" in kwargs and not accepts_channel_strategy:
             name = type(self).__name__
             raise TypeError(
                 f"{name} takes no channel_strategy: it reads its input "
@@ -223,6 +310,11 @@ def track_model_init_kwargs(cls) -> None:
         bound = init_signature.bind(self, *args, **kwargs)
         explicit_keys = frozenset(bound.arguments.keys() - {"self"})
         bound.apply_defaults()
+        _check_ranges(init, bound.arguments, type(self).__name__)
+        # Reached through super(): the subclass already captured its own kwargs,
+        # and this parent sees only the ones the subclass forwards.
+        if not outermost:
+            return init(self, *args, **kwargs)
 
         captured_kwargs = {}
         for name, param in init_signature.parameters.items():

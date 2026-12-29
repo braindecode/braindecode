@@ -5,9 +5,11 @@
 import math
 
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability
 
 
 @deprecated_init_flags(
@@ -73,12 +75,12 @@ class SleepStagerBlanco2020(EEGModuleMixin, nn.Module):
         self,
         n_chans: int | None = None,
         sfreq: float | None = None,
-        n_conv_chans: int = 20,
+        n_conv_chans: PositiveInt = 20,
         input_window_seconds: float | None = None,
         n_outputs: int = 5,
-        n_groups: int = 2,
-        max_pool_size: int = 2,
-        drop_prob: float = 0.5,
+        n_groups: PositiveInt = 2,
+        max_pool_size: PositiveInt = 2,
+        drop_prob: Probability = 0.5,
         apply_batch_norm: bool = False,
         return_feats: bool = False,
         activation: type[nn.Module] = nn.ReLU,

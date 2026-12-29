@@ -36,7 +36,7 @@ def test_soz_logits_weight_the_scores_by_a_softmax_over_time_of_the_seizure_logi
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        (dict(patch_size=0), "patch_size must be positive"),
+        (dict(patch_size=0), "patch_size"),
         (dict(num_heads=0), "num_heads"),
         (dict(num_heads=3), "num_heads"),  # does not divide patch_size=16
         (dict(dim_feedforward=0), "dim_feedforward"),

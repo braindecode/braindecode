@@ -12,9 +12,11 @@ from __future__ import annotations
 import math
 
 import torch
+from pydantic import PositiveInt
 from torch import Tensor, nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Fraction, OddInt, Sizes, check_same_length
 
 
 class ResBiLSTM(EEGModuleMixin, nn.Module):
@@ -114,13 +116,13 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        block_filters: tuple[int, int, int] = (128, 128, 256),
-        block_strides: tuple[int, int, int] = (2, 1, 2),
-        kernel_size: int = 5,
-        n_rnn_cells: int = 64,
-        n_fc: int = 128,
-        drop_prob: float = 0.2,
-        final_drop_prob: float = 0.5,
+        block_filters: Sizes = (128, 128, 256),
+        block_strides: Sizes = (2, 1, 2),
+        kernel_size: OddInt = 5,
+        n_rnn_cells: PositiveInt = 64,
+        n_fc: PositiveInt = 128,
+        drop_prob: Fraction = 0.2,
+        final_drop_prob: Fraction = 0.5,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -133,31 +135,7 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if len(block_filters) != len(block_strides):
-            raise ValueError(
-                "block_filters and block_strides must have the same length, got "
-                f"{len(block_filters)} and {len(block_strides)}."
-            )
-        if len(block_filters) == 0 or any(f < 1 for f in block_filters):
-            raise ValueError(
-                f"block_filters must be non-empty and positive, got {block_filters}."
-            )
-        if any(s < 1 for s in block_strides):
-            raise ValueError(f"block_strides must all be >= 1, got {block_strides}.")
-        if kernel_size < 1 or kernel_size % 2 != 1:
-            raise ValueError(
-                f"kernel_size must be a positive odd number, got {kernel_size}."
-            )
-        if n_rnn_cells < 1:
-            raise ValueError(f"n_rnn_cells must be >= 1, got {n_rnn_cells}.")
-        if n_fc < 1:
-            raise ValueError(f"n_fc must be >= 1, got {n_fc}.")
-        if not (0.0 <= drop_prob < 1.0):
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not (0.0 <= final_drop_prob < 1.0):
-            raise ValueError(
-                f"final_drop_prob must be in [0, 1), got {final_drop_prob}."
-            )
+        check_same_length(block_filters=block_filters, block_strides=block_strides)
 
         self.block_filters = tuple(block_filters)
         self.block_strides = tuple(block_strides)

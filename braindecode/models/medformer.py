@@ -13,9 +13,11 @@ from typing import List, Optional, Tuple
 import numpy as np
 import torch
 import torch.nn as nn
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import SinusoidalPositionalEncoding
 
 
@@ -204,13 +206,13 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model parameters
-        patch_len_list: Optional[List[int]] = None,
-        embed_dim: int = 128,
-        num_heads: int = 8,
-        drop_prob: float = 0.1,
+        patch_len_list: list[PositiveInt] | None = None,
+        embed_dim: PositiveInt = 128,
+        num_heads: PositiveInt = 8,
+        drop_prob: Probability = 0.1,
         no_inter_attn: bool = False,
-        num_layers: int = 6,
-        dim_feedforward: int = 256,
+        num_layers: NonNegativeInt = 6,
+        dim_feedforward: PositiveInt | None = 256,
         activation_trans: type[nn.Module] | None = nn.ReLU,
         single_channel: bool = False,
         output_attention: bool = True,

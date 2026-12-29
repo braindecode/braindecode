@@ -253,7 +253,7 @@ def test_vemg2pose_position_and_velocity_parameterizations_diverge():
                 "tds_subsample_strides": (),
                 "tds_kernel_widths": (),
             },
-            "TDS stage",
+            "tds_subsample_kernels",
         ),
         ({"tds_channels": 0}, "tds_channels"),
         (

@@ -84,7 +84,7 @@ def test_geonirs_block_parameters_reach_the_blocks(kwargs):
 @pytest.mark.parametrize("scale", [0.0, -0.025])
 def test_geonirs_refuses_a_non_positive_geometry_scale(scale):
     """A zero scale would divide the coordinates by zero and give NaN tokens."""
-    with pytest.raises(ValueError, match="geometry_scale must be positive"):
+    with pytest.raises(ValueError, match="geometry_scale"):
         GeoNIRS(n_times=60, geometry_scale=scale, **SMALL)
 
 

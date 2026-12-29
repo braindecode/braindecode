@@ -394,16 +394,16 @@ def test_rejects_invalid_arguments(build, match):
 
 
 @pytest.mark.parametrize(
-    "build",
+    "build, match",
     [
-        lambda: _small_tokenizer(tokenizer_num_heads=0),
-        lambda: _small_tokenizer(emb_dim=0),
-        lambda: _small_brainomni(num_heads=0),
+        (lambda: _small_tokenizer(tokenizer_num_heads=0), "tokenizer_num_heads"),
+        (lambda: _small_tokenizer(emb_dim=0), "emb_dim"),
+        (lambda: _small_brainomni(num_heads=0), "num_heads"),
     ],
     ids=["tokenizer_heads", "emb_dim", "lm_heads"],
 )
-def test_rejects_non_positive_head_dims(build):
-    with pytest.raises(ValueError, match="must be positive"):
+def test_rejects_non_positive_head_dims(build, match):
+    with pytest.raises(ValueError, match=match):
         build()
 
 

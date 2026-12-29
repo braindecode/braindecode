@@ -1277,10 +1277,10 @@ def test_luna_mapping_includes_temperature_typo():
 @pytest.mark.parametrize(
     "patch_size, embed_dim, message",
     [
-        (0, 16, "patch_size must be a positive multiple of 4"),
-        (34, 16, "patch_size must be a positive multiple of 4"),
-        (40, 0, "embed_dim must be a positive multiple of 16"),
-        (40, 18, "embed_dim must be a positive multiple of 16"),
+        (0, 16, "patch_size"),
+        (34, 16, "patch_size"),
+        (40, 0, "embed_dim"),
+        (40, 18, "embed_dim"),
     ],
 )
 def test_luna_rejects_incompatible_patch_geometry(patch_size, embed_dim, message):
@@ -2828,12 +2828,12 @@ def test_diver1_cnn_out_size(patch_size, out_size, tmp_path):
 @pytest.mark.parametrize(
     "options,match",
     [
-        ({"cnn_out_size": 0}, "positive integer divisor"),
-        ({"cnn_out_size": -8}, "positive integer divisor"),
-        ({"cnn_out_size": 3}, "positive integer divisor"),
-        ({"cnn_out_size": 1024}, "positive integer divisor"),
-        ({"cnn_out_size": 8.0}, "positive integer divisor"),
-        ({"cnn_out_size": True}, "positive integer divisor"),
+        ({"cnn_out_size": 0}, "cnn_out_size"),
+        ({"cnn_out_size": -8}, "cnn_out_size"),
+        ({"cnn_out_size": 3}, "cnn_out_size"),
+        ({"cnn_out_size": 1024}, "cnn_out_size"),
+        ({"cnn_out_size": 8.0}, "cnn_out_size"),
+        ({"cnn_out_size": True}, "cnn_out_size"),
         ({"cnn_out_size": 32, "d_model": 48, "num_heads": 2}, "d_model.*divisible"),
         ({"cnn_out_size": 8, "cnn_stride": 64}, "mutually exclusive"),
         ({"cnn_out_size": 8, "cnn_stride": 32}, "mutually exclusive"),
@@ -3041,7 +3041,7 @@ def test_corteg_mlp_ratio_accepts_a_whole_float_and_refuses_a_fraction():
         for r in (4, 4.0)
     ]
     assert shapes[0] == shapes[1]
-    with pytest.raises(ValueError, match="mlp_ratio must be a whole number"):
+    with pytest.raises(ValueError, match="mlp_ratio"):
         CORTEG(mlp_ratio=2.5, **kwargs)
 
 
@@ -3749,9 +3749,9 @@ def test_duin_rejects_invalid_geometry():
             on_non_divisible="error",
             **_DUIN_SMALL,
         )
-    with pytest.raises(ValueError, match="positive"):
+    with pytest.raises(ValueError, match="patch_size"):
         DuIN(n_chans=3, n_outputs=2, n_times=60, **{**_DUIN_SMALL, "patch_size": 0})
-    with pytest.raises(ValueError, match="product of strides"):
+    with pytest.raises(ValueError, match=r"prod\(strides\)"):
         DuIN(n_chans=3, n_outputs=2, n_times=60, **{**_DUIN_SMALL, "strides": (3, 1)})
     model = DuIN(n_chans=3, n_outputs=2, n_times=60, **_DUIN_SMALL)
     with pytest.raises(ValueError, match="built for n_times=60 and got 40 samples"):

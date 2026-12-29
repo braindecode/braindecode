@@ -648,7 +648,7 @@ def test_window_shorter_than_the_layers_raises_value_error_at_init(
 def test_tsception_pool_size_below_four_raises_value_error_at_init(pool_size):
     from braindecode.models import TSception
 
-    with pytest.raises(ValueError, match=rf"pool_size must be >= 4, got {pool_size}"):
+    with pytest.raises(ValueError, match="pool_size"):
         TSception(n_chans=2, n_outputs=2, n_times=500, sfreq=100.0, pool_size=pool_size)
 
 

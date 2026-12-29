@@ -10,29 +10,29 @@ from braindecode.models.mirepnet import MIRepNet
 @pytest.mark.parametrize(
     "kwargs, message",
     [
-        ({"embed_dim": 0}, "embed_dim must be positive"),
-        ({"n_filters_time": 0}, "n_filters_time must be positive"),
-        ({"n_filters_spat": 0}, "n_filters_spat must be positive"),
-        ({"filter_time_length": 0}, "filter_time_length must be positive"),
-        ({"pool_time_length": 0}, "pool_time_length must be positive"),
-        ({"pool_time_stride": 0}, "pool_time_stride must be positive"),
-        ({"num_layers": 0}, "num_layers must be positive"),
-        ({"num_heads": 0}, "num_heads must be positive"),
+        ({"embed_dim": 0}, "embed_dim"),
+        ({"n_filters_time": 0}, "n_filters_time"),
+        ({"n_filters_spat": 0}, "n_filters_spat"),
+        ({"filter_time_length": 0}, "filter_time_length"),
+        ({"pool_time_length": 0}, "pool_time_length"),
+        ({"pool_time_stride": 0}, "pool_time_stride"),
+        ({"num_layers": 0}, "num_layers"),
+        ({"num_heads": 0}, "num_heads"),
         (
             {"embed_dim": 15, "num_heads": 4},
-            "embed_dim must be divisible by num_heads",
+            "embed_dim.*num_heads",
         ),
         (
             {"feedforward_expansion": 0},
-            "feedforward_expansion must be positive",
+            "feedforward_expansion",
         ),
-        ({"drop_prob": -0.1}, "drop_prob must be between 0 and 1"),
-        ({"att_drop_prob": 1.1}, "att_drop_prob must be between 0 and 1"),
+        ({"drop_prob": -0.1}, "drop_prob"),
+        ({"att_drop_prob": 1.1}, "att_drop_prob"),
         (
             {"feedforward_drop_prob": -0.1},
-            "feedforward_drop_prob must be between 0 and 1",
+            "feedforward_drop_prob",
         ),
-        ({"attention_scale": 0}, "attention_scale must be positive or None"),
+        ({"attention_scale": 0}, "attention_scale"),
     ],
 )
 def test_mirepnet_edge_cases(kwargs, message):

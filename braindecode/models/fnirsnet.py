@@ -10,10 +10,14 @@ from collections import OrderedDict
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    _disable_batch_norm_training_if_batch_size_one,
+    check_bounds,
+)
 from braindecode.modules import DepthwiseConv2d
 
 
@@ -145,9 +149,9 @@ class FNIRSNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_dhr_filters: int = 4,
-        n_pw_filters: int = 8,
-        dhr_kernel_length: int | None = None,
+        n_dhr_filters: PositiveInt = 4,
+        n_pw_filters: PositiveInt = 8,
+        dhr_kernel_length: PositiveInt | None = None,
         activation: type[nn.Module] = nn.Sigmoid,
     ) -> None:
         super().__init__(
@@ -167,13 +171,7 @@ class FNIRSNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
         n_times_dhr = self.n_times - kernel_length + 1
 
         # Checkers
-        # A kernel longer than the window has no valid position, and an empty
-        # one reads nothing
-        if not 1 <= kernel_length <= self.n_times:
-            raise ValueError(
-                f"dhr_kernel_length must be in [1, n_times={self.n_times}], "
-                f"got {dhr_kernel_length}."
-            )
+        check_bounds(dhr_kernel_length=kernel_length, n_times=self.n_times)
 
         # Layers
         # Following paper nomenclature (Section II-B, Table I)

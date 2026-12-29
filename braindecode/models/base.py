@@ -36,6 +36,7 @@ import torch
 import torch.nn.functional as F
 from docstring_inheritance import NumpyDocstringInheritanceInitMeta
 from mne.utils import _soft_import
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
 from torchinfo import ModelStatistics, summary
 
@@ -43,6 +44,7 @@ from braindecode.functional.patches import pad_or_crop_to_patches, patch_count
 from braindecode.models import util as model_util
 from braindecode.models.util import (
     _EEG_PARAMS,
+    _check_ranges,
     _in_model_resample,
     _is_jsonable,
     _modalities,
@@ -689,15 +691,16 @@ class EEGModuleMixin(_BaseHubMixin, metaclass=_BraindecodeDocstringMeta):
 
     def __init__(
         self,
-        n_outputs: Optional[int] = None,  # type: ignore[assignment]
-        n_chans: Optional[int] = None,  # type: ignore[assignment]
+        n_outputs: Optional[NonNegativeInt] = None,  # type: ignore[assignment]
+        n_chans: Optional[PositiveInt] = None,  # type: ignore[assignment]
         chs_info: list[dict] | None = None,  # type: ignore[assignment]
-        n_times: Optional[int] = None,  # type: ignore[assignment]
-        input_window_seconds: Optional[float] = None,  # type: ignore[assignment]
-        sfreq: Optional[float] = None,  # type: ignore[assignment]
+        n_times: Optional[PositiveInt] = None,  # type: ignore[assignment]
+        input_window_seconds: Optional[PositiveFloat] = None,  # type: ignore[assignment]
+        sfreq: Optional[PositiveFloat] = None,  # type: ignore[assignment]
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
     ) -> None:
+        _check_ranges(EEGModuleMixin.__init__, locals(), type(self).__name__)
         # Deserialize chs_info if it comes as a list of dicts (from Hub)
         if chs_info is not None and isinstance(chs_info, list):
             if len(chs_info) > 0 and isinstance(chs_info[0], dict):

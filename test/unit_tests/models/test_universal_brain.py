@@ -607,8 +607,8 @@ def test_fnirs_pairs_and_padding_offline():
 @pytest.mark.parametrize(
     "kwargs, message",
     [
-        ({"size": "large"}, "Unknown size"),
-        ({"modality": "audio"}, "Unknown modality"),
+        ({"size": "large"}, "size"),
+        ({"modality": "audio"}, "modality"),
         ({"n_layers": 0}, "n_layers"),
         ({"n_outputs": 0}, "n_outputs"),
         ({"head_dim": 0}, "head_dim"),
@@ -617,7 +617,7 @@ def test_fnirs_pairs_and_padding_offline():
         ({"ffn_multiple_of": 0}, "ffn_multiple_of"),
         ({"conv_groups": 3}, "conv_groups"),
         ({"conv_kernel_sizes": (9, 7, 3, 2)}, "odd"),
-        ({"conv_kernel_sizes": (9, 7, 3)}, "one per stride"),
+        ({"conv_kernel_sizes": (9, 7, 3)}, "same length"),
         ({"conv_strides": ()}, "conv_strides"),
         ({"parcel_rank": 0}, "parcel_rank"),
         ({"max_temporal_freq": 0}, "max_temporal_freq"),

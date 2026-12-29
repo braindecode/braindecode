@@ -7,17 +7,23 @@
 
 import math
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import mne
 import numpy as np
 import torch
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 from torch.nn import functional as F
 
 from braindecode.functional import check_ch_mask
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
+    OddInt,
+    Probability,
+    Sizes,
+    check_divisible,
+    check_same_length,
     extract_channel_locations_from_chs_info,
     warn_if_sfreq_differs,
 )
@@ -167,7 +173,7 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     def __init__(
         self,
         # braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -175,31 +181,27 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        modality: str = "eeg",
-        size: str = "base",
-        n_layers: int | None = None,
-        head_dim: int = 64,
-        n_registers: int = 4,
-        ffn_multiple_of: int = 256,
-        conv_dim: int = 128,
-        conv_groups: int = 8,
-        conv_kernel_sizes: tuple[int, ...] = (9, 7, 3, 3),
-        conv_strides: tuple[int, ...] = (5, 4, 2, 2),
-        parcel_rank: int = 64,
-        max_spatial_freq: float = 32.0,
-        max_temporal_freq: float = 10.0,
-        temporal_freq_range: float = 640.0,
-        norm_eps: float = 1e-5,
-        init_std: float = 0.02,
+        modality: Literal["eeg", "meg", "ieeg", "fnirs", "fmri"] = "eeg",
+        size: Literal["xtiny", "tiny", "small", "base"] = "base",
+        n_layers: PositiveInt | None = None,
+        head_dim: PositiveInt = 64,
+        n_registers: PositiveInt = 4,
+        ffn_multiple_of: PositiveInt = 256,
+        conv_dim: PositiveInt = 128,
+        conv_groups: PositiveInt = 8,
+        conv_kernel_sizes: tuple[OddInt, ...] = (9, 7, 3, 3),
+        conv_strides: Sizes = (5, 4, 2, 2),
+        parcel_rank: PositiveInt = 64,
+        max_spatial_freq: PositiveFloat = 32.0,
+        max_temporal_freq: PositiveFloat = 10.0,
+        temporal_freq_range: PositiveFloat = 640.0,
+        norm_eps: NonNegativeFloat | None = 1e-5,
+        init_std: NonNegativeFloat = 0.02,
         activation: type[nn.Module] = nn.SiLU,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
-        if modality not in _MODALITIES:
-            raise ValueError(
-                f"Unknown modality {modality!r}; choose one of {tuple(_MODALITIES)}."
-            )
         if modality != "eeg" and channel_strategy != "native":
             raise ValueError(
                 f"channel_strategy={channel_strategy!r} maps EEG electrodes; "
@@ -216,38 +218,13 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if size not in _SIZES:
-            raise ValueError(f"Unknown size {size!r}; choose one of {tuple(_SIZES)}.")
         embed_dim, released_layers = _SIZES[size]
         n_layers = released_layers if n_layers is None else n_layers
-        for name, value in {
-            "n_outputs": 1 if self._n_outputs is None else self._n_outputs,
-            "n_layers": n_layers,
-            "head_dim": head_dim,
-            "n_registers": n_registers,
-            "ffn_multiple_of": ffn_multiple_of,
-            "conv_dim": conv_dim,
-            "conv_groups": conv_groups,
-            "parcel_rank": parcel_rank,
-            "max_spatial_freq": max_spatial_freq,
-            "max_temporal_freq": max_temporal_freq,
-            "temporal_freq_range": temporal_freq_range,
-            "min(conv_strides)": min(conv_strides, default=0),
-        }.items():
-            if value <= 0:
-                raise ValueError(f"{name} must be positive; got {value}.")
-        if embed_dim % head_dim or conv_dim % conv_groups:
-            raise ValueError(
-                f"head_dim ({head_dim}) must divide the {embed_dim} features of "
-                f"size={size!r}, and conv_groups ({conv_groups}) conv_dim ({conv_dim})."
-            )
-        if len(conv_kernel_sizes) != len(conv_strides) or any(
-            k < 1 or k % 2 == 0 for k in conv_kernel_sizes
-        ):
-            raise ValueError(
-                "conv_kernel_sizes must be odd, one per stride; got "
-                f"{conv_kernel_sizes} for conv_strides={conv_strides}."
-            )
+        check_divisible(embed_dim=embed_dim, head_dim=head_dim)
+        check_divisible(conv_dim=conv_dim, conv_groups=conv_groups)
+        check_same_length(
+            conv_kernel_sizes=conv_kernel_sizes, conv_strides=conv_strides
+        )
         chans = self._n_chans
         if chans is not None and (
             (modality == "fnirs" and chans % 2)

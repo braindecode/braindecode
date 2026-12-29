@@ -159,7 +159,7 @@ def test_sizes_follow_the_stack_parameters():
     with pytest.raises(ValueError, match="encoder1_head_dim"):
         _samba(_chs_info(3), encoder1_head_dim=48)
     for kwargs in ({"stage_kernel_size": 4}, {"branch_kernel_sizes": (1, 4)}):
-        with pytest.raises(ValueError, match="must be odd"):
+        with pytest.raises(ValueError, match="odd"):
             _samba(_chs_info(3), **kwargs)
 
 

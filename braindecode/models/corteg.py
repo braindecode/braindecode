@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import math
 from functools import partial
-from typing import Dict, Optional, Union
+from typing import Annotated, Dict, Literal, Optional, Union
 
 import mne
 import numpy as np
 import torch
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
@@ -26,7 +27,7 @@ from braindecode.functional import (
 from braindecode.functional.patches import pad_or_crop_to_patches
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.steegformer import STEEGFORMER_CHANNEL_ORDER
-from braindecode.models.util import chs_info_positions
+from braindecode.models.util import Probability, check_bounds, chs_info_positions
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -251,27 +252,28 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters (defaults: small backbone)
-        patch_size: int = 16,
-        hi_patch_size: int = 25,
-        n_temporal_positions: int = 2048,
-        embed_dim: int = 512,
-        depth: int = 8,
-        num_heads: int = 8,
-        mlp_ratio: int = 4,
-        norm_eps: float = 1e-6,
-        drop_prob: float = 0.0,
-        drop_path: float = 0.1,
+        patch_size: PositiveInt = 16,
+        hi_patch_size: PositiveInt = 25,
+        n_temporal_positions: PositiveInt = 2048,
+        embed_dim: PositiveInt = 512,
+        depth: PositiveInt = 8,
+        num_heads: PositiveInt = 8,
+        # a whole number, also as 4.0 (STEEGFormer's config): the MLP has no fraction
+        mlp_ratio: Annotated[float, Field(gt=0, multiple_of=1)] = 4,
+        norm_eps: NonNegativeFloat = 1e-6,
+        drop_prob: Probability = 0.0,
+        drop_path: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
-        merge_strategy: str = "average",
-        n_merge_blocks: int = 4,
-        knn_k: int = 8,
-        min_bandwidth: float = 1e-6,
-        weight_eps: float = 1e-8,
-        adapter_hidden: int = 128,
-        n_fourier_freqs: int = 32,
-        fourier_max_freq: float = 50.0,
-        gate_bottleneck: int = 16,
-        init_std: float = 0.02,
+        merge_strategy: Literal["average", "layerwise_gate"] = "average",
+        n_merge_blocks: PositiveInt = 4,
+        knn_k: NonNegativeInt = 8,
+        min_bandwidth: NonNegativeFloat = 1e-6,
+        weight_eps: NonNegativeFloat = 1e-8,
+        adapter_hidden: PositiveInt = 128,
+        n_fourier_freqs: NonNegativeInt = 32,
+        fourier_max_freq: PositiveFloat = 50.0,
+        gate_bottleneck: PositiveInt | None = 16,
+        init_std: NonNegativeFloat = 0.02,
         on_non_divisible: str = "pad",
     ) -> None:
         super().__init__(
@@ -284,19 +286,7 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if merge_strategy not in ("average", "layerwise_gate"):
-            raise ValueError(
-                "merge_strategy must be 'average' or 'layerwise_gate', got "
-                f"{merge_strategy!r}."
-            )
-        if not 1 <= n_merge_blocks <= depth:
-            raise ValueError(
-                f"n_merge_blocks must be in [1, depth={depth}], got {n_merge_blocks}."
-            )
-        # A whole-number float, such as the 4.0 of STEEGFormer's config, gives the
-        # same blocks as the integer; a fraction has no integer expansion
-        if isinstance(mlp_ratio, bool) or mlp_ratio != int(mlp_ratio):
-            raise ValueError(f"mlp_ratio must be a whole number, got {mlp_ratio!r}.")
+        check_bounds(n_merge_blocks=n_merge_blocks, depth=depth)
         vocab_positions = _vocab_positions()  # (n_slots, 3)
         n_slots = len(vocab_positions)
         self.embed_dim = embed_dim
@@ -326,11 +316,10 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         )
         # One temporal position per patch, plus position 0 for the CLS token.
         n_patches = self.patch_embed.n_patches(self.n_times)
-        if n_temporal_positions < n_patches + 1:
-            raise ValueError(
-                f"n_temporal_positions ({n_temporal_positions}) must be at least "
-                f"n_patches + 1 = {n_patches + 1} for n_times={self.n_times}."
-            )
+        check_bounds(
+            min_temporal_positions=n_patches + 1,
+            n_temporal_positions=n_temporal_positions,
+        )
         # Fixed sinusoidal encoding of the patch positions: (n_temporal_positions, D),
         # position 0 for the CLS token and 1.. for the time patches.
         self.register_buffer(

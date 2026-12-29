@@ -89,7 +89,7 @@ def test_eegsym_reference_8ch_forward_is_finite():
 @pytest.mark.parametrize("filters_per_branch", [0, -8, 12])
 def test_eegsym_filters_per_branch_must_be_positive_multiple_of_8(filters_per_branch):
     with pytest.raises(
-        ValueError, match="filters_per_branch must be a positive multiple of 8"
+        ValueError, match="filters_per_branch"
     ):
         EEGSym(
             n_outputs=2,

@@ -7,10 +7,11 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import List, Literal, Optional, Tuple
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import patch_count, spectral_input
@@ -25,6 +26,7 @@ from braindecode.models.neurorvq import (
     _MultiScaleTemporalConv,
     _stack_scales,
 )
+from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import PatchTokenizer
 from braindecode.modules.quantization import _all_reduce_sum, _broadcast_tensors
 
@@ -438,22 +440,22 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         sfreq: float | None = None,
         *,
         channel_names: tuple[str, ...] | list[str] | None = None,
-        modality: str = "eeg",
-        patch_size: int | None = None,
+        modality: Literal["eeg", "ecg", "emg", "ppg"] = "eeg",
+        patch_size: PositiveInt | None = None,
         on_non_divisible: str = "pad",
-        on_missing: str = "error",
-        max_patches: int | None = None,
-        out_chans: int = 8,
-        encoder_depth: int = 12,
-        decoder_depth: int = 3,
-        num_heads: int = 10,
-        n_code: int = 8192,
-        code_dim: int = 128,
-        num_quantizers: int | None = None,
-        drop_prob: float = 0.0,
-        attn_drop_rate: float = 0.0,
-        drop_path_rate: float = 0.0,
-        init_values: float = 0.0,
+        on_missing: Literal["error", "drop"] = "error",
+        max_patches: PositiveInt | None = None,
+        out_chans: PositiveInt = 8,
+        encoder_depth: NonNegativeInt = 12,
+        decoder_depth: NonNegativeInt = 3,
+        num_heads: PositiveInt = 10,
+        n_code: PositiveInt = 8192,
+        code_dim: PositiveInt = 128,
+        num_quantizers: PositiveInt | None = None,
+        drop_prob: Probability = 0.0,
+        attn_drop_rate: Probability = 0.0,
+        drop_path_rate: Probability = 0.0,
+        init_values: NonNegativeFloat = 0.0,
         activation: type[nn.Module] = nn.GELU,
         statistic_code_usage: bool = False,
         channel_strategy: str = "native",
@@ -480,11 +482,7 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         _check_on_non_divisible(on_non_divisible)
         # ceil for "pad", floor for "crop", exact for "error" (raises otherwise).
         self.num_patches = patch_count(self.n_times, patch_size, on_non_divisible)
-        if self.num_patches > max_patches:
-            raise ValueError(
-                f"n_times supports at most {max_patches} patches "
-                f"(got {self.num_patches})."
-            )
+        check_bounds(num_patches=self.num_patches, max_patches=max_patches)
         self.on_non_divisible = on_non_divisible
         # Pads, crops or rejects a non-multiple of patch_size at forward; a pure
         # reshape (no parameters) otherwise.
@@ -494,15 +492,8 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self._n_times_step = patch_size
         embed_dim = out_chans * (patch_size // 8)
         # LaBraM's attention would silently floor the head width otherwise.
-        if embed_dim % num_heads:
-            raise ValueError(
-                "The derived embedding width must be divisible by num_heads."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
 
-        if on_missing not in ("error", "drop"):
-            raise ValueError(
-                f'on_missing must be "error" or "drop", got {on_missing!r}.'
-            )
         self.on_missing = on_missing
         self.channel_names, slots, keep = _channel_slots(
             self, channel_names, preset["channels"], on_missing

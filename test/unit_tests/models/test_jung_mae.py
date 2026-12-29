@@ -74,7 +74,7 @@ def test_jung_mae_head_drop_prob_drops_the_features():
         ({"minimum_patch_valid_fraction": 0.0}, "minimum_patch_valid_fraction"),
         ({"minimum_patch_valid_fraction": -0.1}, "minimum_patch_valid_fraction"),
         ({"minimum_patch_valid_fraction": 1.5}, "minimum_patch_valid_fraction"),
-        ({"patch_size": 0}, "patch_size must be positive, got 0"),
+        ({"patch_size": 0}, "patch_size"),
     ],
 )
 def test_jung_mae_rejects_invalid_arguments(kwargs, match):

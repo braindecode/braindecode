@@ -5,10 +5,11 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Optional
+from typing import Literal, Optional
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -23,7 +24,11 @@ from braindecode.functional import (
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import extract_channel_locations_from_chs_info
+from braindecode.models.util import (
+    Probability,
+    check_divisible,
+    extract_channel_locations_from_chs_info,
+)
 from braindecode.modules import GatedLinearUnit, PatchTokenizer
 
 # Weight initialization of the reference implementation.
@@ -215,7 +220,7 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
     def __init__(
         self,
         # --- signal-related (handled by EEGModuleMixin) ---
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -223,20 +228,20 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
         sfreq: float | None = None,
         # --- model hyperparameters (defaults: the published BaRISTA) ---
         *,
-        spatial_scale: str = "coords",
+        spatial_scale: Literal["coords", "parcels", "lobes", "none"] = "coords",
         spatial_indices: list[int] | list[list[int]] | None = None,
-        coord_bins: int = 200,
-        patch_size: int = 512,
+        coord_bins: PositiveInt = 200,
+        patch_size: PositiveInt = 512,
         on_non_divisible: str = "pad",
-        d_model: int = 64,
-        n_layers: int = 12,
-        num_heads: int = 4,
-        mlp_ratio: int = 4,
-        cnn_depth: int = 4,
-        cnn_channels: int = 5,
-        cnn_kernel_size: int = 3,
-        pooling: str = "learned",
-        drop_prob: float = 0.1,
+        d_model: PositiveInt = 64,
+        n_layers: PositiveInt = 12,
+        num_heads: PositiveInt = 4,
+        mlp_ratio: PositiveInt = 4,
+        cnn_depth: NonNegativeInt = 4,
+        cnn_channels: PositiveInt = 5,
+        cnn_kernel_size: PositiveInt = 3,
+        pooling: Literal["learned", "mean"] = "learned",
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -253,39 +258,8 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if spatial_scale not in ("coords", "parcels", "lobes", "none"):
-            raise ValueError(
-                f"spatial_scale must be one of 'coords', 'parcels', 'lobes' or "
-                f"'none', got {spatial_scale!r}."
-            )
-        if pooling not in ("learned", "mean"):
-            raise ValueError(f"pooling must be 'learned' or 'mean', got {pooling!r}.")
-        for name, value in {
-            "patch_size": patch_size,
-            "d_model": d_model,
-            "num_heads": num_heads,
-            "n_layers": n_layers,
-            "mlp_ratio": mlp_ratio,
-            "cnn_channels": cnn_channels,
-            "cnn_kernel_size": cnn_kernel_size,
-            "coord_bins": coord_bins,
-            "n_chans": self.n_chans,
-            "n_outputs": self.n_outputs,
-        }.items():
-            if value <= 0:
-                raise ValueError(f"{name} must be positive, got {value}.")
-        if cnn_depth < 0:
-            raise ValueError(f"cnn_depth must be non-negative, got {cnn_depth}.")
         _check_on_non_divisible(on_non_divisible)
-        if d_model % num_heads:
-            raise ValueError(
-                f"d_model ({d_model}) must be divisible by num_heads ({num_heads})."
-            )
-        if (d_model // num_heads) % 2:
-            raise ValueError(
-                f"The attention head dimension (d_model // num_heads = "
-                f"{d_model // num_heads}) must be even for the rotary embedding."
-            )
+        check_divisible(d_model=d_model, num_heads=num_heads, factor=2)
 
         self.spatial_scale = spatial_scale
         self.coord_bins = coord_bins
