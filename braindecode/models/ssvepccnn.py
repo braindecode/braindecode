@@ -5,12 +5,13 @@
 
 from __future__ import annotations
 
-import math
-from numbers import Integral
+from typing import Annotated
 
 import torch
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_bounds
 from braindecode.functional import spectral_input
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
@@ -21,13 +22,18 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify steady-state visual evoked potentials from a fixed EEG window.
     Use the same electrode order and stimulus timing across windows because
     the model uses both the amplitude and the phase of each Fourier coefficient.
     This implementation follows the single-band
     `DG4BCI classifier <https://github.com/wzwvv/DG4BCI/blob/6a0c3b2ee640283f3ce7110593da9e59d4b003f4/Synthetic_Data_Generation/Model_based/SSVEP_AUG/Models/DeepL/CCNN.py>`_.
+
+    .. figure:: ../_static/model/ssvepccnn_arch.png
+        :align: center
+        :alt: SSVEPCCNN Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -99,22 +105,22 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
-        sfreq: float | None = None,
+        sfreq: Annotated[PositiveFloat, Field(allow_inf_nan=False)] | None = None,
         *,
         # Model-specific parameters
-        resolution: float = 0.293,
-        start_freq: float = 3.0,
-        end_freq: float = 35.0,
-        channel_multiplier: int = 2,
-        kernel_size: int = 10,
+        resolution: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.293,
+        start_freq: Annotated[NonNegativeFloat, Field(allow_inf_nan=False)] = 3.0,
+        end_freq: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 35.0,
+        channel_multiplier: PositiveInt = 2,
+        kernel_size: PositiveInt = 10,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.25,
-        norm_eps: float = 1e-5,
+        drop_prob: Probability = 0.25,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -126,33 +132,13 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("kernel_size", kernel_size),
-            ("channel_multiplier", channel_multiplier),
-        ):
-            if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
-                raise ValueError(f"{name}={value} must be a positive integer.")
-        for name, value in (
-            ("sfreq", self.sfreq),
-            ("norm_eps", norm_eps),
-            ("resolution", resolution),
-        ):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name}={value} must be finite and positive.")
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob={drop_prob} must be in [0, 1].")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError("activation must be an nn.Module class.")
-        if not 0 <= start_freq < end_freq <= self.sfreq / 2:
+        check_bounds(start_freq=start_freq, end_freq=end_freq, strict=True)
+        if end_freq > self.sfreq / 2:
             raise ValueError("Expected 0 <= start_freq < end_freq <= sfreq / 2.")
         self.n_fft = round(self.sfreq / resolution)
-        if self.n_times > self.n_fft:
-            raise ValueError(
-                f"n_times={self.n_times} exceeds the {self.n_fft}-point transform at resolution={resolution}."
-            )
+        check_bounds(n_times=self.n_times, n_fft=self.n_fft)
         self.first_bin = round(start_freq / resolution)
         # For odd N the nearest nominal Nyquist bin can lie outside rfft.
         last_bin = min(round(end_freq / resolution), self.n_fft // 2)
@@ -163,10 +149,7 @@ class SSVEPCCNN(EEGModuleMixin, nn.Module, license="mit"):
         self.stop_bin = last_bin + 1
         self.scale = 2.0 / self.n_times
         width = 2 * (self.stop_bin - self.first_bin)
-        if kernel_size > width:
-            raise ValueError(
-                f"kernel_size={kernel_size} exceeds the spectral width {width}."
-            )
+        check_bounds(kernel_size=kernel_size, spectral_width=width)
         channels = channel_multiplier * self.n_chans
         self.spatial = nn.Sequential(
             nn.Conv1d(self.n_chans, channels, 1),

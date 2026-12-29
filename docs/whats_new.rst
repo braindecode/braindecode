@@ -43,8 +43,6 @@ Enhancements
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
 - Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
   decoding (:gh:`1964` by `Ilia Semenkov`_).
-- Add :class:`braindecode.models.SSVEPCCNN` for classifying visual evoked
-  potentials from complex Fourier coefficients.
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
@@ -76,6 +74,8 @@ Enhancements
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - Add type annotations to :class:`braindecode.EEGClassifier`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add :class:`braindecode.models.SSVEPCCNN` for classifying visual evoked
+  potentials from complex Fourier coefficients (:gh:`1995` by `Bruno Aristimunha`_).
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).

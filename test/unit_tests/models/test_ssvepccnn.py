@@ -93,8 +93,7 @@ def test_ssvepccnn_short_band():
     ],
 )
 def test_ssvepccnn_bounds(key, value):
-    message = "start_freq < end_freq" if key == "end_freq" else key
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match=key):
         SSVEPCCNN(
             **{"n_chans": 3, "n_outputs": 2, "n_times": 128, "sfreq": 128, key: value}
         )
