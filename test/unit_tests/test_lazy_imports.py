@@ -160,6 +160,14 @@ def test_subpackage_imports_are_lazy():
     _run(ALL_SUBPACKAGES_LAZY_CODE)
 
 
+def test_lazy_export_not_shadowed_by_same_name_submodule():
+    _run(
+        "from braindecode.preprocessing import Preprocessor; "
+        "from braindecode.preprocessing import preprocess; "
+        "assert callable(preprocess)"
+    )
+
+
 def test_public_type_hints_resolve_classes():
     from typing import get_type_hints
 
