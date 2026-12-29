@@ -16,9 +16,11 @@ from typing import Optional
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import (
     FeedForwardBlock,
     LearnedPositionalEncoding,
@@ -120,18 +122,18 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         # Model specific arguments
         activation_patch: type[nn.Module] = nn.ELU,
         activation_transformer: type[nn.Module] = nn.GELU,
-        cnn_drop_prob: float = 0.3,
-        att_positional_drop_prob: float = 0.1,
-        final_drop_prob: float = 0.5,
+        cnn_drop_prob: Probability = 0.3,
+        att_positional_drop_prob: Probability = 0.1,
+        final_drop_prob: Probability = 0.5,
         # other parameters
-        num_heads: int = 4,
-        embed_dim: Optional[int] = 40,
-        num_layers: int = 6,
-        n_filters_time: Optional[int] = None,
-        kernel_size: int = 64,
-        depth_multiplier: Optional[int] = 2,
-        pool_size_1: int = 8,
-        pool_size_2: int = 8,
+        num_heads: PositiveInt = 4,
+        embed_dim: PositiveInt | None = 40,
+        num_layers: NonNegativeInt = 6,
+        n_filters_time: PositiveInt | None = None,
+        kernel_size: PositiveInt = 64,
+        depth_multiplier: PositiveInt | None = 2,
+        pool_size_1: PositiveInt = 8,
+        pool_size_2: PositiveInt = 8,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

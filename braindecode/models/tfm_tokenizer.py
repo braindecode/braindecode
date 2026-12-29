@@ -3,14 +3,16 @@
 # License: MIT
 # Adapted from https://github.com/Jathurshan0330/TFM-Tokenizer (MIT).
 
-from typing import NamedTuple
+from typing import Annotated, NamedTuple
 
 import torch
 import torch.nn.functional as F
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import spectral_input
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_divisible
 from braindecode.modules.linear_attention import LinearAttentionTransformer
 from braindecode.modules.quantization import EMACodebook
 
@@ -185,16 +187,16 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float = 200,
-        embed_dim: int = 64,
-        codebook_size: int = 8192,
-        freq_patch_size: int = 5,
-        freq_encoder_depth: int = 2,
-        temporal_encoder_depth: int = 2,
-        decoder_depth: int = 8,
-        max_seq_len: int = 1024,
-        commitment_cost: float = 1.0,
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 64,
+        codebook_size: PositiveInt = 8192,
+        freq_patch_size: PositiveInt = 5,
+        freq_encoder_depth: NonNegativeInt = 2,
+        temporal_encoder_depth: NonNegativeInt = 2,
+        decoder_depth: NonNegativeInt = 8,
+        max_seq_len: PositiveInt = 1024,
+        commitment_cost: NonNegativeFloat = 1.0,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.2,
+        drop_prob: Probability = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -208,24 +210,15 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         if self.sfreq <= 0 or not float(self.sfreq).is_integer() or self.sfreq % 2:
             raise ValueError(
                 f"sfreq must be a positive even integer, got {self.sfreq}."
             )
         self.window_size = int(self.sfreq)
         self.n_freqs = self.window_size // 2
+        check_divisible(n_freqs=self.n_freqs, freq_patch_size_sq=freq_patch_size**2)
         n_freq_groups = self.n_freqs // freq_patch_size**2
-        if self.n_freqs % freq_patch_size**2:
-            raise ValueError(
-                "sfreq // 2 must be divisible by freq_patch_size squared; "
-                f"got {self.n_freqs} bins and patch size {freq_patch_size}."
-            )
-        if embed_dim % 8 or embed_dim % (2 * n_freq_groups):
-            raise ValueError(
-                "embed_dim must be a multiple of 8 and of twice the number of "
-                f"frequency groups ({2 * n_freq_groups}), got {embed_dim}."
-            )
+        check_divisible(embed_dim=embed_dim, n_freq_groups=n_freq_groups, factor=2)
         self.embed_dim = embed_dim
         self.max_seq_len = max_seq_len
         self.commitment_cost = commitment_cost

@@ -5,16 +5,17 @@
 # License: BSD (3-clause)
 
 import copy
-from collections.abc import Sequence
 from typing import Dict, Optional, Union
 
 import numpy as np
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes, check_same_length
 from braindecode.modules.channels import ChannelLayer
 
 # The 20 channels used to pre-train BENDR, in the order expected by the
@@ -272,18 +273,18 @@ class BENDR(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model parameters
-        encoder_h: int = 512,  # Hidden size of the encoder convolutional layers
-        contextualizer_hidden: int = 3076,  # Feedforward hidden size in transformer
+        encoder_h: PositiveInt = 512,  # Hidden size of the encoder convolutional layers
+        contextualizer_hidden: PositiveInt = 3076,  # Feedforward hidden size in transformer
         projection_head: bool = False,  # Whether encoder should project back to input feature size (unused in original fine-tuning)
-        drop_prob: float = 0.1,  # General dropout probability (paper: 0.15 for pretraining, 0.0 for fine-tuning)
-        layer_drop: float = 0.0,  # Probability of dropping transformer layers during training (paper: 0.01 for pretraining)
+        drop_prob: Probability = 0.1,  # General dropout probability (paper: 0.15 for pretraining, 0.0 for fine-tuning)
+        layer_drop: Probability = 0.0,  # Probability of dropping transformer layers during training (paper: 0.01 for pretraining)
         activation: type[nn.Module] = nn.GELU,  # Activation function
         # Transformer specific parameters
-        transformer_layers: int = 8,
-        transformer_heads: int = 8,
-        position_encoder_length: int = 25,  # Kernel size for positional encoding conv
-        enc_width: Sequence[int] = (3, 2, 2, 2, 2, 2),
-        enc_downsample: Sequence[int] = (3, 2, 2, 2, 2, 2),
+        transformer_layers: PositiveInt = 8,
+        transformer_heads: PositiveInt = 8,
+        position_encoder_length: PositiveInt = 25,  # Kernel size for positional encoding conv
+        enc_width: Sizes = (3, 2, 2, 2, 2, 2),
+        enc_downsample: Sizes = (3, 2, 2, 2, 2, 2),
         start_token: float = -5,  # Value for start token embedding
         final_layer: bool = True,  # Whether to include the final linear layer
         encoder_only: bool = False,  # If True, bypass contextualizer and use 4-chunk pooling
@@ -434,10 +435,7 @@ class _ConvEncoderBENDR(nn.Module):
             enc_width = [enc_width]
         if not isinstance(enc_downsample, (list, tuple)):
             enc_downsample = [enc_downsample]
-        if len(enc_downsample) != len(enc_width):
-            raise ValueError(
-                "Encoder width and downsampling factors must have the same length."
-            )
+        check_same_length(enc_width=enc_width, enc_downsample=enc_downsample)
 
         # Centerable convolutions make life simpler
         enc_width = [

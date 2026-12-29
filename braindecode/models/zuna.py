@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import math
 import warnings
-from typing import Optional
+from typing import Annotated, Optional
 
 import numpy as np
 import torch
 from einops import rearrange
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import scaled_dot_product_attention
@@ -233,19 +234,20 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: Optional[float] = None,
         # model-specific parameters
         *,
-        dim: int = 1024,
-        n_layers: int = 16,
-        n_heads: int = 8,
-        head_dim: int = 64,
-        fine_time_pts: int = 32,
-        latent_dim: int = 32,
-        max_seqlen: int = 256,
-        rope_theta: float = 10000.0,
-        pos_bins: int = 100,
-        pos_half_range: float = 0.12,
-        norm_eps: float = 1e-5,
-        multiple_of: int = 256,
-        ffn_dim_multiplier: Optional[float] = None,
+        dim: PositiveInt = 1024,
+        n_layers: NonNegativeInt = 16,
+        n_heads: PositiveInt = 8,
+        # a multiple of 8 for the 4D RoPE
+        head_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 64,
+        fine_time_pts: PositiveInt = 32,
+        latent_dim: PositiveInt = 32,
+        max_seqlen: PositiveInt = 256,
+        rope_theta: PositiveFloat = 10000.0,
+        pos_bins: PositiveInt = 100,
+        pos_half_range: PositiveFloat = 0.12,
+        norm_eps: NonNegativeFloat | None = 1e-5,
+        multiple_of: PositiveInt = 256,
+        ffn_dim_multiplier: PositiveFloat | None = None,
         sandwich_norm: bool = True,
         qk_norm: bool = True,
         activation: type[nn.Module] = nn.SiLU,
@@ -289,8 +291,6 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
                 UserWarning,
                 stacklevel=2,
             )
-        if head_dim % 8 != 0:
-            raise ValueError("head_dim must be divisible by eight for 4D RoPE.")
 
         # Layers
         self.patch_embedding = nn.Sequential(

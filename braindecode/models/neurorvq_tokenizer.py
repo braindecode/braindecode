@@ -7,10 +7,11 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import List, Literal, Optional, Tuple
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import patch_count, spectral_input
@@ -25,474 +26,9 @@ from braindecode.models.neurorvq import (
     _MultiScaleTemporalConv,
     _stack_scales,
 )
+from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import PatchTokenizer
 from braindecode.modules.quantization import _all_reduce_sum, _broadcast_tensors
-
-
-class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
-    r"""NeuroRVQ multi-scale residual-vector-quantized biosignal tokenizer from Barmpas et al. [neurorvq]_.
-
-    :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
-
-    .. figure:: ../_static/model/neurorvq_tokenizer_arch.png
-       :align: center
-       :alt: NeuroRVQTokenizer architecture
-       :width: 1000px
-
-       The NeuroRVQ tokenizer: multi-scale temporal encoder, Transformer encoder,
-       one RVQ codebook per temporal branch and the Fourier-based decoder,
-       reproduced from [neurorvq]_ (CC BY 4.0).
-
-    The tokenizer encodes EEG, ECG, EMG or PPG patches through four temporal
-    scales, quantizes each scale with a separate residual vector quantizer,
-    and reconstructs the signal from amplitude and phase components. The
-    Transformer blocks, temporal convolution, channel lists and ``modality``
-    presets are shared with :class:`NeuroRVQ`.
-
-    Inputs must be sampled at the modality's rate and use channel names from the modality's pretrained list (see
-    :class:`NeuroRVQ`). The model does not preprocess signals; the released
-    EEG example applies notch filters at 50, 60 and 100 Hz, a 0.5-44.5 Hz
-    band-pass, clipping at 500 uV and resampling to 200 Hz.
-
-    .. important::
-       **Pre-trained Weights Available**
-
-       The released tokenizers (`ntinosbarmpas/NeuroRVQ
-       <https://huggingface.co/ntinosbarmpas/NeuroRVQ>`_, revision ``d944b87``,
-       CC BY-NC 4.0) are hosted as
-       ``braindecode/neurorvq-tokenizer-eeg-pretrained``,
-       ``braindecode/neurorvq-tokenizer-ecg-pretrained``,
-       ``braindecode/neurorvq-tokenizer-emg-pretrained`` and
-       ``braindecode/neurorvq-tokenizer-ppg-pretrained``; the foundation models
-       are in ``braindecode/neurorvq-{eeg,ecg,emg}-pretrained``
-       (:class:`NeuroRVQ`):
-
-       .. code-block:: python
-
-           from braindecode.models import NeuroRVQTokenizer
-
-           model = NeuroRVQTokenizer.from_pretrained(
-               "braindecode/neurorvq-tokenizer-eeg-pretrained", chs_info=raw.info["chs"]
-           )
-
-       Raw reconstruction MSE (Table 10 of [neurorvq]_), with the data preparation
-       of the EEG-Benchmarking code linked from the NeuroRVQ repository: the port
-       gives 0.0858 on Pavlov 2022 (paper: 0.084) and 0.0748 on High Gamma
-       (paper: 0.090); the authors' released code gives the same numbers on the
-       same data.
-
-    .. versionadded:: 2.0
-
-    `License <https://github.com/KonstantinosBarmpas/NeuroRVQ/blob/main/LICENSE>`_
-
-    Parameters
-    ----------
-    n_chans : int
-        Number of channels.
-    n_times : int
-        Number of samples. It gives ``n_patches`` patches
-        (``ceil(n_times / patch_size)`` by default, see ``on_non_divisible``),
-        at most ``max_patches``.
-    sfreq : float
-        Sampling frequency; must be the modality's rate.
-    channel_names : sequence of str or None
-        Ordered channel names. If omitted, names are inferred from
-        ``chs_info`` or default to the first channels in the pretrained order.
-    modality : {"eeg", "ecg", "emg", "ppg"}, default="eeg"
-        Released configuration (see :class:`NeuroRVQ`); also sets the
-        defaults of ``patch_size``, ``max_patches`` and ``num_quantizers``.
-    patch_size : int or None, default=None
-        Samples per patch; ``None`` uses the modality's value.
-    on_non_divisible : {"pad", "crop", "error"}, default="pad"
-        How :class:`~braindecode.modules.PatchTokenizer` treats a time axis that
-        is not a multiple of ``patch_size`` (right zero-pad, crop, or raise).
-        The reference implementation requires a multiple (``"error"``); all
-        three give the same model and output when ``n_times`` is a multiple of
-        ``patch_size``. With ``"pad"`` the zero samples are part of the
-        target (and of its per-window z-scoring).
-    on_missing : {"error", "drop"}, default="error"
-        Input channels whose name has no pretrained slot: ``"error"`` raises,
-        ``"drop"`` leaves them out of the input (with a warning), so the
-        tokenizer encodes and reconstructs the channels it knows. Channels are
-        never mapped by guesswork; a montage with no known channel still raises.
-    max_patches : int or None, default=None
-        Length of the temporal embedding table; ``None`` uses the modality's
-        value.
-    out_chans : int, default=8
-        Number of channels per temporal-convolution branch; must be divisible
-        by four. The Transformer width is ``out_chans * patch_size // 8``.
-    encoder_depth : int, default=12
-        Number of shared encoder Transformer blocks.
-    decoder_depth : int, default=3
-        Number of shared decoder Transformer blocks.
-    num_heads : int, default=10
-        Number of attention heads in both Transformer stacks.
-    n_code : int, default=8192
-        Number of entries per EMA codebook.
-    code_dim : int, default=128
-        Dimension of each quantized latent vector.
-    num_quantizers : int or None, default=None
-        Number of residual codebooks per temporal scale (EMG 16, the others
-        8); ``None`` uses the modality's value.
-    drop_prob : float, default=0.0
-        Dropout probability in the Transformer stacks.
-    attn_drop_rate : float, default=0.0
-        Attention-probability dropout.
-    drop_path_rate : float, default=0.0
-        Maximum stochastic-depth probability.
-    init_values : float, default=0.0
-        LayerScale initialization used by the tokenizer checkpoint.
-    activation : type[nn.Module], default=nn.GELU
-        Activation in the temporal patch embedding.
-    statistic_code_usage : bool, default=False
-        ``True`` lets eval forwards update the ``cluster_size`` code-usage EMA, as the authors' code.
-    channel_strategy : str, default="native"
-        How another montage reaches the tokenizer; see
-        :class:`~braindecode.models.base.EEGModuleMixin`. EEG only: the channel
-        layer maps electrodes, so with another ``modality`` any value but
-        ``"native"`` raises a ``ValueError``. :meth:`tokenize` takes the
-        tokenizer's own (``chs_info``) channels.
-    channel_strategy_kwargs : dict or None, default=None
-        Options of ``channel_strategy``.
-
-    Notes
-    -----
-    Output shape: ``forward`` returns the target and reconstruction patches,
-    each z-scored per window, shaped
-    ``(batch, n_chans * n_patches, patch_size)``; their mean squared
-    difference is the reconstruction error. ``tokenize`` returns integer codes
-    shaped ``(4, num_quantizers, batch, n_chans * n_patches)``.
-    With ``on_missing="drop"``, ``n_chans`` counts the kept channels.
-
-    Examples
-    --------
-    >>> import torch
-    >>> from braindecode.models import NeuroRVQTokenizer
-    >>> model = NeuroRVQTokenizer(
-    ...     n_chans=3, n_times=800, sfreq=200, channel_names=["C3", "Cz", "C4"]
-    ... ).eval()
-    >>> x = torch.randn(2, 3, 800)  # (batch, channels, 4 s at 200 Hz)
-    >>> target, reconstruction = model(x)
-    >>> target.shape  # (batch, n_chans * n_patches, patch_size)
-    torch.Size([2, 12, 200])
-    >>> mse = (target - reconstruction).square().mean()
-    >>> model.tokenize(x).shape  # (scale, quantizer, batch, n_chans * n_patches)
-    torch.Size([4, 8, 2, 12])
-
-    References
-    ----------
-    .. [neurorvq] Barmpas et al. (2025). NeuroRVQ: Multi-Scale Biosignal
-       Tokenization for Generative Foundation Models. https://arxiv.org/abs/2510.13068
-    """
-
-    _time_axis = "dense"
-    _channel_axis = "fixed"  # fixed: spatial_embedding_ix
-
-    def __init__(
-        self,
-        n_outputs: int | None = None,
-        n_chans: int | None = None,
-        chs_info: list[dict] | None = None,
-        n_times: int | None = None,
-        input_window_seconds: float | None = None,
-        sfreq: float | None = None,
-        *,
-        channel_names: tuple[str, ...] | list[str] | None = None,
-        modality: str = "eeg",
-        patch_size: int | None = None,
-        on_non_divisible: str = "pad",
-        on_missing: str = "error",
-        max_patches: int | None = None,
-        out_chans: int = 8,
-        encoder_depth: int = 12,
-        decoder_depth: int = 3,
-        num_heads: int = 10,
-        n_code: int = 8192,
-        code_dim: int = 128,
-        num_quantizers: int | None = None,
-        drop_prob: float = 0.0,
-        attn_drop_rate: float = 0.0,
-        drop_path_rate: float = 0.0,
-        init_values: float = 0.0,
-        activation: type[nn.Module] = nn.GELU,
-        statistic_code_usage: bool = False,
-        channel_strategy: str = "native",
-        channel_strategy_kwargs: dict | None = None,
-    ) -> None:
-        _check_channel_strategy(
-            self, modality, channel_strategy, channel_strategy_kwargs
-        )
-        super().__init__(
-            n_outputs=n_outputs,
-            n_chans=n_chans,
-            chs_info=chs_info,
-            n_times=n_times,
-            input_window_seconds=input_window_seconds,
-            sfreq=sfreq,
-            channel_strategy=channel_strategy,
-            channel_strategy_kwargs=channel_strategy_kwargs,
-        )
-        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        preset = _modality(self, modality)
-        patch_size = patch_size or preset["patch_size"]
-        max_patches = max_patches or preset["max_patches"]
-        num_quantizers = num_quantizers or preset["num_quantizers"]
-        _check_on_non_divisible(on_non_divisible)
-        # ceil for "pad", floor for "crop", exact for "error" (raises otherwise).
-        self.num_patches = patch_count(self.n_times, patch_size, on_non_divisible)
-        if self.num_patches > max_patches:
-            raise ValueError(
-                f"n_times supports at most {max_patches} patches "
-                f"(got {self.num_patches})."
-            )
-        self.on_non_divisible = on_non_divisible
-        # Pads, crops or rejects a non-multiple of patch_size at forward; a pure
-        # reshape (no parameters) otherwise.
-        self.patch_tokenizer = PatchTokenizer(
-            patch_size, self.n_times, on_non_divisible=on_non_divisible
-        )
-        self._n_times_step = patch_size
-        embed_dim = out_chans * (patch_size // 8)
-        # LaBraM's attention would silently floor the head width otherwise.
-        if embed_dim % num_heads:
-            raise ValueError(
-                "The derived embedding width must be divisible by num_heads."
-            )
-
-        if on_missing not in ("error", "drop"):
-            raise ValueError(
-                f'on_missing must be "error" or "drop", got {on_missing!r}.'
-            )
-        self.on_missing = on_missing
-        self.channel_names, slots, keep = _channel_slots(
-            self, channel_names, preset["channels"], on_missing
-        )
-        # Input channels encoded (all unless on_missing="drop" left some out).
-        self._drops_channels = keep is not None
-        self.register_buffer(
-            "channel_keep_ix",
-            keep if keep is not None else torch.arange(self.n_chans),
-            persistent=False,
-        )
-        self.patch_size = patch_size
-        self.max_patches = max_patches
-        self._min_n_times = 1 if self.on_non_divisible == "pad" else self.patch_size
-        self.code_dim = code_dim
-        self.num_quantizers = num_quantizers
-        self.register_buffer("spatial_embedding_ix", slots, persistent=False)
-        transformer: dict = dict(
-            n_channels=len(preset["channels"]),
-            max_patches=max_patches,
-            embed_dim=embed_dim,
-            num_heads=num_heads,
-            drop_prob=drop_prob,
-            attn_drop_rate=attn_drop_rate,
-            drop_path_rate=drop_path_rate,
-            init_values=init_values,
-        )
-        self.encoder = _BranchTransformer(
-            {
-                "patch_embed": _MultiScaleTemporalConv(
-                    out_chans, activation, preset["kernels"]
-                )
-            },
-            depth=encoder_depth,
-            **transformer,
-        )
-        self.decoder = _BranchTransformer(
-            {
-                f"patch_embed_{i}": _PatchProjection(code_dim, embed_dim)
-                for i in range(1, 5)
-            },
-            depth=decoder_depth,
-            **transformer,
-        )
-        for i in range(1, 5):
-            setattr(
-                self,
-                f"quantize_{i}",
-                _ResidualVectorQuantizer(
-                    num_quantizers, n_code, code_dim, statistic_code_usage
-                ),
-            )
-            setattr(
-                self,
-                f"encode_task_layer_{i}",
-                nn.Sequential(
-                    nn.Linear(embed_dim, embed_dim),
-                    nn.Tanh(),
-                    nn.Linear(embed_dim, code_dim),
-                ),
-            )
-        self.decode_task_layer_amplitude = nn.Sequential(
-            nn.Linear(4 * embed_dim, embed_dim),
-            nn.GELU(),
-            nn.Linear(embed_dim, patch_size),
-        )
-        self.decode_task_layer_angle_sin = nn.Sequential(
-            nn.Linear(4 * embed_dim, embed_dim),
-            nn.Tanh(),
-            nn.Linear(embed_dim, patch_size),
-            nn.Tanh(),
-        )
-        self.decode_task_layer_angle_cos = nn.Sequential(
-            nn.Linear(4 * embed_dim, embed_dim),
-            nn.Tanh(),
-            nn.Linear(embed_dim, patch_size),
-            nn.Tanh(),
-        )
-        self.final_layer = nn.Identity()
-        self._init_parameters()
-
-    def _init_parameters(self) -> None:
-        """Model-specific initialization (see ``reset_parameters``)."""
-        task_layers = [getattr(self, f"encode_task_layer_{i}") for i in range(1, 5)]
-        task_layers += [
-            self.decode_task_layer_amplitude,
-            self.decode_task_layer_angle_sin,
-            self.decode_task_layer_angle_cos,
-        ]
-        for layer in task_layers:
-            for module in layer:
-                if isinstance(module, nn.Linear):
-                    nn.init.trunc_normal_(module.weight, std=0.02)
-                    nn.init.zeros_(module.bias)
-
-    def _embedding_indices(self, device: torch.device, n_patches: Optional[int] = None):
-        num_patches = self.num_patches if n_patches is None else n_patches
-        if num_patches > self.max_patches:
-            raise ValueError(
-                f"Input produces {num_patches} patches, exceeding max_patches "
-                f"({self.max_patches})."
-            )
-        time = torch.arange(
-            self.max_patches - num_patches,
-            self.max_patches,
-            device=device,
-        ).repeat(self.spatial_embedding_ix.numel())
-        spatial = self.spatial_embedding_ix.to(device).repeat_interleave(num_patches)
-        return time.unsqueeze(0), spatial.unsqueeze(0)
-
-    def _patches(self, x: Tensor) -> Tensor:
-        """Validate ``(batch, n_chans, time)`` input and split it into patches."""
-        if x.ndim != 3 or x.shape[1] != self.n_chans:
-            raise ValueError(
-                "Expected input shape (batch, {}, time), got {}.".format(
-                    self.n_chans, list(x.shape)
-                )
-            )
-        if self._drops_channels:
-            x = x.index_select(1, self.channel_keep_ix)
-        # (batch, n_kept_chans, num_patches, patch_size)
-        return self.patch_tokenizer(x)
-
-    def _branch_latents(
-        self, patches: Tensor, time: Tensor, spatial: Tensor
-    ) -> List[Tensor]:
-        """Project the four encoder scales to ``(batch, code_dim, n_chans, n_patches)``."""
-        batch, channels, n_patches, _ = patches.shape
-        b1, b2, b3, b4 = self.encoder.patch_embed(patches)
-        spatial, temporal = self.encoder.embeddings(time, spatial)
-        f1, f2, f3, f4 = self.encoder([b1, b2, b3, b4], spatial, temporal)
-        latents = [
-            self.encode_task_layer_1(f1),
-            self.encode_task_layer_2(f2),
-            self.encode_task_layer_3(f3),
-            self.encode_task_layer_4(f4),
-        ]
-        return [
-            latent.reshape(batch, channels, n_patches, self.code_dim)
-            .permute(0, 3, 1, 2)
-            .contiguous()
-            for latent in latents
-        ]
-
-    def _encode(
-        self, x: Tensor, time: Tensor, spatial: Tensor
-    ) -> Tuple[List[Tensor], Tensor]:
-        l1, l2, l3, l4 = self._branch_latents(x, time, spatial)
-        q1, c1 = self.quantize_1(l1)
-        q2, c2 = self.quantize_2(l2)
-        q3, c3 = self.quantize_3(l3)
-        q4, c4 = self.quantize_4(l4)
-        codes = [
-            c.reshape(self.num_quantizers, x.shape[0], -1) for c in [c1, c2, c3, c4]
-        ]
-        return [q1, q2, q3, q4], torch.stack(codes)
-
-    @torch.no_grad()
-    def tokenize(self, x: Tensor) -> Tensor:
-        """Return four-scale codes without applying EMA updates.
-
-        A cold codebook is initialized once from the input vectors by cosine
-        k-means; load pretrained weights first for pretrained codes.
-        """
-        patches = self._patches(x)
-        time, spatial = self._embedding_indices(x.device, patches.shape[2])
-        scale_codes = []
-        for i, latent in enumerate(
-            self._branch_latents(patches, time, spatial), start=1
-        ):
-            codes = getattr(self, f"quantize_{i}").encode(latent)
-            scale_codes.append(codes.reshape(self.num_quantizers, x.shape[0], -1))
-        return torch.stack(scale_codes)
-
-    @staticmethod
-    def _standardize(x: Tensor):
-        mean = x.mean(dim=(1, 2, 3), keepdim=True)
-        std = torch.sqrt(x.var(dim=(1, 2, 3), keepdim=True).clamp_min(1e-8))
-        return (x - mean) / std, mean, std
-
-    def forward(self, x: Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return the per-window z-scored target and reconstruction."""
-        patches = self._patches(x)
-        time, spatial = self._embedding_indices(x.device, patches.shape[2])
-        # Double precision avoids ONNX DFT roundoff on constant patches.
-        fft_dtype = torch.float64 if _is_onnx_export(patches) else torch.float32
-        spectrum = torch.fft.fft(spectral_input(patches, fft_dtype), dim=-1)
-        amplitude = torch.log1p(spectrum.abs()).to(patches)
-        amplitude, amp_mean, amp_std = self._standardize(amplitude)
-        quantized, _ = self._encode(patches, time, spatial)
-        q1, q2, q3, q4 = quantized
-        # The four scales unrolled (no getattr with a computed name) for TorchScript.
-        tokens = [
-            self.decoder.patch_embed_1(q1),
-            self.decoder.patch_embed_2(q2),
-            self.decoder.patch_embed_3(q3),
-            self.decoder.patch_embed_4(q4),
-        ]
-        spatial, temporal = self.decoder.embeddings(time, spatial)
-        decoded = torch.cat(self.decoder(tokens, spatial, temporal), dim=-1)
-        rec_amp = self.decode_task_layer_amplitude(decoded)
-        rec_sin = self.decode_task_layer_angle_sin(decoded).reshape_as(patches)
-        rec_cos = self.decode_task_layer_angle_cos(decoded).reshape_as(patches)
-        # Undo the log-amplitude standardization, then invert the patch FFT
-        # from the amplitude and the predicted phase (cos, sin).
-        rec_amp = torch.expm1(rec_amp.reshape_as(patches) * amp_std + amp_mean)
-        reconstructed = torch.fft.ifft(
-            torch.complex(
-                spectral_input(rec_amp * rec_cos, fft_dtype),
-                spectral_input(rec_amp * rec_sin, fft_dtype),
-            ),
-            dim=-1,
-        ).real.to(patches)
-        # Remove a shared offset before reduction so a near-constant window
-        # does not amplify mean rounding error when divided by the std floor.
-        dims = (1, 2, 3)
-        offset = patches.amin(dims, keepdim=True).clamp_min(0) + patches.amax(
-            dims, keepdim=True
-        ).clamp_max(0)
-        target_std, _, _ = self._standardize(patches - offset)
-        # The authors z-score a contiguous (batch, tokens, 1, patch) copy; the
-        # reduction order (float rounding) depends on that shape and layout.
-        reconstructed_std, _, _ = self._standardize(
-            reconstructed.reshape(x.shape[0], -1, 1, self.patch_size).contiguous()
-        )
-        n_tokens = patches.shape[1] * patches.shape[2]
-        return (
-            target_std.reshape(x.shape[0], n_tokens, -1),
-            reconstructed_std.reshape(x.shape[0], n_tokens, -1),
-        )
 
 
 class _EMAEmbedding(nn.Module):
@@ -733,3 +269,458 @@ class _BranchTransformer(nn.Module):
             self.fc_norm_3(f3),
             self.fc_norm_4(f4),
         ]
+
+
+class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
+    r"""NeuroRVQ multi-scale residual-vector-quantized biosignal tokenizer from Barmpas et al. [neurorvq]_.
+
+    :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
+
+    .. figure:: ../_static/model/neurorvq_tokenizer_arch.png
+       :align: center
+       :alt: NeuroRVQTokenizer architecture
+       :width: 1000px
+
+       The NeuroRVQ tokenizer: multi-scale temporal encoder, Transformer encoder,
+       one RVQ codebook per temporal branch and the Fourier-based decoder,
+       reproduced from [neurorvq]_ (CC BY 4.0).
+
+    The tokenizer encodes EEG, ECG, EMG or PPG patches through four temporal
+    scales, quantizes each scale with a separate residual vector quantizer,
+    and reconstructs the signal from amplitude and phase components. The
+    Transformer blocks, temporal convolution, channel lists and ``modality``
+    presets are shared with :class:`NeuroRVQ`.
+
+    Inputs must be sampled at the modality's rate and use channel names from the modality's pretrained list (see
+    :class:`NeuroRVQ`). The model does not preprocess signals; the released
+    EEG example applies notch filters at 50, 60 and 100 Hz, a 0.5-44.5 Hz
+    band-pass, clipping at 500 uV and resampling to 200 Hz.
+
+    .. important::
+       **Pre-trained Weights Available**
+
+       The released tokenizers (`ntinosbarmpas/NeuroRVQ
+       <https://huggingface.co/ntinosbarmpas/NeuroRVQ>`_, revision ``d944b87``,
+       CC BY-NC 4.0) are hosted as
+       ``braindecode/neurorvq-tokenizer-eeg-pretrained``,
+       ``braindecode/neurorvq-tokenizer-ecg-pretrained``,
+       ``braindecode/neurorvq-tokenizer-emg-pretrained`` and
+       ``braindecode/neurorvq-tokenizer-ppg-pretrained``; the foundation models
+       are in ``braindecode/neurorvq-{eeg,ecg,emg}-pretrained``
+       (:class:`NeuroRVQ`):
+
+       .. code-block:: python
+
+           from braindecode.models import NeuroRVQTokenizer
+
+           model = NeuroRVQTokenizer.from_pretrained(
+               "braindecode/neurorvq-tokenizer-eeg-pretrained", chs_info=raw.info["chs"]
+           )
+
+       Raw reconstruction MSE (Table 10 of [neurorvq]_), with the data preparation
+       of the EEG-Benchmarking code linked from the NeuroRVQ repository: the port
+       gives 0.0858 on Pavlov 2022 (paper: 0.084) and 0.0748 on High Gamma
+       (paper: 0.090); the authors' released code gives the same numbers on the
+       same data.
+
+    .. versionadded:: 2.0
+
+    `License <https://github.com/KonstantinosBarmpas/NeuroRVQ/blob/main/LICENSE>`_
+
+    Parameters
+    ----------
+    n_chans : int
+        Number of channels.
+    n_times : int
+        Number of samples. It gives ``n_patches`` patches
+        (``ceil(n_times / patch_size)`` by default, see ``on_non_divisible``),
+        at most ``max_patches``.
+    sfreq : float
+        Sampling frequency; must be the modality's rate.
+    channel_names : sequence of str or None
+        Ordered channel names. If omitted, names are inferred from
+        ``chs_info`` or default to the first channels in the pretrained order.
+    modality : {"eeg", "ecg", "emg", "ppg"}, default="eeg"
+        Released configuration (see :class:`NeuroRVQ`); also sets the
+        defaults of ``patch_size``, ``max_patches`` and ``num_quantizers``.
+    patch_size : int or None, default=None
+        Samples per patch; ``None`` uses the modality's value.
+    on_non_divisible : {"pad", "crop", "error"}, default="pad"
+        How :class:`~braindecode.modules.PatchTokenizer` treats a time axis that
+        is not a multiple of ``patch_size`` (right zero-pad, crop, or raise).
+        The reference implementation requires a multiple (``"error"``); all
+        three give the same model and output when ``n_times`` is a multiple of
+        ``patch_size``. With ``"pad"`` the zero samples are part of the
+        target (and of its per-window z-scoring).
+    on_missing : {"error", "drop"}, default="error"
+        Input channels whose name has no pretrained slot: ``"error"`` raises,
+        ``"drop"`` leaves them out of the input (with a warning), so the
+        tokenizer encodes and reconstructs the channels it knows. Channels are
+        never mapped by guesswork; a montage with no known channel still raises.
+    max_patches : int or None, default=None
+        Length of the temporal embedding table; ``None`` uses the modality's
+        value.
+    out_chans : int, default=8
+        Number of channels per temporal-convolution branch; must be divisible
+        by four. The Transformer width is ``out_chans * patch_size // 8``.
+    encoder_depth : int, default=12
+        Number of shared encoder Transformer blocks.
+    decoder_depth : int, default=3
+        Number of shared decoder Transformer blocks.
+    num_heads : int, default=10
+        Number of attention heads in both Transformer stacks.
+    n_code : int, default=8192
+        Number of entries per EMA codebook.
+    code_dim : int, default=128
+        Dimension of each quantized latent vector.
+    num_quantizers : int or None, default=None
+        Number of residual codebooks per temporal scale (EMG 16, the others
+        8); ``None`` uses the modality's value.
+    drop_prob : float, default=0.0
+        Dropout probability in the Transformer stacks.
+    attn_drop_rate : float, default=0.0
+        Attention-probability dropout.
+    drop_path_rate : float, default=0.0
+        Maximum stochastic-depth probability.
+    init_values : float, default=0.0
+        LayerScale initialization used by the tokenizer checkpoint.
+    activation : type[nn.Module], default=nn.GELU
+        Activation in the temporal patch embedding.
+    statistic_code_usage : bool, default=False
+        ``True`` lets eval forwards update the ``cluster_size`` code-usage EMA, as the authors' code.
+    channel_strategy : str, default="native"
+        How another montage reaches the tokenizer; see
+        :class:`~braindecode.models.base.EEGModuleMixin`. EEG only: the channel
+        layer maps electrodes, so with another ``modality`` any value but
+        ``"native"`` raises a ``ValueError``. :meth:`tokenize` takes the
+        tokenizer's own (``chs_info``) channels.
+    channel_strategy_kwargs : dict or None, default=None
+        Options of ``channel_strategy``.
+
+    Notes
+    -----
+    Output shape: ``forward`` returns the target and reconstruction patches,
+    each z-scored per window, shaped
+    ``(batch, n_chans * n_patches, patch_size)``; their mean squared
+    difference is the reconstruction error. ``tokenize`` returns integer codes
+    shaped ``(4, num_quantizers, batch, n_chans * n_patches)``.
+    With ``on_missing="drop"``, ``n_chans`` counts the kept channels.
+
+    Examples
+    --------
+    >>> import torch
+    >>> from braindecode.models import NeuroRVQTokenizer
+    >>> model = NeuroRVQTokenizer(
+    ...     n_chans=3, n_times=800, sfreq=200, channel_names=["C3", "Cz", "C4"]
+    ... ).eval()
+    >>> x = torch.randn(2, 3, 800)  # (batch, channels, 4 s at 200 Hz)
+    >>> target, reconstruction = model(x)
+    >>> target.shape  # (batch, n_chans * n_patches, patch_size)
+    torch.Size([2, 12, 200])
+    >>> mse = (target - reconstruction).square().mean()
+    >>> model.tokenize(x).shape  # (scale, quantizer, batch, n_chans * n_patches)
+    torch.Size([4, 8, 2, 12])
+
+    References
+    ----------
+    .. [neurorvq] Barmpas et al. (2025). NeuroRVQ: Multi-Scale Biosignal
+       Tokenization for Generative Foundation Models. https://arxiv.org/abs/2510.13068
+    """
+
+    _time_axis = "dense"
+    _channel_axis = "fixed"  # fixed: spatial_embedding_ix
+
+    def __init__(
+        self,
+        n_outputs: int | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        *,
+        channel_names: tuple[str, ...] | list[str] | None = None,
+        modality: Literal["eeg", "ecg", "emg", "ppg"] = "eeg",
+        patch_size: PositiveInt | None = None,
+        on_non_divisible: str = "pad",
+        on_missing: Literal["error", "drop"] = "error",
+        max_patches: PositiveInt | None = None,
+        out_chans: PositiveInt = 8,
+        encoder_depth: NonNegativeInt = 12,
+        decoder_depth: NonNegativeInt = 3,
+        num_heads: PositiveInt = 10,
+        n_code: PositiveInt = 8192,
+        code_dim: PositiveInt = 128,
+        num_quantizers: PositiveInt | None = None,
+        drop_prob: Probability = 0.0,
+        attn_drop_rate: Probability = 0.0,
+        drop_path_rate: Probability = 0.0,
+        init_values: NonNegativeFloat = 0.0,
+        activation: type[nn.Module] = nn.GELU,
+        statistic_code_usage: bool = False,
+        channel_strategy: str = "native",
+        channel_strategy_kwargs: dict | None = None,
+    ) -> None:
+        _check_channel_strategy(
+            self, modality, channel_strategy, channel_strategy_kwargs
+        )
+        super().__init__(
+            n_outputs=n_outputs,
+            n_chans=n_chans,
+            chs_info=chs_info,
+            n_times=n_times,
+            input_window_seconds=input_window_seconds,
+            sfreq=sfreq,
+            channel_strategy=channel_strategy,
+            channel_strategy_kwargs=channel_strategy_kwargs,
+        )
+        del n_outputs, n_chans, chs_info, input_window_seconds
+        preset = _modality(self, modality)
+        patch_size = patch_size or preset["patch_size"]
+        max_patches = max_patches or preset["max_patches"]
+        num_quantizers = num_quantizers or preset["num_quantizers"]
+        _check_on_non_divisible(on_non_divisible)
+        # ceil for "pad", floor for "crop", exact for "error" (raises otherwise).
+        self.num_patches = patch_count(self.n_times, patch_size, on_non_divisible)
+        check_bounds(num_patches=self.num_patches, max_patches=max_patches)
+        self.on_non_divisible = on_non_divisible
+        # Pads, crops or rejects a non-multiple of patch_size at forward; a pure
+        # reshape (no parameters) otherwise.
+        self.patch_tokenizer = PatchTokenizer(
+            patch_size, self.n_times, on_non_divisible=on_non_divisible
+        )
+        self._n_times_step = patch_size
+        embed_dim = out_chans * (patch_size // 8)
+        # LaBraM's attention would silently floor the head width otherwise.
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
+
+        self.on_missing = on_missing
+        self.channel_names, slots, keep = _channel_slots(
+            self, channel_names, preset["channels"], on_missing
+        )
+        # Input channels encoded (all unless on_missing="drop" left some out).
+        self._drops_channels = keep is not None
+        self.register_buffer(
+            "channel_keep_ix",
+            keep if keep is not None else torch.arange(self.n_chans),
+            persistent=False,
+        )
+        self.patch_size = patch_size
+        self.max_patches = max_patches
+        self._min_n_times = 1 if self.on_non_divisible == "pad" else self.patch_size
+        self.code_dim = code_dim
+        self.num_quantizers = num_quantizers
+        self.register_buffer("spatial_embedding_ix", slots, persistent=False)
+        transformer: dict = dict(
+            n_channels=len(preset["channels"]),
+            max_patches=max_patches,
+            embed_dim=embed_dim,
+            num_heads=num_heads,
+            drop_prob=drop_prob,
+            attn_drop_rate=attn_drop_rate,
+            drop_path_rate=drop_path_rate,
+            init_values=init_values,
+        )
+        self.encoder = _BranchTransformer(
+            {
+                "patch_embed": _MultiScaleTemporalConv(
+                    out_chans, activation, preset["kernels"]
+                )
+            },
+            depth=encoder_depth,
+            **transformer,
+        )
+        self.decoder = _BranchTransformer(
+            {
+                f"patch_embed_{i}": _PatchProjection(code_dim, embed_dim)
+                for i in range(1, 5)
+            },
+            depth=decoder_depth,
+            **transformer,
+        )
+        for i in range(1, 5):
+            setattr(
+                self,
+                f"quantize_{i}",
+                _ResidualVectorQuantizer(
+                    num_quantizers, n_code, code_dim, statistic_code_usage
+                ),
+            )
+            setattr(
+                self,
+                f"encode_task_layer_{i}",
+                nn.Sequential(
+                    nn.Linear(embed_dim, embed_dim),
+                    nn.Tanh(),
+                    nn.Linear(embed_dim, code_dim),
+                ),
+            )
+        self.decode_task_layer_amplitude = nn.Sequential(
+            nn.Linear(4 * embed_dim, embed_dim),
+            nn.GELU(),
+            nn.Linear(embed_dim, patch_size),
+        )
+        self.decode_task_layer_angle_sin = nn.Sequential(
+            nn.Linear(4 * embed_dim, embed_dim),
+            nn.Tanh(),
+            nn.Linear(embed_dim, patch_size),
+            nn.Tanh(),
+        )
+        self.decode_task_layer_angle_cos = nn.Sequential(
+            nn.Linear(4 * embed_dim, embed_dim),
+            nn.Tanh(),
+            nn.Linear(embed_dim, patch_size),
+            nn.Tanh(),
+        )
+        self.final_layer = nn.Identity()
+        self._init_parameters()
+
+    def _init_parameters(self) -> None:
+        """Model-specific initialization (see ``reset_parameters``)."""
+        task_layers = [getattr(self, f"encode_task_layer_{i}") for i in range(1, 5)]
+        task_layers += [
+            self.decode_task_layer_amplitude,
+            self.decode_task_layer_angle_sin,
+            self.decode_task_layer_angle_cos,
+        ]
+        for layer in task_layers:
+            for module in layer:
+                if isinstance(module, nn.Linear):
+                    nn.init.trunc_normal_(module.weight, std=0.02)
+                    nn.init.zeros_(module.bias)
+
+    def _embedding_indices(self, device: torch.device, n_patches: Optional[int] = None):
+        num_patches = self.num_patches if n_patches is None else n_patches
+        if num_patches > self.max_patches:
+            raise ValueError(
+                f"Input produces {num_patches} patches, exceeding max_patches "
+                f"({self.max_patches})."
+            )
+        time = torch.arange(
+            self.max_patches - num_patches,
+            self.max_patches,
+            device=device,
+        ).repeat(self.spatial_embedding_ix.numel())
+        spatial = self.spatial_embedding_ix.to(device).repeat_interleave(num_patches)
+        return time.unsqueeze(0), spatial.unsqueeze(0)
+
+    def _patches(self, x: Tensor) -> Tensor:
+        """Validate ``(batch, n_chans, time)`` input and split it into patches."""
+        if x.ndim != 3 or x.shape[1] != self.n_chans:
+            raise ValueError(
+                "Expected input shape (batch, {}, time), got {}.".format(
+                    self.n_chans, list(x.shape)
+                )
+            )
+        if self._drops_channels:
+            x = x.index_select(1, self.channel_keep_ix)
+        # (batch, n_kept_chans, num_patches, patch_size)
+        return self.patch_tokenizer(x)
+
+    def _branch_latents(
+        self, patches: Tensor, time: Tensor, spatial: Tensor
+    ) -> List[Tensor]:
+        """Project the four encoder scales to ``(batch, code_dim, n_chans, n_patches)``."""
+        batch, channels, n_patches, _ = patches.shape
+        b1, b2, b3, b4 = self.encoder.patch_embed(patches)
+        spatial, temporal = self.encoder.embeddings(time, spatial)
+        f1, f2, f3, f4 = self.encoder([b1, b2, b3, b4], spatial, temporal)
+        latents = [
+            self.encode_task_layer_1(f1),
+            self.encode_task_layer_2(f2),
+            self.encode_task_layer_3(f3),
+            self.encode_task_layer_4(f4),
+        ]
+        return [
+            latent.reshape(batch, channels, n_patches, self.code_dim)
+            .permute(0, 3, 1, 2)
+            .contiguous()
+            for latent in latents
+        ]
+
+    def _encode(
+        self, x: Tensor, time: Tensor, spatial: Tensor
+    ) -> Tuple[List[Tensor], Tensor]:
+        l1, l2, l3, l4 = self._branch_latents(x, time, spatial)
+        q1, c1 = self.quantize_1(l1)
+        q2, c2 = self.quantize_2(l2)
+        q3, c3 = self.quantize_3(l3)
+        q4, c4 = self.quantize_4(l4)
+        codes = [
+            c.reshape(self.num_quantizers, x.shape[0], -1) for c in [c1, c2, c3, c4]
+        ]
+        return [q1, q2, q3, q4], torch.stack(codes)
+
+    @torch.no_grad()
+    def tokenize(self, x: Tensor) -> Tensor:
+        """Return four-scale codes without applying EMA updates.
+
+        A cold codebook is initialized once from the input vectors by cosine
+        k-means; load pretrained weights first for pretrained codes.
+        """
+        patches = self._patches(x)
+        time, spatial = self._embedding_indices(x.device, patches.shape[2])
+        scale_codes = []
+        for i, latent in enumerate(
+            self._branch_latents(patches, time, spatial), start=1
+        ):
+            codes = getattr(self, f"quantize_{i}").encode(latent)
+            scale_codes.append(codes.reshape(self.num_quantizers, x.shape[0], -1))
+        return torch.stack(scale_codes)
+
+    @staticmethod
+    def _standardize(x: Tensor):
+        mean = x.mean(dim=(1, 2, 3), keepdim=True)
+        std = torch.sqrt(x.var(dim=(1, 2, 3), keepdim=True).clamp_min(1e-8))
+        return (x - mean) / std, mean, std
+
+    def forward(self, x: Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return the per-window z-scored target and reconstruction."""
+        patches = self._patches(x)
+        time, spatial = self._embedding_indices(x.device, patches.shape[2])
+        # Double precision avoids ONNX DFT roundoff on constant patches.
+        fft_dtype = torch.float64 if _is_onnx_export(patches) else torch.float32
+        spectrum = torch.fft.fft(spectral_input(patches, fft_dtype), dim=-1)
+        amplitude = torch.log1p(spectrum.abs()).to(patches)
+        amplitude, amp_mean, amp_std = self._standardize(amplitude)
+        quantized, _ = self._encode(patches, time, spatial)
+        q1, q2, q3, q4 = quantized
+        # The four scales unrolled (no getattr with a computed name) for TorchScript.
+        tokens = [
+            self.decoder.patch_embed_1(q1),
+            self.decoder.patch_embed_2(q2),
+            self.decoder.patch_embed_3(q3),
+            self.decoder.patch_embed_4(q4),
+        ]
+        spatial, temporal = self.decoder.embeddings(time, spatial)
+        decoded = torch.cat(self.decoder(tokens, spatial, temporal), dim=-1)
+        rec_amp = self.decode_task_layer_amplitude(decoded)
+        rec_sin = self.decode_task_layer_angle_sin(decoded).reshape_as(patches)
+        rec_cos = self.decode_task_layer_angle_cos(decoded).reshape_as(patches)
+        # Undo the log-amplitude standardization, then invert the patch FFT
+        # from the amplitude and the predicted phase (cos, sin).
+        rec_amp = torch.expm1(rec_amp.reshape_as(patches) * amp_std + amp_mean)
+        reconstructed = torch.fft.ifft(
+            torch.complex(
+                spectral_input(rec_amp * rec_cos, fft_dtype),
+                spectral_input(rec_amp * rec_sin, fft_dtype),
+            ),
+            dim=-1,
+        ).real.to(patches)
+        # Remove a shared offset before reduction so a near-constant window
+        # does not amplify mean rounding error when divided by the std floor.
+        dims = (1, 2, 3)
+        offset = patches.amin(dims, keepdim=True).clamp_min(0) + patches.amax(
+            dims, keepdim=True
+        ).clamp_max(0)
+        target_std, _, _ = self._standardize(patches - offset)
+        # The authors z-score a contiguous (batch, tokens, 1, patch) copy; the
+        # reduction order (float rounding) depends on that shape and layout.
+        reconstructed_std, _, _ = self._standardize(
+            reconstructed.reshape(x.shape[0], -1, 1, self.patch_size).contiguous()
+        )
+        n_tokens = patches.shape[1] * patches.shape[2]
+        return (
+            target_std.reshape(x.shape[0], n_tokens, -1),
+            reconstructed_std.reshape(x.shape[0], n_tokens, -1),
+        )

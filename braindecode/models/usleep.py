@@ -6,6 +6,7 @@
 
 import numpy as np
 import torch
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
@@ -179,13 +180,13 @@ class USleep(EEGModuleMixin, nn.Module):
         self,
         n_chans: int | None = None,
         sfreq: float | None = None,
-        depth: int = 12,
-        n_time_filters: int = 5,
-        complexity_factor: float = 1.67,
+        depth: NonNegativeInt = 12,
+        n_time_filters: PositiveInt = 5,
+        complexity_factor: PositiveFloat = 1.67,
         with_skip_connection: bool = True,
         n_outputs: int = 5,
         input_window_seconds: float | None = None,
-        time_conv_size_s: float = 9 / 128,
+        time_conv_size_s: PositiveFloat = 9 / 128,
         ensure_odd_conv_size: bool = False,
         activation: type[nn.Module] = nn.ELU,
         chs_info: list[dict] | None = None,

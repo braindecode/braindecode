@@ -12,12 +12,14 @@ from typing import Any, Dict, Optional, Tuple, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import _real_dft, spectral_input
 from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 
 # Cache of one-sided DFT cosine/sine bases keyed by (device, n_fft): the TUEG
 # geometry reuses one basis for every block, forward and backward.
@@ -163,27 +165,27 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model specific arguments
-        patch_size: int = 200,
-        res_channels: int = 200,
-        skip_channels: int = 200,
-        out_channels: int = 200,
-        num_res_layers: int = 8,
-        drop_prob: float = 0.1,
+        patch_size: PositiveInt = 200,
+        res_channels: PositiveInt = 200,
+        skip_channels: PositiveInt = 200,
+        out_channels: PositiveInt = 200,
+        num_res_layers: PositiveInt = 8,
+        drop_prob: Probability = 0.1,
         s4_bidirectional: bool = True,
         s4_layernorm: bool = False,
-        s4_lmax: int = 570,
-        s4_d_state: int = 64,
-        conv_out_chans: int = 25,
-        conv_groups: int = 5,
-        proj_kernel_size: int = 49,
-        proj_padding: int = 24,
-        proj_refine_kernel: int = 3,
+        s4_lmax: PositiveInt = 570,
+        s4_d_state: PositiveInt | None = 64,
+        conv_out_chans: PositiveInt = 25,
+        conv_groups: PositiveInt = 5,
+        proj_kernel_size: PositiveInt = 49,
+        proj_padding: NonNegativeInt = 24,
+        proj_refine_kernel: PositiveInt = 3,
         pos_kernel: tuple = (19, 7),
-        spectral_dropout: float = 0.1,
-        mlp_hidden_multiplier: int = 4,
-        swa_window_size: int = 1,
-        codebook_size_t: int = 4096,
-        codebook_size_f: int = 4096,
+        spectral_dropout: Probability = 0.1,
+        mlp_hidden_multiplier: PositiveInt = 4,
+        swa_window_size: PositiveInt = 1,
+        codebook_size_t: PositiveInt = 4096,
+        codebook_size_f: PositiveInt = 4096,
         pretrain_mode: bool = False,
         activation: type[nn.Module] = nn.ReLU,
         channel_strategy: str = "native",
@@ -199,7 +201,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # ========== Parameters ==========
         self.patch_size = patch_size
