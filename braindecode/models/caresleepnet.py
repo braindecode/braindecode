@@ -351,14 +351,6 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
             nn.init.normal_(linear.bias, std=self.bias_init_std)
         nn.init.normal_(self.positional_encoding.encoding, std=self.init_std)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the per-epoch classifier for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        old = self.final_layer
-        self.final_layer = nn.Linear(old.in_features, n_outputs).to(
-            device=old.weight.device, dtype=old.weight.dtype
-        )
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Predict a sleep stage for each epoch of a sequence.
 

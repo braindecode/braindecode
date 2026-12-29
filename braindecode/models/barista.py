@@ -406,16 +406,6 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
             default_indices=indices,
         )
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear classification head for a new ``n_outputs``."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(
-            self.d_model,
-            n_outputs,
-            device=self.final_layer.weight.device,
-            dtype=self.final_layer.weight.dtype,
-        ).train(self.training)
-
     def forward(
         self,
         x: torch.Tensor,

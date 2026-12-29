@@ -335,10 +335,6 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
             self.cls_token_channel.normal_()
             self.pos_embedding_channel.normal_()
 
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-
     def forward(
         self,
         x: torch.Tensor,

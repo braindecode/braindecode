@@ -333,10 +333,6 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
             out_features=self.n_outputs,
         )
 
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-
     @_disable_batch_norm_training_if_batch_size_one
     def forward(
         self,

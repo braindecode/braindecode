@@ -281,9 +281,3 @@ class FNIRSCNN1D(EEGModuleMixin, nn.Module):
         # (batch, F2) -> (batch, n_outputs)
         x = self.final_layer(x)
         return x
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        # A new classifier over the same F2 features, with PyTorch's default
-        # initialization, as in the constructor
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
