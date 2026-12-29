@@ -25,7 +25,7 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
     .. figure:: ../_static/model/resbilstm_arch.jpg
        :align: center
        :alt: ResBiLSTM architecture
-       :width: 1000px
+       :width: 100%
 
        Structure of ResBiLSTM: (A) LSTM unit, (B) bidirectional LSTM, and
        (C) overall seizure detection pipeline of three 1-D residual blocks

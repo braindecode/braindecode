@@ -36,7 +36,7 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
     .. figure:: ../_static/model/eegx_arch.png
        :align: center
        :alt: EEG-X architecture
-       :width: 1000px
+       :width: 100%
 
        Overview of EEG-X: location-based channel and time-spectral patch
        embeddings, masked-token Transformer pretraining on artifact-cleaned

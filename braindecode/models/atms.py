@@ -29,7 +29,7 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
     .. figure:: ../_static/model/atms_arch.png
        :align: center
        :alt: ATMS architecture
-       :width: 1000px
+       :width: 100%
 
        Structure of ATM: each channel's sequence is embedded as one variate
        token alongside a subject or shared token, mixed by channel-wise

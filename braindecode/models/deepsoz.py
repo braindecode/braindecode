@@ -19,7 +19,7 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
     .. figure:: ../_static/model/deepsoz_arch.png
        :align: center
        :alt: DeepSOZ architecture
-       :width: 1000px
+       :width: 100%
 
        Schematic of DeepSOZ: (left) channel positional encoding and
        Transformer encoder over one-second channel tokens and a global token;
