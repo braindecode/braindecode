@@ -44,9 +44,6 @@ from braindecode.models._deprecations import (
     _warn_deprecated_argument as _warn_deprecated_argument,
 )
 from braindecode.models._deprecations import (
-    deprecated_args as deprecated_args,
-)
-from braindecode.models._deprecations import (
     deprecated_forward_kwargs as deprecated_forward_kwargs,
 )
 from braindecode.models._deprecations import (
@@ -626,12 +623,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 self.__dict__[name]._apply(fn, recurse)
         return super()._apply(fn, recurse)
 
-    def _to_model_device(self, module: torch.nn.Module) -> torch.nn.Module:
-        """``module`` on the device and dtype of the model's floating tensors."""
-        tensors = (*self.parameters(), *self.buffers())
-        ref = next((t for t in tensors if t.is_floating_point()), None)
-        return module if ref is None else module.to(ref.device, ref.dtype)
-
     def adapt_input(
         self,
         *,
@@ -754,9 +745,15 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 )[0]
             config["sfreq"] = None if resample is None else float(sfreq)
         # Not children: see _apply.
+        ref = next(
+            (t for t in (*self.parameters(), *self.buffers()) if t.is_floating_point()),
+            None,
+        )
         for key, module in (("channel_layer", layer), ("input_resample", resample)):
             if module is not None:
-                self.__dict__[key] = self._to_model_device(module)
+                self.__dict__[key] = (
+                    module if ref is None else module.to(ref.device, ref.dtype)
+                )
                 self.forward = self._channel_forward
         if sfreq is not None:
             if resample is None:
@@ -1006,10 +1003,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         """Whether this call accepts a window length other than ``n_times``."""
         return False
 
-    @staticmethod
-    def _snap_to_length(x: torch.Tensor, target: int) -> torch.Tensor:
-        return F.pad(x[..., :target], (0, max(0, target - x.shape[-1])))
-
     def _grid(self) -> tuple[int, int]:
         """First patch length and step of the length grid."""
         step = getattr(self, "_n_times_step", 1)
@@ -1160,7 +1153,11 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             n_times = self._signal_param("n_times")
             assert n_times is not None
             args, kwargs = self._replace_time_inputs(
-                args, kwargs, lambda _name, t: self._snap_to_length(t, n_times)
+                args,
+                kwargs,
+                lambda _name, t: F.pad(
+                    t[..., :n_times], (0, max(0, n_times - t.shape[-1]))
+                ),
             )
             if not explicit_policy and not getattr(self, "_warned_length_snap", False):
                 self._warned_length_snap = True
@@ -1199,17 +1196,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 stacklevel=3,
             )
         return args, kwargs
-
-    def _head_linear(self) -> torch.nn.Module | None:
-        """Return the last linear or convolutional layer inside ``final_layer``."""
-        final_layer = getattr(self, "final_layer", None)
-        if not isinstance(final_layer, torch.nn.Module):
-            return None
-        last: torch.nn.Module | None = None
-        for module in final_layer.modules():
-            if isinstance(module, (torch.nn.Linear, torch.nn.Conv1d, torch.nn.Conv2d)):
-                last = module
-        return last
 
     def _pool_embedding(self, features: torch.Tensor) -> torch.Tensor:
         """Mean-pool ``features`` to a 2-D ``(batch, dim)`` embedding."""
@@ -1633,7 +1619,11 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             raise NotImplementedError(
                 f"{type(self).__name__} needs its own reset_head: {reason}."
             )
-        old = self._head_linear()
+        name, old = next(
+            (n, m)
+            for n, m in reversed(list(self.final_layer.named_modules()))
+            if isinstance(m, (torch.nn.Linear, torch.nn.Conv1d, torch.nn.Conv2d))
+        )
         bias = old.bias is not None
         if isinstance(old, torch.nn.LazyLinear):  # not sized yet (GCNsNet)
             new = torch.nn.LazyLinear(n_outputs, bias=bias)
@@ -1652,10 +1642,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 dilation=old.dilation,
                 bias=bias,
             )
-        if not isinstance(old, torch.nn.LazyLinear):
-            new.to(device=old.weight.device, dtype=old.weight.dtype)
-        new.train(self.training)
-        name = next(n for n, m in self.final_layer.named_modules() if m is old)
         if name:
             parent, _, child = name.rpartition(".")
             setattr(self.final_layer.get_submodule(parent), child, new)
