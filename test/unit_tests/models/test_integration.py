@@ -20,7 +20,7 @@ from skorch.dataset import ValidSplit
 from torch import nn
 from torch.export import ExportedProgram, export
 
-from braindecode import EEGClassifier, models
+from braindecode import EEGClassifier, EEGRegressor, models
 from braindecode.models import (
     BBL,
     EEGPT,
@@ -51,6 +51,8 @@ from braindecode.models.util import (
 from test.unit_tests.models import _onnx
 from test.unit_tests.models._fixtures import (
     _get_possible_signal_params,
+    _summary_row,
+    _tensor_leaves,
     default_signal_params,
     non_classification_models,
 )
@@ -131,13 +133,53 @@ def test_public_module_onnx(name):
     _onnx.check_onnx(model.eval(), torch.randn(2, 3, 1000))
 
 
+def _input_shape(model: nn.Module) -> tuple[int, int]:
+    """Return ``(n_chans, n_times)`` for a model, falling back to fixture defaults."""
+    try:
+        n_chans = model.n_chans
+    except ValueError:
+        n_chans = default_signal_params["n_chans"]
+    try:
+        n_times = model.n_times
+    except ValueError:
+        n_times = default_signal_params["n_times"]
+    return int(n_chans), int(n_times)
+
+
+def _model_extra_kwargs(signal_params) -> dict[str, object]:
+    """Return architecture kwargs from a registry entry as ``module__*`` kwargs."""
+    if callable(signal_params):
+        signal_params = signal_params()
+    return {
+        f"module__{k}": v
+        for k, v in (signal_params or {}).items()
+        if k not in default_signal_params
+    }
+
+
+def _probe_output_shape(
+    model_name: str, required_params: list[str], signal_params
+) -> tuple[int, ...]:
+    """Infer a model's single-tensor output shape on its fixture signal."""
+    sp = get_sp(signal_params)
+    probe_model = all_models_dict[model_name](**get_sp(signal_params, required_params))
+    probe_model.eval()
+    with torch.no_grad():
+        out = probe_model(torch.randn(2, len(sp["chs_info"]), sp["n_times"]))
+    assert torch.is_tensor(out), f"{model_name} expected a single tensor output"
+    return tuple(out.shape)
+
+
 def get_epochs_y(signal_params=None, n_epochs=10):
     """
     Generate a random dataset with the given signal parameters.
     """
     sp = get_sp(signal_params)
-    X = np.random.randn(n_epochs, len(sp["chs_info"]), sp["n_times"])
-    y = np.random.randint(sp["n_outputs"], size=n_epochs)
+    local_rng = np.random.default_rng(12)
+    X = local_rng.standard_normal((n_epochs, len(sp["chs_info"]), sp["n_times"]))
+    # Balanced class labels so stratified splits never see a 1-member class.
+    y = np.arange(n_epochs) % sp["n_outputs"]
+    local_rng.shuffle(y)
     info = mne.create_info(
         ch_names=[c["ch_name"] for c in sp["chs_info"]],
         sfreq=sp["sfreq"],
@@ -214,33 +256,43 @@ def test_model_integration(model_name, required_params, signal_params):
         # We add a "[:2]" because some models return a 3D tensor.
 
 
+_CLASSIFIER_OUTPUTS = {"(batch, outputs)", "(batch, outputs, time)"}
+_REGRESSOR_OUTPUTS = {
+    "(batch, outputs)",
+    "(batch, outputs, time)",
+    "(batch, time, outputs)",
+}
+_FORBIDDEN_FINAL_PROBA_LAYERS = (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)
+
+
 @pytest.mark.parametrize(
     "model_name, required_params, signal_params", models_mandatory_parameters
 )
 def test_model_integration_full(model_name, required_params, signal_params):
     """
-    Full test of the models compatibility with the skorch wrappers.
-    In particular, it tests if the wrappers can set the signal-related parameters
-    and if the model can be found by name, and that the fitted module keeps a
-    layer named 'final_layer' among its last two children.
-
-    Parameters
-    ----------
-    model_name : str
-        The name of the model to test.
-    required_params : list[str]
-        The signal-related parameters that are needed to initialize the model.
-    signal_params : dict | None
-        The characteristics of the signal that should be passed to the model tested
-        in case the default_signal_params are not compatible with this model.
-        Signal parameters the default test signal does not fit, and
-        architecture arguments that keep the test instance small.
-
+    Full test of the models compatibility with ``EEGClassifier``.
+    Verifies signal-parameter inference by model name, training on MNE Epochs
+    for both window-level ``(batch, outputs)`` and dense ``(batch, outputs, time)``
+    outputs, public ``predict_proba`` / ``predict`` outputs, and that the fitted
+    module keeps a raw-logit ``final_layer`` among its last two children.
     """
-    if model_name in non_classification_models:
-        pytest.skip(f"Skipping {model_name} as not meant for classification")
+    output_kind = _summary_row(model_name)["Output"]
+    if output_kind not in _CLASSIFIER_OUTPUTS:
+        pytest.skip(
+            f"Skipping {model_name} (Output={output_kind!r}) as not meant for classification"
+        )
 
     epo, y = get_epochs_y(signal_params, n_epochs=10)
+    out_shape = _probe_output_shape(model_name, required_params, signal_params)
+    n_classes = out_shape[1]
+    if n_classes < 2:
+        pytest.skip(f"Skipping {model_name} with single-channel output ({n_classes})")
+
+    if len(out_shape) == 3:
+        # Dense per-time-step classification target: (n_epochs, n_positions).
+        y = (y[:, None] + np.arange(out_shape[2])) % n_classes
+    else:
+        y = y % n_classes
 
     LEARNING_RATE = 0.0625 * 0.01
     BATCH_SIZE = 2
@@ -248,13 +300,7 @@ def test_model_integration_full(model_name, required_params, signal_params):
     seed = 2409
     valid_split = 0.2
 
-    if callable(signal_params):
-        signal_params = signal_params()
-    extra = {
-        f"module__{k}": v
-        for k, v in (signal_params or {}).items()
-        if k not in default_signal_params
-    }
+    extra = _model_extra_kwargs(signal_params)
     clf = EEGClassifier(
         module=model_name,
         **extra,
@@ -262,15 +308,88 @@ def test_model_integration_full(model_name, required_params, signal_params):
         optimizer__lr=LEARNING_RATE,
         batch_size=BATCH_SIZE,
         max_epochs=EPOCH,
-        classes=[0, 1],
-        train_split=ValidSplit(valid_split, random_state=seed),
+        classes=list(range(n_classes)),
+        # sklearn's default 1D accuracy callback rejects 2D multiclass targets.
+        callbacks="disable" if y.ndim > 1 else None,
+        train_split=ValidSplit(
+            valid_split,
+            stratified=y.ndim == 1,
+            random_state=seed,
+        ),
         verbose=0,
     )
 
     clf.fit(X=epo, y=y)
-    last_layers_name = list(clf.module_.named_children())[-2:]
 
-    assert len([name for name, _ in last_layers_name if name == "final_layer"]) > 0
+    # Exercise the public prediction path with the same target axes as fit.
+    proba = clf.predict_proba(epo[:2])
+    assert proba.shape == (2, len(clf.classes_), *y.shape[1:])
+    assert np.isfinite(proba).all()
+    assert (proba >= 0).all()
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
+
+    preds = clf.predict(epo[:2])
+    assert preds.shape == (2, *y.shape[1:])
+    assert np.isin(preds, clf.classes_).all()
+
+    last_layers = list(clf.module_.named_children())[-2:]
+    final_layers = [mod for name, mod in last_layers if name == "final_layer"]
+    assert final_layers, f"{model_name} lost final_layer among last two children"
+    forbidden = [
+        type(sub).__name__
+        for sub in final_layers[0].modules()
+        if isinstance(sub, _FORBIDDEN_FINAL_PROBA_LAYERS)
+    ]
+    assert not forbidden, (
+        f"{model_name}.final_layer applies {forbidden}; classification heads "
+        "should return raw logits so EEGClassifier applies the nonlinearity once."
+    )
+
+
+@pytest.mark.parametrize(
+    "model_name, required_params, signal_params", models_mandatory_parameters
+)
+def test_model_regressor_integration(model_name, required_params, signal_params):
+    """
+    Full test of supervised models with ``EEGRegressor``: signal-parameter
+    inference, fitting on MNE Epochs, and finite public ``predict`` outputs
+    across window ``(batch, outputs)`` and dense ``(batch, outputs, time)`` /
+    ``(batch, time, outputs)`` layouts.
+    """
+    output_kind = _summary_row(model_name)["Output"]
+    if output_kind not in _REGRESSOR_OUTPUTS:
+        pytest.skip(
+            f"Skipping {model_name} (Output={output_kind!r}) as not a supervised tensor head"
+        )
+
+    epo, _ = get_epochs_y(signal_params, n_epochs=6)
+    out_shape = _probe_output_shape(model_name, required_params, signal_params)
+    y = (
+        np.random.default_rng(12)
+        .standard_normal((len(epo), *out_shape[1:]))
+        .astype(np.float32)
+    )
+
+    extra = _model_extra_kwargs(signal_params)
+    if output_kind == "(batch, outputs, time)":
+        # infer_signal_properties reads y.shape[-1] as n_outputs; pass axis 1 explicitly.
+        extra.setdefault("module__n_outputs", out_shape[1])
+
+    reg = EEGRegressor(
+        module=model_name,
+        **extra,
+        optimizer=torch.optim.Adam,
+        optimizer__lr=0.0625 * 0.01,
+        batch_size=2,
+        max_epochs=1,
+        train_split=ValidSplit(0.34, random_state=2409),
+        verbose=0,
+    )
+
+    reg.fit(X=epo, y=y)
+    preds = reg.predict(epo[:2])
+    assert preds.shape == (2, *out_shape[1:])
+    assert np.isfinite(preds).all()
 
 
 @pytest.mark.parametrize(
@@ -436,15 +555,7 @@ def test_model_compiled(model):
             "compiled on scheduled CI or when selected via --select-models "
             "(set BRAINDECODE_COMPILE_ALL=1)"
         )
-    # This assumes the model has attributes n_chans and n_times
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     input_tensor = torch.randn(1, n_chans, n_times)
     not_compiled_model = model
     compiled_model = torch.compile(model, mode="reduce-overhead", dynamic=False)
@@ -491,14 +602,7 @@ def test_model_exported(model):
             pytest.skip(f"{model_name} export is not compatible on Python 3.14+")
 
     # example input matching your model's expected shape
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     example_input = torch.randn(1, n_chans, n_times)
 
     if any(isinstance(p, nn.UninitializedParameter) for p in model.parameters()):
@@ -563,14 +667,7 @@ def test_torch_script(model_name):
     sp = get_sp(signal_params, required)
     model = all_models_dict[model_name](**sp).eval()
 
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     input_tensor = torch.randn(1, n_chans, n_times)
 
     if any(isinstance(p, nn.UninitializedParameter) for p in model.parameters()):
@@ -680,57 +777,42 @@ def test_completeness_summary_table(model_class):
 
 
 def test_if_models_with_embedding_parameter(model):
-    # Test if the model that have embedding parameters works changing the default
-    # embedding value
+    # Verify that changing the embedding width still builds and runs forward.
     model_name = model.__class__.__name__
-    # first step is to inspect the models parameters
     params = inspect.signature(model.__init__).parameters
-
-    # check if there is any mention to emb_size or embedding_dim or emb
-    # or return_features or feature
 
     parameters_related_with_emb = [
         "emb_size",
         "embedding_dim",
         "emb",
-        "return_features",
-        "feature",
         "embed_dim",
         "emb_dim",
     ]
 
-    # check if any of the parameters related to embedding are present in the model
-    if not any(param in params for param in parameters_related_with_emb):
+    emb_param = next(
+        (param for param in params if param in parameters_related_with_emb), None
+    )
+    if emb_param is None:
         pytest.skip(f"{model_name} does not have an embedding parameter.")
-    else:
-        # getting the parameters name
-        emb_param = next(
-            (param for param in params if param in parameters_related_with_emb), None
-        )
 
-    # getting the emb parameter and re-initializing the model
-    # changing only this parameters
     new_value = 128
-
-    model_dict = {
-        name: (args, defaults) for name, args, defaults in models_mandatory_parameters
-    }
-
-    mandatory_parameters, sig_params = model_dict[model_name]
+    mandatory_parameters, sig_params = _MODEL_CASES[model_name]
     signal_params = get_sp(sig_params, mandatory_parameters)
-    # redefining the embedding parameter
     signal_params[emb_param] = new_value
 
-    model = all_models_dict[model_name](**signal_params)
+    rebuilt = all_models_dict[model_name](**signal_params).eval()
+    assert repr(rebuilt)
 
-    print(
-        f"Model {model_name} has an embedding parameter {emb_param} with value {new_value}."
+    full_signal = get_sp(sig_params)
+    x = torch.randn(2, len(full_signal["chs_info"]), full_signal["n_times"])
+    with torch.no_grad():
+        out = rebuilt(x)
+    leaves = list(_tensor_leaves(out))
+    assert leaves and all(
+        torch.isfinite(leaf).all()
+        for leaf in leaves
+        if leaf.is_floating_point() or leaf.is_complex()
     )
-    # assert not error when print the model
-    try:
-        print(model)
-    except Exception as e:
-        pytest.fail(f"Error printing model {model_name}: {e}")
 
 
 @pytest.mark.parametrize(
@@ -748,14 +830,7 @@ def test_forward_in_dtype(model_name, dtype):
     """``model.to(dtype)`` forwards on CPU in ``dtype`` (and backpropagates in float64)."""
     required, signal_params = _MODEL_CASES[model_name]
     model = all_models_dict[model_name](**get_sp(signal_params, required)).eval()
-    try:
-        n_chans = model.n_chans
-    except ValueError:
-        n_chans = default_signal_params["n_chans"]
-    try:
-        n_times = model.n_times
-    except ValueError:
-        n_times = default_signal_params["n_times"]
+    n_chans, n_times = _input_shape(model)
     x = torch.randn(2, n_chans, n_times)
     with torch.no_grad():
         model(x)  # materialise lazy modules in float32
