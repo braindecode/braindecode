@@ -255,14 +255,14 @@ def test_reset_head_model_reloads_after_saving(name, tmp_path):
 
 
 def test_from_config_loads_false_feature_flags_silently():
-    # The released EEG-DINO config still holds both deprecated flags, false.
+    # The released EEG-DINO config still holds both removed flags, false.
     config = _build_registered("EEGDINO").get_config()
     config.update(return_features=False, return_encoder_output=False)
     with warnings.catch_warnings():
         warnings.simplefilter("error", FutureWarning)
         loaded = EEGDINO.from_config(config).get_config()
-    assert loaded["return_features"] is False
-    assert loaded["return_encoder_output"] is False
+    assert "return_features" not in loaded
+    assert "return_encoder_output" not in loaded
 
 
 # A constrained last layer, or a head of several layers: the default swap would
