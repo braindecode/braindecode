@@ -299,12 +299,6 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             return out
         return self.final_layer(pooled)
 
-    def reset_head(self, n_outputs: int) -> Self:
-        """Replace the trial-level output layer."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        return self
-
 
 class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     r"""SleepFM encoder with the released patch-wise sleep-staging head [sleepfm2026]_.
@@ -679,12 +673,6 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             }
             return out
         return self.final_layer(features).transpose(1, 2)  # (batch, cls, patch)
-
-    def reset_head(self, n_outputs: int) -> Self:
-        """Replace the patch-wise output layer."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        return self
 
 
 class _SleepFMTokenizer(nn.Module):
