@@ -8,11 +8,13 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Dict, Optional, Union
+from typing import Annotated, Dict, Literal, Optional, Union
 
 import torch
+from pydantic import Field, NonNegativeFloat, PositiveInt
 from torch import Tensor, nn
 
+from braindecode._validation import Probability, check_divisible
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import resolve_channel_indices, warn_if_sfreq_differs
@@ -40,6 +42,11 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
     mask token, the predictor, the EMA target encoder and the losses. The
     authors released no weights, so the model starts from a random
     initialization.
+
+    .. figure:: ../_static/model/nsp_arch.png
+        :align: center
+        :alt: NSP Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -129,8 +136,8 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
     embed_dim : int, default=512
         Token width ``D`` (reference ``d_model``). Must be a multiple of
         ``2 * num_heads``, since the rotary encoding rotates pairs of features.
-    num_layers : int, default=8
-        Number of spatial-temporal blocks (reference ``n_layers``).
+    n_layers : int, default=8
+        Number of spatial-temporal blocks.
     num_heads : int, default=8
         Heads of each attention (reference ``n_heads``).
     dim_feedforward : int, default=2048
@@ -182,18 +189,20 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        patch_size: int = 40,
-        embed_dim: int = 512,
-        num_layers: int = 8,
-        num_heads: int = 8,
-        dim_feedforward: int = 2048,
-        position_dim: int = 64,
+        patch_size: PositiveInt = 40,
+        embed_dim: PositiveInt = 512,
+        n_layers: PositiveInt = 8,
+        num_heads: PositiveInt = 8,
+        dim_feedforward: PositiveInt = 2048,
+        position_dim: PositiveInt = 64,
         activation: type[nn.Module] = nn.SiLU,
         position_activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
-        head_drop_prob: float = 0.3,
-        embedding_init_std: float = 0.02,
-        on_non_divisible: str = "pad",
+        drop_prob: Probability = 0.1,
+        head_drop_prob: Probability = 0.3,
+        embedding_init_std: Annotated[
+            NonNegativeFloat, Field(allow_inf_nan=False)
+        ] = 0.02,
+        on_non_divisible: Literal["pad", "crop", "error"] = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -208,31 +217,7 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, size in (
-            ("patch_size", patch_size),
-            ("embed_dim", embed_dim),
-            ("num_layers", num_layers),
-            ("num_heads", num_heads),
-            ("dim_feedforward", dim_feedforward),
-            ("position_dim", position_dim),
-        ):
-            if size < 1:
-                raise ValueError(f"{name} must be positive, got {size}.")
-        if embed_dim % (2 * num_heads):
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be a multiple of 2 * num_heads "
-                f"({2 * num_heads}): the rotary encoding rotates pairs of features."
-            )
-        for name, value in (
-            ("drop_prob", drop_prob),
-            ("head_drop_prob", head_drop_prob),
-        ):
-            if not 0 <= value <= 1:
-                raise ValueError(f"{name} must be between 0 and 1, got {value}.")
-        if embedding_init_std < 0:
-            raise ValueError(
-                f"embedding_init_std must not be negative, got {embedding_init_std}."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads, factor=2)
         warn_if_sfreq_differs("NSP", self._sfreq, 200)
         self.embedding_init_std = embedding_init_std
 
@@ -263,7 +248,7 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
                     drop_prob=drop_prob,
                     n_patches=self.patch_embed.n_patches(n_times) if n_times else None,
                 )
-                for _ in range(num_layers)
+                for _ in range(n_layers)
             ]
         )
         self.encoder_norm = nn.LayerNorm(embed_dim)

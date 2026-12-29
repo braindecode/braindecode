@@ -24,7 +24,7 @@ from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import models_mandatory_parameters
 from braindecode.preprocessing import create_fixed_length_windows
 from test.unit_tests.models._fixtures import non_classification_models
-from test.unit_tests.models.test_model_contract import (
+from test.unit_tests.models.contracts.test_model_contract import (
     _ch_mask_case,
     _forward_or_refuse,
 )
@@ -162,7 +162,7 @@ def test_channel_strategy_model_trains_on_padded_batches():
     ]
     windows = _windows(names, n_times=200, pos=True)
     net = _net(BIOT, module__n_outputs=2, module__n_times=200, module__sfreq=100,
-               module__embed_dim=32, module__num_heads=2, module__num_layers=1,
+               module__embed_dim=32, module__num_heads=2, module__n_layers=1,
                module__channel_strategy="spline")
     net.fit(windows, y=None)
     proba = net.predict_proba(windows)

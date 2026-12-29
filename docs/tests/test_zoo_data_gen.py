@@ -98,3 +98,9 @@ def test_cross_modal_and_links_match_api_reference():
     assert by_name["BrainOmni"]["mods"] == ["eeg", "meg"]
     assert 'data-mod="eeg meg"' in html
     assert "Cross-modal EEG + MEG" in by_name["BrainOmni"]["desc"]
+
+
+def test_sampling_rate_labels():
+    assert zoo_data_gen._format_sfreq("precomputed") == "precomputed"
+    assert zoo_data_gen._format_sfreq("128.0") == "128 Hz"
+    assert zoo_data_gen._format_sfreq("1, 5, 200, 500") == "1, 5, 200, 500 Hz"
