@@ -17,7 +17,6 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Annotated, Any, Optional, Self, Union
 
 import numpy as np
-import pydantic
 import torch
 from torch.nn.parameter import UninitializedParameter
 
@@ -244,20 +243,11 @@ def _to_ndarray(val: Any) -> Any:
     )
 
 
-class _ChsInfoItem(pydantic.BaseModel):
-    """Pydantic schema for serializing/deserializing MNE ``info['chs']`` entries."""
+@functools.lru_cache(maxsize=1)
+def _chs_info_adapter():
+    import pydantic
 
-    model_config = pydantic.ConfigDict(arbitrary_types_allowed=True, extra="ignore")
-
-    ch_name: str = ""
-    ch_type: Optional[str] = None
-    kind: Optional[Union[str, int]] = None
-    coil_type: Optional[Union[str, int]] = None
-    unit: Optional[Union[str, int]] = None
-    coord_frame: Optional[Union[str, int]] = None
-    cal: Optional[float] = None
-    range: Optional[float] = None
-    loc: Optional[
+    loc_field = Optional[
         Annotated[
             np.ndarray,
             pydantic.BeforeValidator(_to_ndarray),
@@ -265,12 +255,21 @@ class _ChsInfoItem(pydantic.BaseModel):
                 lambda v: v.tolist(), return_type=list[float], when_used="json"
             ),
         ]
-    ] = None
-
-
-@functools.lru_cache(maxsize=1)
-def _chs_info_adapter() -> pydantic.TypeAdapter:
-    return pydantic.TypeAdapter(list[_ChsInfoItem])
+    ]
+    item_model = pydantic.create_model(
+        "_ChsInfoItem",
+        __config__=pydantic.ConfigDict(arbitrary_types_allowed=True, extra="ignore"),
+        ch_name=(str, ""),
+        ch_type=(Optional[str], None),
+        kind=(Optional[Union[str, int]], None),
+        coil_type=(Optional[Union[str, int]], None),
+        unit=(Optional[Union[str, int]], None),
+        coord_frame=(Optional[Union[str, int]], None),
+        cal=(Optional[float], None),
+        range=(Optional[float], None),
+        loc=(loc_field, None),
+    )
+    return pydantic.TypeAdapter(list[item_model])
 
 
 def _serialize_chs_info(chs_info):

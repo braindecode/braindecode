@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import functools
 import inspect
 import math
 from typing import TYPE_CHECKING, Callable
@@ -139,11 +140,16 @@ def build_init_channel_layer(
     return layer, layer.target, None
 
 
+def _adapted_forward(model: EEGModuleMixin, *args, **kwargs):
+    args, kwargs = _adapt_pre_hook(model, args, kwargs)
+    return type(model).forward(model, *args, **kwargs)
+
+
 def attach_init_channel_layer(model: EEGModuleMixin, layer) -> None:
-    """Register ``layer`` as a submodule and attach the adaptation pre-hook."""
+    """Register ``layer`` as a submodule and wrap ``model.forward``."""
     if layer is not None:
         model.channel_layer = layer
-        _ensure_adapt_hook(model)
+        setattr(model, "forward", functools.partial(_adapted_forward, model))
 
 
 def adapt_model_input(

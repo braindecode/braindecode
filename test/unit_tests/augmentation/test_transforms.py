@@ -25,7 +25,6 @@ from braindecode.augmentation import (
     IdentityTransform,
 )
 from braindecode.augmentation.functional import (
-    _frequency_shift,
     _torch_normalize_vectors,
     cutmix,
     frequency_shift,
@@ -487,7 +486,9 @@ def make_sinusoid():
 def test_frequency_shift_funcion(make_sinusoid, shift):
     sfreq = 100
     _, sinusoid_epoch = make_sinusoid(sfreq=sfreq, freq=20, duration_s=30)
-    transformed_sinusoid = _frequency_shift(sinusoid_epoch, sfreq, shift)[0, 0, :]
+    transformed_sinusoid = frequency_shift(sinusoid_epoch, None, shift, sfreq)[0][
+        0, 0, :
+    ]
     sinusoid = sinusoid_epoch[0, 0, :]
     _, psd_orig = welch(sinusoid, sfreq, nperseg=1024)
     f, psd_shifted = welch(transformed_sinusoid, sfreq, nperseg=1024)
