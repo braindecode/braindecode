@@ -26,36 +26,6 @@ PARAMS = pytest.mark.parametrize(
     ids=[m[0] for m in models_mandatory_parameters],
 )
 
-non_classification_models = [
-    # Returns reconstructed patches and discrete codes, not class logits.
-    "NeuroRVQTokenizer",
-    "SignalJEPA",
-    # Emits token-wise logits (batch, n_outputs, n_patches).
-    "SleepFMStager",
-    # Emits class logits and localization offsets for each candidate interval.
-    "MSED",
-    # Emits one prediction per sleep epoch (batch, n_outputs, n_epochs).
-    "CareSleepNet",
-    # Emits a (batch, T_out, vocab) sequence for CTC, not class logits.
-    "MetaNeuromotorHand",
-    "EMG2QwertyNet",
-    # Returns a reconstruction tensor (VQ-VAE output), not class logits.
-    "BrainTokenizer",
-    "TFMTokenizer",
-    # Dense per-frame pose sequences (batch, T, n_joints), not logits.
-    "VEMG2Pose",
-    "NeuroPose",
-    "SensingDynamics",
-    # forward returns (batch, num_latents, n_outputs) dense per-token logits,
-    # not class logits.
-    "DANCE",
-    # forward returns (batch, n_outputs, n_times) per-sample logits, not
-    # window logits.
-    "SeizureTransformer",
-    # forward returns (batch, n_outputs, n_patches), one logit per second.
-    "DeepSOZ",
-]
-
 # Head-frame positions in metres for the default synthetic EEG input, inlined
 # to avoid loading the montage; test_chs_info_3ch_matches_the_montage checks them.
 _chs_info_3ch = [
@@ -352,3 +322,10 @@ def _summary_rows() -> dict[str, dict[str, str]]:
 def _summary_row(model_name: str) -> dict[str, str]:
     """Return a model's row from ``braindecode/models/summary.csv``."""
     return _summary_rows()[model_name]
+
+
+non_classification_models = [
+    name
+    for name, _, _ in models_mandatory_parameters
+    if _summary_row(name)["Output"] != "(batch, outputs)"
+]

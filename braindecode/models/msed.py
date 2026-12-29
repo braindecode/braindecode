@@ -8,11 +8,16 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from numbers import Integral
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import OddInt, Probability, Sizes
+
+_FinitePositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class MSED(EEGModuleMixin, nn.Module, license="mit"):
@@ -26,6 +31,11 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
     breathing, adapted from the authors' ``SplitStreamNet`` [msedcode]_.
     The reference uses ``n_chans=10, n_outputs=4, n_times=15360, sfreq=128``.
     Class zero is background. Breathing events share a single label.
+
+    .. figure:: ../_static/model/msed_arch.png
+       :align: center
+       :alt: MSED Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -117,23 +127,25 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: Annotated[int, Field(ge=2)] | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        encoder_widths: Sequence[int] = (8, 16, 32, 64, 128, 256, 512),
-        kernel_size: int = 3,
-        stride: int = 2,
-        recurrent_n_hidden: int = 128,
-        attention_n_hidden: int = 128,
-        default_event_sizes: Sequence[float] = (3, 15, 30),
-        factor_overlap: float = 2,
+        encoder_widths: Sizes = (8, 16, 32, 64, 128, 256, 512),
+        kernel_size: OddInt = 3,
+        stride: PositiveInt = 2,
+        recurrent_n_hidden: PositiveInt = 128,
+        attention_n_hidden: PositiveInt = 128,
+        default_event_sizes: Annotated[
+            Sequence[_FinitePositiveFloat], Field(min_length=1)
+        ] = (3, 15, 30),
+        factor_overlap: _FinitePositiveFloat = 2,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.0,
-        norm_eps: float = 1e-5,
+        drop_prob: Probability = 0.0,
+        norm_eps: _FinitePositiveFloat = 1e-5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -152,50 +164,21 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(
                 f"n_chans must be 10 for the three PSG groups, got {self.n_chans}."
             )
-        if self._n_outputs is not None and (
-            not isinstance(self.n_outputs, Integral) or self.n_outputs < 2
-        ):
+        if not isinstance(self.n_times, Integral):
+            raise ValueError(f"n_times must be a positive integer, got {self.n_times}.")
+        if self._n_outputs is not None and not isinstance(self.n_outputs, Integral):
             raise ValueError(
-                f"n_outputs must include background and at least one event, got {self.n_outputs}."
+                f"n_outputs must be an integer >= 2, got {self.n_outputs}."
             )
-        if not encoder_widths or any(
-            not isinstance(w, Integral) or isinstance(w, bool) or w < 1
-            for w in encoder_widths
-        ):
+        if any(isinstance(w, bool) for w in encoder_widths):
             raise ValueError(
                 f"encoder_widths must contain positive integers, got {encoder_widths}."
             )
-        for name, width in (
-            ("n_times", self.n_times),
-            ("kernel_size", kernel_size),
-            ("stride", stride),
-            ("recurrent_n_hidden", recurrent_n_hidden),
-            ("attention_n_hidden", attention_n_hidden),
-        ):
-            if not isinstance(width, Integral) or isinstance(width, bool) or width < 1:
-                raise ValueError(f"{name} must be a positive integer, got {width}.")
-        if kernel_size % 2 == 0:
-            raise ValueError(
-                f"kernel_size must be positive and odd, got {kernel_size}."
-            )
-        for name, value in (
-            ("sfreq", self.sfreq),
-            ("factor_overlap", factor_overlap),
-            ("norm_eps", norm_eps),
-        ):
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value}.")
+        if not math.isfinite(self.sfreq) or self.sfreq <= 0:
+            raise ValueError(f"sfreq must be finite and positive, got {self.sfreq}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."
-            )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
-        if not default_event_sizes or any(
-            not math.isfinite(d) or d <= 0 for d in default_event_sizes
-        ):
-            raise ValueError(
-                f"default_event_sizes must contain positive finite durations, got {default_event_sizes}."
             )
 
         anchors = []
@@ -252,7 +235,6 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
             raise ValueError(
                 f"n_outputs must include background and at least one event, got {n_outputs}."
             )
-        self._set_n_outputs(n_outputs)
         self.final_layer = _EventHead(
             2 * self.recurrent.hidden_size,
             self.attention_n_hidden,

@@ -811,14 +811,16 @@ def test_adapt_input_resamples_sequential_model():
 
 
 def test_adapt_input_keeps_state_dict_keys():
+    from braindecode.models._adapt import _ADAPT_STRATEGIES
+
     model, chs = _eegnet()
     keys = set(model.state_dict())
-    for strategy in base_mod._ADAPT_STRATEGIES:
+    for strategy in _ADAPT_STRATEGIES:
         adapted = copy.deepcopy(model).adapt_input(
             chs_info=chs, channel_strategy=strategy
         )
         assert set(adapted.state_dict()) == keys
-    for strategy in set(STRATEGIES) - set(base_mod._ADAPT_STRATEGIES):
+    for strategy in set(STRATEGIES) - set(_ADAPT_STRATEGIES):
         with pytest.raises(ValueError, match="adds learned or fitted state"):
             copy.deepcopy(model).adapt_input(chs_info=chs, channel_strategy=strategy)
     with pytest.raises(ValueError, match="adds learned or fitted state"):
@@ -1071,7 +1073,9 @@ def test_identity_mapping_matches_native(model_name):
     kw = _get_signal_params(signal, required)
     target = cls._channel_target or sp["chs_info"]
     # The positions the channel layer gives the backbone.
-    kw["chs_info"] = ChannelLayer(base_mod._channel_dicts(target), "nearest").target
+    from braindecode.models._adapt import _channel_dicts
+
+    kw["chs_info"] = ChannelLayer(_channel_dicts(target), "nearest").target
     kw.pop("n_chans", None)
     x = torch.randn(2, len(target), sp["n_times"])
     with warnings.catch_warnings():
