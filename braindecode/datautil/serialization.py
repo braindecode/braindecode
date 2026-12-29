@@ -488,13 +488,6 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
-def _save_metadata(sub_dir, ds):
-    if hasattr(ds, "metadata"):
-        metadata_file_path = os.path.join(sub_dir, "metadata_df.pkl")
-        # lazy metadata is not a DataFrame and has no ``to_pickle`` method
-        pd.to_pickle(ds.metadata, metadata_file_path)
-
-
 def _save_description(sub_dir, description):
     description_file_path = os.path.join(sub_dir, "description.json")
     data = {}
@@ -543,13 +536,6 @@ def _save_kwargs(sub_dir, ds):
                 json.dump(kwargs, f, indent=2, default=_json_default)
 
 
-def _save_target_name(sub_dir, ds):
-    if hasattr(ds, "target_name"):
-        target_file_path = os.path.join(sub_dir, "target_name.json")
-        with open(target_file_path, "w") as f:
-            json.dump({"target_name": ds.target_name}, f)
-
-
 def _save_concat_dataset(
     concat_ds: BaseConcatDataset,
     path: str,
@@ -591,10 +577,14 @@ def _save_concat_dataset(
                 )
         os.makedirs(sub_dir)
         concat_ds._save_signals(sub_dir, ds, i_ds, offset)
-        _save_metadata(sub_dir, ds)
+        if hasattr(ds, "metadata"):
+            # lazy metadata is not a DataFrame and has no ``to_pickle`` method
+            pd.to_pickle(ds.metadata, os.path.join(sub_dir, "metadata_df.pkl"))
         _save_description(sub_dir, ds.description)
         _save_kwargs(sub_dir, ds)
-        _save_target_name(sub_dir, ds)
+        if hasattr(ds, "target_name"):
+            with open(os.path.join(sub_dir, "target_name.json"), "w") as f:
+                json.dump({"target_name": ds.target_name}, f)
     if overwrite and i_ds + 1 + offset < n_sub_dirs:
         warnings.warn(
             f"The number of saved datasets ({i_ds + 1 + offset}) "

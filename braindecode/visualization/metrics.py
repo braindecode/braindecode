@@ -153,8 +153,12 @@ def _prepare_attributions(
     reference = np.nan_to_num(reference, nan=0.0)
 
     if chs_info is not None:
-        explanations = _project_batch(explanations.mean(axis=2), chs_info)
-        reference = _project_batch(reference.mean(axis=2), chs_info)
+        explanations = np.stack(
+            [project_to_topomap(a, chs_info) for a in explanations.mean(axis=2)]
+        )
+        reference = np.stack(
+            [project_to_topomap(a, chs_info) for a in reference.mean(axis=2)]
+        )
         explanations = np.nan_to_num(explanations, nan=0.0)
         reference = np.nan_to_num(reference, nan=0.0)
 
@@ -165,10 +169,6 @@ def _prepare_attributions(
         np.abs(explanations) if abs_explanation else np.clip(explanations, 0, None)
     )
     return explanations, reference, explanation_abs
-
-
-def _project_batch(arr, chs_info):
-    return np.stack([project_to_topomap(a, chs_info) for a in arr])
 
 
 def _compute(attr, gt, attr_abs, prctile_val):
