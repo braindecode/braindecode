@@ -16,10 +16,12 @@ from functools import partial
 from typing import Literal, Optional
 
 import torch
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import check_n_chans, init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import PatchTokenizer, PreNormBlock, TimmAttention, TimmMlp
 
 
@@ -207,20 +209,20 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: Optional[float] = None,
         *,
         # Model-specific parameters
-        patch_size: int = 20,
-        embed_dim: int = 192,
-        depth: int = 8,
-        num_heads: int = 3,
-        mlp_ratio: float = 4.0,
+        patch_size: PositiveInt = 20,
+        embed_dim: PositiveInt = 192,
+        depth: NonNegativeInt = 8,
+        num_heads: PositiveInt = 3,
+        mlp_ratio: PositiveFloat = 4.0,
         qkv_bias: bool = True,
-        drop_prob: float = 0.1,
-        attn_drop: float = 0.1,
-        drop_path: float = 0.1,
+        drop_prob: Probability = 0.1,
+        attn_drop: Probability = 0.1,
+        drop_path: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
         norm_layer: type[nn.Module] = nn.LayerNorm,
         on_non_divisible: Literal["pad", "crop", "error"] = "pad",
-        n_channel_slots: int = 16,
-        init_std: float = 0.02,
+        n_channel_slots: PositiveInt = 16,
+        init_std: PositiveFloat = 0.02,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -232,16 +234,10 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if not 1 <= self.n_chans <= n_channel_slots:
-            raise ValueError(
-                f"TinyMyo needs 1 to {n_channel_slots} channel slots, got n_chans={self.n_chans}."
-            )
+        check_bounds(n_chans=self.n_chans, n_channel_slots=n_channel_slots)
         # TimmAttention checks num_heads >= 1 and an even head width, but
         # builds a narrower attention when the heads do not split embed_dim.
-        if num_heads >= 1 and embed_dim % num_heads:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by num_heads ({num_heads})."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
 
         self.patch_embed = PatchTokenizer(
             patch_size=patch_size,

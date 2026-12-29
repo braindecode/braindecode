@@ -23,7 +23,7 @@ def _model(**kwargs):
         filter_time_length=5,
         pool_time_length=15,
         pool_time_stride=8,
-        num_layers=2,
+        n_layers=2,
         num_heads=2,
         drop_prob=0.4,
         att_drop_prob=0.3,
@@ -438,7 +438,7 @@ def _run_fresh_process(script, *args):
 _MODEL_KWARGS = """dict(
     n_chans=4, chs_info=[{"ch_name": f"EEG{i}"} for i in range(4)], sfreq=128,
     n_times=256, n_outputs=3, n_filters_time=8, filter_time_length=5,
-    pool_time_length=15, pool_time_stride=8, num_layers=2, num_heads=2,
+    pool_time_length=15, pool_time_stride=8, n_layers=2, num_heads=2,
     drop_prob=0.4, att_drop_prob=0.3,
 )"""
 

@@ -3,12 +3,21 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from mne.utils import warn
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_forward_kwargs,
+    deprecated_init_kwargs,
+)
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 
 
+@deprecated_init_kwargs(removed_in="3.0", emb_size="embed_dim")
 class ContraWR(EEGModuleMixin, nn.Module):
     r"""Contrast with the World Representation ContraWR from Yang et al (2023) [Yang2021]_.
 
@@ -32,7 +41,7 @@ class ContraWR(EEGModuleMixin, nn.Module):
     steps : int, optional
         Number of steps to take the frequency decomposition `hop_length`
         parameters by default 20.
-    emb_size : int, optional
+    embed_dim : int, optional
         Embedding size for the final layer, by default 256.
     res_channels : list[int], optional
         Number of channels for each residual block, by default [32, 64, 128].
@@ -47,6 +56,8 @@ class ContraWR(EEGModuleMixin, nn.Module):
         Kernel size of the convolution in each residual block.
     padding_res : int, default=1
         Padding of the convolution in each residual block.
+    emb_size : int, optional
+        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     .. versionadded:: 0.9
 
@@ -74,18 +85,20 @@ class ContraWR(EEGModuleMixin, nn.Module):
         n_chans: int | None = None,
         n_outputs: int | None = None,
         sfreq: float | None = None,
-        emb_size: int = 256,
-        res_channels: list[int] = [32, 64, 128],
-        steps: int = 20,
+        embed_dim: PositiveInt = 256,
+        res_channels: list[PositiveInt] = [32, 64, 128],
+        steps: PositiveInt = 20,
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.5,
-        stride_res: int = 2,
-        kernel_size_res: int = 3,
-        padding_res: int = 1,
+        drop_prob: Probability = 0.5,
+        stride_res: PositiveInt = 2,
+        kernel_size_res: PositiveInt = 3,
+        padding_res: NonNegativeInt = 1,
         # Another way to pass the EEG parameters
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
+        *,
+        emb_size: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -112,7 +125,7 @@ class ContraWR(EEGModuleMixin, nn.Module):
 
         self.steps = steps
 
-        res_channels = [self.n_chans] + res_channels + [emb_size]
+        res_channels = [self.n_chans] + res_channels + [embed_dim]
 
         self.torch_stft = _STFTModule(
             n_fft=self.n_fft,
@@ -139,7 +152,7 @@ class ContraWR(EEGModuleMixin, nn.Module):
         self.flatten_layer = nn.Flatten()
 
         self.activation_layer = activation()
-        self.final_layer = nn.Linear(emb_size, self.n_outputs)
+        self.final_layer = nn.Linear(embed_dim, self.n_outputs)
         self._min_n_times = self.n_fft // 2 + 1
 
     @deprecated_forward_kwargs(X="x")
