@@ -1,7 +1,17 @@
+from functools import partial
+
 import pytest
 import torch
 
 from braindecode.models import IITNet
+
+
+def _record_lstm(observed, _module, _args, result):
+    observed["sequence"] = result[0].detach()
+
+
+def _record_classifier(observed, _module, args):
+    observed["classifier_input"] = args[0].detach()
 
 
 @pytest.mark.parametrize(
@@ -61,16 +71,11 @@ def test_iitnet_uses_context_and_reads_both_directions():
         drop_prob=0,
     ).eval()
     observed = {}
-
-    def record_lstm(_module, _args, result):
-        observed["sequence"] = result[0].detach()
-
-    def record_classifier(_module, args):
-        observed["classifier_input"] = args[0].detach()
-
     with (
-        model.lstm.register_forward_hook(record_lstm),
-        model.final_layer.register_forward_pre_hook(record_classifier),
+        model.lstm.register_forward_hook(partial(_record_lstm, observed)),
+        model.final_layer.register_forward_pre_hook(
+            partial(_record_classifier, observed)
+        ),
     ):
         x = torch.randn(2, 1, 384, requires_grad=True)
         output = model(x)

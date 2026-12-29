@@ -47,11 +47,11 @@ Enhancements
 - Show how to train with rater vote distributions and evaluate KL divergence in the
   :doc:`MNE epochs tutorial <auto_examples/model_building/plot_basic_training_epochs>`
   (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.IITNet` (Seo et al., 2020), a residual CNN
+  and bidirectional LSTM for single-channel sleep-stage classification (:gh:`1988` by `Samson Ajadalu`_).
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).
-- Add :class:`braindecode.models.IITNet` (Seo et al., 2020), a residual CNN
-  and bidirectional LSTM for single-channel sleep-stage classification (by `Samson Ajadalu`_).
 - Publish open BSD-3-Clause pretrained ``d8w64`` weights for :class:`braindecode.models.EEGX`
   on ``braindecode/EEGX`` and use a view-safe non-overlapping patch path for Intel Gaudi HPU
   (by `Bruno Aristimunha`_).
