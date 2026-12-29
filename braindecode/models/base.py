@@ -706,12 +706,32 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         """Return signal parameter ``name`` or ``None`` if unset and not inferable."""
         if name not in _EEG_PARAMS:
             raise KeyError(f"Unknown signal parameter {name!r}.")
-        if name == "n_outputs":
-            return getattr(self, "_n_outputs", None)
-        try:
-            return getattr(self, name)
-        except ValueError:
-            return None
+        val = getattr(self, f"_{name}", None)
+        if val is not None or name in ("n_outputs", "chs_info"):
+            return val
+        if name == "n_chans":
+            chs = getattr(self, "_chs_info", None)
+            return (
+                len(chs)
+                if chs is not None
+                else getattr(self, "_materialized_n_chans", None)
+            )
+        win = getattr(self, "_input_window_seconds", None)
+        sfreq = getattr(self, "_sfreq", None)
+        n_times = getattr(self, "_n_times", None)
+        if name == "n_times":
+            return (
+                int(round(win * sfreq))
+                if win is not None and sfreq is not None
+                else getattr(self, "_materialized_n_times", None)
+            )
+        if name == "input_window_seconds":
+            return (
+                float(n_times / sfreq)
+                if n_times is not None and sfreq is not None
+                else None
+            )
+        return float(n_times / win) if win is not None and n_times is not None else None
 
     def _call_arg(self, args: tuple, kwargs: dict, name: str, default=None) -> Any:
         """Value of the ``forward`` argument ``name`` in this call (a keyword the
