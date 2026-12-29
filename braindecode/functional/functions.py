@@ -34,6 +34,7 @@ def _lower_median(x: torch.Tensor, dim: int) -> torch.Tensor:
 
 
 def square(x: torch.Tensor) -> torch.Tensor:
+    """Square each element of ``x``."""
     return x * x
 
 
@@ -43,6 +44,7 @@ def safe_log(x: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
 
 
 def identity(x: torch.Tensor) -> torch.Tensor:
+    """Return ``x`` unchanged."""
     return x
 
 

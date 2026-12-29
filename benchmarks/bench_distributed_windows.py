@@ -43,6 +43,7 @@ from braindecode.datasets import WindowsDataset
 from braindecode.training.scoring import trial_preds_from_window_preds
 
 RTOL, ATOL = 1e-5, 1e-6
+_PARENT_TIMEOUT_S = 120
 
 
 def make_dataset(n_trials=7, n_chans=4, width=32, scale=1):
@@ -261,10 +262,20 @@ def run(config, size=1):
     torch.set_num_threads(1)
     if size == 1:
         return run_local(config)
-    # ponytail: no parent deadline; the 60 s process-group timeout bounds a
-    # stuck collective, and mp.spawn terminates the other ranks on a failure.
     with tempfile.TemporaryDirectory(prefix="bd-eval-") as directory:
-        mp.spawn(rank_main, args=(size, config, directory), nprocs=size)
+        ranks = mp.spawn(
+            rank_main, args=(size, config, directory), nprocs=size, join=False
+        )
+        # Gloo's collective timeout cannot catch a stall before initialization.
+        deadline = time.monotonic() + _PARENT_TIMEOUT_S
+        while not ranks.join(timeout=deadline - time.monotonic()):
+            # A single rank finishing also wakes join().
+            if time.monotonic() >= deadline:
+                for process in ranks.processes:
+                    if process.is_alive():
+                        process.kill()
+                    process.join()
+                raise TimeoutError(f"Gloo ranks exceeded {_PARENT_TIMEOUT_S} s")
         return torch.load(f"{directory}/result.pt", weights_only=True)
 
 

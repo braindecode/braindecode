@@ -7,10 +7,12 @@ from typing import Literal
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 from torch.nn import init
 
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 from braindecode.modules import (
     AvgPool2dWithConv,
     CombinedConv,
@@ -93,6 +95,8 @@ class Deep4Net(EEGModuleMixin, nn.Sequential):
        visualization.
        Human Brain Mapping , Aug. 2017.
        Online: http://dx.doi.org/10.1002/hbm.23730
+
+    .. versionadded:: 0.5
     """
 
     _time_axis = "dense"
@@ -105,28 +109,28 @@ class Deep4Net(EEGModuleMixin, nn.Sequential):
         n_chans: int | None = None,
         n_outputs: int | None = None,
         n_times: int | None = None,
-        final_conv_length: Literal["auto"] | int = "auto",
-        n_filters_time: int = 25,
-        n_filters_spat: int = 25,
-        filter_time_length: int = 10,
-        pool_time_length: int = 3,
-        pool_time_stride: int = 3,
-        n_filters_2: int = 50,
-        filter_length_2: int = 10,
-        n_filters_3: int = 100,
-        filter_length_3: int = 10,
-        n_filters_4: int = 200,
-        filter_length_4: int = 10,
+        final_conv_length: Literal["auto"] | PositiveInt = "auto",
+        n_filters_time: PositiveInt = 25,
+        n_filters_spat: PositiveInt = 25,
+        filter_time_length: PositiveInt = 10,
+        pool_time_length: PositiveInt = 3,
+        pool_time_stride: PositiveInt = 3,
+        n_filters_2: PositiveInt = 50,
+        filter_length_2: PositiveInt = 10,
+        n_filters_3: PositiveInt = 100,
+        filter_length_3: PositiveInt = 10,
+        n_filters_4: PositiveInt = 200,
+        filter_length_4: PositiveInt = 10,
         activation_first_conv_nonlin: type[nn.Module] = nn.ELU,
-        first_pool_mode: str = "max",
+        first_pool_mode: Literal["mean", "max"] = "max",
         first_pool_nonlin: type[nn.Module] = nn.Identity,
         activation_later_conv_nonlin: type[nn.Module] = nn.ELU,
-        later_pool_mode: str = "max",
+        later_pool_mode: Literal["mean", "max"] = "max",
         later_pool_nonlin: type[nn.Module] = nn.Identity,
-        drop_prob: float = 0.5,
+        drop_prob: Probability = 0.5,
         split_first_layer: bool = True,
         batch_norm: bool = True,
-        batch_norm_alpha: float = 0.1,
+        batch_norm_alpha: NonNegativeFloat | None = 0.1,
         stride_before_pool: bool = False,
         # Braindecode EEGModuleMixin parameters
         chs_info: list[dict] | None = None,

@@ -45,7 +45,7 @@ import numpy as np
 import torch
 
 from braindecode.models import BENDR
-from braindecode.models.bendr import _BENDR_TARGET_CHS_INFO
+from braindecode.models.bendr import BENDR_TARGET_CHS_INFO
 
 torch.manual_seed(0)
 rng = np.random.default_rng(0)
@@ -186,7 +186,7 @@ print("exact, all 32 channels: observed", observed.tolist())
 # the full recording copied exactly; panels B to D are rebuilt from the 29
 # remaining channels. White crosses mark the three missing channels.
 
-bendr_eeg = [ch for ch in _BENDR_TARGET_CHS_INFO if ch["ch_name"] != "SCALE"]
+bendr_eeg = [ch for ch in BENDR_TARGET_CHS_INFO if ch["ch_name"] != "SCALE"]
 bendr_info = mne.create_info(
     [ch["ch_name"] for ch in bendr_eeg], sfreq=sfreq, ch_types="eeg"
 )

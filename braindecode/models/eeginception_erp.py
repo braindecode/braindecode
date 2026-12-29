@@ -7,10 +7,12 @@ from collections.abc import Sequence
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import glorot_weight_zero_bias
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import DepthwiseConv2d, Ensure4d, InceptionBlock
 
 
@@ -19,7 +21,7 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eeginceptionerp.jpg
+    .. figure:: ../_static/model/eeginceptionerp.jpg
         :align: center
         :alt: EEGInceptionERP Architecture
 
@@ -170,6 +172,7 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
        Demonstrations Track, in Proceedings of Machine Learning Research
        176:205-219 Available from https://proceedings.mlr.press/v176/wei22a.html.
 
+    .. versionadded:: 0.8
     """
 
     _time_axis = "fixed"  # fixed: final_layer.fc.weight
@@ -181,13 +184,13 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
         n_outputs: int | None = None,
         n_times: int | None = None,
         sfreq: float | None = None,
-        drop_prob: float = 0.5,
-        scales_samples_s: Sequence[float] = (0.5, 0.25, 0.125),
-        n_filters: int = 8,
+        drop_prob: Probability = 0.5,
+        scales_samples_s: Sequence[PositiveFloat] = (0.5, 0.25, 0.125),
+        n_filters: PositiveInt = 8,
         activation: type[nn.Module] = nn.ELU,
-        batch_norm_alpha: float = 0.01,
-        depth_multiplier: int = 2,
-        pooling_sizes: Sequence[int] = (4, 2, 2, 2),
+        batch_norm_alpha: NonNegativeFloat | None = 0.01,
+        depth_multiplier: PositiveInt = 2,
+        pooling_sizes: Sizes = (4, 2, 2, 2),
         chs_info: list[dict] | None = None,
         input_window_seconds: float | None = None,
     ) -> None:
