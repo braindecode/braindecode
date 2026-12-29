@@ -7,10 +7,16 @@ from typing import Any, Literal
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 from torch.utils.checkpoint import checkpoint
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
+from braindecode.models.util import Probability
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -18,6 +24,7 @@ from braindecode.modules import (
 )
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 @deprecated_init_flags(
     return_features="tokens",
 )
@@ -170,7 +177,7 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         Length of stride between temporal pooling filters.
     drop_prob : float
         Dropout rate of the convolutional layer.
-    num_layers : int
+    n_layers : int
         Number of self-attention layers.
     num_heads : int
         Number of attention heads.
@@ -196,6 +203,8 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         (module or global) and buffers inside the transformer raise an error,
         since recomputation would run them twice. Scripting, tracing, export
         and compilation require ``False``.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -218,15 +227,15 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         self,
         n_outputs: int | None = None,
         n_chans: int | None = None,
-        n_filters_time: int = 40,
-        filter_time_length: int = 25,
-        pool_time_length: int = 75,
-        pool_time_stride: int = 15,
-        drop_prob: float = 0.5,
-        num_layers: int = 6,
-        num_heads: int = 10,
-        att_drop_prob: float = 0.5,
-        final_fc_length: Literal["auto"] | int = "auto",
+        n_filters_time: PositiveInt = 40,
+        filter_time_length: PositiveInt = 25,
+        pool_time_length: PositiveInt = 75,
+        pool_time_stride: PositiveInt = 15,
+        drop_prob: Probability = 0.5,
+        n_layers: NonNegativeInt = 6,
+        num_heads: PositiveInt = 10,
+        att_drop_prob: Probability = 0.5,
+        final_fc_length: Literal["auto"] | PositiveInt = "auto",
         return_features: bool = False,
         activation: type[nn.Module] = nn.ELU,
         activation_transfor: type[nn.Module] = nn.GELU,
@@ -235,6 +244,8 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         activation_checkpointing: bool = False,
+        *,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -284,7 +295,7 @@ class EEGConformer(EEGModuleMixin, nn.Module):
                     ),
                     att_drop_prob,
                 )
-                for _ in range(num_layers)
+                for _ in range(n_layers)
             ]
         )
 

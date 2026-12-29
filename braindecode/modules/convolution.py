@@ -7,8 +7,6 @@ from torch.nn import functional as F
 from torch.nn.utils import parametrize
 from torch.nn.utils.parametrize import register_parametrization
 
-from braindecode.util import np_to_th
-
 from .parametrization import MaxNormParametrize, reset_parametrized_weight
 
 
@@ -51,6 +49,11 @@ class AvgPool2dWithConv(nn.Module):
         # that initializes parameters or something
         self._pool_weights = None
 
+    def _apply(self, fn, recurse=True):
+        if torch.is_tensor(self._pool_weights):
+            self._pool_weights = fn(self._pool_weights)
+        return super()._apply(fn, recurse)
+
     def _pool_weights_match_input(self, x, weight_shape):
         return (
             self._pool_weights is not None
@@ -71,9 +74,11 @@ class AvgPool2dWithConv(nn.Module):
             self.kernel_size[1],
         )
         if not self._pool_weights_match_input(x, weight_shape):
-            n_pool = np.prod(self.kernel_size)
-            weights = np_to_th(np.ones(weight_shape, dtype=np.float32) / float(n_pool))
-            self._pool_weights = weights.to(device=x.device, dtype=x.dtype)
+            n_pool = int(np.prod(self.kernel_size))
+            fill_value = float(np.float32(1.0) / np.float32(n_pool))
+            self._pool_weights = torch.full(
+                weight_shape, fill_value, device=x.device, dtype=x.dtype
+            )
 
         pooled = F.conv2d(
             x,

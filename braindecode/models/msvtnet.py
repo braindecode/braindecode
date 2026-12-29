@@ -6,11 +6,18 @@ from typing import Dict, Optional, Type, Union
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import PositiveFloat, PositiveInt
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
+from braindecode.models.util import Probability, Sizes, check_same_length
 from braindecode.modules.convolution import _spatial_first
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 @deprecated_init_flags(
     return_features=("logits", "branch_logits"),
 )
@@ -49,13 +56,15 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         Ratio to compute feedforward dimension in the transformer, by default 1.
     att_drop_prob : float, optional
         Dropout probability for the transformer, by default 0.5.
-    num_layers : int, optional
+    n_layers : int, optional
         Number of transformer encoder layers, by default 2.
     activation : Type[nn.Module], optional
         Activation function class to use, by default nn.ELU.
     return_features : bool, optional
         Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
         Whether to return predictions from branch classifiers, by default False.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -70,6 +79,8 @@ class MSVTNet(EEGModuleMixin, nn.Module):
     .. [msvt2024code] Liu, K., et al. (2024). MSVTNet: Multi-Scale Vision
        Transformer Neural Network for EEG-Based Motor Imagery Decoding.
        Source Code: https://github.com/SheepTAO/MSVTNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: transformer.pos_embedding.pe is sized by n_times
@@ -85,19 +96,21 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         chs_info: list[dict] | None = None,
         # Model's parameters
-        n_filters_list: tuple[int, ...] = (9, 9, 9, 9),
-        conv1_kernels_size: tuple[int, ...] = (15, 31, 63, 125),
-        conv2_kernel_size: int = 15,
-        depth_multiplier: int = 2,
-        pool1_size: int = 8,
-        pool2_size: int = 7,
-        drop_prob: float = 0.3,
-        num_heads: int = 8,
-        ffn_expansion_factor: float = 1,
-        att_drop_prob: float = 0.5,
-        num_layers: int = 2,
+        n_filters_list: Sizes = (9, 9, 9, 9),
+        conv1_kernels_size: Sizes = (15, 31, 63, 125),
+        conv2_kernel_size: PositiveInt = 15,
+        depth_multiplier: PositiveInt = 2,
+        pool1_size: PositiveInt = 8,
+        pool2_size: PositiveInt = 7,
+        drop_prob: Probability = 0.3,
+        num_heads: PositiveInt = 8,
+        ffn_expansion_factor: PositiveFloat = 1,
+        att_drop_prob: Probability = 0.5,
+        n_layers: PositiveInt = 2,
         activation: Type[nn.Module] = nn.ELU,
         return_features: bool = False,
+        *,
+        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -109,14 +122,9 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        assert len(n_filters_list) == len(conv1_kernels_size), (
-            "The length of n_filters_list and conv1_kernel_sizes should be equal."
+        check_same_length(
+            n_filters_list=n_filters_list, conv1_kernels_size=conv1_kernels_size
         )
-        if pool1_size < 1 or pool2_size < 1:
-            raise ValueError(
-                f"pool1_size and pool2_size must be >= 1, got "
-                f"{pool1_size} and {pool2_size}."
-            )
 
         self.ensure_dim = Rearrange("batch chans time -> batch 1 chans time")
         self.mstsconv = nn.ModuleList(
@@ -159,7 +167,7 @@ class MSVTNet(EEGModuleMixin, nn.Module):
             num_heads,
             ffn_expansion_factor,
             att_drop_prob,
-            num_layers,
+            n_layers,
         )
 
         # The transformer returns its class token
