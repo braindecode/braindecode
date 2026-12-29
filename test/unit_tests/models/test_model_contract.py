@@ -216,20 +216,21 @@ _UNUSED_IN_FORWARD = {
 }
 
 
-@pytest.mark.parametrize(
-    "model_name,required_params,signal_params",
-    models_mandatory_parameters,
-)
-def test_registered_model_training_contract(model_name, required_params, signal_params):
+@pytest.mark.parametrize("silent", [False, True], ids=["random", "mixed-silence"])
+@pytest.mark.parametrize("model_name,required_params,signal_params", models_mandatory_parameters)
+def test_registered_model_training_contract(model_name, required_params, signal_params, silent):
     """A model used under ``torch.inference_mode`` still trains, then evaluates."""
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
     with torch.inference_mode():
         expected = _batched_tensor_leaves(model(x), x.shape[0])
 
-    # One train-mode SGD step; every trainable parameter gets a finite gradient.
+    train_x = x
+    if silent:
+        train_x = torch.poisson(torch.ones_like(x)) if _summary_table.at[model_name, "Modality"] == "Spikes" else x.clone()
+        train_x[0].zero_()
     model.train()
-    leaves = [t for t in _tensor_leaves(model(x)) if t.requires_grad]
+    leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]
     assert leaves, "no differentiable output"
     assert all(t.shape[0] == x.shape[0] for t in leaves if t.ndim)
     loss = sum(t.float().square().mean() for t in leaves)

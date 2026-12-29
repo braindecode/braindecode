@@ -10,15 +10,6 @@ _MODEL_PARAM_ALIASES = {
 }
 
 
-def _known_model_names() -> frozenset[str]:
-    try:
-        from braindecode import models
-
-        return frozenset(models._LAZY) | frozenset(_MODEL_PARAM_ALIASES)
-    except Exception:
-        return frozenset(_MODEL_PARAM_ALIASES)
-
-
 def _extract_item_model_name(item, known_models: frozenset[str]) -> str | None:
     """Return canonical model class name if ``item`` is parametrized over a model."""
     callspec = getattr(item, "callspec", None)
@@ -39,17 +30,6 @@ def _extract_item_model_name(item, known_models: frozenset[str]) -> str | None:
         if cand is not None:
             return _MODEL_PARAM_ALIASES.get(cand, cand)
     return None
-
-
-def selected_models_set(config) -> frozenset[str] | None:
-    """Return selected model names (+ ``EEGNet`` canary) when ``--select-models`` is set."""
-    raw = config.getoption("--select-models", default="") or os.environ.get(
-        "BRAINDECODE_SELECT_MODELS", ""
-    )
-    names = {m.strip() for m in raw.split(",") if m.strip()}
-    if not names:
-        return None
-    return frozenset(names | {"EEGNet"})
 
 
 def pytest_collection_finish(session):
@@ -140,7 +120,7 @@ def pytest_addoption(parser):
     parser.addoption(
         "--select-models",
         action="store",
-        default="",
+        default=None,
         help=(
             "comma-separated model class names to select in parametrized model tests "
             "(always includes EEGNet as a baseline canary and enables "
@@ -149,12 +129,29 @@ def pytest_addoption(parser):
     )
 
 
+_SELECTED_MODELS = pytest.StashKey[tuple[frozenset[str], frozenset[str]]]()
+
+
 def pytest_configure(config):
-    raw_opt = config.getoption("--select-models", default="")
-    if raw_opt:
-        selected = selected_models_set(config)
-        if selected is not None:
-            os.environ["BRAINDECODE_SELECT_MODELS"] = ",".join(sorted(selected))
+    opt = config.getoption("--select-models")
+    raw = opt if opt is not None else os.environ.get("BRAINDECODE_SELECT_MODELS", "")
+    if opt is None and not raw:
+        return
+    src = "--select-models" if opt is not None else "BRAINDECODE_SELECT_MODELS"
+    names = {n.strip() for n in raw.split(",") if n.strip()}
+    if not names:
+        raise pytest.UsageError(f"{src} needs at least one model class name")
+    from braindecode import models
+
+    known = {n for n, m in models._LAZY.items() if m not in {"util", "_onnx", "base"} and n != "TFMTokenizerOutput"}
+    selected = {_MODEL_PARAM_ALIASES.get(n, n) for n in names}
+    if bad := selected - known:
+        raise pytest.UsageError(f"Unknown model(s) in {src}: {', '.join(sorted(bad))}")
+    selected.add("EEGNet")
+    config.stash[_SELECTED_MODELS] = frozenset(selected), frozenset(known | _MODEL_PARAM_ALIASES.keys())
+    mp = pytest.MonkeyPatch()
+    mp.setenv("BRAINDECODE_SELECT_MODELS", ",".join(sorted(selected)))
+    config.add_cleanup(mp.undo)
 
 
 def pytest_collection_modifyitems(config, items):
@@ -163,8 +160,7 @@ def pytest_collection_modifyitems(config, items):
     )
     run_network = config.getoption("--run-network")
     run_slow = config.getoption("--run-slow") or "slow" in config.option.markexpr
-    selected_models = selected_models_set(config)
-    known_models = _known_model_names() if selected_models is not None else frozenset()
+    selected_models, known_models = config.stash.get(_SELECTED_MODELS, (None, frozenset()))
 
     deselected = []
     for item in items:
