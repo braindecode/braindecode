@@ -635,6 +635,75 @@ _KNOWN_MISSING_VISUAL_ELEMENT: set[tuple[str, str]] = set()
 # C15c: local .. figure:: / .. image:: path in a model docstring that does not exist on disk.
 _KNOWN_BROKEN_LOCAL_IMAGES: set[tuple[str, str]] = set()
 
+# C2: top-level private _Block helper class without a class docstring.
+_KNOWN_UNDOCUMENTED_PRIVATE_BLOCKS: set[tuple[str, str]] = {
+    ("atcnet", "_MHA"),
+    ("attn_sleep", "_MultiHeadedAttention"),
+    ("attn_sleep", "_ResidualLayerNormFF"),
+    ("attn_sleep", "_SELayer"),
+    ("bendr", "_ConvEncoderBENDR"),
+    ("brainmodule", "_ChannelMerger3D"),
+    ("brainmodule", "_FourierEmb3D"),
+    ("cbramod", "_PatchEmbedding"),
+    ("cbramod", "_TransformerEncoder"),
+    ("codebrain", "_Conv"),
+    ("codebrain", "_RMSNorm"),
+    ("codebrain", "_ResidualBlock"),
+    ("codebrain", "_ZeroConv1d"),
+    ("ctnet", "_PatchEmbeddingEEGNet"),
+    ("eegconformer", "_FullyConnected"),
+    ("guetschel2026", "_ContextualEncoder"),
+    ("guetschel2026", "_LinearPatchEmbedding"),
+    ("guetschel2026", "_MultiHeadAttention"),
+    ("guetschel2026", "_PositionalEncoder"),
+    ("guetschel2026", "_TransformerEncoder"),
+    ("guetschel2026", "_TransformerEncoderLayer"),
+    ("luna", "_ClassificationHeadWithQueries"),
+    ("luna", "_CrossAttentionBlock"),
+    ("luna", "_FeedForwardBlock"),
+    ("luna", "_PatchReconstructionHeadWithQueries"),
+    ("luna", "_RotarySelfAttentionBlock"),
+    ("medformer", "_AttentionLayer"),
+    ("medformer", "_CrossChannelTokenEmbedding"),
+    ("medformer", "_Encoder"),
+    ("medformer", "_EncoderLayer"),
+    ("medformer", "_FullAttention"),
+    ("medformer", "_ListPatchEmbedding"),
+    ("medformer", "_MedformerLayer"),
+    ("mirepnet", "_PatchEmbedding"),
+    ("neurorvq_tokenizer", "_PatchProjection"),
+    ("neurorvq_tokenizer", "_ResidualVectorQuantizer"),
+    ("tcn", "_FinalLayer"),
+    ("tcn", "_TemporalBlock"),
+    ("tidnet", "_BatchNormZG"),
+    ("tidnet", "_DenseFilter"),
+    ("tidnet", "_DenseSpatialFilter"),
+    ("tidnet", "_TIDNetFeatures"),
+    ("tidnet", "_TemporalFilter"),
+    ("zuna", "_Attention"),
+    ("zuna", "_FeedForward"),
+    ("zuna", "_RotaryPositionEmbedding"),
+    ("zuna", "_TransformerBlock"),
+    ("zuna", "_ZUNAEncoder"),
+}
+
+# B4: registered model __init__ that does not delete the six signal parameters after super().__init__.
+_KNOWN_UNDELETED_SIGNAL_PARAMS: set[tuple[str, str]] = {
+    ("biot", "BIOT"),
+    ("brainmodule", "BrainModule"),
+    ("codebrain", "CodeBrain"),
+    ("dgcnn", "DGCNN"),
+    ("eeg_clip", "EEGCLIP"),
+    ("fnirs_t", "FNIRSPreT"),
+    ("gcnsnet", "GCNsNet"),
+    ("labram", "Labram"),
+    ("neurorvq_tokenizer", "NeuroRVQTokenizer"),
+    ("reve", "REVE"),
+    ("sleepfm", "SleepFM"),
+    ("sleepfm", "SleepFMStager"),
+    ("tfm_tokenizer", "TFMTokenizer"),
+}
+
 
 def _model_sources() -> dict[str, str]:
     models_dir = Path(braindecode.models.__file__).parent
@@ -1209,6 +1278,84 @@ def test_model_docstrings_have_structure_and_visual_elements() -> None:
     )
 
 
+def _find_c2_undocumented_private_blocks(
+    source: str, stem: str
+) -> set[tuple[str, str]]:
+    if stem in _INFRA_STEMS:
+        return set()
+    tree = ast.parse(source)
+    return {
+        (stem, cls.name)
+        for cls in tree.body
+        if isinstance(cls, ast.ClassDef)
+        and cls.name.startswith("_")
+        and not ast.get_docstring(cls)
+    }
+
+
+def _find_b4_undeleted_signal_params(
+    source: str, stem: str, registered: set[str]
+) -> set[tuple[str, str]]:
+    if stem in _INFRA_STEMS:
+        return set()
+    sig_set = set(_CANONICAL_SIGNAL_PARAMS)
+    tree = ast.parse(source)
+    found: set[tuple[str, str]] = set()
+    for cls in tree.body:
+        if not (isinstance(cls, ast.ClassDef) and cls.name in registered):
+            continue
+        init_fn = next(
+            (
+                fn
+                for fn in cls.body
+                if isinstance(fn, ast.FunctionDef) and fn.name == "__init__"
+            ),
+            None,
+        )
+        if init_fn is None:
+            continue
+        present = {a.arg for a in init_fn.args.args if a.arg in sig_set}
+        deleted = {
+            t.id
+            for sub in ast.walk(init_fn)
+            if isinstance(sub, ast.Delete)
+            for t in sub.targets
+            if isinstance(t, ast.Name)
+        }
+        if present and not (present <= deleted):
+            found.add((stem, cls.name))
+    return found
+
+
+def test_no_new_undocumented_private_blocks() -> None:
+    found = _scan_all(_model_sources(), _find_c2_undocumented_private_blocks)
+    _check_allowlist(
+        found,
+        _KNOWN_UNDOCUMENTED_PRIVATE_BLOCKS,
+        rule="C2 (private _Block class missing docstring)",
+        remediation=(
+            "Give every private block class a docstring with its steps and input/output shapes."
+        ),
+    )
+
+
+def test_no_new_undeleted_signal_params() -> None:
+    registered = _registered_model_names()
+    found = _scan_all(
+        _model_sources(),
+        lambda src, stem: _find_b4_undeleted_signal_params(src, stem, registered),
+    )
+    _check_allowlist(
+        found,
+        _KNOWN_UNDELETED_SIGNAL_PARAMS,
+        rule="B4 (signal parameters not deleted after super().__init__)",
+        remediation=(
+            "Delete the six signal parameters after super().__init__ and read self.n_chans, "
+            "self.n_times, and self.n_outputs."
+        ),
+    )
+
+
 def test_no_new_load_state_dict_overrides() -> None:
     found = _scan_all(_model_sources(), _find_c4_state_dict_overrides)
     _check_allowlist(
@@ -1542,3 +1689,32 @@ def test_c15_docstring_visual_and_local_image_checks(tmp_path: Path) -> None:
         set(),
         set(),
     )
+
+
+def test_c2_private_block_docstrings_and_b4_signal_param_deletion() -> None:
+    reg = {"DummyModel"}
+    bad = (
+        "class DummyModel:\n"
+        "    def __init__(self, n_outputs=None, n_chans=None):\n"
+        "        super().__init__(n_outputs=n_outputs, n_chans=n_chans)\n\n"
+        "class _UndocBlock:\n"
+        "    pass\n"
+    )
+    assert _find_c2_undocumented_private_blocks(bad, "dummy") == {
+        ("dummy", "_UndocBlock")
+    }
+    assert _find_b4_undeleted_signal_params(bad, "dummy", reg) == {
+        ("dummy", "DummyModel")
+    }
+
+    good = (
+        "class DummyModel:\n"
+        "    def __init__(self, n_outputs=None, n_chans=None):\n"
+        "        super().__init__(n_outputs=n_outputs, n_chans=n_chans)\n"
+        "        del n_outputs, n_chans\n\n"
+        "class _DocBlock:\n"
+        '    """Project (B, C, T) -> (B, D, T)."""\n'
+        "    pass\n"
+    )
+    assert _find_c2_undocumented_private_blocks(good, "dummy") == set()
+    assert _find_b4_undeleted_signal_params(good, "dummy", reg) == set()

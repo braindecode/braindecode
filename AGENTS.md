@@ -94,7 +94,7 @@ What the gates enforce:
 | `torch.export`, TorchScript and `torch.compile` pass, unless the model is on a skip list | `test_integration.py` |
 | A model that changes `embed_dim` alone still builds and runs | `test_integration.py::test_if_models_with_embedding_parameter` |
 | Runtime, serialization, training, device, host-sync, accelerator-gap, reset-head, `ch_mask` and fewer-channel contracts; every `mapping` value is a distinct `state_dict` key | `test_model_contract.py` |
-| Public model class before `_`-prefixed helpers; canonical six signal-param order with keyword-only model params (`*`); no `get_output_shape()` dummy forward in `__init__`; docstring has `.. versionadded::`, `.. rubric:: Architecture Overview`, a visual element (verified local `.. figure::`/`.. image::` or structured steps trace), and no broken local image paths | `test_model_rules.py` |
+| Public model class before `_`-prefixed helpers; canonical six signal-param order with keyword-only model params (`*`); `del` of signal params after `super().__init__`; every `_`-prefixed private block has a docstring; no `get_output_shape()` dummy forward in `__init__`; docstring has `.. versionadded::`, `.. rubric:: Architecture Overview`, a visual element (verified local `.. figure::`/`.. image::` or structured steps trace), and no broken local image paths | `test_model_rules.py` |
 | A model whose source mentions released weights has an entry in `COMPAT` or `EXCLUDED` | `test_pretrained_compat.py::test_compat_covers_every_pretrained_model` |
 
 Never add a skip or an exemption to make a test pass while the model could meet the
@@ -134,7 +134,7 @@ was before #1101.
   Never run the network on a dummy tensor to find a size. A dummy forward you remove was
   also validating the configuration: replace that validation (section 4).
 - **Delete the six signal parameters** after `super().__init__` and read them through
-  `self.n_chans`, `self.n_times` and `self.n_outputs`. No test checks this.
+  `self.n_chans`, `self.n_times` and `self.n_outputs` (enforced by `test_model_rules.py`).
 - **Put the public model class first.** Private blocks, helpers and tables go below it,
   each table with a comment saying what it is and where it comes from.
 - **Reuse** torch, MNE, `braindecode.modules` and `braindecode.functional` instead of
