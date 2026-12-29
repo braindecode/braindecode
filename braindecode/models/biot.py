@@ -3,10 +3,15 @@ from warnings import warn
 
 import torch
 import torch.nn as nn
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import check_ch_mask, masked_mean, spectral_input
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
+from braindecode.models.util import Probability, warn_if_sfreq_differs
 from braindecode.modules import SinusoidalPositionalEncoding
 from braindecode.modules.linear_attention import LinearAttentionTransformer
 
@@ -40,6 +45,7 @@ BIOT_CHANNEL_ORDER = [
 ]
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 @deprecated_init_flags(
     return_feature=("logits", "features"),
 )
@@ -48,7 +54,7 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model`
 
-    .. figure:: https://braindecode.org/dev/_static/model/biot.jpg
+    .. figure:: ../_static/model/biot.jpg
        :align: center
        :alt: BioT
 
@@ -113,7 +119,7 @@ class BIOT(EEGModuleMixin, nn.Module):
         The size of the embedding layer, by default 256
     num_heads : int, optional
         The number of attention heads, by default 8
-    num_layers : int, optional
+    n_layers : int, optional
         The number of transformer layers, by default 4
     activation : nn.Module, default=nn.ELU
         Activation function class to apply. Should be a PyTorch activation
@@ -139,6 +145,8 @@ class BIOT(EEGModuleMixin, nn.Module):
         The sfreq parameter for the encoder. The default is 200, unless
         ``n_times`` and ``input_window_seconds`` are both given, in which
         case it is inferred from them.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -157,11 +165,11 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     def __init__(
         self,
-        embed_dim: int = 256,
-        num_heads: int = 8,
-        num_layers: int = 4,
+        embed_dim: PositiveInt = 256,
+        num_heads: PositiveInt = 8,
+        n_layers: NonNegativeInt = 4,
         sfreq: float | None = None,
-        hop_length: int = 100,
+        hop_length: PositiveInt = 100,
         return_feature: bool = False,
         n_outputs: int | None = None,
         n_chans: int | None = None,
@@ -169,13 +177,15 @@ class BIOT(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.5,
+        drop_prob: Probability = 0.5,
         # Parameters for the encoder
-        max_seq_len: int = 1024,
-        att_drop_prob: float = 0.2,
-        att_layer_drop_prob: float = 0.2,
+        max_seq_len: PositiveInt | None = 1024,
+        att_drop_prob: Probability | None = 0.2,
+        att_layer_drop_prob: Probability = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        *,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 200
@@ -189,11 +199,12 @@ class BIOT(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, chs_info, n_times, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.embed_dim = embed_dim
         self.hop_length = hop_length
         self.num_heads = num_heads
-        self.num_layers = num_layers
+        self.n_layers = n_layers
+        self.num_layers = n_layers
         warn_if_sfreq_differs("BIOT", self.sfreq, 200)
         if self.n_chans > embed_dim:
             warn(
@@ -227,7 +238,7 @@ class BIOT(EEGModuleMixin, nn.Module):
         self.encoder = _BIOTEncoder(
             emb_size=self.embed_dim,
             num_heads=self.num_heads,
-            n_layers=self.num_layers,
+            n_layers=self.n_layers,
             n_chans=self.n_chans,
             n_fft=self.n_fft,
             hop_length=hop_length,

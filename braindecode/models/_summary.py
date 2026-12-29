@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from braindecode.models.base import _can_reset_head
+
 if TYPE_CHECKING:
     from braindecode.models.base import EEGModuleMixin
 
@@ -172,7 +174,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_chans": 2,
         "n_outputs": 5,
         "n_times": 3750,
-        "emb_size": 256,
+        "embed_dim": 256,
         "sfreq": 125,
     },
     "CTNet": {
@@ -256,10 +258,10 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "sfreq": 128,
     },
     "AttnSleep": {"n_chans": 1, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
+    "TsinalisCNN": {"n_chans": 1, "n_outputs": 5, "n_times": 15000, "sfreq": 100},
     "SPARCNet": {"n_chans": 16, "n_outputs": 6, "n_times": 2000, "sfreq": 200},
     "SyncNet": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
     "TSception": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
-    "TsinalisCNN": {"n_chans": 1, "n_outputs": 5, "n_times": 15000, "sfreq": 100},
     "USleep": {"n_chans": 2, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
     "CareSleepNet": {"n_chans": 8, "n_outputs": 5, "n_times": 60000, "sfreq": 100},
     "FBCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
@@ -581,7 +583,7 @@ def _capabilities(
         "Cropped decoding": cls._dense_conversion,
         # the rule adapt_input applies: one input of EEG electrodes
         "adapt_input": "EEG" in _modalities(modality) and len(cls._time_inputs) == 1,
-        "reset_head": head and model is not None and model._can_reset_head(),
+        "reset_head": head and model is not None and _can_reset_head(model),
         # every model but a tokenizer; test_return_features checks each one
         "return_features": head,
     }

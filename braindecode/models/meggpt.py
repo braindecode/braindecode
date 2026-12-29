@@ -14,6 +14,7 @@ from typing import Dict, Optional, Sequence, Union
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import (
@@ -23,6 +24,7 @@ from braindecode.functional import (
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import FeedForwardBlock
 
 
@@ -223,20 +225,20 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        n_tokens: int = 66,
-        n_codes: int = 128,
-        rnn_hidden_size: int = 128,
-        temperature: float = 0.1,
-        embed_dim: int = 256,
-        num_heads: int = 4,
-        feedforward_dim: int = 1024,
-        n_patches: Sequence[int] = (100, 25, 20, 10, 8),
-        patch_lens: Sequence[int] = (1, 4, 4, 8, 8),
-        n_last_steps: int = 16,
-        patch_band: Sequence[Optional[int]] = (8, None, None, None, None),
+        n_tokens: PositiveInt = 66,
+        n_codes: PositiveInt = 128,
+        rnn_hidden_size: PositiveInt = 128,
+        temperature: PositiveFloat = 0.1,
+        embed_dim: PositiveInt = 256,
+        num_heads: PositiveInt = 4,
+        feedforward_dim: PositiveInt | None = 1024,
+        n_patches: Sizes = (100, 25, 20, 10, 8),
+        patch_lens: Sizes = (1, 4, 4, 8, 8),
+        n_last_steps: PositiveInt = 16,
+        patch_band: Sequence[PositiveInt | None] = (8, None, None, None, None),
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.2,
-        embedding_init_bound: float = 0.05,
+        drop_prob: Probability = 0.2,
+        embedding_init_bound: NonNegativeFloat = 0.05,
         on_non_divisible: str = "pad",
     ) -> None:
         super().__init__(
@@ -564,7 +566,6 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         }
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer[1] = nn.Linear(self.final_layer[1].in_features, n_outputs)
 
 
