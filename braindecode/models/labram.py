@@ -24,13 +24,12 @@ from braindecode.functional import (
     masked_mean,
     rescale_parameter,
 )
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import MLP, DropPath
 from braindecode.modules.blocks import PatchTokenizer
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class Labram(EEGModuleMixin, nn.Module):
     r"""Labram from Jiang, W B et al (2024) [Jiang2024]_.
 
@@ -179,8 +178,6 @@ class Labram(EEGModuleMixin, nn.Module):
     activation : nn.Module, default=nn.GELU
         Activation function class to apply. Should be a PyTorch activation
         module class like ``nn.ReLU`` or ``nn.ELU``. Default is ``nn.GELU``.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -239,8 +236,6 @@ class Labram(EEGModuleMixin, nn.Module):
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

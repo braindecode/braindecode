@@ -20,7 +20,7 @@ from mne.utils import warn
 from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import (
     FeedForwardBlock,
@@ -30,7 +30,6 @@ from braindecode.modules import (
 )
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
     r"""MSCFormer from Zhao, W et al (2025) [mscformer]_.
 
@@ -116,8 +115,6 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         original implementation (max abs logit diff < 1e-6 with matched
         weights); passing ``head_dim ** -0.5`` explicitly instead gives a
         max abs logit diff of about 0.035 on a random smoke input.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -166,8 +163,6 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         att_positional_drop_prob: Probability = 0.1,
         final_drop_prob: Probability = 0.25,
         attention_scale: PositiveFloat | None = None,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -187,7 +182,6 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self.activation_ffn = activation_ffn
         self.num_heads = num_heads
         self.n_layers = n_layers
-        self.num_layers = n_layers
         self.forward_expansion = forward_expansion
         self.att_drop_prob = att_drop_prob
         self.att_positional_drop_prob = att_positional_drop_prob

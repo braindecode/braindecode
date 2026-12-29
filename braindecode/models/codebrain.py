@@ -18,7 +18,7 @@ from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import _real_dft, spectral_input
 from braindecode.functional.functions import _is_onnx_export, _next_fast_len
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 
 # Cache of one-sided DFT cosine/sine bases keyed by (device, n_fft): the TUEG
@@ -325,7 +325,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         # The hidden layers do not change, so the new layer keeps its input width
         self.final_layer[-1] = nn.Linear(self.final_layer[-1].in_features, n_outputs)
 
-    @deprecated_forward_kwargs(inputs="x")
     def forward(
         self,
         x: torch.Tensor,

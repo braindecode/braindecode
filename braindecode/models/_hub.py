@@ -21,7 +21,6 @@ from torch.nn.parameter import UninitializedParameter
 
 from braindecode.models.util import (
     build_model_config,
-    pop_deprecated_init_kwargs,
     resolve_config_type,
     resolve_type_kwargs,
 )
@@ -58,11 +57,6 @@ def _init_hub_subclass(hf_hub, cls: type) -> None:
         hf_hub.PyTorchModelHubMixin.__init_subclass__.__func__(
             cls, **dict(cls._hub_mixin_meta)
         )
-        deprecated = cls.__dict__.get("_deprecated_init_kwargs")
-        defaults = cls.__dict__.get("_hub_mixin_jsonable_default_values")
-        if deprecated is not None and isinstance(defaults, dict):
-            for old in deprecated[1]:
-                defaults.pop(old, None)
     for sub in cls.__subclasses__():
         _init_hub_subclass(hf_hub, sub)
 
@@ -410,7 +404,6 @@ class _BraindecodeHubMixin(_LazyHubBase):
         _ensure_hub(cls)
         if kwargs.get("filename") is not None:
             _validate_weights_filename(kwargs["filename"])
-        pop_deprecated_init_kwargs(cls, kwargs)
         # The Hub mixin fills only the __init__ args whose keys are absent,
         # so drop explicit Nones (e.g. forwarded by a wrapper) to let the
         # saved values fill them. Then pin the derived geometry arg so it
@@ -561,6 +554,9 @@ class _BraindecodeHubMixin(_LazyHubBase):
         # caller's), so a missing key means a pre-on_non_divisible save.
         if config is not None:
             cls._fill_legacy_defaults(config)
+            for key, val in config.items():
+                if key in cls._hub_mixin_init_parameters and key not in model_kwargs:
+                    model_kwargs[key] = val
         cls._fill_legacy_defaults(model_kwargs)
         resolve_type_kwargs(cls, model_kwargs)
 

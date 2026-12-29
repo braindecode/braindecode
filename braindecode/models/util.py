@@ -5,7 +5,6 @@
 # License: BSD (3-clause)
 import inspect
 import sys
-import warnings
 from collections.abc import Callable as CallableABC
 from copy import deepcopy
 from functools import lru_cache, wraps
@@ -212,45 +211,6 @@ def _numpy_scalars_to_python(val):
     return val
 
 
-def pop_deprecated_init_kwargs(
-    cls: type,
-    kwargs: dict[str, Any],
-    *,
-    owner_name: str | None = None,
-    explicit_keys: set[str] | None = None,
-    hub_cfg: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    spec = getattr(cls, "_deprecated_init_kwargs", None)
-    if not spec:
-        return {}
-    removed_in, aliases = spec
-    owner = owner_name or cls.__name__
-    active = explicit_keys if explicit_keys is not None else set(kwargs)
-    moved: dict[str, Any] = {}
-    for old, new in aliases.items():
-        if old not in kwargs:
-            continue
-        val = kwargs.pop(old)
-        active.discard(old)
-        if val is None:
-            if hub_cfg is not None:
-                hub_cfg.pop(old, None)
-            continue
-        if new in active:
-            raise TypeError(f"{owner} got both {old!r} (deprecated) and {new!r}.")
-        warnings.warn(
-            f"{owner}({old}=...) is deprecated and will be removed in "
-            f"braindecode {removed_in}; pass {new}=... instead.",
-            FutureWarning,
-            stacklevel=3,
-        )
-        kwargs[new] = moved[new] = val
-        active.add(new)
-        if hub_cfg is not None and old in hub_cfg:
-            hub_cfg[new] = hub_cfg.pop(old)
-    return moved
-
-
 def track_model_init_kwargs(cls) -> None:
     """Instrument a model class so constructor kwargs are checked and tracked."""
     init = cls.__init__
@@ -261,8 +221,6 @@ def track_model_init_kwargs(cls) -> None:
     accepts_channel_strategy = "channel_strategy" in init_signature.parameters or any(
         p.kind is p.VAR_KEYWORD for p in init_signature.parameters.values()
     )
-
-    from braindecode.models._deprecations import _apply_deprecated_init_flags
 
     @wraps(init)
     def wrapped(self, *args, **kwargs):
@@ -279,15 +237,6 @@ def track_model_init_kwargs(cls) -> None:
         check_ranges(
             init, bound.arguments, type(self).__name__, allow_whole_float=_EEG_PARAMS
         )
-        dep_aliases = getattr(cls, "_deprecated_init_kwargs", (None, {}))[1]
-        bound.arguments.update(
-            pop_deprecated_init_kwargs(
-                cls,
-                kwargs,
-                owner_name=type(self).__name__,
-                explicit_keys=explicit_keys,
-            )
-        )
         # Reached through super(): the subclass already captured its own kwargs,
         # and this parent sees only the ones the subclass forwards.
         if not outermost:
@@ -295,7 +244,7 @@ def track_model_init_kwargs(cls) -> None:
 
         captured_kwargs = {}
         for name, param in init_signature.parameters.items():
-            if name == "self" or name in dep_aliases or name not in bound.arguments:
+            if name == "self" or name not in bound.arguments:
                 continue
             value = bound.arguments[name]
             if param.kind == param.VAR_KEYWORD:
@@ -312,7 +261,6 @@ def track_model_init_kwargs(cls) -> None:
         ):
             self._head_spec = (self.final_layer,)
             self.final_layer = nn.Identity()
-        _apply_deprecated_init_flags(self)
 
     setattr(wrapped, "_braindecode_tracks_init_kwargs", True)
     cls.__init__ = wrapped
