@@ -16,7 +16,25 @@ import torch.nn.functional as F
 from . import _real_dft
 
 
+def _is_onnx_export(x: torch.Tensor) -> bool:
+    """Restrict PyTorch's process-wide ONNX flag to tensors under capture."""
+    if torch.jit.is_scripting():
+        return False
+    return torch.onnx.is_in_onnx_export() and (
+        torch.compiler.is_dynamo_compiling()
+        or isinstance(x, torch._subclasses.FakeTensor)
+    )
+
+
+def _lower_median(x: torch.Tensor, dim: int) -> torch.Tensor:
+    """Keep the reduced dimension even when ONNX lacks a median operator."""
+    if _is_onnx_export(x):
+        return x.sort(dim).values.narrow(dim, (x.size(dim) - 1) // 2, 1)
+    return x.median(dim=dim, keepdim=True).values
+
+
 def square(x: torch.Tensor) -> torch.Tensor:
+    """Square each element of ``x``."""
     return x * x
 
 
@@ -26,6 +44,7 @@ def safe_log(x: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
 
 
 def identity(x: torch.Tensor) -> torch.Tensor:
+    """Return ``x`` unchanged."""
     return x
 
 

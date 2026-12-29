@@ -1,6 +1,6 @@
 <!--
 Thank you for contributing a new model! Follow CONTRIBUTING.md ("Adding a model
-to Braindecode") and test/unit_tests/models/test_integration.py. Tick completed
+to Braindecode") and test/unit_tests/models/contracts/test_integration.py. Tick completed
 items; keep inapplicable items with "N/A — reason". Explain exceptions rather
 than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 -->
@@ -37,7 +37,7 @@ than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 - [ ] Test case added to `models_mandatory_parameters` in `braindecode/models/util.py`, with suitable signal parameters; task-specific test exceptions explained if needed
 - [ ] Row added to `braindecode/models/summary.csv`, including `#Parameters` and `get_#Parameters` (`test_completeness_summary_table` checks row presence)
 - [ ] API entry in `docs/api.rst`
-- [ ] Architecture figure at `docs/_static/model/<name>_arch.png`, if applicable (or N/A with reason)
+- [ ] Architecture figure imported in the class docstring (`.. figure:: ../_static/model/<name>_arch.png`, with the image file committed under `docs/_static/model/` and its source/license recorded in `NOTICE.txt`; enforced by `test_integration.py::test_model_has_figure_in_docstring`)
 - [ ] Entry in `docs/whats_new.rst`, at most 3 lines (required by the changelog CI check)
 
 ### Validation and compatibility

@@ -13,8 +13,10 @@ from typing import Dict, Optional, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_divisible
 from braindecode.functional import (
     apply_rotary,
     check_ch_mask,
@@ -28,6 +30,18 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
     r"""Neural Data Transformer 3 from Ye et al. (2025) [ye2025]_.
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
+
+    .. figure:: ../_static/model/ndt3_arch.png
+       :align: center
+       :alt: NDT3 architecture
+       :width: 100%
+
+       NDT3 data and autoregressive design: (A-B) 2000 hours of monkey and
+       human motor-cortex spiking activity paired with kinematic, EMG and force
+       covariates; (C) 20 ms binned spike patches and behavior dimensions are
+       tokenized alongside BCI phase and reward tokens; (D) a flat causal
+       Transformer predicts each next neural or behavior token across
+       timesteps. Reproduced from Fig. 2 of [ye2025]_ (NeurIPS 2025).
 
     .. versionadded:: 2.2
 
@@ -153,18 +167,18 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        patch_size: int = 32,
-        embed_dim: int = 1024,
-        n_layers: int = 6,
-        n_heads: int = 8,
-        mlp_ratio: float = 1.0,
-        max_count: int = 21,
-        max_n_space: int = 10,
-        max_n_outputs: int = 17,
-        n_space_embeddings: int = 48,
-        rotary_base: float = 10000.0,
+        patch_size: PositiveInt = 32,
+        embed_dim: PositiveInt = 1024,
+        n_layers: PositiveInt = 6,
+        n_heads: PositiveInt = 8,
+        mlp_ratio: PositiveFloat = 1.0,
+        max_count: PositiveInt = 21,
+        max_n_space: PositiveInt = 10,
+        max_n_outputs: PositiveInt = 17,
+        n_space_embeddings: PositiveInt = 48,
+        rotary_base: PositiveFloat = 10000.0,
         activation: type[nn.Module] = nn.SiLU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -176,25 +190,10 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value in (
-            ("patch_size", patch_size),
-            ("n_layers", n_layers),
-            ("n_heads", n_heads),
-            ("max_count", max_count),
-            ("max_n_space", max_n_space),
-            ("max_n_outputs", max_n_outputs),
-        ):
-            if value < 1:
-                raise ValueError(f"{name} must be >= 1, got {value}.")
-        if embed_dim < 1 or embed_dim % patch_size or embed_dim % (2 * n_heads):
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be a positive multiple of patch_size "
-                f"({patch_size}) and of 2 * n_heads ({2 * n_heads})."
-            )
+        check_divisible(embed_dim=embed_dim, patch_size=patch_size)
+        check_divisible(embed_dim=embed_dim, n_heads=n_heads, factor=2)
         if int(embed_dim * mlp_ratio) < 1:
             raise ValueError(f"mlp_ratio must give a width >= 1, got {mlp_ratio}.")
-        if rotary_base <= 0:
-            raise ValueError(f"rotary_base must be positive, got {rotary_base}.")
         if self.n_chans > patch_size * max_n_space:
             raise ValueError(
                 f"n_chans must be <= patch_size * max_n_space "
@@ -221,7 +220,7 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
 
         self.count_embedding = nn.Embedding(max_count, embed_dim // patch_size)
         self.behavior_embedding = nn.Linear(1, embed_dim)
-        self.start_token = nn.Parameter(torch.randn(embed_dim) / math.sqrt(embed_dim))
+        self.start_token = nn.Parameter(torch.empty(embed_dim))
         self.space_embedding = nn.Embedding(n_space_embeddings, embed_dim)
         self.dropout = nn.Dropout(drop_prob)
         self.layers = nn.ModuleList(
@@ -237,6 +236,11 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.count_layer = nn.Linear(embed_dim, patch_size * (max_count + 1))
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
+        self._init_parameters()
+
+    def _init_parameters(self) -> None:
+        """Draw the start token from ``N(0, 1 / embed_dim)``, as the reference."""
+        nn.init.normal_(self.start_token, std=1 / math.sqrt(self.embed_dim))
 
     def _check_n_outputs(self, n_outputs: int) -> None:
         if n_outputs > self.max_n_outputs:

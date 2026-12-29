@@ -93,6 +93,9 @@ tests = [
     'pytest_cases',
     'ty>=0.0.107',
     'ipython',
+    'onnx',
+    'onnxscript',
+    'onnxruntime',
     "transformers>=4.57.0",
     "bids_validator",
     "timescoring==0.0.7",  # oracle for szcore_event_scores; pinned because SzCORE results changed between releases
