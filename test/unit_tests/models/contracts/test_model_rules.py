@@ -24,6 +24,7 @@ _INFRA_STEMS = frozenset(
         "__init__",
         "_adapt",
         "_channels",
+        "_examples",
         "_hub",
         "_onnx",
         "_summary",
@@ -459,7 +460,7 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("usleep", "_EncoderBlock.in_channels"),
     ("usleep", "_EncoderBlock.kernel_size"),
     ("usleep", "_EncoderBlock.out_channels"),
-    ("util", "_ASEG_SLOT_PERMUTATION"),  # FreeSurfer slot permutation table
+    ("_examples", "_ASEG_SLOT_PERMUTATION"),  # FreeSurfer slot permutation table
     ("zuna", "_Attention.norm_eps"),
     ("zuna", "_FeedForward.multiple_of"),
     ("zuna", "_TransformerBlock.multiple_of"),
@@ -1227,7 +1228,7 @@ _CANONICAL_SHARED_MODULES = frozenset(
 def test_no_duplicate_shared_building_blocks() -> None:
     found: set[tuple[str, str]] = set()
     for stem, src in _model_sources().items():
-        if stem in {"__init__", "base", "config", "util", "_summary"}:
+        if stem in {"__init__", "_examples", "base", "config", "util", "_summary"}:
             continue
         for node in ast.parse(src).body:
             if (
