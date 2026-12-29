@@ -120,6 +120,7 @@ extensions = [
     "gh_substitutions",
     "zoo_data_gen",
     "model_seo",
+    "model_flow",
     "html_redirects",
 ]
 
