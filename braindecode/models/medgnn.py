@@ -5,12 +5,16 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
 from braindecode.functional import _real_dft
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes, check_divisible
 from braindecode.modules import FeedForwardBlock, MultiHeadAttention
 
 
@@ -27,6 +31,11 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
     with the supervised settings of
     `ERP-Benchmark <https://github.com/DL4mHealth/ERP-Benchmark/blob/e2d9c772e3406aea10e98f22042943b58612dd28/scripts/MedGNN/supervised/MedGNN/S-1.sh>`_.
     Keep channel order and sampling rate consistent across examples.
+
+    .. figure:: ../_static/model/medgnn_arch.png
+       :align: center
+       :alt: MedGNN Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -84,7 +93,7 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
         Feature width D (``d_model``), at least two and divisible by ``num_heads``.
     num_heads : int, default=8
         Number of heads per resolution (``n_heads``).
-    num_layers : int, default=6
+    n_layers : int, default=6
         Depth of each temporal and channel encoder (``e_layers``).
     dim_feedforward : int, default=256
         Hidden width of the shared feed-forward networks (``d_ff``).
@@ -108,21 +117,21 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        resolutions: tuple[int, ...] = (2, 4, 6, 8),
-        embed_dim: int = 128,
-        num_heads: int = 8,
-        num_layers: int = 6,
-        dim_feedforward: int = 256,
-        node_dim: int = 10,
+        resolutions: Sizes = (2, 4, 6, 8),
+        embed_dim: Annotated[int, Field(ge=2)] = 128,
+        num_heads: PositiveInt = 8,
+        n_layers: PositiveInt = 6,
+        dim_feedforward: PositiveInt = 256,
+        node_dim: PositiveInt = 10,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -133,32 +142,7 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for key, value in (
-            ("n_chans", self.n_chans),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("embed_dim", embed_dim),
-            ("num_heads", num_heads),
-            ("num_layers", num_layers),
-            ("dim_feedforward", dim_feedforward),
-            ("node_dim", node_dim),
-        ):
-            if not isinstance(value, int) or value < 1:
-                raise ValueError(f"{key} must be a positive integer, got {value}.")
-        if not resolutions or any(not isinstance(r, int) or r < 1 for r in resolutions):
-            raise ValueError(
-                f"resolutions must contain positive integers, got {resolutions}."
-            )
-        if embed_dim < 2:
-            raise ValueError(
-                f"embed_dim must be at least 2 for layer normalization, got {embed_dim}."
-            )
-        if embed_dim % num_heads:
-            raise ValueError(
-                f"embed_dim={embed_dim} must be divisible by num_heads={num_heads}."
-            )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
@@ -186,10 +170,10 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
             drop_prob,
         )
         self.difference_layers = nn.ModuleList(
-            _AcrossResolutions(*args) for _ in range(num_layers)
+            _AcrossResolutions(*args) for _ in range(n_layers)
         )
         self.channel_layers = nn.ModuleList(
-            _AcrossResolutions(*args) for _ in range(num_layers)
+            _AcrossResolutions(*args) for _ in range(n_layers)
         )
         self.final_layer = nn.Linear(embed_dim * self.n_chans, self.n_outputs)
 

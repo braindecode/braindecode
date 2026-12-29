@@ -14,7 +14,7 @@ def _make(**kwargs):
         resolutions=(2, 5),
         embed_dim=8,
         num_heads=2,
-        num_layers=1,
+        n_layers=1,
         dim_feedforward=12,
         node_dim=3,
     )
@@ -31,7 +31,7 @@ def _make(**kwargs):
         ("embed_dim", 7),
         ("num_heads", 0),
         ("num_heads", 3),
-        ("num_layers", 0),
+        ("n_layers", 0),
         ("node_dim", 0),
         ("dim_feedforward", 0),
         ("drop_prob", 1.1),
