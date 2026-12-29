@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
     from .base import BaseConcatDataset
 
-import mne_bids
 from mne.utils import _soft_import
 
 CDN = "https://eegdash.github.io/eegdash-viewer"
@@ -102,6 +101,8 @@ def recording_files(recording: Path) -> tuple[list[Path], Path | None]:
         )
     sidecars: list[Path | None] = []
     try:
+        import mne_bids
+
         bids = mne_bids.get_bids_path_from_fname(rec, check=False)
         if bids.subject is not None:  # hyphen-free names parse, but are not BIDS
             sidecars = [

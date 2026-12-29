@@ -361,6 +361,8 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         ret_feat = self._call_arg(args, kwargs, "return_features", False)
         return meta is not None and (self.pooling == "mean" or bool(ret_feat))
 
+    _allows_zero_n_outputs = True
+
     def reset_head(self, n_outputs: int) -> None:
         """Replace the linear classification head for a new ``n_outputs``."""
         self._n_outputs = n_outputs

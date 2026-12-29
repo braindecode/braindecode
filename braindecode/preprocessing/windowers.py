@@ -1412,23 +1412,25 @@ def _compute_window_inds(
     return i_trials, i_window_in_trials, window_starts, window_stops
 
 
+def _is_int_or_none(v, allow_none=False):
+    if allow_none and v is None:
+        return True
+    # bool is an int subclass, but True is not a sample count.
+    return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
+
+
+def _is_int_or_dict(v, allow_none=False):
+    if isinstance(v, dict):
+        return all(_is_int_or_none(val) for val in v.values())
+    return _is_int_or_none(v, allow_none=allow_none)
+
+
 def _check_windowing_arguments(
     trial_start_offset_samples,
     trial_stop_offset_samples,
     window_size_samples,
     window_stride_samples,
 ):
-    def _is_int_or_none(v, allow_none=False):
-        if allow_none and v is None:
-            return True
-        # bool is an int subclass, but True is not a sample count.
-        return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
-
-    def _is_int_or_dict(v, allow_none=False):
-        if isinstance(v, dict):
-            return all(_is_int_or_none(val) for val in v.values())
-        return _is_int_or_none(v, allow_none=allow_none)
-
     # ValueError rather than assert: python -O would drop these checks.
     if not _is_int_or_dict(trial_start_offset_samples):
         raise ValueError(
