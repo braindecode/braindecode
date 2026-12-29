@@ -29,7 +29,7 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
     .. figure:: ../_static/model/chromo_former_arch.png
        :align: center
        :alt: ChromoFormer architecture
-       :width: 900px
+       :width: 100%
 
        Stream A convolves across channels and time; Stream B encodes every
        channel separately and mixes them with a spatial Transformer; an MLP
@@ -528,12 +528,6 @@ class ChromoFormer(EEGModuleMixin, nn.Module):
         # Logits
         # (batch, D) -> (batch, n_outputs)
         return self.final_layer(features)
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        # A new classifier over the same embed_dim features, with PyTorch's
-        # default initialization, as in the constructor
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
 
 
 class _TransformerBlock(nn.Module):
