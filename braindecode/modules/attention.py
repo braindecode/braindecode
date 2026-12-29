@@ -787,14 +787,16 @@ class CAT(nn.Module):
         channel_score = channel_score.expand(b, c, h, w)
 
         s_gap = x.mean(dim=1, keepdim=True)
-        s_gmp = torch.amax(x_blurred, dim=(-2, -1), keepdim=True)
+        # maximum over channels, one value per position: (b, 1, h, w)
+        s_gmp = torch.amax(x_blurred, dim=1, keepdim=True)
         # entropy over channels, one value per position: (b, 1, h, w)
         log_pi = torch.log_softmax(x, dim=1)
         s_gep = _min_max_scale(-(log_pi.exp() * log_pi).sum(dim=1, keepdim=True))
         spatial_score = (
             -s_gap * self.s_alpha + s_gmp * self.s_beta + s_gep * self.s_gamma
         )
-        spatial_score = torch.sigmoid(self.conv(spatial_score)).expand(b, c, h, w)
+        # the convolution takes in_channels maps: repeat the one map, (b, c, h, w)
+        spatial_score = torch.sigmoid(self.conv(spatial_score.expand(b, c, h, w)))
 
         c_w = torch.exp(self.c_w) / (torch.exp(self.c_w) + torch.exp(self.s_w))
         s_w = torch.exp(self.s_w) / (torch.exp(self.c_w) + torch.exp(self.s_w))
