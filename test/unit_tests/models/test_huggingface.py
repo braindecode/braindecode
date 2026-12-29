@@ -20,6 +20,7 @@ import torch
 from torch import nn
 
 from braindecode.models import EEGNet
+from braindecode.models._hub import _deserialize_chs_info, _serialize_chs_info
 from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
 
 # importing some fixtures/utilities to help with testing
@@ -85,17 +86,17 @@ def test_has_hf_hub_flag_enabled():
 
 
 def test_serialize_none_returns_none():
-    result = EEGModuleMixin._serialize_chs_info(None)
+    result = _serialize_chs_info(None)
     assert result is None
 
 
 def test_deserialize_none_returns_none():
-    result = EEGModuleMixin._deserialize_chs_info(None)
+    result = _deserialize_chs_info(None)
     assert result is None
 
 
 def test_serialize_chs_info(sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
+    serialized = _serialize_chs_info(sample_chs_info)
 
     assert serialized is not None
     assert len(serialized) == len(sample_chs_info)
@@ -113,8 +114,8 @@ def test_serialize_chs_info(sample_chs_info):
 
 
 def test_deserialize_chs_info(sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
-    deserialized = EEGModuleMixin._deserialize_chs_info(serialized)
+    serialized = _serialize_chs_info(sample_chs_info)
+    deserialized = _deserialize_chs_info(serialized)
 
     assert deserialized is not None
     assert len(deserialized) == len(sample_chs_info)
@@ -122,8 +123,8 @@ def test_deserialize_chs_info(sample_chs_info):
 
 
 def test_roundtrip_serialization(sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
-    deserialized = EEGModuleMixin._deserialize_chs_info(serialized)
+    serialized = _serialize_chs_info(sample_chs_info)
+    deserialized = _deserialize_chs_info(serialized)
 
     for orig, deser in zip(sample_chs_info, deserialized):
         assert orig['ch_name'] == deser['ch_name']
@@ -134,7 +135,7 @@ def test_roundtrip_serialization(sample_chs_info):
 
 
 def test_json_serialization(tmp_path, sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
+    serialized = _serialize_chs_info(sample_chs_info)
 
     temp_path = tmp_path / 'chs_info.json'
     with open(temp_path, 'w') as tmp_file:
@@ -312,7 +313,7 @@ def test_serialize_chs_info_with_string_kind():
             'loc': np.array([0.0] * 12),
         }
     ]
-    serialized = EEGModuleMixin._serialize_chs_info(chs_info)
+    serialized = _serialize_chs_info(chs_info)
     assert serialized[0]['kind'] == 'eeg'
 
 
@@ -324,7 +325,7 @@ def test_serialize_chs_info_without_optional_fields():
             # Missing coil_type, unit, cal, range, loc, kind
         }
     ]
-    serialized = EEGModuleMixin._serialize_chs_info(chs_info)
+    serialized = _serialize_chs_info(chs_info)
     assert serialized[0]['ch_name'] == 'EEG 001'
     # Optional fields should not be in the serialized output
     assert 'coil_type' not in serialized[0] or serialized[0].get('coil_type') is None

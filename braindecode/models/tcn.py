@@ -113,7 +113,6 @@ class BDTCN(EEGModuleMixin, nn.Module):
         return x
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         head = self.base_tcn.final_layer
         head.fc = nn.Linear(head.fc.in_features, n_outputs)
 

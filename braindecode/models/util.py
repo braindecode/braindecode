@@ -378,10 +378,13 @@ def build_model_config(model: nn.Module) -> dict:
     chs_info = (
         layer.chs_info if layer is not None else getattr(model, "_chs_info", None)
     )
-    if chs_info is not None:
-        config["chs_info"] = model._serialize_chs_info(chs_info)
-    if adaptation.get("chs_info") is not None:
-        adaptation["chs_info"] = model._serialize_chs_info(adaptation["chs_info"])
+    if chs_info is not None or adaptation.get("chs_info") is not None:
+        from braindecode.models._hub import _serialize_chs_info
+
+        if chs_info is not None:
+            config["chs_info"] = _serialize_chs_info(chs_info)
+        if adaptation.get("chs_info") is not None:
+            adaptation["chs_info"] = _serialize_chs_info(adaptation["chs_info"])
     if adaptation:
         config["input_adaptation"] = adaptation
     return config

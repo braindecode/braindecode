@@ -322,7 +322,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         n_outputs : int
             New number of outputs.
         """
-        self._set_n_outputs(n_outputs)
         # The hidden layers do not change, so the new layer keeps its input width
         self.final_layer[-1] = nn.Linear(self.final_layer[-1].in_features, n_outputs)
 

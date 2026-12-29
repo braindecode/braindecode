@@ -766,9 +766,9 @@ class Labram(EEGModuleMixin, nn.Module):
                 {"final_layer.weight", "final_layer.bias"}
             )
 
+    _allows_zero_n_outputs = True
+
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.reset_classifier(n_outputs)
 
     def _adj_temporal_embedding(self, num_ch: int, batch_size: int, n_patches: int):

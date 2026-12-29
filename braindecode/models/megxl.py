@@ -287,7 +287,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head for ``n_outputs`` classes."""
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.n_chans * self.latent_dim, n_outputs)
 
     def tokenize(self, x: torch.Tensor) -> torch.Tensor:
