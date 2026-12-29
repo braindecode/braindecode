@@ -503,7 +503,7 @@ Explaining the template and internal convention:
 
 9. **Architecture figure and style rules:** Every new model must include an architecture figure in its docstring
    (`.. figure:: ../_static/model/<name>_arch.png`, with the image file in `docs/_static/model/` and its source/license
-   in `NOTICE.txt`), plus `.. versionadded::` and `.. rubric:: Architecture Overview`. Run
+   in `NOTICE.txt`, enforced by `test_integration.py::test_model_has_figure_in_docstring`). Run
    `pytest test/unit_tests/models/test_model_rules.py test/unit_tests/models/test_private_blocks.py` and
    `python -m braindecode.models._summary --check` before opening your PR.
 

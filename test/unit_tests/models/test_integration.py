@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import inspect
 import os
+import re
 import sys
 from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 
 import mne
 import numpy as np
@@ -22,8 +24,10 @@ from torch.export import ExportedProgram, export
 
 from braindecode import EEGClassifier, models
 from braindecode.models import (
+    ATMS,
     BBL,
     EEGPT,
+    EEGX,
     MAPA,
     MEGXL,
     REVE,
@@ -32,6 +36,7 @@ from braindecode.models import (
     ZUNA,
     BrainTokenizer,
     Brant,
+    DeepSOZ,
     EEGInceptionMI,
     EEGMiner,
     EEGSimpleConv,
@@ -39,8 +44,10 @@ from braindecode.models import (
     FBLightConvNet,
     FBMSNet,
     FNIRSNet,
+    ResBiLSTM,
     ShallowFBCSPNet,
     SyncNet,
+    UniversalBrainModel,
     USleep,
 )
 from braindecode.models.util import (
@@ -395,6 +402,44 @@ def test_model_has_drop_prob_parameter(model_class):
         f"{model_class.__name__} does not have an drop_prob parameter."
         f" Found parameters: {param_names}"
     )
+
+
+@pytest.mark.parametrize("model_class", all_models_dict.values())
+def test_model_has_figure_in_docstring(model_class):
+    """Check that each model docstring imports an architecture figure and local paths exist."""
+    if model_class in [
+        # Tracked in https://github.com/braindecode/braindecode/issues/2050
+        ATMS,
+        DeepSOZ,
+        EEGX,
+        ResBiLSTM,
+        UniversalBrainModel,  # figures drafted in #1986
+    ]:
+        pytest.skip(
+            f"Skipping {model_class.__name__} as missing architecture figure (#2050)"
+        )
+
+    doc = model_class.__doc__ or ""
+    imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", doc)
+    assert imgs, (
+        f"{model_class.__name__} docstring must include a `.. figure::` or `.. image::` "
+        "directive (e.g. `.. figure:: ../_static/model/<name>_arch.png`)."
+    )
+
+    docs_dir = Path(__file__).resolve().parents[3] / "docs"
+    docs_generated = docs_dir / "generated"
+    for target in imgs:
+        if re.match(r"https?://", target):
+            continue
+        img_path = (
+            (docs_dir / target.lstrip("/")).resolve()
+            if target.startswith("/")
+            else (docs_generated / target).resolve()
+        )
+        assert img_path.is_file(), (
+            f"{model_class.__name__} docstring references missing local image "
+            f"{target!r} (resolved to {img_path})."
+        )
 
 
 # torch.compile takes ~38 min of CI workers over all models. Pull requests
