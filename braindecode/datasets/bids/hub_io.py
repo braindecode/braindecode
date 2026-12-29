@@ -16,7 +16,17 @@ import numpy as np
 import pandas as pd
 from mne.utils import _soft_import
 
-zarr = _soft_import("zarr", purpose="hugging face integration", strict=False)
+
+def _get_zarr():
+    if "zarr" in globals():
+        return globals()["zarr"]
+    return _soft_import("zarr", purpose="hugging face integration", strict=False)
+
+
+def __getattr__(name: str):
+    if name == "zarr":
+        return _get_zarr()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _is_non_bool_real(value):
@@ -353,6 +363,7 @@ def _epochs_from_zarr(data, info, metadata, state):
 
 def _create_compressor(compression, compression_level):
     """Create a Zarr v3 compressor codec."""
+    zarr = _get_zarr()
     if zarr is False:
         raise ImportError(
             "Zarr is not installed. Install with: pip install braindecode[hub]"

@@ -100,10 +100,13 @@ def build_model_description(row: dict[str, str]) -> str:
     modality_parts = [
         p.strip() for p in (row.get("Modality") or "").split(",") if p.strip()
     ]
-    modality_prose = _join_natural(modality_parts) or "EEG"
+    modality_prose = (_join_natural(modality_parts) or "EEG") + " decoding"
     params = format_params(row.get("#Parameters") or "")
     sfreq = (row.get("Sampling Frequency (Hz)") or "").strip()
 
+    if sfreq == "precomputed":
+        modality_prose += " from precomputed features"
+        sfreq = ""
     if params and sfreq:
         spec_clause = f" ({params} parameters at {sfreq} Hz)"
     elif params:
@@ -133,7 +136,7 @@ def build_model_description(row: dict[str, str]) -> str:
         cat_text = ", ".join(cats)
         base = (
             f"{model_name} is an open-source PyTorch {cat_text} architecture in "
-            f"Braindecode for {application} {modality_prose} decoding{spec_clause}"
+            f"Braindecode for {application} {modality_prose}{spec_clause}"
         )
         for suffix in suffixes:
             candidate = base + suffix
@@ -143,7 +146,7 @@ def build_model_description(row: dict[str, str]) -> str:
     # Fallback if a minimal row is shorter than 150 chars or an unusually long row > 190.
     fallback = (
         f"{model_name} is an open-source PyTorch {cat_parts[0]} architecture in "
-        f"Braindecode for {application} {modality_prose} decoding{spec_clause}"
+        f"Braindecode for {application} {modality_prose}{spec_clause}"
     )
     if len(fallback) + 1 < 150:
         padded = (

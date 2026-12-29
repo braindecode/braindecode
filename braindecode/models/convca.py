@@ -1,3 +1,4 @@
+# Authors: Braindecode developers
 # Copyright (c) 2025 DG4BCI Contributors
 # License: MIT (see NOTICE.txt)
 """Convolutional correlation analysis for SSVEP decoding."""
@@ -5,15 +6,32 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from functools import partial
+from typing import Annotated
 
 import torch
 from numpy.typing import ArrayLike
+from pydantic import Field, PositiveInt, StrictBool
 from torch import nn
 from torch.nn import functional as F
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import OddInt, Probability
+
+_NormalFloat32 = Annotated[
+    float,
+    Field(
+        ge=torch.finfo(torch.float32).tiny,
+        le=torch.finfo(torch.float32).max,
+        allow_inf_nan=False,
+    ),
+]
+_PositiveFreqs = Annotated[
+    Sequence[Annotated[float, Field(gt=0, allow_inf_nan=False)]],
+    Field(min_length=1),
+]
 
 
 class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
@@ -21,11 +39,16 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify steady-state visual evoked potentials by comparing an EEG trial
     with class averages. This adaptation of DG4BCI [dgconvca]_ transposes
     its time and electrode axes and stores the references with the network.
+
+    .. figure:: ../_static/model/convca_arch.png
+       :align: center
+       :alt: ConvCA Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -101,7 +124,9 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
     ----------
     .. [li2020convca] Li, Y., Xiang, J., & Kesavadas, T. (2020).
        Convolutional Correlation Analysis for Enhancing the Performance of
-       SSVEP-Based Brain-Computer Interface. https://doi.org/10.1109/TNSRE.2020.3038718
+       SSVEP-Based Brain-Computer Interface. IEEE Transactions on Neural
+       Systems and Rehabilitation Engineering, 28(12), 2681-2690.
+       https://doi.org/10.1109/TNSRE.2020.3038718
     .. [dgconvca] DG4BCI, ConvCA.
        https://github.com/wzwvv/DG4BCI/blob/6a0c3b2ee640283f3ce7110593da9e59d4b003f4/Synthetic_Data_Generation/Model_based/SSVEP_AUG/Models/DeepL/ConvCA.py
     .. [metaconvca] MetaBCI, ConvCA.
@@ -113,22 +138,22 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters_signal: int = 16,
-        n_filters_template: int = 40,
-        kernel_size: int = 9,
-        drop_prob: float = 0.75,
-        template_drop_prob: float = 0.15,
+        n_filters_signal: PositiveInt = 16,
+        n_filters_template: PositiveInt = 40,
+        kernel_size: OddInt = 9,
+        drop_prob: Probability = 0.75,
+        template_drop_prob: Probability = 0.15,
         activation: type[nn.Module] = nn.Identity,
-        norm_eps: float = 1e-6,
-        identity_init: bool = False,
-        reference_frequencies: tuple[float, ...] | None = None,
+        norm_eps: _NormalFloat32 = 1e-6,
+        identity_init: StrictBool = False,
+        reference_frequencies: _PositiveFreqs | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -139,39 +164,14 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_filters_signal", n_filters_signal),
-            ("n_filters_template", n_filters_template),
-            ("kernel_size", kernel_size),
-        ):
-            if not isinstance(size, int) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
+        if not isinstance(self.n_chans, int) or self.n_chans < 1:
+            raise ValueError(f"n_chans must be a positive integer, got {self.n_chans}.")
         if not isinstance(self.n_times, int) or self.n_times < 2:
             raise ValueError(f"n_times must be at least 2, got {self.n_times}.")
-        if kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size must be odd, got {kernel_size}.")
-        for name, prob in (
-            ("drop_prob", drop_prob),
-            ("template_drop_prob", template_drop_prob),
-        ):
-            if not 0 <= prob <= 1:
-                raise ValueError(f"{name} must be in [0, 1], got {prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
             )
-        if (
-            not torch.finfo(torch.float32).tiny
-            <= norm_eps
-            <= torch.finfo(torch.float32).max
-        ):
-            raise ValueError(
-                f"norm_eps must be a positive normal float32, got {norm_eps}."
-            )
-        if not isinstance(identity_init, bool):
-            raise ValueError(f"identity_init must be a bool, got {identity_init!r}.")
         self.norm_eps = float(norm_eps)
         self.identity_init = identity_init
         self.use_sines = reference_frequencies is not None
@@ -180,11 +180,13 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
             freqs = reference_frequencies
             if (
                 not isinstance(freqs, (list, tuple))
-                or not freqs
                 or not math.isfinite(self.sfreq)
-                or not all(isinstance(f, (float, int)) for f in freqs)
+                or any(
+                    isinstance(f, bool) or not isinstance(f, (float, int))
+                    for f in freqs
+                )
                 or len(set(freqs)) != len(freqs)
-                or not all(0 < f < self.sfreq / 2 for f in freqs)
+                or any(f >= self.sfreq / 2 for f in freqs)
             ):
                 raise ValueError(
                     f"reference_frequencies must contain distinct frequencies in (0, sfreq/2), got {freqs}."
@@ -274,7 +276,6 @@ class ConvCA(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the readout and invalidate all empirical templates."""
-        self._set_n_outputs(n_outputs)
         if not self.use_sines:
             self.templates = self.templates.new_zeros(
                 n_outputs, self.n_chans, self.n_times

@@ -10,10 +10,17 @@ from typing import Literal
 
 import torch
 from einops.layers.torch import Rearrange, Reduce
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import fnirs_channel_order
+from braindecode.models.util import (
+    OddInt,
+    Probability,
+    check_bounds,
+    check_divisible,
+    fnirs_channel_order,
+)
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -28,7 +35,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirst.png
+    .. figure:: ../_static/model/fnirst.png
        :align: center
        :alt: fNIRS-T and fNIRS-PreT architecture
 
@@ -192,19 +199,19 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        embed_dim: int = 64,
-        depth: int = 6,
-        num_heads: int = 8,
-        mlp_dim: int = 64,
+        embed_dim: PositiveInt = 64,
+        depth: NonNegativeInt = 6,
+        num_heads: PositiveInt = 8,
+        mlp_dim: PositiveInt | None = 64,
         pool: Literal["cls", "mean"] = "cls",
-        head_dim: int = 64,
-        n_conv_filters: int = 8,
-        spatial_kernel_size: int = 5,
-        temporal_kernel_size: int = 30,
-        temporal_stride: int = 4,
+        head_dim: PositiveInt | None = 64,
+        n_conv_filters: PositiveInt = 8,
+        spatial_kernel_size: PositiveInt = 5,
+        temporal_kernel_size: PositiveInt = 30,
+        temporal_stride: PositiveInt = 4,
         channel_order: Literal["stacked", "interleaved"] | None = None,
-        drop_prob: float = 0.0,
-        embed_drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
+        embed_drop_prob: Probability = 0.0,
         activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__(
@@ -228,30 +235,10 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
         n_groups = n_pairs - spatial_kernel_size + 1
 
         # Checkers
-        # The temporal kernel needs at least one position in the window
-        if self.n_times < temporal_kernel_size:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be >= temporal_kernel_size "
-                f"({temporal_kernel_size})."
-            )
-        # The authors' input is [B, 2, channels, samples]: an odd number of
-        # rows cannot be split into the HbO and the HbR plane
-        if self.n_chans % 2:
-            raise ValueError(
-                f"{type(self).__name__} needs HbO/HbR pairs: n_chans must be even, "
-                f"got {self.n_chans}."
-            )
-        if pool not in ("cls", "mean"):
-            raise ValueError(f"pool must be 'cls' or 'mean', got {pool!r}.")
-        # HbO/HbR layout of the rows (the helper refuses a montage that is
-        # not paired HbO/HbR)
+        check_bounds(temporal_kernel_size=temporal_kernel_size, n_times=self.n_times)
+        check_divisible(n_chans=self.n_chans, chromophores=2)
         order = fnirs_channel_order(self._chs_info, channel_order)
-        # Conv_S needs at least one group of channels (the authors' fails too)
-        if spatial_kernel_size > n_pairs:
-            raise ValueError(
-                f"spatial_kernel_size ({spatial_kernel_size}) must be at most the "
-                f"number of HbO/HbR pairs ({n_pairs})."
-            )
+        check_bounds(spatial_kernel_size=spatial_kernel_size, n_pairs=n_pairs)
 
         # Layers
         # Following the nomenclature of the authors' figure (fig/model.png)
@@ -288,7 +275,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
         self.dropout_patch = nn.Dropout(embed_drop_prob)
         # Transformer Encoder: ``depth`` pre-norm blocks of bias-free
         # multi-head self-attention and a feed-forward layer of width mlp_dim
-        self.transformer_patch = _TransformerEncoder(
+        self.transformer_patch = _make_transformer_encoder(
             embed_dim=embed_dim,
             depth=depth,
             num_heads=num_heads,
@@ -319,7 +306,7 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.dropout_channel = nn.Dropout(embed_drop_prob)
         # Transformer Encoder of the channel level, same layout as above
-        self.transformer_channel = _TransformerEncoder(
+        self.transformer_channel = _make_transformer_encoder(
             embed_dim=embed_dim,
             depth=depth,
             num_heads=num_heads,
@@ -347,10 +334,6 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
             self.pos_embedding_patch.normal_()
             self.cls_token_channel.normal_()
             self.pos_embedding_channel.normal_()
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
 
     def forward(
         self,
@@ -458,7 +441,7 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirst.png
+    .. figure:: ../_static/model/fnirst.png
        :align: center
        :alt: fNIRS-T and fNIRS-PreT architecture
 
@@ -564,21 +547,22 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        embed_dim: int = 64,
-        depth: int = 6,
-        num_heads: int = 8,
-        mlp_dim: int = 64,
+        embed_dim: PositiveInt = 64,
+        depth: NonNegativeInt = 6,
+        num_heads: PositiveInt = 8,
+        mlp_dim: PositiveInt | None = 64,
         pool: Literal["cls", "mean"] = "cls",
-        head_dim: int = 64,
-        n_conv_filters: int = 8,
-        spatial_kernel_size: int = 5,
-        temporal_kernel_size: int = 30,
-        temporal_stride: int = 4,
+        head_dim: PositiveInt | None = 64,
+        n_conv_filters: PositiveInt = 8,
+        spatial_kernel_size: PositiveInt = 5,
+        temporal_kernel_size: PositiveInt = 30,
+        temporal_stride: PositiveInt = 4,
         channel_order: Literal["stacked", "interleaved"] | None = None,
-        drop_prob: float = 0.0,
-        embed_drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
+        embed_drop_prob: Probability = 0.0,
         activation: type[nn.Module] = nn.GELU,
-        preprocessing_kernel_sizes: tuple[int, ...] = (5, 13, 7),
+        # odd: the padding k // 2 then keeps the n_times samples
+        preprocessing_kernel_sizes: tuple[OddInt, ...] = (5, 13, 7),
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -602,15 +586,7 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
             embed_drop_prob=embed_drop_prob,
             activation=activation,
         )
-
-        # Checkers
-        # The padding k // 2 keeps the n_times samples only for an odd kernel,
-        # and the LayerNorms of the module read n_times samples
-        if any(k % 2 == 0 for k in preprocessing_kernel_sizes):
-            raise ValueError(
-                "preprocessing_kernel_sizes must be odd, so that the padding "
-                f"k // 2 keeps n_times, got {preprocessing_kernel_sizes}."
-            )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Layers
         # Preprocessing Module: learned in place of the band-pass filter and
@@ -621,61 +597,30 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
         )
 
 
-class _TransformerEncoder(nn.Sequential):
-    """Transformer Encoder of one level (the authors' ``Transformer``).
-
-    ``depth`` pre-norm blocks, each a multi-head self-attention with bias-free
-    query, key and value maps and a feed-forward layer, both with a residual
-    connection. Built only from the shared ``PreNormTransformerBlock``,
-    ``MultiHeadAttention`` and ``FeedForwardBlock``; the class groups them
-    under the authors' name for the two levels of the model.
-
-    Parameters
-    ----------
-    embed_dim : int
-        Size of the tokens.
-    depth : int
-        Number of blocks.
-    num_heads : int
-        Number of attention heads.
-    head_dim : int
-        Width of each attention head.
-    mlp_dim : int
-        Hidden width of the feed-forward layer.
-    drop_prob : float
-        Dropout probability inside the blocks.
-    activation : type[nn.Module]
-        Activation of the feed-forward layer.
-    """
-
-    def __init__(
-        self,
-        embed_dim: int,
-        depth: int,
-        num_heads: int,
-        head_dim: int,
-        mlp_dim: int,
-        drop_prob: float,
-        activation: type[nn.Module],
-    ) -> None:
-        super().__init__(
-            *[
-                PreNormTransformerBlock(
-                    embed_dim,
-                    # Self-attention: the tokens (channels or groups of
-                    # channels) attend to each other
-                    MultiHeadAttention(
-                        embed_dim, num_heads, head_dim=head_dim, qkv_bias=False
-                    ),
-                    # Feed-forward layer of hidden width mlp_dim
-                    FeedForwardBlock(
-                        embed_dim, 1, drop_prob, activation, hidden_features=mlp_dim
-                    ),
-                    drop_prob,
-                )
-                for _ in range(depth)
-            ]
-        )
+def _make_transformer_encoder(
+    embed_dim: int,
+    depth: int,
+    num_heads: int,
+    head_dim: int,
+    mlp_dim: int,
+    drop_prob: float,
+    activation: type[nn.Module],
+) -> nn.Sequential:
+    return nn.Sequential(
+        *[
+            PreNormTransformerBlock(
+                embed_dim,
+                MultiHeadAttention(
+                    embed_dim, num_heads, head_dim=head_dim, qkv_bias=False
+                ),
+                FeedForwardBlock(
+                    embed_dim, 1, drop_prob, activation, hidden_features=mlp_dim
+                ),
+                drop_prob,
+            )
+            for _ in range(depth)
+        ]
+    )
 
 
 class _PreprocessingModule(nn.Module):
