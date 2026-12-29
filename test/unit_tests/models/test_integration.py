@@ -24,10 +24,8 @@ from torch.export import ExportedProgram, export
 
 from braindecode import EEGClassifier, models
 from braindecode.models import (
-    ATMS,
     BBL,
     EEGPT,
-    EEGX,
     MAPA,
     MEGXL,
     REVE,
@@ -36,7 +34,6 @@ from braindecode.models import (
     ZUNA,
     BrainTokenizer,
     Brant,
-    DeepSOZ,
     EEGInceptionMI,
     EEGMiner,
     EEGSimpleConv,
@@ -44,7 +41,6 @@ from braindecode.models import (
     FBLightConvNet,
     FBMSNet,
     FNIRSNet,
-    ResBiLSTM,
     ShallowFBCSPNet,
     SyncNet,
     USleep,
@@ -406,9 +402,6 @@ def test_model_has_drop_prob_parameter(model_class):
 @pytest.mark.parametrize("model_class", all_models_dict.values())
 def test_model_has_figure_in_docstring(model_class):
     """Check that each model docstring imports an architecture figure and local files exist."""
-    if model_class in [ATMS, DeepSOZ, EEGX, ResBiLSTM]:  # tracked in #2050
-        pytest.skip(f"Skipping {model_class.__name__} as missing architecture figure (#2050)")
-
     imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
     assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
     docs_dir = Path(__file__).resolve().parents[3] / "docs"
