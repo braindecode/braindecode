@@ -28,6 +28,7 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Include the Apache License 2.0 text in both the source and wheel distributions.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
