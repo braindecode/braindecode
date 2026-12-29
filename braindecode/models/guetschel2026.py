@@ -11,20 +11,26 @@ import math
 import numbers
 import warnings
 from collections.abc import Mapping
-from typing import Any, Dict, Optional, Union
+from typing import Annotated, Any, Dict, Literal, Optional, Union
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 from mne.io.constants import FIFF
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode.functional import sinusoidal_positional_encoding
 from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.signal_jepa import _pos_encode_time
-from braindecode.models.util import has_valid_locations, warn_if_sfreq_differs
+from braindecode.models.util import (
+    Probability,
+    check_bounds,
+    check_divisible,
+    has_valid_locations,
+    warn_if_sfreq_differs,
+)
 
-_NORMALIZATIONS = ("median_std_clip", "none")
 _PRETEXTS = ("mae", "jepa")
 _MASK_RADII = ("one", "6cm", "9cm", "12cm", "all")
 _MASK_LENGTHS = (1, 2, 4, 8, 16, 33)
@@ -54,171 +60,6 @@ def _pos_encode_xyz(ch_pos, x_min: float, x_max: float, div_term):
     out[..., 0::2] = torch.sin(xx * div_term)
     out[..., 1::2] = torch.cos(xx * div_term)
     return out
-
-
-class _GaussianRandomProjection(nn.Module):
-    """Fixed Gaussian random projection ``(..., n_features) -> (..., n_components)``.
-
-    The matrix has shape ``(n_components, n_features)`` and entries drawn from
-    :math:`\\mathcal{N}(0, 1/n_components)`, the distribution of
-    :class:`sklearn.random_projection.GaussianRandomProjection` and of the
-    ``_make_projection_matrix`` of OpenEEGBench. It is drawn in float32 on the CPU
-    with a dedicated generator, so the global random state and the default device
-    are not involved: the same seed gives the same matrix for a given PyTorch
-    version and CPU type (the Gaussian sampler is vectorised differently across
-    CPU architectures, so the last bits can differ between platforms). It is
-    then moved to the default device and stored in the default dtype (a no-op
-    on the CPU in float32). It is a persistent buffer, not a parameter: it is
-    saved in the ``state_dict`` and never trained.
-    """
-
-    def __init__(self, n_features: int, n_components: int, seed: int = 0):
-        super().__init__()
-        self.n_features, self.n_components = n_features, n_components
-        # A factory also sees temporary device contexts on older torch versions.
-        device = torch.empty(0).device
-        generator = torch.Generator(device="cpu").manual_seed(seed)
-        projection = torch.empty(
-            n_components, n_features, dtype=torch.float32, device="cpu"
-        )
-        projection.normal_(0.0, 1.0 / math.sqrt(n_components), generator=generator)
-        # cast once here (not in forward, which would copy the matrix at each call);
-        # the draw stays on the CPU, only the result follows the default device
-        self.register_buffer(
-            "projection",
-            projection.to(device=device, dtype=torch.get_default_dtype()),
-        )
-
-    def extra_repr(self) -> str:
-        return f"n_features={self.n_features}, n_components={self.n_components}"
-
-    def forward(self, x):
-        return F.linear(x, self.projection)  # x @ projection.T, as in OpenEEGBench
-
-
-class _LinearPatchEmbedding(nn.Module):
-    def __init__(self, embed_dim, patch_size, patch_overlap):
-        super().__init__()
-        self.patch_size, self.patch_step = patch_size, patch_size - patch_overlap
-        self.linear = nn.Linear(patch_size, embed_dim)
-
-    def forward(self, x):
-        # (B, C, T) -> (B, C, P, D); the linear layer acts on the unfold view.
-        return self.linear(x.unfold(2, self.patch_size, self.patch_step))
-
-
-class _PositionalEncoder(nn.Module):
-    def __init__(self, ch_pos, embed_dim, pos_half_range, max_n_times):
-        super().__init__()
-        device = torch.empty(0).device
-        self.coord_dim = self.time_dim = embed_dim // 4
-        self.pos_half_range, self.max_n_times = pos_half_range, max_n_times
-        self.register_buffer("ch_pos", ch_pos, persistent=False)
-        self.register_buffer(
-            "div_term",
-            _xyz_div_term(self.coord_dim).to(device),
-            persistent=False,
-        )
-        self.register_buffer(
-            "encoding_time",
-            # formula values until the weights are loaded: the checkpoints all store
-            # the same table, which overwrites them. Computed on the CPU, then moved
-            # to the default device.
-            # 33 = (6000 - 200) // 180 + 1 patches: the 30 s pre-training window
-            _pos_encode_time(33, self.time_dim, max_n_times).to(device),
-        )
-
-    def forward(self, n_patches: int, batch_size: int):
-        """Return the additive encoding, ``(batch_size, n_chans, n_patches, embed_dim)``."""
-        h = self.pos_half_range
-        # The sin/cos run on the batch-expanded positions, like the reference
-        # implementation: torch.sin can differ in the last bit for the same
-        # value depending on its place in the flattened tensor and on the number
-        # of threads, so another layout breaks the bit-for-bit parity.
-        ch_pos = self.ch_pos[None].expand(batch_size, -1, -1)
-        spat = _pos_encode_xyz(ch_pos, -h, h, self.div_term).flatten(-2)  # (B, C, 3d)
-        if n_patches <= self.encoding_time.shape[0]:
-            # the stored table: a recomputation differs in the last bits depending on
-            # the platform's math library, so the checkpoint's values are used
-            enc_t = self.encoding_time[:n_patches]
-        else:  # beyond the stored table: recomputed for this call, not stored
-            enc_t = _pos_encode_time(
-                n_patches, self.time_dim, self.max_n_times, self.encoding_time.device
-            ).to(self.encoding_time.dtype)
-        c = spat.shape[1]
-        # the concatenation equals the original zero-padded sum, bitwise
-        return torch.cat(
-            [
-                spat[:, :, None].expand(-1, -1, n_patches, -1),
-                enc_t[None, None].expand(batch_size, c, -1, -1),
-            ],
-            -1,
-        )
-
-
-class _MultiHeadAttention(nn.Module):
-    def __init__(self, embed_dim, num_heads, drop_prob):
-        super().__init__()
-        self.num_heads = num_heads
-        self.attn_drop = nn.Dropout(drop_prob)
-        self.packed_proj = nn.Linear(embed_dim, 3 * embed_dim, bias=False)
-        self.out_proj = nn.Linear(embed_dim, embed_dim, bias=False)
-
-    def forward(self, x):
-        q, k, v = self.packed_proj(x).chunk(3, dim=-1)
-        q, k, v = (
-            t.unflatten(-1, (self.num_heads, -1)).transpose(1, 2) for t in (q, k, v)
-        )
-        a = F.scaled_dot_product_attention(  # default scale, never a manual softmax
-            q, k, v, dropout_p=self.attn_drop.p if self.training else 0.0
-        )
-        return self.out_proj(a.transpose(1, 2).flatten(-2))
-
-
-class _TransformerEncoderLayer(nn.Module):
-    def __init__(self, embed_dim, num_heads, dim_feedforward, drop_prob, activation):
-        super().__init__()
-        self.self_attn = _MultiHeadAttention(embed_dim, num_heads, drop_prob)
-        self.linear1 = nn.Linear(embed_dim, 2 * dim_feedforward, bias=False)
-        self.dropout = nn.Dropout(drop_prob)
-        self.linear2 = nn.Linear(dim_feedforward, embed_dim, bias=False)
-        self.norm1, self.norm2 = nn.RMSNorm(embed_dim), nn.RMSNorm(embed_dim)
-        self.dropout1, self.dropout2 = nn.Dropout(drop_prob), nn.Dropout(drop_prob)
-        self.activation = activation()
-
-    def forward(self, x):
-        x = x + self.dropout1(self.self_attn(self.norm1(x)))
-        gate, up = self.linear1(self.norm2(x)).chunk(2, dim=-1)  # GELU on the gate
-        return x + self.dropout2(self.linear2(self.dropout(self.activation(gate) * up)))
-
-
-class _TransformerEncoder(nn.Module):
-    def __init__(self, depth, **layer_kwargs):
-        super().__init__()
-        self.layers = nn.ModuleList(
-            [_TransformerEncoderLayer(**layer_kwargs) for _ in range(depth)]
-        )
-
-    def forward(self, z):
-        # (B, C, P, D); the tokens are channel-major.
-        c, t = z.shape[1], z.shape[2]
-        z = z.flatten(1, 2)
-        for layer in self.layers:
-            z = layer(z)
-        return z.unflatten(1, (c, t))
-
-
-class _ContextualEncoder(nn.Module):
-    def __init__(self, pos_encoder, transformer):
-        super().__init__()
-        self.pos_encoder, self.transformer = pos_encoder, transformer
-
-    def forward(self, local_features):
-        pos = self.pos_encoder(local_features.shape[2], local_features.shape[0])
-        # as the reference, whose encoding is written into a tensor of the features'
-        # dtype: under autocast the residual stream stays in the autocast dtype
-        # (a no-op in float32 and float64)
-        return self.transformer(local_features + pos.to(local_features.dtype))
 
 
 class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
@@ -437,22 +278,23 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # backbone; the defaults are the ones of the 58 released checkpoints
-        embed_dim: int = 512,
-        depth: int = 4,
-        num_heads: int = 8,
-        dim_feedforward: int = 1365,
-        patch_size: int = 200,
-        patch_overlap: int = 20,
-        pos_half_range: float = 0.15,
+        # each of the four positional encodings needs an even width
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 512,
+        depth: NonNegativeInt = 4,
+        num_heads: PositiveInt = 8,
+        dim_feedforward: PositiveInt = 1365,
+        patch_size: PositiveInt = 200,
+        patch_overlap: NonNegativeInt = 20,
+        pos_half_range: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.15,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
         # input scaling, applied in forward as in the original wrapper
-        normalization: str = "median_std_clip",
-        input_scale: float = 1e6,
-        clip_sigma: float = 15.0,
+        normalization: Literal["median_std_clip", "none"] = "median_std_clip",
+        input_scale: NonNegativeFloat = 1e6,
+        clip_sigma: NonNegativeFloat = 15.0,
         # head; a projection buffer holds random_projection x n_chans x n_patches x 512
         # floats (~0.9 GB for 5000 components at 22 channels, 4 s)
-        random_projection: int | None = None,
+        random_projection: PositiveInt | None = None,
         random_projection_seed: int = 0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -469,55 +311,15 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if normalization not in _NORMALIZATIONS:
-            raise ValueError(
-                f"normalization must be one of {_NORMALIZATIONS}, got {normalization!r}."
-            )
-        if embed_dim % 8 != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by 8: each of the four "
-                "positional encodings needs an even width."
-            )
-        if (
-            isinstance(num_heads, bool)
-            or not isinstance(num_heads, numbers.Integral)
-            or num_heads < 1
-        ):
-            raise ValueError(
-                f"num_heads must be a positive integer, got {num_heads!r}."
-            )
-        if embed_dim % num_heads != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by num_heads ({num_heads})."
-            )
-        if not (math.isfinite(pos_half_range) and pos_half_range > 0):
-            raise ValueError(
-                f"pos_half_range must be a positive finite number, got {pos_half_range!r}."
-            )
-        if not 0 <= patch_overlap < patch_size:
-            raise ValueError(
-                f"patch_overlap ({patch_overlap}) must satisfy "
-                f"0 <= patch_overlap < patch_size ({patch_size})."
-            )
-        if random_projection is not None and (
-            isinstance(random_projection, bool)
-            or not isinstance(random_projection, numbers.Integral)
-            or random_projection < 1
-        ):
-            raise ValueError(
-                "random_projection must be None or an integer >= 1, "
-                f"got {random_projection!r}."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
+        check_bounds(patch_overlap=patch_overlap, patch_size=patch_size, strict=True)
         if isinstance(random_projection_seed, bool) or not isinstance(
             random_projection_seed, numbers.Integral
         ):
             raise ValueError(
                 f"random_projection_seed must be an integer, got {random_projection_seed!r}."
             )
-        if self.n_times < patch_size:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be at least patch_size ({patch_size})."
-            )
+        check_bounds(patch_size=patch_size, n_times=self.n_times)
         if self._sfreq is not None or self._input_window_seconds is not None:
             # sfreq given or derived from n_times / input_window_seconds
             warn_if_sfreq_differs("Guetschel2026", self.sfreq, 200.0)
@@ -685,7 +487,6 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         n_outputs : int
             New number of outputs.
         """
-        self._set_n_outputs(n_outputs)
         old = self.final_layer[-1]
         self.final_layer[-1] = nn.Linear(
             old.in_features, n_outputs, device=old.weight.device, dtype=old.weight.dtype
@@ -792,3 +593,173 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         if return_features:
             return {"features": z, "cls_token": None}  # nosec B105
         return self.final_layer(z)
+
+
+class _GaussianRandomProjection(nn.Module):
+    """Fixed Gaussian random projection ``(..., n_features) -> (..., n_components)``.
+
+    The matrix has shape ``(n_components, n_features)`` and entries drawn from
+    :math:`\\mathcal{N}(0, 1/n_components)`, the distribution of
+    :class:`sklearn.random_projection.GaussianRandomProjection` and of the
+    ``_make_projection_matrix`` of OpenEEGBench. It is drawn in float32 on the CPU
+    with a dedicated generator, so the global random state and the default device
+    are not involved: the same seed gives the same matrix for a given PyTorch
+    version and CPU type (the Gaussian sampler is vectorised differently across
+    CPU architectures, so the last bits can differ between platforms). It is
+    then moved to the default device and stored in the default dtype (a no-op
+    on the CPU in float32). It is a persistent buffer, not a parameter: it is
+    saved in the ``state_dict`` and never trained.
+    """
+
+    def __init__(self, n_features: int, n_components: int, seed: int = 0):
+        super().__init__()
+        self.n_features, self.n_components = n_features, n_components
+        # A factory also sees temporary device contexts on older torch versions.
+        device = torch.empty(0).device
+        generator = torch.Generator(device="cpu").manual_seed(seed)
+        projection = torch.empty(
+            n_components, n_features, dtype=torch.float32, device="cpu"
+        )
+        projection.normal_(0.0, 1.0 / math.sqrt(n_components), generator=generator)
+        # cast once here (not in forward, which would copy the matrix at each call);
+        # the draw stays on the CPU, only the result follows the default device
+        self.register_buffer(
+            "projection",
+            projection.to(device=device, dtype=torch.get_default_dtype()),
+        )
+
+    def extra_repr(self) -> str:
+        return f"n_features={self.n_features}, n_components={self.n_components}"
+
+    def forward(self, x):
+        return F.linear(x, self.projection)  # x @ projection.T, as in OpenEEGBench
+
+
+class _LinearPatchEmbedding(nn.Module):
+    def __init__(self, embed_dim, patch_size, patch_overlap):
+        super().__init__()
+        self.patch_size, self.patch_step = patch_size, patch_size - patch_overlap
+        self.linear = nn.Linear(patch_size, embed_dim)
+
+    def forward(self, x):
+        # (B, C, T) -> (B, C, P, D); the linear layer acts on the unfold view.
+        return self.linear(x.unfold(2, self.patch_size, self.patch_step))
+
+
+class _PositionalEncoder(nn.Module):
+    def __init__(self, ch_pos, embed_dim, pos_half_range, max_n_times):
+        super().__init__()
+        device = torch.empty(0).device
+        self.coord_dim = self.time_dim = embed_dim // 4
+        self.pos_half_range, self.max_n_times = pos_half_range, max_n_times
+        self.register_buffer("ch_pos", ch_pos, persistent=False)
+        self.register_buffer(
+            "div_term",
+            _xyz_div_term(self.coord_dim).to(device),
+            persistent=False,
+        )
+        self.register_buffer(
+            "encoding_time",
+            # formula values until the weights are loaded: the checkpoints all store
+            # the same table, which overwrites them. Computed on the CPU, then moved
+            # to the default device.
+            # 33 = (6000 - 200) // 180 + 1 patches: the 30 s pre-training window
+            sinusoidal_positional_encoding(
+                33, self.time_dim, device=torch.device("cpu"), base=float(max_n_times)
+            ).to(device),
+        )
+
+    def forward(self, n_patches: int, batch_size: int):
+        """Return the additive encoding, ``(batch_size, n_chans, n_patches, embed_dim)``."""
+        h = self.pos_half_range
+        # The sin/cos run on the batch-expanded positions, like the reference
+        # implementation: torch.sin can differ in the last bit for the same
+        # value depending on its place in the flattened tensor and on the number
+        # of threads, so another layout breaks the bit-for-bit parity.
+        ch_pos = self.ch_pos[None].expand(batch_size, -1, -1)
+        spat = _pos_encode_xyz(ch_pos, -h, h, self.div_term).flatten(-2)  # (B, C, 3d)
+        if n_patches <= self.encoding_time.shape[0]:
+            # the stored table: a recomputation differs in the last bits depending on
+            # the platform's math library, so the checkpoint's values are used
+            enc_t = self.encoding_time[:n_patches]
+        else:  # beyond the stored table: recomputed for this call, not stored
+            enc_t = sinusoidal_positional_encoding(
+                n_patches,
+                self.time_dim,
+                device=self.encoding_time.device,
+                base=float(self.max_n_times),
+            ).to(self.encoding_time.dtype)
+        c = spat.shape[1]
+        # the concatenation equals the original zero-padded sum, bitwise
+        return torch.cat(
+            [
+                spat[:, :, None].expand(-1, -1, n_patches, -1),
+                enc_t[None, None].expand(batch_size, c, -1, -1),
+            ],
+            -1,
+        )
+
+
+class _MultiHeadAttention(nn.Module):
+    def __init__(self, embed_dim, num_heads, drop_prob):
+        super().__init__()
+        self.num_heads = num_heads
+        self.attn_drop = nn.Dropout(drop_prob)
+        self.packed_proj = nn.Linear(embed_dim, 3 * embed_dim, bias=False)
+        self.out_proj = nn.Linear(embed_dim, embed_dim, bias=False)
+
+    def forward(self, x):
+        q, k, v = self.packed_proj(x).chunk(3, dim=-1)
+        q, k, v = (
+            t.unflatten(-1, (self.num_heads, -1)).transpose(1, 2) for t in (q, k, v)
+        )
+        a = F.scaled_dot_product_attention(  # default scale, never a manual softmax
+            q, k, v, dropout_p=self.attn_drop.p if self.training else 0.0
+        )
+        return self.out_proj(a.transpose(1, 2).flatten(-2))
+
+
+class _TransformerEncoderLayer(nn.Module):
+    def __init__(self, embed_dim, num_heads, dim_feedforward, drop_prob, activation):
+        super().__init__()
+        self.self_attn = _MultiHeadAttention(embed_dim, num_heads, drop_prob)
+        self.linear1 = nn.Linear(embed_dim, 2 * dim_feedforward, bias=False)
+        self.dropout = nn.Dropout(drop_prob)
+        self.linear2 = nn.Linear(dim_feedforward, embed_dim, bias=False)
+        self.norm1, self.norm2 = nn.RMSNorm(embed_dim), nn.RMSNorm(embed_dim)
+        self.dropout1, self.dropout2 = nn.Dropout(drop_prob), nn.Dropout(drop_prob)
+        self.activation = activation()
+
+    def forward(self, x):
+        x = x + self.dropout1(self.self_attn(self.norm1(x)))
+        gate, up = self.linear1(self.norm2(x)).chunk(2, dim=-1)  # GELU on the gate
+        return x + self.dropout2(self.linear2(self.dropout(self.activation(gate) * up)))
+
+
+class _TransformerEncoder(nn.Module):
+    def __init__(self, depth, **layer_kwargs):
+        super().__init__()
+        self.layers = nn.ModuleList(
+            [_TransformerEncoderLayer(**layer_kwargs) for _ in range(depth)]
+        )
+
+    def forward(self, z):
+        # (B, C, P, D); the tokens are channel-major.
+        c, t = z.shape[1], z.shape[2]
+        z = z.flatten(1, 2)
+        for layer in self.layers:
+            z = layer(z)
+        return z.unflatten(1, (c, t))
+
+
+class _ContextualEncoder(nn.Module):
+    def __init__(self, pos_encoder, transformer):
+        super().__init__()
+        self.pos_encoder, self.transformer = pos_encoder, transformer
+
+    def forward(self, local_features):
+        pos = self.pos_encoder(local_features.shape[2], local_features.shape[0])
+        # as the reference, whose encoding is written into a tensor of the features'
+        # dtype: under autocast the residual stream stays in the autocast dtype
+        # (a no-op in float32 and float64)
+        return self.transformer(local_features + pos.to(local_features.dtype))

@@ -2,18 +2,23 @@
 # Adapted from wjq-learning/EEGMamba, revision e8ffeba6.
 # License: MIT (see NOTICE.txt)
 
-import math
+from __future__ import annotations
+
 from functools import partial
-from numbers import Integral
+from typing import Annotated, Literal
 
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Fraction, OddInt, check_bounds, check_divisible
 from braindecode.modules import PatchTokenizer, Residual
 from braindecode.modules._mamba import _Mamba2
 from braindecode.modules._time_spectral import _PatchEmbedding
+
+_FinitePositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
@@ -21,13 +26,18 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-danger:`Foundation Model`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify EEG windows with the
     `authors' all_patch_reps motor imagery model <https://github.com/wjq-learning/EEGMamba/blob/e8ffeba6c9b75d3d390a8be56331b8e11380cf59/models/model_for_bciciv2a.py>`_.
     Their example uses four seconds of 22-channel EEG at 200 Hz.
     Keep the training channel order and signal scale during inference.
     The classifier requires the same number of channels and patches.
+
+    .. figure:: ../_static/model/eegmamba_arch.png
+       :align: center
+       :alt: EEGMamba Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -120,7 +130,8 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
     ----------
     .. [wang2025eegmamba] Wang, J., Zhao, S., Luo, Z., Zhou, Y., Li, S.,
        & Pan, G. (2025). EEGMamba: An EEG foundation model with Mamba.
-       Neural Networks. https://doi.org/10.1016/j.neunet.2025.107816
+       Neural Networks, 192, 107816.
+       https://doi.org/10.1016/j.neunet.2025.107816
     """
 
     _time_axis = "fixed"  # The readout uses every patch in order.
@@ -128,34 +139,34 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        patch_size: int = 200,
-        temporal_filters: int = 25,
-        temporal_kernel: int = 49,
-        temporal_stride: int = 25,
-        norm_groups: int = 5,
-        pos_kernel: tuple[int, int] = (7, 7),
-        n_layer: int = 12,
-        d_state: int = 64,
-        d_conv: int = 4,
-        expand: int = 2,
-        head_dim: int = 50,
-        chunk_size: int = 256,
-        dt_min: float = 0.001,
-        dt_max: float = 0.1,
-        dt_init_floor: float = 1e-4,
-        a_init_range: tuple[float, float] = (1.0, 16.0),
-        norm_eps: float = 1e-5,
-        hidden_widths: tuple[int, int] = (800, 200),
+        patch_size: PositiveInt = 200,
+        temporal_filters: PositiveInt = 25,
+        temporal_kernel: OddInt = 49,
+        temporal_stride: PositiveInt = 25,
+        norm_groups: PositiveInt = 5,
+        pos_kernel: tuple[OddInt, OddInt] = (7, 7),
+        n_layer: PositiveInt = 12,
+        d_state: PositiveInt = 64,
+        d_conv: PositiveInt = 4,
+        expand: PositiveInt = 2,
+        head_dim: PositiveInt = 50,
+        chunk_size: PositiveInt = 256,
+        dt_min: _FinitePositiveFloat = 0.001,
+        dt_max: _FinitePositiveFloat = 0.1,
+        dt_init_floor: _FinitePositiveFloat = 1e-4,
+        a_init_range: tuple[_FinitePositiveFloat, _FinitePositiveFloat] = (1.0, 16.0),
+        norm_eps: _FinitePositiveFloat = 1e-5,
+        hidden_widths: tuple[PositiveInt, PositiveInt] = (800, 200),
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
-        on_non_divisible: str = "pad",
+        drop_prob: Fraction = 0.1,
+        on_non_divisible: Literal["pad", "crop", "error"] = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -170,55 +181,12 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, size in (
-            ("n_outputs", self.n_outputs),
-            ("n_chans", self.n_chans),
-            ("patch_size", patch_size),
-            ("temporal_filters", temporal_filters),
-            ("temporal_kernel", temporal_kernel),
-            ("temporal_stride", temporal_stride),
-            ("norm_groups", norm_groups),
-            ("n_layer", n_layer),
-            ("d_state", d_state),
-            ("d_conv", d_conv),
-            ("expand", expand),
-            ("head_dim", head_dim),
-            ("chunk_size", chunk_size),
-        ):
-            if not isinstance(size, Integral) or size < 1:
-                raise ValueError(f"{name} must be a positive integer, got {size}.")
-        if temporal_kernel % 2 == 0:
-            raise ValueError(f"temporal_kernel must be odd, got {temporal_kernel}.")
-        if temporal_filters % norm_groups:
-            raise ValueError(
-                f"norm_groups ({norm_groups}) must divide temporal_filters ({temporal_filters})."
-            )
-        for name, pair in (
-            ("pos_kernel", pos_kernel),
-            ("hidden_widths", hidden_widths),
-        ):
-            if len(pair) != 2 or any(
-                not isinstance(i, Integral) or i < 1 for i in pair
-            ):
-                raise ValueError(f"{name} needs two positive integers, got {pair}.")
-        if any(i % 2 == 0 for i in pos_kernel):
-            raise ValueError(f"pos_kernel sizes must be odd, got {pos_kernel}.")
-        if (
-            len(a_init_range) != 2
-            or not 0 < a_init_range[0] <= a_init_range[1] < math.inf
-        ):
+        check_divisible(temporal_filters=temporal_filters, norm_groups=norm_groups)
+        check_bounds(dt_min=dt_min, dt_max=dt_max)
+        if a_init_range[0] > a_init_range[1]:
             raise ValueError(
                 f"a_init_range needs two ordered positive finite values, got {a_init_range}."
             )
-        if not 0 < dt_min <= dt_max < math.inf:
-            raise ValueError(
-                f"Expected 0 < dt_min ({dt_min}) <= dt_max ({dt_max}) < infinity."
-            )
-        for name, value in (("dt_init_floor", dt_init_floor), ("norm_eps", norm_eps)):
-            if not 0 < value < math.inf:
-                raise ValueError(f"{name} must be finite and positive, got {value}.")
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."

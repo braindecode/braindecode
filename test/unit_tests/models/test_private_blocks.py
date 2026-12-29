@@ -48,7 +48,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("brainof", "_ARNESSBlock"),  # tokens and latents: two inputs
     ("caresleepnet", "_CrossModalBlock"),  # queries from the other signal
     ("cbramod", "_TransformerEncoder"),
-    ("codebrain", "_RMSNorm"),
+    ("codebrain", "_ChannelRMSNorm"),
     ("codebrain", "_ResidualBlock"),
     ("codebrain", "_ResidualGroup"),
     ("codebrain", "_PatchEmbedding"),
@@ -74,7 +74,6 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("emg2qwerty", "_RotationInvariantMLP"),
     ("emg2qwerty", "_MultiBandRotationInvariantMLP"),
     ("epint", "_RoPEAttention"),
-    ("fnirs_t", "_TransformerEncoder"),  # a Sequential of the shared blocks
     ("geonirs", "_ChannelCompressorAttention"),  # one softmax, two values
     ("geonirs", "_ResidualProjectionBlock"),  # learned residual scale
     ("guetschel2026", "_LinearPatchEmbedding"),
@@ -113,7 +112,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("neuropose", "_ResBlock"),
     ("neuropose", "_DecoderBlock"),
     ("neurorvq_tokenizer", "_ResidualVectorQuantizer"),
-    ("patchedtransformer", "_LayerNorm"),
+    ("patchedtransformer", "_LayerNorm"),  # v2.0 whole-model pickle compatibility
     ("patchedtransformer", "_MHSA"),
     ("patchedtransformer", "_FeedForward"),
     ("patchedtransformer", "_TransformerEncoderLayer"),
