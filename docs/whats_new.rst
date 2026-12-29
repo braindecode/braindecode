@@ -34,7 +34,7 @@ Enhancements
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
 - Add :class:`braindecode.models.NSP`, the encoder of Neural State Prediction (Yu et al., ICLR 2027)
-  with a classification head (by `SadMan ZaMaN`_).
+  with a classification head (:gh:`2045` by `SadMan ZaMaN`_).
 - Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
   decoding (:gh:`1964` by `Ilia Semenkov`_).
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
