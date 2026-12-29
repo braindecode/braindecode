@@ -526,6 +526,30 @@ def test_spline_matches_mne_interpolate_to(inputs, recorded, targets, reg):
     np.testing.assert_allclose(out[0].numpy(), expected, atol=1e-6, rtol=0)
 
 
+def test_mne_channels_with_same_kind_and_different_types():
+    names = ["C3", "C4"]
+    eeg = mne.create_info(names, 100, ["eeg", "eeg"])["chs"]
+    csd = mne.create_info(names, 100, ["csd", "eeg"])["chs"]
+    layer = ChannelLayer(chs(names), "zero", drop_non_eeg=True)
+    y, observed = layer(torch.ones(2, 2, 1), [eeg, csd])
+    expected = torch.tensor([[True, True], [False, True]])
+    torch.testing.assert_close(observed, expected)
+    torch.testing.assert_close(y[..., 0], expected.float())
+
+
+def test_repeated_montages_beyond_cache_capacity():
+    layer = ChannelLayer(chs(["Fp1", "SCALE"]), "zero")
+    orders = [TEN_TWENTY[i:] + TEN_TWENTY[:i] for i in range(len(TEN_TWENTY))]
+    batch = orders + [orders[0]]
+    x = torch.arange(len(batch) * len(orders), dtype=torch.float32).view(len(batch), -1, 1)
+    with pytest.warns(UserWarning, match="zero-filled") as notices:
+        y, _ = layer(x, [chs(names) for names in batch])
+    assert len(notices) == len(orders)
+    for i, names in enumerate(batch):
+        assert y[i, 0, 0] == x[i, names.index("Fp1"), 0]
+    assert torch.equal(layer.weight @ x[-1], y[-1])
+
+
 def test_one_montage_per_sample():
     layer = ChannelLayer(chs(TEN_TWENTY), "spline", chs(TEN_TWENTY))
     x = torch.randn(2, len(TEN_TWENTY), 30)

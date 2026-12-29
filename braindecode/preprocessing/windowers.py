@@ -1195,6 +1195,27 @@ def create_windows_from_target_channels(
     last_target_only: bool = True,
     verbose: bool | str | int | None = "error",
 ) -> BaseConcatDataset[EEGWindowsDataset]:
+    """Create windows ending at non-``NaN`` samples in ``misc`` target channels.
+
+    Parameters
+    ----------
+    concat_ds : BaseConcatDataset[RawDataset]
+        Concatenated raw datasets containing ``misc`` target channels.
+    window_size_samples : int | None
+        Window length in samples.
+    preload, picks, reject, flat, verbose
+        Recorded in ``window_kwargs`` for serialization; unused during windowing.
+    n_jobs : int
+        Number of parallel jobs across recordings.
+    last_target_only : bool
+        If ``True``, use only the final target sample of each window; otherwise
+        return the full target time series of the window.
+
+    Returns
+    -------
+    BaseConcatDataset[EEGWindowsDataset]
+        Windowed datasets reading targets from ``misc`` channels.
+    """
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(
             ds,

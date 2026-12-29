@@ -143,6 +143,11 @@ def test_models_dict():
     assert set(all_models) == set(models_dict.items())
 
 
+@pytest.mark.parametrize("name", [None, 3])
+def test_resolve_channel_indices_non_string_name(name):
+    assert resolve_channel_indices([{"ch_name": name}], ["Cz"]) is None
+
+
 @pytest.mark.parametrize("metric", ["cosine", "euclidean", "manhattan"])
 def test_resolve_channel_indices_transformed_head_geometry(metric):
     """Independent MNE head coordinates expose native/head reference mismatches."""
@@ -547,18 +552,20 @@ def test_fnirs_chs_info_without_hbo_hbr_pairs_raises(names, types):
 
 
 @pytest.mark.parametrize(
-    "name, kw, match",
+    "name, kw",
     [
-        ("FNIRS4D", {}, "compute_hbt needs HbO/HbR pairs"),
-        ("FNIRS4D", {"compute_hbt": False}, "even n_chans"),  # multiscale: n_chans // 2
-        ("FNIRST", {"depth": 1}, "FNIRST needs HbO/HbR pairs"),
-        ("FNIRSPreT", {"depth": 1}, "FNIRSPreT needs HbO/HbR pairs"),
-        ("JungMAE", {}, "JungMAE needs HbO/HbR pairs"),
-        ("GeoNIRS", {}, "n_chans must be even"),
+        ("FNIRS4D", {}),
+        ("FNIRS4D", {"compute_hbt": False}),  # multiscale: n_chans // 2
+        ("FNIRST", {"depth": 1}),
+        ("FNIRSPreT", {"depth": 1}),
+        ("JungMAE", {}),
+        ("GeoNIRS", {}),
     ],
 )
-def test_fnirs_odd_n_chans_raises_for_pairs(name, kw, match):
-    with pytest.raises(ValueError, match=match):
+def test_fnirs_odd_n_chans_raises_for_pairs(name, kw):
+    with pytest.raises(
+        ValueError, match=r"n_chans \(5\) must be divisible by chromophores \(2\)"
+    ):
         getattr(models, name)(n_chans=5, n_outputs=2, n_times=60, **kw)
 
 

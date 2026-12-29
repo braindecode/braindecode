@@ -337,6 +337,18 @@ REVE masking
 
 .. autofunction:: braindecode.models.reve.reve_block_masks
 
+Model utilities
+===============
+
+.. currentmodule:: braindecode.models
+
+.. autosummary::
+    :toctree: generated/
+
+    build_model_config
+    extract_channel_locations_from_chs_info
+    positions_from_chs_info
+
 *********
  Modules
 *********
@@ -364,6 +376,8 @@ stability.
     GatedLinearUnit
     LogActivation
     SafeLog
+    SmoothMaximumUnit
+    Square
 
 Attention
 =========
@@ -384,6 +398,7 @@ squeeze and excitation layers.
     GCT
     SRM
     CATLite
+    CrissCrossTransformerEncoderLayer
     EncNet
     GatherExcite
     GSoP
@@ -408,6 +423,7 @@ perceptrons (MLPs) and inception blocks.
     FeedForwardBlock
     InceptionBlock
     PatchTokenizer
+    TDSConvEncoder
 
 Channels
 ========
@@ -445,8 +461,24 @@ constraints and pooling layers.
     CausalConv1d
     ChebyshevGraphConv
     CombinedConv
+    Conv1dWithConstraint
     Conv2dWithConstraint
     DepthwiseConv2d
+
+DANCE
+=====
+
+Dilated convolutional front end and Perceiver latent bottleneck from
+:class:`~braindecode.models.DANCE`.
+
+:py:mod:`braindecode.modules.dance_modules`:
+
+.. autosummary::
+    :toctree: generated/dance_modules
+    :template: class_in_subdir
+
+    Perceiver
+    SimpleConv
 
 Filter
 ======
@@ -487,6 +519,7 @@ input shapes and dimensions.
     Residual
     Ensure4d
     FourierEmb
+    SqueezeFinalOutput
     SubjectLayers
     TimeDistributed
 
@@ -505,6 +538,20 @@ initializations.
 
     LinearWithConstraint
     MaxNormLinear
+
+Parametrization
+===============
+
+Max-norm weight parametrizations for linear and convolutional layers.
+
+:py:mod:`braindecode.modules.parametrization`:
+
+.. autosummary::
+    :toctree: generated/parametrization
+    :template: class_in_subdir
+
+    MaxNorm
+    MaxNormParametrize
 
 Quantization
 ============
@@ -625,17 +672,21 @@ The functional module contains various functions that can be used like functiona
 
      check_ch_mask
      check_n_chans
+     daubechies_filters
      derivation_matrix
      drop_path
+     dwt_max_level
      exact_derivation
      fft_conv1d
      glorot_weight_zero_bias
      hilbert_freq
      identity
+     iou_1d
      masked_group_norm
      masked_mean
      pack_channels
      pad_or_crop_to_patches
+     pairwise_iou_1d
      patch_count
      plv_time
      prefer_fft_conv
@@ -653,6 +704,7 @@ The functional module contains various functions that can be used like functiona
      spectral_input
      square
      unpack_channels
+     wavelet_decomposition
      zscore
 
 **********
@@ -676,6 +728,7 @@ Base classes
      BaseConcatDataset
      RecordDataset
      RawDataset
+     EEGWindowsDataset
      WindowsDataset
 
 Common Datasets
@@ -758,6 +811,22 @@ Core Functions
      exponential_moving_demean
      exponential_moving_standardize
      filterbank
+
+Reviewing independent components
+================================
+
+.. autosummary::
+    :toctree: generated/
+
+     ICLabel
+
+Use :class:`ICLabel` to review seven probabilities per EEG component before windowing.
+For the default network, MNE-ICALabel also provides ``iclabel_label_components(inst,
+ica, inplace=False)``. For a specific eye or heart artifact with a reference channel,
+MNE's ``ICA.find_bads_eog`` or ``ICA.find_bads_ecg`` can instead rank components against
+the reference. Inspect candidates before applying exclusions. Keep the ICA fit and any
+data-driven selection of thresholds within the training split when evaluating an
+inductive decoder.
 
 .. _channel_scaling_preprocessing:
 
