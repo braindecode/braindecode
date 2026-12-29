@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import torch
+from pydantic import PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction
 from braindecode.models.base import EEGModuleMixin
 
 
@@ -15,7 +17,7 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     CNN2-a classifies fixed windows of haemoglobin concentration changes.
     The original experiment distinguished rest and left- and right-hand
@@ -23,6 +25,11 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
     `fNIRSAtlas CNN2a <https://github.com/kalomak/fNIRSAtlas/blob/1f347de3106ea995cdab997516cd790ed94bcb48/fnirsatlas/pipelines/dl/cnn2a.py>`_.
     Unlike :class:`~braindecode.models.FNIRSCNN1D`, it retains the position
     of each pooled response in the classifier.
+
+    .. figure:: ../_static/model/fnirs_cnn2a_arch.png
+       :align: center
+       :alt: FNIRSCNN2a Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -90,18 +97,18 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: int = 32,
-        kernel_size: int = 3,
-        pool_size: int = 2,
-        hidden_sizes: tuple[int, int] = (256, 128),
-        drop_prob: float = 0.5,
+        n_filters: PositiveInt = 32,
+        kernel_size: PositiveInt = 3,
+        pool_size: PositiveInt = 2,
+        hidden_sizes: tuple[PositiveInt, PositiveInt] = (256, 128),
+        drop_prob: Fraction = 0.5,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -114,21 +121,6 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if len(hidden_sizes) != 2:
-            raise ValueError(f"hidden_sizes must have two entries, got {hidden_sizes}.")
-        for name, size in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_filters", n_filters),
-            ("kernel_size", kernel_size),
-            ("pool_size", pool_size),
-            ("hidden_sizes", hidden_sizes[0]),
-            ("hidden_sizes", hidden_sizes[1]),
-        ):
-            if not isinstance(size, int) or isinstance(size, bool) or size < 1:
-                raise ValueError(f"{name} must use positive integers, got {size}.")
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
@@ -160,23 +152,13 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.final_layer = nn.Linear(hidden_sizes[1], self.n_outputs)
 
-    def forward(
-        self,
-        x: torch.Tensor,
-        return_features: bool = False,
-    ) -> torch.Tensor | dict[str, torch.Tensor | None]:
-        """Map (batch, channels, time) to (batch, outputs) logits.
-
-        With ``return_features=True``, return a dictionary with the last
-        hidden activation in ``features`` and ``cls_token=None``.
-        """
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Map (batch, channels, time) to (batch, outputs) logits."""
         # Pool three scales of responses (batch, filters, pooled time).
         x = self.blocks(x)
         # Preserve temporal positions (batch, filters * pooled time).
         x = x.flatten(1)
         # Combine positions (batch, hidden_sizes[1]).
         x = self.dense(x)
-        if return_features:
-            return {"features": x, "cls_token": None}
         # Class scores (batch, n_outputs).
         return self.final_layer(x)
