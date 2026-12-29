@@ -12,7 +12,7 @@ import warnings
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from functools import partial
-from itertools import chain, tee
+from itertools import tee
 from operator import itemgetter
 from typing import Any, NamedTuple
 
@@ -748,6 +748,13 @@ def _iter_trial_outputs(
             del prediction, target
 
 
+def _prepend_first(first, remaining):
+    """Prepend one row, releasing it before advancing the remaining source."""
+    yield first
+    del first
+    yield from remaining
+
+
 def _iter_chunk_targets(rows, limit):
     """Yield the target of each prediction chunk.
 
@@ -756,7 +763,7 @@ def _iter_chunk_targets(rows, limit):
     """
     first = next(rows)
     is_time = first[1].ndim >= 2
-    rows = chain((first,), rows)
+    rows = _prepend_first(first, rows)
     del first
     if is_time:
         chunks = _iter_trial_pred_chunks(((r[1], r[2], r[3]) for r in rows), limit)
