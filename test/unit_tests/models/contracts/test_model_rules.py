@@ -20,7 +20,8 @@ import braindecode.models
 from braindecode.models.util import _summary_table
 
 _INFRA_STEMS = frozenset(
-    {"__init__", "_deprecations", "_hub", "_onnx", "_summary", "base", "config", "util"}
+    {"__init__", "_adapt",
+    "_deprecations", "_hub", "_onnx", "_summary", "base", "config", "util"}
 )
 _SHORT_TUPLE = 8
 _MATH_ATOMS = frozenset({"pi", "e", "tau", "inf", "nan"})
