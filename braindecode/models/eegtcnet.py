@@ -7,9 +7,13 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, PositiveInt
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 from braindecode.modules import Chomp1d, MaxNormLinear
 
 
@@ -18,7 +22,7 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
-    .. figure:: https://braindecode.org/dev/_static/model/eegtcnet.jpg
+    .. figure:: ../_static/model/eegtcnet.jpg
         :align: center
         :alt: EEGTCNet Architecture
 
@@ -91,16 +95,16 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         # Model parameters
         activation: type[nn.Module] = nn.ELU,
-        depth_multiplier: int = 2,
-        filter_1: int = 8,
-        kern_length: int = 64,
-        drop_prob: float = 0.5,
-        depth: int = 2,
-        kernel_size: int = 4,
-        filters: int = 12,
-        max_norm_const: float = 0.25,
-        drop_prob_eeg: float | None = None,
-        drop_prob_tcn: float | None = None,
+        depth_multiplier: PositiveInt = 2,
+        filter_1: PositiveInt = 8,
+        kern_length: PositiveInt = 64,
+        drop_prob: Probability = 0.5,
+        depth: PositiveInt = 2,
+        kernel_size: PositiveInt = 4,
+        filters: PositiveInt = 12,
+        max_norm_const: NonNegativeFloat = 0.25,
+        drop_prob_eeg: Probability | None = None,
+        drop_prob_tcn: Probability | None = None,
         tcn_batch_norm: bool = True,
         act_after_temporal_bn: bool = False,
     ) -> None:

@@ -176,7 +176,7 @@ def _small_case(name):
     if name == "EEGNet":
         return _build_case(name, ["n_outputs", "n_times", "chs_info"], None)
     if name == "Labram":
-        params = dict(chs_info=util._get_labram_chs_info(), n_times=200, num_layers=1)
+        params = dict(chs_info=util._get_labram_chs_info(), n_times=200, n_layers=1)
         return _build_case(name, ["n_outputs"], params)
     if name == "GCNsNet":
         model = models.GCNsNet(n_chans=3, n_times=32, n_outputs=2)
@@ -329,7 +329,7 @@ class TestONNX:
         if name == "MEGXL":
             # Keep the registry window to fit all eight layers in memory.
             kwargs = _get_signal_params(signal, required)
-            kwargs.pop("num_layers")
+            kwargs.pop("n_layers")
             shape = len(kwargs["chs_info"]), kwargs["n_times"]
         assert _architecture_kwargs(name).keys().isdisjoint(kwargs)
         model = util.models_dict[name](**kwargs).eval()

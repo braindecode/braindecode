@@ -12,6 +12,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import PositiveFloat, PositiveInt
 
 from braindecode.functional import (
     check_ch_mask,
@@ -23,6 +24,7 @@ from braindecode.functional import (
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import PatchTokenizer
 
 # Standard rhythmic-activity bands (Hz) used by Brant's frequency encoding,
@@ -206,16 +208,16 @@ class Brant(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        patch_size: int = 250,
+        patch_size: PositiveInt = 250,
         on_non_divisible: str = "pad",
-        embed_dim: int = 256,
-        ffn_dim: int = 384,
-        temporal_n_layers: int = 4,
-        spatial_n_layers: int = 2,
-        n_heads: int = 8,
-        n_freq_bands: int = 8,
-        band_power_sfreq: float = 256.0,
-        drop_prob: float = 0.1,
+        embed_dim: PositiveInt = 256,
+        ffn_dim: PositiveInt = 384,
+        temporal_n_layers: PositiveInt = 4,
+        spatial_n_layers: PositiveInt = 2,
+        n_heads: PositiveInt = 8,
+        n_freq_bands: PositiveInt = 8,
+        band_power_sfreq: PositiveFloat = 256.0,
+        drop_prob: Probability = 0.1,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -297,12 +299,6 @@ class Brant(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # ships a bare linear layer, as for BrainBERT.
         self.final_layer = nn.Linear(self.embed_dim, self.n_outputs)
         self._n_times_step = self.patch_size
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the classification head for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        head = nn.Linear(self.final_layer.in_features, n_outputs)
-        self.final_layer = head.to(self.final_layer.weight)
 
     def load_state_dict(
         self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
