@@ -9,19 +9,26 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, Optional, Union
+from typing import Annotated, Dict, Optional, Union
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 
 from braindecode.functional import check_n_chans
-from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import geometry_from_chs_info, warn_if_sfreq_differs
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.util import (
+    Probability,
+    check_divisible,
+    geometry_from_chs_info,
+    warn_if_sfreq_differs,
+)
 from braindecode.modules import SEANetEncoder, SpatialTemporalBlock
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     r"""MEG-XL from Jayalath and Parker Jones (2026) [megxl]_.
 
@@ -129,7 +136,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     ----------
     latent_dim : int
         Transformer dimension.
-    num_layers : int
+    n_layers : int
         Number of criss-cross blocks.
     num_heads : int
         Attention heads (even: half temporal, half spatial).
@@ -169,6 +176,8 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     min_rms : float
         Floor of the per-channel RMS that the tokenizer divides by (1e-8), so that
         a flat channel is not divided by zero.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -191,24 +200,25 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        latent_dim: int = 512,
-        num_layers: int = 8,
-        num_heads: int = 8,
-        drop_prob: float = 0.1,
-        n_rope_positions: int = 625,
-        fourier_pos_dim: int = 250,
-        position_scale: float = 1.8,
-        orientation_scale: float = 1.0,
-        tokenizer_dim: int = 128,
-        n_filters: int = 32,
-        ratios: tuple[int, ...] = (3, 2, 2),
-        kernel_size: int = 3,
-        last_kernel_size: int = 3,
-        n_residual_layers: int = 2,
-        n_q: int = 6,
-        codebook_size: int = 256,
-        codebook_dim: int = 16,
-        min_rms: float = 1e-8,
+        latent_dim: PositiveInt = 512,
+        n_layers: NonNegativeInt = 8,
+        num_heads: Annotated[int, Field(gt=0, multiple_of=2)] = 8,
+        drop_prob: Probability = 0.1,
+        n_rope_positions: PositiveInt = 625,
+        fourier_pos_dim: PositiveInt = 250,
+        position_scale: NonNegativeFloat = 1.8,
+        orientation_scale: NonNegativeFloat = 1.0,
+        tokenizer_dim: PositiveInt = 128,
+        n_filters: PositiveInt = 32,
+        ratios: tuple[PositiveInt, ...] = (3, 2, 2),
+        kernel_size: PositiveInt = 3,
+        last_kernel_size: PositiveInt = 3,
+        n_residual_layers: NonNegativeInt = 2,
+        n_q: PositiveInt = 6,
+        codebook_size: PositiveInt = 256,
+        codebook_dim: PositiveInt = 16,
+        min_rms: NonNegativeFloat = 1e-8,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -221,20 +231,16 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         # The released checkpoint runs at 50 Hz (the authors' preprocessing).
         warn_if_sfreq_differs("MEGXL", self._sfreq, 50.0)
-        if num_heads % 2 or latent_dim % num_heads or (latent_dim // num_heads) % 2:
-            raise ValueError(
-                f"num_heads ({num_heads}) must be even and divide latent_dim "
-                f"({latent_dim}) into even head dimensions."
-            )
+        check_divisible(latent_dim=latent_dim, num_heads=num_heads, factor=2)
         self.latent_dim = latent_dim
         self.min_rms = min_rms  # read by tokenize
         # Derived from chs_info, so not saved: one checkpoint serves any montage.
         pos, sensor_type = geometry_from_chs_info(self.chs_info)
-        pos = torch.from_numpy(pos)
+        pos = torch.as_tensor(pos)
         self.register_buffer("sensor_xyz", pos[:, :3], persistent=False)
         self.register_buffer("sensor_abc", pos[:, 3:], persistent=False)
         # BrainOmni codes MAG as 1; MEG-XL types sensors GRAD (0) or MAG (1).
-        sensor_type = torch.from_numpy(sensor_type == 1).long()
+        sensor_type = torch.as_tensor(sensor_type == 1, dtype=torch.long)
         self.register_buffer("sensor_type", sensor_type, persistent=False)
 
         # BioCodec: causal SEANet, two dilated residual blocks per stage.
@@ -270,7 +276,7 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         self.blocks = nn.ModuleList(
             [
                 SpatialTemporalBlock(latent_dim, num_heads, drop_prob, n_rope_positions)
-                for _ in range(num_layers)
+                for _ in range(n_layers)
             ]
         )
         self.flatten_sensor_batch = Rearrange(

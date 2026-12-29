@@ -10,11 +10,15 @@ from __future__ import annotations
 import warnings
 
 import torch
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 from braindecode.models.util import has_valid_locations as _has_valid_locations
 from braindecode.models.util import positions_from_chs_info as _positions_from_chs_info
 from braindecode.modules import ChannelMerger, Perceiver, SimpleConv
@@ -191,32 +195,32 @@ class DANCE(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_queries: int = 100,
+        n_queries: PositiveInt = 100,
         use_channel_merger: bool = True,
-        n_virtual_channels: int = 270,
-        fourier_emb_dim: int = 2048,
-        merger_drop_prob: float = 0.2,
-        embed_dim: int = 128,
-        conv_hidden: int = 512,
-        conv_depth: int = 10,
-        conv_kernel_size: int = 9,
-        conv_dilation_growth: float = 2.5,
-        conv_initial_linear: int = 256,
-        conv_initial_depth: int = 1,
-        conv_drop_prob: float = 0.2,
-        num_latents: int = 256,
-        perceiver_depth: int = 6,
-        cross_attn_heads: int = 2,
-        latent_attn_heads: int = 2,
-        cross_dim_head: int = 64,
-        latent_dim_head: int = 64,
-        max_freq: float = 10.0,
-        num_freq_bands: int = 6,
-        decoder_dim: int = 256,
-        decoder_depth: int = 4,
-        decoder_heads: int = 4,
+        n_virtual_channels: PositiveInt = 270,
+        fourier_emb_dim: PositiveInt = 2048,
+        merger_drop_prob: Probability = 0.2,
+        embed_dim: PositiveInt = 128,
+        conv_hidden: PositiveInt = 512,
+        conv_depth: PositiveInt = 10,
+        conv_kernel_size: PositiveInt = 9,
+        conv_dilation_growth: PositiveFloat = 2.5,
+        conv_initial_linear: PositiveInt = 256,
+        conv_initial_depth: NonNegativeInt = 1,
+        conv_drop_prob: Probability | None = 0.2,
+        num_latents: PositiveInt = 256,
+        perceiver_depth: NonNegativeInt = 6,
+        cross_attn_heads: PositiveInt = 2,
+        latent_attn_heads: PositiveInt = 2,
+        cross_dim_head: PositiveInt = 64,
+        latent_dim_head: PositiveInt = 64,
+        max_freq: NonNegativeFloat = 10.0,
+        num_freq_bands: NonNegativeInt = 6,
+        decoder_dim: PositiveInt = 256,
+        decoder_depth: NonNegativeInt = 4,
+        decoder_heads: PositiveInt = 4,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

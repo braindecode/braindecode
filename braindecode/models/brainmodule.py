@@ -12,15 +12,23 @@ from __future__ import annotations
 import math
 import typing as tp
 import warnings
+from typing import Annotated, Literal
 
 import numpy as np
 import torch
 import torchaudio as ta
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 from torch.nn import functional as F
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import has_valid_locations, positions_from_chs_info
+from braindecode.models.util import (
+    Fraction,
+    OddInt,
+    Probability,
+    has_valid_locations,
+    positions_from_chs_info,
+)
 from braindecode.modules import ChannelMerger
 from braindecode.modules.layers import FourierEmb, SubjectLayers
 from braindecode.util import channel_type_of
@@ -312,39 +320,39 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         ########
         # Model related parameters
         # Architecture
-        hidden_dim: int = 320,
-        depth: int = 10,
-        kernel_size: int = 3,
-        growth: float = 1.0,
-        dilation_growth: float = 2,
-        dilation_period: int = 5,
+        hidden_dim: PositiveInt = 320,
+        depth: PositiveInt = 10,
+        kernel_size: OddInt = 3,  # odd for proper padding
+        growth: PositiveFloat = 1.0,
+        dilation_growth: Annotated[float, Field(ge=1)] = 2,
+        dilation_period: NonNegativeInt | None = 5,
         # Spatial channel merger (optional)
         use_merger: bool = False,
-        n_virtual_channels: int = 270,
-        merger_drop_prob: float = 0.2,
+        n_virtual_channels: NonNegativeInt | None = 270,
+        merger_drop_prob: Probability | None = 0.2,
         # Regularization
-        conv_drop_prob: float = 0.0,
-        dropout_input: float = 0.0,
+        conv_drop_prob: Probability = 0.0,
+        dropout_input: Probability = 0.0,
         batch_norm: bool = True,
         activation: type[nn.Module] = nn.GELU,
         # Subject-specific features (optional)
-        n_subjects: int = 200,
-        subject_dim: int = 0,
+        n_subjects: NonNegativeInt | None = 200,
+        subject_dim: NonNegativeInt = 0,
         subject_layers: bool = False,
-        subject_layers_dim: str = "input",
+        subject_layers_dim: Literal["input", "hidden"] | None = "input",
         subject_layers_id: bool = False,
-        embedding_scale: float = 1.0,
+        embedding_scale: NonNegativeFloat | None = 1.0,
         # STFT/Spectrogram (optional)
-        n_fft: int | None = None,
+        n_fft: PositiveInt | None = None,
         fft_complex: bool = True,
         # Channel dropout (optional)
-        channel_dropout_prob: float = 0.0,
+        channel_dropout_prob: Fraction = 0.0,  # 1 would divide by zero
         channel_dropout_type: str | None = None,
         # GLU gates (optional)
-        glu: int = 2,
-        glu_context: int = 1,
-        merger_spatial_dims: int = 2,
-        time_agg_out: str = "mean",
+        glu: NonNegativeInt = 2,
+        glu_context: NonNegativeInt = 1,
+        merger_spatial_dims: Literal[2, 3] = 2,
+        time_agg_out: Literal["mean", "linear"] = "mean",
     ) -> None:
         # Initialize EEGModuleMixin
         super().__init__(
@@ -355,6 +363,7 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             input_window_seconds=input_window_seconds,
             sfreq=sfreq,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Store parameters for later use
         self.subject_dim = subject_dim
@@ -367,10 +376,6 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         # before everything else. Read the raw ``self._chs_info`` (None when
         # unset); the ``chs_info`` property would raise instead of auto-disabling
         # for ``use_merger=True`` callers who passed only ``n_chans``.
-        if merger_spatial_dims not in (2, 3):
-            raise ValueError("merger_spatial_dims must be 2 or 3.")
-        if time_agg_out not in ("mean", "linear"):
-            raise ValueError("time_agg_out must be mean or linear.")
         if use_merger and not has_valid_locations(self._chs_info):
             warnings.warn(
                 "BrainModule: chs_info has no usable electrode locations "
@@ -381,14 +386,14 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self.use_merger = use_merger
         self.merger = None
         if use_merger:
-            if n_virtual_channels <= 0:
+            if not n_virtual_channels:
                 raise ValueError(
                     f"n_virtual_channels must be >= 1, got {n_virtual_channels}."
                 )
             # merger_drop_prob is a spatial-attention *radius* in normalized
             # [0, 1) position space (NOT a Bernoulli probability): >= 1 bans every
             # channel and zeros the merger output.
-            if not 0.0 <= merger_drop_prob < 1.0:
+            if merger_drop_prob is None or merger_drop_prob >= 1.0:
                 raise ValueError(
                     "merger_drop_prob is a spatial dropout radius in [0, 1), got "
                     f"{merger_drop_prob}; values >= 1 ban all channels and zero "
@@ -429,18 +434,20 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             )
 
         # Validate inputs
-        _validate_brainmodule_params(
-            subject_layers=subject_layers,
-            subject_dim=subject_dim,
-            depth=depth,
-            kernel_size=kernel_size,
-            growth=growth,
-            dilation_growth=dilation_growth,
-            channel_dropout_prob=channel_dropout_prob,
-            channel_dropout_type=channel_dropout_type,
-            glu=glu,
-            glu_context=glu_context,
-        )
+        for invalid, message in (
+            (
+                subject_layers and subject_dim == 0,
+                "subject_layers=True requires subject_dim > 0",
+            ),
+            (
+                channel_dropout_type is not None and channel_dropout_prob == 0.0,
+                "channel_dropout_type requires channel_dropout_prob > 0",
+            ),
+            (glu_context > 0 and glu == 0, "glu_context > 0 requires glu > 0"),
+            (glu_context >= kernel_size, "glu_context must be < kernel_size"),
+        ):
+            if invalid:
+                raise ValueError(message)
 
         # Initialize channel dropout (optional)
         self.channel_dropout = None
@@ -458,7 +465,7 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             # ch_info=None drops any sensor (type selection is rejected above).
             self.channel_dropout = _ChannelDropout(
                 dropout_prob=channel_dropout_prob,
-                ch_info=None if self.use_merger else chs_info,
+                ch_info=None if self.use_merger else self._chs_info,
                 channel_type=channel_dropout_type,
             )
 
@@ -690,11 +697,6 @@ class _ConvSequence(nn.Module):
     ) -> None:
         super().__init__()
 
-        if dilation_growth > 1:
-            assert kernel_size % 2 != 0, (
-                "Supports only odd kernel with dilation for now"
-            )
-
         if activation is None:
             activation = nn.GELU
 
@@ -873,14 +875,6 @@ class _ChannelDropout(nn.Module):
     ):
         super().__init__()
 
-        if not 0.0 <= dropout_prob <= 1.0:
-            raise ValueError(f"dropout_prob must be in [0.0, 1.0], got {dropout_prob}")
-        if dropout_prob == 1.0 and rescale:
-            # Dropping every channel would divide by zero when rescaling.
-            raise ValueError(
-                "dropout_prob=1.0 with rescale=True drops every channel; "
-                "use dropout_prob < 1.0 or rescale=False"
-            )
         if channel_type is not None and ch_info is None:
             raise ValueError("channel_type requires ch_info to be provided")
 
@@ -964,74 +958,3 @@ class _ChannelDropout(nn.Module):
             f"rescale={self.rescale}, "
             f"channel_type={self.channel_type})"
         )
-
-
-def _validate_brainmodule_params(
-    subject_layers: bool,
-    subject_dim: int,
-    depth: int,
-    kernel_size: int,
-    growth: float,
-    dilation_growth: float,
-    channel_dropout_prob: float,
-    channel_dropout_type: str | None,
-    glu: int,
-    glu_context: int,
-) -> None:
-    """Validate BrainModule parameters.
-
-    Parameters
-    ----------
-    subject_layers : bool
-        Whether to use subject-specific layer transformations.
-    subject_dim : int
-        Dimension of subject embeddings.
-    depth : int
-        Number of convolutional blocks.
-    kernel_size : int
-        Convolutional kernel size.
-    growth : float
-        Channel size multiplier per layer.
-    dilation_growth : float
-        Dilation multiplier per layer.
-    channel_dropout_prob : float
-        Channel dropout probability.
-    channel_dropout_type : str or None
-        Channel type to selectively drop.
-    glu : int
-        GLU gating interval.
-    glu_context : int
-        GLU context window size.
-
-    Raises
-    ------
-    ValueError
-        If any parameter combination is invalid.
-    """
-    validations = [
-        (
-            subject_layers and subject_dim == 0,
-            "subject_layers=True requires subject_dim > 0",
-        ),
-        (depth < 1, "depth must be >= 1"),
-        (kernel_size <= 0, "kernel_size must be > 0"),
-        (kernel_size % 2 == 0, "kernel_size must be odd for proper padding"),
-        (growth <= 0, "growth must be > 0"),
-        (dilation_growth < 1, "dilation_growth must be >= 1"),
-        (
-            not 0.0 <= channel_dropout_prob < 1.0,
-            "channel_dropout_prob must be in [0.0, 1.0)",
-        ),
-        (
-            channel_dropout_type is not None and channel_dropout_prob == 0.0,
-            "channel_dropout_type requires channel_dropout_prob > 0",
-        ),
-        (glu < 0, "glu must be >= 0"),
-        (glu_context < 0, "glu_context must be >= 0"),
-        (glu_context > 0 and glu == 0, "glu_context > 0 requires glu > 0"),
-        (glu_context >= kernel_size, "glu_context must be < kernel_size"),
-    ]
-
-    for condition, message in validations:
-        if condition:
-            raise ValueError(message)
