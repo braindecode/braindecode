@@ -134,26 +134,20 @@ def test_public_module_onnx(name):
 
 
 def _input_shape(model: nn.Module) -> tuple[int, int]:
-    """Return ``(n_chans, n_times)`` for a model, falling back to fixture defaults."""
-    vals = []
+    out = []
     for attr in ("n_chans", "n_times"):
         try:
-            vals.append(int(getattr(model, attr)))
+            out.append(int(getattr(model, attr)))
         except ValueError:
-            vals.append(int(default_signal_params[attr]))
-    return vals[0], vals[1]
+            out.append(int(default_signal_params[attr]))
+    return out[0], out[1]
 
 
 def get_epochs_y(signal_params=None, n_epochs=10):
-    """
-    Generate a random dataset with the given signal parameters.
-    """
     sp = get_sp(signal_params)
-    local_rng = np.random.default_rng(12)
-    X = local_rng.standard_normal((n_epochs, len(sp["chs_info"]), sp["n_times"]))
-    # Balanced class labels so stratified splits never see a 1-member class.
-    y = np.arange(n_epochs) % sp["n_outputs"]
-    local_rng.shuffle(y)
+    rng = np.random.default_rng(12)
+    X = rng.standard_normal((n_epochs, len(sp["chs_info"]), sp["n_times"]))
+    y = rng.permutation(np.arange(n_epochs) % sp["n_outputs"])
     info = mne.create_info(
         ch_names=[c["ch_name"] for c in sp["chs_info"]],
         sfreq=sp["sfreq"],
@@ -230,28 +224,13 @@ def test_model_integration(model_name, required_params, signal_params):
         # We add a "[:2]" because some models return a 3D tensor.
 
 
-_ESTIMATOR_OUTPUTS = {
-    EEGClassifier: {"(batch, outputs)", "(batch, outputs, time)"},
-    EEGRegressor: {
-        "(batch, outputs)",
-        "(batch, outputs, time)",
-        "(batch, time, outputs)",
-    },
-}
-
-
-@pytest.mark.parametrize(
-    "estimator_cls", [EEGClassifier, EEGRegressor], ids=["classifier", "regressor"]
-)
-@pytest.mark.parametrize(
-    "model_name, required_params, signal_params", models_mandatory_parameters
-)
-def test_model_integration_full(
-    estimator_cls, model_name, required_params, signal_params
-):
-    """Exercise ``EEGClassifier`` and ``EEGRegressor`` fit/predict paths on MNE Epochs."""
+@pytest.mark.parametrize("estimator_cls", [EEGClassifier, EEGRegressor], ids=["classifier", "regressor"])
+@pytest.mark.parametrize("model_name, required_params, signal_params", models_mandatory_parameters)
+def test_model_integration_full(estimator_cls, model_name, required_params, signal_params):
+    is_clf = estimator_cls is EEGClassifier
     kind = _summary_row(model_name)["Output"]
-    if kind not in _ESTIMATOR_OUTPUTS[estimator_cls]:
+    allowed = {"(batch, outputs)", "(batch, outputs, time)"} | (set() if is_clf else {"(batch, time, outputs)"})
+    if kind not in allowed:
         pytest.skip(f"Skipping {model_name} (Output={kind!r}) for {estimator_cls.__name__}")
 
     sp = get_sp(signal_params)
@@ -261,9 +240,7 @@ def test_model_integration_full(
 
     raw_sp = signal_params() if callable(signal_params) else (signal_params or {})
     extra = {f"module__{k}": v for k, v in raw_sp.items() if k not in default_signal_params}
-    is_clf = estimator_cls is EEGClassifier
     epo, y_cls = get_epochs_y(signal_params, n_epochs=10 if is_clf else 6)
-
     if is_clf:
         n_cls = out_shape[1]
         if n_cls < 2:
@@ -271,7 +248,6 @@ def test_model_integration_full(
         y = (y_cls[:, None] + np.arange(out_shape[2])) % n_cls if len(out_shape) == 3 else y_cls % n_cls
         est_kw = dict(
             classes=list(range(n_cls)),
-            # sklearn's 1D accuracy callback rejects 2D multiclass targets.
             callbacks="disable" if y.ndim > 1 else None,
             train_split=ValidSplit(0.2, stratified=y.ndim == 1, random_state=2409),
         )
@@ -282,28 +258,17 @@ def test_model_integration_full(
         est_kw = dict(train_split=ValidSplit(0.34, random_state=2409))
 
     est = estimator_cls(
-        module=model_name,
-        **extra,
-        optimizer=torch.optim.Adam,
-        optimizer__lr=0.0625 * 0.01,
-        batch_size=2,
-        max_epochs=1,
-        verbose=0,
-        **est_kw,
-    )
-    est.fit(X=epo, y=y)
-
+        module=model_name, **extra, optimizer=torch.optim.Adam, optimizer__lr=0.0625 * 0.01,
+        batch_size=2, max_epochs=1, verbose=0, **est_kw,
+    ).fit(X=epo, y=y)
     preds = est.predict(epo[:2])
     if is_clf:
         proba = est.predict_proba(epo[:2])
-        assert proba.shape == (2, len(est.classes_), *y.shape[1:])
-        assert np.isfinite(proba).all() and (proba >= 0).all()
+        assert proba.shape == (2, len(est.classes_), *y.shape[1:]) and np.isfinite(proba).all() and (proba >= 0).all()
         np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
         assert preds.shape == (2, *y.shape[1:]) and np.isin(preds, est.classes_).all()
         final = [m for n, m in list(est.module_.named_children())[-2:] if n == "final_layer"]
-        assert final and not any(
-            isinstance(s, (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)) for s in final[0].modules()
-        )
+        assert final and not any(isinstance(s, (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)) for s in final[0].modules())
     else:
         assert preds.shape == (2, *out_shape[1:]) and np.isfinite(preds).all()
 
@@ -693,42 +658,19 @@ def test_completeness_summary_table(model_class):
 
 
 def test_if_models_with_embedding_parameter(model):
-    # Verify that changing the embedding width still builds and runs forward.
     model_name = model.__class__.__name__
     params = inspect.signature(model.__init__).parameters
-
-    parameters_related_with_emb = [
-        "emb_size",
-        "embedding_dim",
-        "emb",
-        "embed_dim",
-        "emb_dim",
-    ]
-
-    emb_param = next(
-        (param for param in params if param in parameters_related_with_emb), None
-    )
+    emb_param = next((p for p in params if p in ("emb_size", "embedding_dim", "emb", "embed_dim", "emb_dim")), None)
     if emb_param is None:
         pytest.skip(f"{model_name} does not have an embedding parameter.")
 
-    new_value = 128
-    mandatory_parameters, sig_params = _MODEL_CASES[model_name]
-    signal_params = get_sp(sig_params, mandatory_parameters)
-    signal_params[emb_param] = new_value
-
-    rebuilt = all_models_dict[model_name](**signal_params).eval()
+    req, sig_params = _MODEL_CASES[model_name]
+    rebuilt = all_models_dict[model_name](**{**get_sp(sig_params, req), emb_param: 128}).eval()
     assert repr(rebuilt)
-
-    full_signal = get_sp(sig_params)
-    x = torch.randn(2, len(full_signal["chs_info"]), full_signal["n_times"])
+    sp = get_sp(sig_params)
     with torch.no_grad():
-        out = rebuilt(x)
-    leaves = list(_tensor_leaves(out))
-    assert leaves and all(
-        torch.isfinite(leaf).all()
-        for leaf in leaves
-        if leaf.is_floating_point() or leaf.is_complex()
-    )
+        leaves = list(_tensor_leaves(rebuilt(torch.randn(2, len(sp["chs_info"]), sp["n_times"]))))
+    assert leaves and all(torch.isfinite(t).all() for t in leaves if t.is_floating_point() or t.is_complex())
 
 
 @pytest.mark.parametrize(

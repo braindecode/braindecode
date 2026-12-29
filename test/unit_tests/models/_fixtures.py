@@ -324,8 +324,6 @@ def _summary_row(model_name: str) -> dict[str, str]:
     return _summary_rows()[model_name]
 
 
-# Derived from summary.csv so new dense, sequence, or tokenizer models do not
-# need a second hardcoded list here.
 non_classification_models = [
     name
     for name, _, _ in models_mandatory_parameters
