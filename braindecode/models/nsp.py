@@ -113,8 +113,9 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
       identity and position of its name, so any order or subset of these
       electrodes works. With ``n_chans`` alone, the channels are taken to be the
       first ``n_chans`` of this list. For any other montage, pass ``chs_info``
-      and a ``channel_strategy``, which maps it onto the 19 electrodes; the
-      authors zero-fill missing electrodes, as ``"zero"`` does.
+      and a ``channel_strategy``, which maps it onto the 19 electrodes.
+      ``"zero"`` fills missing electrodes with zeros. The authors do the same,
+      but first use some neighbors in their place (such as FC3 for F3).
     - **Preprocessing.** The authors pretrain on 6 s windows at 200 Hz, with a
       0.5-40 Hz band-pass, a 50 or 60 Hz notch filter, common average reference,
       clipping at 500 microvolts and a z-score per recording.

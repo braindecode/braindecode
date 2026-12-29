@@ -66,7 +66,7 @@ def test_nsp_reads_electrodes_by_name():
     torch.testing.assert_close(subset(x[:, [2, 0, 1]]), first(x[:, :3]))
 
 
-def test_nsp_zero_strategy_fills_missing_electrodes_as_the_reference():
+def test_nsp_zero_strategy_fills_missing_electrodes():
     model = _small_nsp()
     mapped = _small_nsp(
         n_chans=None, chs_info=_chs(["C4", "FC5", "C3"]), channel_strategy="zero"
