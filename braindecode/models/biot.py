@@ -190,7 +190,7 @@ class BIOT(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, chs_info, n_times, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.embed_dim = embed_dim
         self.hop_length = hop_length
         self.num_heads = num_heads

@@ -590,6 +590,7 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
             embed_drop_prob=embed_drop_prob,
             activation=activation,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Layers
         # Preprocessing Module: learned in place of the band-pass filter and

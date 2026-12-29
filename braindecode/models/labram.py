@@ -247,7 +247,7 @@ class Labram(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
-        del n_outputs, n_chans, n_times, input_window_seconds, sfreq
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # Non-canonical chs_info is accepted with a warning so callers can
         # resolve channels per batch via forward(ch_names=...).

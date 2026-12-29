@@ -261,73 +261,6 @@ def _stack_scales(x: Tensor, dropout: bool) -> bool:
     return x.device.type != "cpu" and not dropout
 
 
-class _MultiScaleTemporalConv(nn.Module):
-    """Released four-branch patch embedding; ``kernels`` = (first, second) rows.
-
-    ``forward`` stacks the patches ``(batch, n_chans, n_patches, patch_size)`` as
-    ``(batch, 1, n_chans * n_patches, patch_size)``. Each branch applies two stages,
-    a 2D convolution, a GroupNorm with 4 groups, the activation and an average
-    pooling over time (by 2, then by 4), giving
-    ``(batch, out_chans, n_chans * n_patches, patch_size // 8)``. ``forward``
-    returns one ``(batch, n_chans * n_patches, patch_size // 8 * out_chans)``
-    tensor per branch.
-    """
-
-    def __init__(self, out_chans: int, activation: type[nn.Module], kernels):
-        super().__init__()
-        for i, kernel in enumerate(kernels[0], start=1):
-            setattr(
-                self,
-                f"conv1_{i}",
-                nn.Conv2d(1, out_chans, (1, kernel), padding=(0, kernel // 2)),
-            )
-            setattr(self, f"norm1_{i}", nn.GroupNorm(4, out_chans))
-            setattr(self, f"pool1_{i}", nn.AvgPool2d((1, 2)))
-        for i, kernel in enumerate(kernels[1], start=1):
-            setattr(
-                self,
-                f"conv2_{i}",
-                nn.Conv2d(out_chans, out_chans, (1, kernel), padding=(0, kernel // 2)),
-            )
-            setattr(self, f"norm2_{i}", nn.GroupNorm(4, out_chans))
-            setattr(self, f"pool2_{i}", nn.AvgPool2d((1, 4)))
-        self.gelu1 = activation()
-        self.gelu2 = activation()
-
-    def forward(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        # x: batch x channels x patches x patch_size, in channel-major order.
-        batch, channels, patches, patch_size = x.shape
-        x = x.reshape(batch, channels * patches, patch_size).unsqueeze(1)
-        # Unrolled (no getattr with a computed name) so TorchScript compiles it.
-        return (
-            self._tokens(self._branch1(x), batch, channels * patches),
-            self._tokens(self._branch2(x), batch, channels * patches),
-            self._tokens(self._branch3(x), batch, channels * patches),
-            self._tokens(self._branch4(x), batch, channels * patches),
-        )
-
-    @staticmethod
-    def _tokens(branch: Tensor, batch: int, n_tokens: int) -> Tensor:
-        # Match the reference reshape B,C,channel*patch,time -> B,token,time*C.
-        return branch.permute(0, 2, 3, 1).reshape(batch, n_tokens, -1)
-
-    def _branch1(self, x: Tensor) -> Tensor:
-        x = self.pool1_1(self.gelu1(self.norm1_1(self.conv1_1(x))))
-        return self.pool2_1(self.gelu2(self.norm2_1(self.conv2_1(x))))
-
-    def _branch2(self, x: Tensor) -> Tensor:
-        x = self.pool1_2(self.gelu1(self.norm1_2(self.conv1_2(x))))
-        return self.pool2_2(self.gelu2(self.norm2_2(self.conv2_2(x))))
-
-    def _branch3(self, x: Tensor) -> Tensor:
-        x = self.pool1_3(self.gelu1(self.norm1_3(self.conv1_3(x))))
-        return self.pool2_3(self.gelu2(self.norm2_3(self.conv2_3(x))))
-
-    def _branch4(self, x: Tensor) -> Tensor:
-        x = self.pool1_4(self.gelu1(self.norm1_4(self.conv1_4(x))))
-        return self.pool2_4(self.gelu2(self.norm2_4(self.conv2_4(x))))
-
-
 def _block(
     dim: int,
     num_heads: int,
@@ -705,3 +638,70 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             device=self.final_layer.weight.device,
             dtype=self.final_layer.weight.dtype,
         )
+
+
+class _MultiScaleTemporalConv(nn.Module):
+    """Released four-branch patch embedding; ``kernels`` = (first, second) rows.
+
+    ``forward`` stacks the patches ``(batch, n_chans, n_patches, patch_size)`` as
+    ``(batch, 1, n_chans * n_patches, patch_size)``. Each branch applies two stages,
+    a 2D convolution, a GroupNorm with 4 groups, the activation and an average
+    pooling over time (by 2, then by 4), giving
+    ``(batch, out_chans, n_chans * n_patches, patch_size // 8)``. ``forward``
+    returns one ``(batch, n_chans * n_patches, patch_size // 8 * out_chans)``
+    tensor per branch.
+    """
+
+    def __init__(self, out_chans: int, activation: type[nn.Module], kernels):
+        super().__init__()
+        for i, kernel in enumerate(kernels[0], start=1):
+            setattr(
+                self,
+                f"conv1_{i}",
+                nn.Conv2d(1, out_chans, (1, kernel), padding=(0, kernel // 2)),
+            )
+            setattr(self, f"norm1_{i}", nn.GroupNorm(4, out_chans))
+            setattr(self, f"pool1_{i}", nn.AvgPool2d((1, 2)))
+        for i, kernel in enumerate(kernels[1], start=1):
+            setattr(
+                self,
+                f"conv2_{i}",
+                nn.Conv2d(out_chans, out_chans, (1, kernel), padding=(0, kernel // 2)),
+            )
+            setattr(self, f"norm2_{i}", nn.GroupNorm(4, out_chans))
+            setattr(self, f"pool2_{i}", nn.AvgPool2d((1, 4)))
+        self.gelu1 = activation()
+        self.gelu2 = activation()
+
+    def forward(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+        # x: batch x channels x patches x patch_size, in channel-major order.
+        batch, channels, patches, patch_size = x.shape
+        x = x.reshape(batch, channels * patches, patch_size).unsqueeze(1)
+        # Unrolled (no getattr with a computed name) so TorchScript compiles it.
+        return (
+            self._tokens(self._branch1(x), batch, channels * patches),
+            self._tokens(self._branch2(x), batch, channels * patches),
+            self._tokens(self._branch3(x), batch, channels * patches),
+            self._tokens(self._branch4(x), batch, channels * patches),
+        )
+
+    @staticmethod
+    def _tokens(branch: Tensor, batch: int, n_tokens: int) -> Tensor:
+        # Match the reference reshape B,C,channel*patch,time -> B,token,time*C.
+        return branch.permute(0, 2, 3, 1).reshape(batch, n_tokens, -1)
+
+    def _branch1(self, x: Tensor) -> Tensor:
+        x = self.pool1_1(self.gelu1(self.norm1_1(self.conv1_1(x))))
+        return self.pool2_1(self.gelu2(self.norm2_1(self.conv2_1(x))))
+
+    def _branch2(self, x: Tensor) -> Tensor:
+        x = self.pool1_2(self.gelu1(self.norm1_2(self.conv1_2(x))))
+        return self.pool2_2(self.gelu2(self.norm2_2(self.conv2_2(x))))
+
+    def _branch3(self, x: Tensor) -> Tensor:
+        x = self.pool1_3(self.gelu1(self.norm1_3(self.conv1_3(x))))
+        return self.pool2_3(self.gelu2(self.norm2_3(self.conv2_3(x))))
+
+    def _branch4(self, x: Tensor) -> Tensor:
+        x = self.pool1_4(self.gelu1(self.norm1_4(self.conv1_4(x))))
+        return self.pool2_4(self.gelu2(self.norm2_4(self.conv2_4(x))))
