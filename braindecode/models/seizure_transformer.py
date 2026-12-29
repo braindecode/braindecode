@@ -11,12 +11,20 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import PositiveInt
 
 from braindecode.functional import sinusoidal_positional_encoding
-from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.util import (
+    Probability,
+    Sizes,
+    _disable_batch_norm_training_if_batch_size_one,
+    check_divisible,
+    check_same_length,
+)
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
     r"""SeizureTransformer from Wu et al. (2025) [Wu2025]_.
 
@@ -147,7 +155,7 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Kernel sizes of the residual blocks, one block per entry.
     final_kernel_size : int, default=11
         Kernel size of the output convolution.
-    num_layers : int, default=8
+    n_layers : int, default=8
         Number of Transformer encoder layers.
     num_heads : int, default=4
         Number of attention heads. Must divide ``n_filters[-1]``.
@@ -160,6 +168,8 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Non-linearity after the encoder and decoder convolutions.
     activation_res : type[nn.Module], default=nn.ReLU
         Non-linearity inside the residual blocks.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -194,17 +204,18 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        n_filters: tuple[int, ...] = (32, 64, 128, 256, 512),
-        encoder_kernel_sizes: tuple[int, ...] = (11, 9, 7, 7, 5),
-        decoder_kernel_sizes: tuple[int, ...] = (3, 5, 5, 7, 7),
-        res_kernel_sizes: tuple[int, ...] = (3, 3, 3, 3, 2, 3, 2),
-        final_kernel_size: int = 11,
-        num_layers: int = 8,
-        num_heads: int = 4,
-        dim_feedforward: int = 2048,
-        drop_prob: float = 0.1,
+        n_filters: Sizes = (32, 64, 128, 256, 512),
+        encoder_kernel_sizes: Sizes = (11, 9, 7, 7, 5),
+        decoder_kernel_sizes: Sizes = (3, 5, 5, 7, 7),
+        res_kernel_sizes: tuple[PositiveInt, ...] = (3, 3, 3, 3, 2, 3, 2),
+        final_kernel_size: PositiveInt = 11,
+        n_layers: PositiveInt = 8,
+        num_heads: PositiveInt = 4,
+        dim_feedforward: PositiveInt = 2048,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.ELU,
         activation_res: type[nn.Module] = nn.ReLU,
+        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -216,18 +227,13 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if not len(n_filters) == len(encoder_kernel_sizes) == len(decoder_kernel_sizes):
-            raise ValueError(
-                "n_filters, encoder_kernel_sizes and decoder_kernel_sizes must "
-                f"have the same length, got {len(n_filters)}, "
-                f"{len(encoder_kernel_sizes)} and {len(decoder_kernel_sizes)}."
-            )
+        check_same_length(
+            n_filters=n_filters,
+            encoder_kernel_sizes=encoder_kernel_sizes,
+            decoder_kernel_sizes=decoder_kernel_sizes,
+        )
         embed_dim = n_filters[-1]
-        if embed_dim % num_heads != 0:
-            raise ValueError(
-                f"num_heads ({num_heads}) must divide the Transformer width "
-                f"n_filters[-1] ({embed_dim})."
-            )
+        check_divisible(**{"n_filters[-1]": embed_dim, "num_heads": num_heads})
 
         # Longest input the precomputed positional table covers; longer inputs
         # compute sinusoidal positions on the fly.
@@ -265,7 +271,7 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
                 dropout=drop_prob,
                 batch_first=True,
             ),
-            num_layers=num_layers,
+            num_layers=n_layers,
             enable_nested_tensor=False,
         )
         self.to_features = Rearrange("batch time features -> batch features time")
@@ -286,7 +292,6 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the output convolution for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
         old_head = self.final_layer
         head = nn.Conv1d(
             old_head.in_channels, n_outputs, old_head.kernel_size[0], padding="same"

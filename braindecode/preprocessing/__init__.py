@@ -130,6 +130,7 @@ from .eegprep_preprocess import (
     RemoveFlatChannels,
     Resampling,
 )
+from .iclabel import ICLabel
 from .mne_preprocess import (
     AddChannels,
     AddEvents,
@@ -232,6 +233,7 @@ __all__ = [
     "FindBadChannelsLof",
     "FixMagCoilTypes",
     "FixStimArtifact",
+    "ICLabel",
     "InterpolateBads",
     "InterpolateBridgedElectrodes",
     "InterpolateTo",

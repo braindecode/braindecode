@@ -9,6 +9,7 @@
 # License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
 
 from collections.abc import Sequence
+from typing import Literal
 
 import torch
 from torch import nn
@@ -17,9 +18,6 @@ import braindecode.functional as F
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
 from braindecode.modules import GeneralizedGaussianFilter
-
-# The feature each ``method`` computes (see _EEGMinerFeatures below the class)
-_eeg_miner_methods = ["mag", "corr", "plv"]
 
 
 class EEGMiner(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
@@ -110,7 +108,7 @@ class EEGMiner(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     def __init__(
         self,  # Signal related parameters
-        method: str = "plv",
+        method: Literal["mag", "corr", "plv"] = "plv",
         n_chans: int | None = None,
         n_outputs: int | None = None,
         n_times: int | None = None,
@@ -142,12 +140,6 @@ class EEGMiner(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self.group_delay = group_delay
         self.clamp_f_mean = clamp_f_mean
         self.method = method.lower()
-
-        if self.method not in _eeg_miner_methods:
-            raise ValueError(
-                f"The method {self.method} is not one of the valid options"
-                f" {_eeg_miner_methods}"
-            )
 
         if self.method == "mag" or self.method == "corr":
             inverse_fourier = True

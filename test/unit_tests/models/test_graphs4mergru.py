@@ -113,9 +113,9 @@ def test_graphs4mergru_edge_updates_and_losses():
 )
 def test_graphs4mergru_invalid(name, value):
     error = (
-        f"{name} must be a positive integer"
-        if value == 0 and isinstance(value, int)
-        else name
+        name
+        if (name, value) in {("n_times", 25), ("n_neighbors", 5), ("activation", None)}
+        else rf"GraphS4merGRU: invalid {name}="
     )
     with pytest.raises(ValueError, match=error):
         _model(**{name: value})

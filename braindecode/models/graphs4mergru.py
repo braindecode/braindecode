@@ -1,15 +1,24 @@
+# Authors: Braindecode developers
 # Adapted from https://github.com/tsy935/graphs4mer (b34dbd97), GRU branch.
 # Copyright (c) 2022 Siyi Tang.
 # License: MIT (see NOTICE.txt)
 
+from __future__ import annotations
+
 import math
-from numbers import Integral, Real
-from typing import Dict, Union
+from typing import Annotated, Dict, Union
 
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import (
+    Fraction,
+    Probability,
+    check_bounds,
+    check_divisible,
+)
 
 
 class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
@@ -24,6 +33,11 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
     It replaces the S4 encoder used for the published seizure benchmark
     with a shared, unidirectional GRU. The benchmark scores for S4 do
     not apply to this variant.
+
+    .. figure:: ../_static/model/graphs4mergru_arch.png
+       :align: center
+       :alt: GraphS4merGRU Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -115,22 +129,22 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_graphs: int = 6,
-        hidden_size: int = 128,
-        n_layers: int = 4,
-        n_neighbors: int = 2,
-        residual_weight: float = 0.6,
-        threshold: float = 0.1,
+        n_graphs: PositiveInt = 6,
+        hidden_size: PositiveInt = 128,
+        n_layers: PositiveInt = 4,
+        n_neighbors: PositiveInt = 2,
+        residual_weight: Probability = 0.6,
+        threshold: Fraction = 0.1,
         activation: type[nn.Module] = nn.LeakyReLU,
-        drop_prob: float = 0.1,
-        norm_eps: float = 1e-6,
+        drop_prob: Probability = 0.1,
+        norm_eps: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1e-6,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -141,35 +155,8 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-            ("n_graphs", n_graphs),
-            ("hidden_size", hidden_size),
-            ("n_layers", n_layers),
-            ("n_neighbors", n_neighbors),
-        ):
-            if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value!r}")
-        if self.n_times % n_graphs:
-            raise ValueError(f"n_times={self.n_times} must be divisible by {n_graphs=}")
-        if n_neighbors > self.n_chans:
-            raise ValueError(f"{n_neighbors=} exceeds n_chans={self.n_chans}")
-        for name, value in (
-            ("drop_prob", drop_prob),
-            ("residual_weight", residual_weight),
-        ):
-            if not isinstance(value, Real) or not 0 <= value <= 1:
-                raise ValueError(f"{name} must be in [0, 1], got {value!r}")
-        if not isinstance(threshold, Real) or not 0 <= threshold < 1:
-            raise ValueError(f"{threshold=} must be in [0, 1)")
-        if (
-            not isinstance(norm_eps, Real)
-            or not math.isfinite(norm_eps)
-            or norm_eps <= 0
-        ):
-            raise ValueError(f"{norm_eps=} must be finite and positive")
+        check_divisible(n_times=self.n_times, n_graphs=n_graphs)
+        check_bounds(n_neighbors=n_neighbors, n_chans=self.n_chans)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"{activation=} must be an nn.Module class")
 
