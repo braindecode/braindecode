@@ -24,7 +24,7 @@ from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import models_mandatory_parameters
 from braindecode.preprocessing import create_fixed_length_windows
 from test.unit_tests.models._fixtures import non_classification_models
-from test.unit_tests.models.test_model_contract import (
+from test.unit_tests.models.contracts.test_model_contract import (
     _ch_mask_case,
     _forward_or_refuse,
 )

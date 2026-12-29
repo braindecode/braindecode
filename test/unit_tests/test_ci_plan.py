@@ -133,14 +133,14 @@ __all__ = ["trial_preds_from_window_preds"]
 
     for rel, body in [
         (
-            "test/unit_tests/models/test_integration.py",
+            "test/unit_tests/models/contracts/test_integration.py",
             "from braindecode.models import EEGNet\n"
             "def test_act(model_class):\n"
             "    if model_class in [EEGNet]:\n"
             "        return\n",
         ),
-        ("test/unit_tests/models/test_input_contract.py", "def test_ic():\n    pass\n"),
-        ("test/unit_tests/models/test_model_contract.py", "def test_c():\n    pass\n"),
+        ("test/unit_tests/models/contracts/test_input_contract.py", "def test_ic():\n    pass\n"),
+        ("test/unit_tests/models/contracts/test_model_contract.py", "def test_c():\n    pass\n"),
         (
             "test/unit_tests/models/test_pretrained_compat.py",
             "def test_p():\n    pass\n",
@@ -217,7 +217,7 @@ def test_full_suite_4_shard_partition_completeness_on_real_checkout(
     slow_lists = [f for s in ("0", "1", "2", "3") for f in slow_by_shard[s]]
     assert len(slow_lists) == len(set(slow_lists)), "Duplicate slow test file!"
     assert set(slow_lists) == {
-        "test/unit_tests/models/test_onnx.py",
+        "test/unit_tests/models/contracts/test_onnx.py",
         "test/unit_tests/test_compile_estimator.py",
         "test/integration_tests/test_distributed_windows.py",
     }
@@ -243,7 +243,7 @@ def test_full_suite_4_shard_partition_completeness_on_real_checkout(
 
     # 5. The compile and ONNX files mix regular and slow cases. Distributed
     # windows runs only in -m slow.
-    assert "test/unit_tests/models/test_onnx.py" in set(default_lists)
+    assert "test/unit_tests/models/contracts/test_onnx.py" in set(default_lists)
     assert "test/unit_tests/test_compile_estimator.py" in set(default_lists)
     assert "test/integration_tests/test_distributed_windows.py" not in set(
         default_lists
@@ -282,7 +282,7 @@ def test_barrel_symbol_resolution_isolates_unrelated_models_and_modules(
     files2 = set().union(*plan2["shard_files"].values())
     assert plan2["select_models"] == "EEGNet"
     assert "test/unit_tests/models/test_eegnet_only.py" in files2
-    assert "test/unit_tests/models/test_input_contract.py" in files2
+    assert "test/unit_tests/models/contracts/test_input_contract.py" in files2
     assert "test/unit_tests/models/test_samba.py" not in files2
 
     # 3. Add a new symbol to braindecode/training/__init__.py + scoring.py
@@ -334,7 +334,7 @@ models_mandatory_parameters = [
     plan_mmp = ci_plan.compute_plan(mini_repo, mini_repo, base, head_mmp)
     assert plan_mmp["full_suite"] is False
     assert plan_mmp["select_models"] == "SAMBA"
-    assert "test/unit_tests/models/test_input_contract.py" in set().union(
+    assert "test/unit_tests/models/contracts/test_input_contract.py" in set().union(
         *plan_mmp["shard_files"].values()
     )
 
@@ -402,8 +402,8 @@ def test_summary_csv_and_jinja_data_assets(
     assert plan_csv["full_suite"] is False
     assert plan_csv["select_models"] == "SAMBA"
     csv_files = set().union(*plan_csv["shard_files"].values())
-    assert "test/unit_tests/models/test_integration.py" in csv_files
-    assert "test/unit_tests/models/test_input_contract.py" in csv_files
+    assert "test/unit_tests/models/contracts/test_integration.py" in csv_files
+    assert "test/unit_tests/models/contracts/test_input_contract.py" in csv_files
 
     # 2. Header/schema change in summary.csv disables model filter
     _write(
@@ -415,7 +415,7 @@ def test_summary_csv_and_jinja_data_assets(
     head_schema = _git(mini_repo, "rev-parse", "HEAD")
     plan_schema = ci_plan.compute_plan(mini_repo, mini_repo, head_csv, head_schema)
     assert plan_schema["select_models"] == ""
-    assert "test/unit_tests/models/test_input_contract.py" in set().union(
+    assert "test/unit_tests/models/contracts/test_input_contract.py" in set().union(
         *plan_schema["shard_files"].values()
     )
 
@@ -446,7 +446,7 @@ def test_deleted_and_renamed_files_and_inline_skip_lists(
     _write(mini_repo, "braindecode/models/samba.py", "class SAMBA:\n    v = 2\n")
     _write(
         mini_repo,
-        "test/unit_tests/models/test_integration.py",
+        "test/unit_tests/models/contracts/test_integration.py",
         "from braindecode.models import EEGNet, SAMBA\n"
         "def test_act(model_class):\n"
         "    if model_class in [EEGNet, SAMBA]:\n"
@@ -460,7 +460,7 @@ def test_deleted_and_renamed_files_and_inline_skip_lists(
     # 2. Real assertion change in test_integration.py disables --select-models
     _write(
         mini_repo,
-        "test/unit_tests/models/test_integration.py",
+        "test/unit_tests/models/contracts/test_integration.py",
         "from braindecode.models import EEGNet, SAMBA\n"
         "def test_act(model_class):\n"
         "    assert model_class is not None\n",
@@ -493,8 +493,8 @@ def test_deleted_and_renamed_files_and_inline_skip_lists(
     plan_del_model = ci_plan.compute_plan(mini_repo, mini_repo, head_mv, head_del_model)
     del_files = set().union(*plan_del_model["shard_files"].values())
     assert plan_del_model["select_models"] == ""
-    assert "test/unit_tests/models/test_integration.py" in del_files
-    assert "test/unit_tests/models/test_input_contract.py" in del_files
+    assert "test/unit_tests/models/contracts/test_integration.py" in del_files
+    assert "test/unit_tests/models/contracts/test_input_contract.py" in del_files
     assert "test/unit_tests/test_lazy_imports.py" in del_files
 
 

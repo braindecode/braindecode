@@ -59,7 +59,7 @@ from test.unit_tests.models._fixtures import (
     non_classification_models,
 )
 from test.unit_tests.models._fixtures import _get_signal_params as get_sp
-from test.unit_tests.models.test_model_contract import _record
+from test.unit_tests.models.contracts.test_model_contract import _record
 
 rng = np.random.default_rng(12)
 
@@ -403,7 +403,7 @@ def test_model_has_drop_prob_parameter(model_class):
 def test_model_has_figure_in_docstring(model_class):
     imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
     assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
-    gen = Path(__file__).resolve().parents[3] / "docs" / "generated"
+    gen = Path(__file__).resolve().parents[4] / "docs" / "generated"
     for t in imgs:
         assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), f"Missing image {t!r}"
 
