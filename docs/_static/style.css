@@ -1465,6 +1465,10 @@ html[data-theme="dark"] .sd-badge.sd-bg-light {
   fill: var(--pst-color-text-base);
 }
 
+.bd-flow-shape--compact {
+  font-size: 11.5px;
+}
+
 .bd-flow-meta {
   font-family: var(--pst-font-family-base);
   font-size: 11.5px;

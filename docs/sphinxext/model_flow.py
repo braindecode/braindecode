@@ -182,22 +182,27 @@ def build_model_flow_svg(
     categories = [
         c.strip() for c in (row.get("Categorization") or "").split(",") if c.strip()
     ]
-    model_type = _truncate(row.get("Type") or "Prediction", 26)
+    model_type = _truncate(
+        ", ".join(
+            p.strip() for p in (row.get("Type") or "Prediction").split(",") if p.strip()
+        ),
+        28,
+    )
     application = _truncate(row.get("Application") or "General", 28)
 
     center_items = [s for s in (stages or []) if s][:4]
     if not center_items:
-        center_items = [_truncate(c, 22) for c in categories[:3]] or ["Architecture"]
+        center_items = [_truncate(c, 20) for c in categories[:3]] or ["Architecture"]
 
-    # Geometry (fixed responsive viewBox width 760, adaptive height)
-    width = 760
+    # Geometry (fixed responsive viewBox width 780, generous OUTPUT box for 3D shapes)
+    width = 780
     height = 172
     box_y = 28
     box_h = 118
 
-    in_x, in_w = 14, 186
-    mid_x, mid_w = 236, 288
-    out_x, out_w = 560, 186
+    in_x, in_w = 14, 184
+    mid_x, mid_w = 232, 286
+    out_x, out_w = 552, 214
 
     esc = html.escape
     title_text = (
@@ -236,10 +241,13 @@ def build_model_flow_svg(
                 f'y="{cy + 17}" text-anchor="middle">{esc(_truncate(label, 17))}</text>'
             )
 
-    mid_subtitle = (
-        "Stages" if stages else _truncate(" · ".join(categories[:2]) or "Core", 34)
+    mid_subtitle = "Stages" if stages else "Architecture"
+    out_label = _truncate(output_shape, 25)
+    out_shape_cls = (
+        "bd-flow-shape bd-flow-shape--compact"
+        if len(out_label) > 18
+        else "bd-flow-shape"
     )
-    out_label = _truncate(output_shape, 23)
     mod_label = _truncate(modality, 22)
 
     arrow_y = box_y + box_h // 2
@@ -275,7 +283,7 @@ def build_model_flow_svg(
         f'<rect class="bd-flow-node bd-flow-node--core" x="{mid_x}" y="{box_y}" '
         f'width="{mid_w}" height="{box_h}" rx="10" />'
         f'<text class="bd-flow-kicker" x="{mid_x + 14}" y="{box_y + 22}">'
-        f"{esc(_truncate(model_name, 26))}</text>"
+        f"{esc(_truncate(model_name, 22))}</text>"
         f'<text class="bd-flow-meta" x="{mid_x + mid_w - 14}" y="{box_y + 22}" '
         f'text-anchor="end">{esc(mid_subtitle)}</text>'
         + "".join(chip_lines)
@@ -286,7 +294,7 @@ def build_model_flow_svg(
         f'<rect class="bd-flow-node bd-flow-node--out" x="{out_x}" y="{box_y}" '
         f'width="{out_w}" height="{box_h}" rx="10" />'
         f'<text class="bd-flow-kicker" x="{out_x + 14}" y="{box_y + 22}">OUTPUT</text>'
-        f'<text class="bd-flow-shape" x="{out_x + 14}" y="{box_y + 46}">{esc(out_label)}</text>'
+        f'<text class="{out_shape_cls}" x="{out_x + 14}" y="{box_y + 46}">{esc(out_label)}</text>'
         f'<text class="bd-flow-meta" x="{out_x + 14}" y="{box_y + 72}">{esc(model_type)}</text>'
         f'<text class="bd-flow-meta" x="{out_x + 14}" y="{box_y + 94}">{esc(application)}</text>'
         "</svg>"
