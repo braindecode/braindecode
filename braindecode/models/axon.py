@@ -4,11 +4,12 @@
 # Reference implementation and weights: https://huggingface.co/MannasAI/axon-eeg (Apache-2.0).
 """AXON: an axis-factorized EEG foundation model."""
 
-from typing import Optional
+from typing import Annotated, Optional
 
 import numpy as np
 import torch
 import torch.nn.functional as F
+from pydantic import Field, NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -18,7 +19,12 @@ from braindecode.functional import (
     zscore,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import (
+    Probability,
+    check_bounds,
+    check_divisible,
+    warn_if_sfreq_differs,
+)
 from braindecode.modules.channels import _resolve
 
 
@@ -159,20 +165,20 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # model parameters
-        patch_size: int = 200,
-        patch_stride: int = 180,
-        embed_dim: int = 512,
-        depth: int = 22,
-        num_heads: int = 8,
-        ffn_expansion: int = 4,
-        temporal_window: int = 5,
-        gate_reduction: int = 4,
-        head_hidden_dim: int = 128,
+        patch_size: PositiveInt = 200,
+        patch_stride: PositiveInt = 180,
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=2)] = 512,
+        depth: NonNegativeInt = 22,
+        num_heads: PositiveInt = 8,
+        ffn_expansion: PositiveInt = 4,
+        temporal_window: NonNegativeInt = 5,
+        gate_reduction: PositiveInt = 4,
+        head_hidden_dim: PositiveInt = 128,
         normalize_input: bool = True,
         activation: type[nn.Module] = nn.GELU,
         head_activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.3,
-        att_drop_prob: float = 0.0,
+        drop_prob: Probability = 0.3,
+        att_drop_prob: Probability = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: Optional[dict] = None,
     ) -> None:
@@ -188,17 +194,10 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if embed_dim % num_heads != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by num_heads ({num_heads})."
-            )
-        if embed_dim % 2 != 0:
-            raise ValueError(f"embed_dim ({embed_dim}) must be even.")
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
         warn_if_sfreq_differs("AXON", self._sfreq, 200.0)
-        if self._n_times is not None and self._n_times < patch_size:
-            raise ValueError(
-                f"n_times ({self._n_times}) must be at least patch_size ({patch_size})."
-            )
+        if self._n_times is not None:
+            check_bounds(patch_size=patch_size, n_times=self._n_times)
 
         self.embed_dim = embed_dim
         self.head_hidden_dim = head_hidden_dim

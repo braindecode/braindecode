@@ -184,13 +184,23 @@ Convert a whole file in a PR of its own.
 A configuration error raises a `ValueError` in `__init__`, before any `forward` runs. The
 message names the parameter, its value and the bound, and each error has a test.
 
+- **Ranges live in the annotation.** `embed_dim: PositiveInt = 64`,
+  `pooling: Literal["mean", "max"] = "mean"`, never an `if` in `__init__`. The types are
+  `PositiveInt`, `NonNegativeInt`, `PositiveFloat`, `NonNegativeFloat` from `pydantic`,
+  `Probability` ([0, 1]), `Fraction` ([0, 1)) and `OddInt` from `braindecode.models.util`,
+  and `Annotated[int, Field(gt=0, multiple_of=8)]` for the rest. The base class checks them
+  before `__init__` runs, and `test_parameter_ranges.py` tests every model, so they need no
+  test of their own.
+- **Relations stay in `__init__`:** `check_divisible(embed_dim=embed_dim,
+  num_heads=num_heads)`, `check_same_length(widths=widths, strides=strides)`,
+  `check_bounds(patch_size=patch_size, n_times=self.n_times)`, or an `if` for
+  a rule that needs the signal (`n_times`, `n_chans`).
 - **Removed guards.** A `raise`, a `check_*` call or a dummy forward that you delete may be
   the only validation of an input. Run master's triggering input on your branch: it must
   raise the same error class at construction, or the changelog says what changed.
 - **Added parameters.** Build once with the smallest invalid value of each parameter you
   add (0, an empty tuple, an even kernel, a non-divisor), and run `forward` if it builds.
-  A divisibility check also rejects non-positive values: `n_heads=0` must not become a
-  `ZeroDivisionError`.
+  A divisor is a `PositiveInt`: `n_heads=0` must not become a `ZeroDivisionError`.
 - **Same PR.** A guard that your change needs goes in your PR.
 - **Outside `braindecode/models`.** A public function or class validates its arguments the
   same way (the first head of #1735 looped forever on `max_event_duration <= 0`).

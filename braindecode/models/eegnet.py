@@ -3,15 +3,17 @@
 # License: BSD (3-clause)
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import glorot_weight_zero_bias
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 from braindecode.modules import (
     Conv2dWithConstraint,
     Ensure4d,
@@ -138,24 +140,24 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
         n_outputs: Optional[int] = None,
         n_times: Optional[int] = None,
         # model's parameters
-        final_conv_length: str | int = "auto",
-        pool_mode: str = "mean",
-        F1: int = 8,
-        D: int = 2,
-        F2: Optional[int | None] = None,
-        kernel_length: int = 64,
+        final_conv_length: Literal["auto"] | PositiveInt = "auto",
+        pool_mode: Literal["mean", "max"] = "mean",
+        F1: PositiveInt = 8,
+        D: PositiveInt = 2,
+        F2: PositiveInt | None = None,
+        kernel_length: PositiveInt = 64,
         *,
-        depthwise_kernel_length: int = 16,
-        pool1_kernel_size: int = 4,
-        pool2_kernel_size: int = 8,
-        conv_spatial_max_norm: int = 1,
+        depthwise_kernel_length: PositiveInt = 16,
+        pool1_kernel_size: PositiveInt = 4,
+        pool2_kernel_size: PositiveInt = 8,
+        conv_spatial_max_norm: NonNegativeFloat = 1,
         activation: type[nn.Module] = nn.ELU,
-        batch_norm_momentum: float = 0.01,
+        batch_norm_momentum: NonNegativeFloat | None = 0.01,
         batch_norm_affine: bool = True,
-        batch_norm_eps: float = 1e-3,
-        drop_prob: float = 0.25,
+        batch_norm_eps: NonNegativeFloat = 1e-3,
+        drop_prob: Probability = 0.25,
         final_layer_with_constraint: bool = False,
-        norm_rate: float = 0.25,
+        norm_rate: NonNegativeFloat | None = 0.25,
         # Other ways to construct the signal related parameters
         chs_info: Optional[list[Dict]] = None,
         input_window_seconds: float | None = None,

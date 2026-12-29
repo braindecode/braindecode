@@ -19,11 +19,13 @@ from typing import Optional, Sequence
 import torch
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 from torch.nn.init import trunc_normal_
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import (
     FilterBankLayer,
     LinearWithConstraint,
@@ -119,12 +121,12 @@ class IFNet(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model-specific parameters
-        bands: list[tuple[float, float]] | int | None = [(4.0, 16.0), (16, 40)],
-        n_filters_spat: int = 64,
-        kernel_sizes: tuple[int, int] = (63, 31),
-        stride_factor: int = 8,
-        drop_prob: float = 0.5,
-        linear_max_norm: float = 0.5,
+        bands: list[tuple[float, float]] | PositiveInt | None = [(4.0, 16.0), (16, 40)],
+        n_filters_spat: PositiveInt = 64,
+        kernel_sizes: Sizes = (63, 31),
+        stride_factor: PositiveInt = 8,
+        drop_prob: Probability = 0.5,
+        linear_max_norm: NonNegativeFloat = 0.5,
         activation: type[nn.Module] = nn.GELU,
         verbose: bool = False,
         filter_parameters: Optional[dict] = None,

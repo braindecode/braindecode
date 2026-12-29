@@ -8,16 +8,20 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Dict, Optional, Union
+from typing import Annotated, Dict, Optional, Union
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import Field, NonNegativeInt, PositiveInt
 from torch.nn import RMSNorm
 
 from braindecode.functional import check_n_chans, init_weights_
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
+    Fraction,
+    Probability,
+    check_divisible,
     geometry_from_chs_info,
     sensor_type_of,
     warn_if_sfreq_differs,
@@ -160,19 +164,20 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        emb_dim: int = 256,
-        n_neuro: int = 16,
-        window_length: int = 512,
-        n_filters: int = 32,
-        ratios: tuple[int, ...] = (8, 4, 2),
-        kernel_size: int = 5,
-        last_kernel_size: int = 5,
-        tokenizer_num_heads: int = 4,
-        codebook_dim: int = 256,
-        codebook_size: int = 512,
-        num_quantizers: int = 4,
+        emb_dim: PositiveInt = 256,
+        n_neuro: PositiveInt = 16,
+        window_length: PositiveInt = 512,
+        # the first residual block has n_filters // 2 channels
+        n_filters: Annotated[int, Field(ge=2)] = 32,
+        ratios: tuple[PositiveInt, ...] = (8, 4, 2),
+        kernel_size: PositiveInt = 5,
+        last_kernel_size: PositiveInt = 5,
+        tokenizer_num_heads: PositiveInt = 4,
+        codebook_dim: PositiveInt = 256,
+        codebook_size: PositiveInt = 512,
+        num_quantizers: PositiveInt = 4,
         rotation_trick: bool = True,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -189,18 +194,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         warn_if_sfreq_differs("BrainTokenizer", self.sfreq, 256)
-        if n_filters < 2:  # the first residual block has n_filters // 2 channels
-            raise ValueError(f"n_filters must be at least 2, got {n_filters}.")
-        if emb_dim <= 0 or tokenizer_num_heads <= 0:
-            raise ValueError(
-                f"emb_dim ({emb_dim}) and tokenizer_num_heads "
-                f"({tokenizer_num_heads}) must be positive."
-            )
-        if emb_dim % tokenizer_num_heads:
-            raise ValueError(
-                f"emb_dim ({emb_dim}) must be divisible by "
-                f"tokenizer_num_heads ({tokenizer_num_heads})."
-            )
+        check_divisible(emb_dim=emb_dim, tokenizer_num_heads=tokenizer_num_heads)
         # Derived from chs_info, so not saved: one checkpoint serves any montage.
         pos, sensor_type = geometry_from_chs_info(self.chs_info)
         self.register_buffer("pos", torch.from_numpy(pos), persistent=False)
@@ -448,24 +442,24 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        emb_dim: int = 256,
-        n_neuro: int = 16,
-        window_length: int = 512,
-        overlap_ratio: float = 0.25,
-        n_filters: int = 32,
-        ratios: tuple[int, ...] = (8, 4, 2),
-        kernel_size: int = 5,
-        last_kernel_size: int = 5,
-        tokenizer_num_heads: int = 4,
-        codebook_dim: int = 256,
-        codebook_size: int = 512,
-        num_quantizers: int = 4,
+        emb_dim: PositiveInt = 256,
+        n_neuro: PositiveInt = 16,
+        window_length: PositiveInt = 512,
+        overlap_ratio: Fraction = 0.25,
+        n_filters: PositiveInt = 32,
+        ratios: tuple[PositiveInt, ...] = (8, 4, 2),
+        kernel_size: PositiveInt = 5,
+        last_kernel_size: PositiveInt = 5,
+        tokenizer_num_heads: PositiveInt = 4,
+        codebook_dim: PositiveInt = 256,
+        codebook_size: PositiveInt = 512,
+        num_quantizers: PositiveInt = 4,
         rotation_trick: bool = True,
-        tokenizer_drop_prob: float = 0.0,
-        lm_dim: int = 256,
-        num_heads: int = 8,
-        depth: int = 12,
-        drop_prob: float = 0.1,
+        tokenizer_drop_prob: Probability = 0.0,
+        lm_dim: PositiveInt = 256,
+        num_heads: Annotated[int, Field(gt=0, multiple_of=2)] = 8,
+        depth: NonNegativeInt = 12,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.SELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -482,17 +476,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if not 0 <= overlap_ratio < 1:
-            raise ValueError(f"overlap_ratio must be in [0, 1), got {overlap_ratio}.")
-        if lm_dim <= 0 or num_heads <= 0:
-            raise ValueError(
-                f"lm_dim ({lm_dim}) and num_heads ({num_heads}) must be positive."
-            )
-        if num_heads % 2 or lm_dim % num_heads or (lm_dim // num_heads) % 2:
-            raise ValueError(
-                f"num_heads ({num_heads}) must be even and divide lm_dim ({lm_dim}) "
-                "into even head dimensions."
-            )
+        check_divisible(lm_dim=lm_dim, num_heads=num_heads, factor=2)
         self.lm_dim = lm_dim
         self.n_neuro = n_neuro
         self.overlap_ratio = overlap_ratio

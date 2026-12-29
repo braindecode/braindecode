@@ -12,6 +12,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 
 from braindecode.functional import (
     apply_rotary,
@@ -24,6 +25,7 @@ from braindecode.functional import (
     unpack_channels,
 )
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import FeedForwardBlock
 
 # Upstream head init: Kaiming-uniform weight, zero bias.
@@ -136,14 +138,14 @@ class EpiNT(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        patch_size: int = 256,
-        embed_dim: int = 512,
-        n_layers: int = 6,
-        n_heads: int = 8,
-        ffn_dim: int = 2048,
-        drop_prob: float = 0.1,
-        head_drop_prob: float = 0.1,
-        rope_theta: float = 10000.0,
+        patch_size: PositiveInt = 256,
+        embed_dim: PositiveInt = 512,
+        n_layers: NonNegativeInt = 6,
+        n_heads: PositiveInt = 8,
+        ffn_dim: PositiveInt | None = 2048,
+        drop_prob: Probability = 0.1,
+        head_drop_prob: Probability = 0.1,
+        rope_theta: PositiveFloat = 10000.0,
         activation: type[nn.Module] = nn.ReLU,
         # braindecode signal parameters
         n_outputs: int | None = None,
@@ -167,18 +169,10 @@ class EpiNT(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if embed_dim % n_heads or (embed_dim // n_heads) % 2:
-            raise ValueError(
-                f"embed_dim={embed_dim} must split into n_heads={n_heads} heads "
-                "of even width for RoPE."
-            )
+        check_divisible(embed_dim=embed_dim, n_heads=n_heads, factor=2)
+        check_bounds(patch_size=patch_size, n_times=self.n_times)
         self.patch_size = patch_size
         self.n_patches = self.n_times // patch_size
-        if self.n_patches < 1:
-            raise ValueError(
-                f"n_times={self.n_times} is shorter than one patch "
-                f"(patch_size={patch_size})."
-            )
         n_tokens = self.n_patches + 1
 
         self.add_channel_axis = Rearrange("rows times -> rows 1 times")

@@ -7,9 +7,11 @@ from math import floor, log2
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 
 
 class SPARCNet(EEGModuleMixin, nn.Module):
@@ -103,26 +105,26 @@ class SPARCNet(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         n_outputs: int | None = None,
         # Neural network parameters
-        block_layers: int = 4,
-        growth_rate: int = 16,
-        bottleneck_size: int = 16,
-        drop_prob: float = 0.5,
+        block_layers: PositiveInt = 4,
+        growth_rate: PositiveInt = 16,
+        bottleneck_size: PositiveInt = 16,
+        drop_prob: Probability = 0.5,
         conv_bias: bool = True,
         batch_norm: bool = True,
         activation: type[nn.Module] = nn.ELU,
-        kernel_size_conv0: int = 7,
-        kernel_size_conv1: int = 1,
-        kernel_size_conv2: int = 3,
-        kernel_size_pool: int = 3,
-        stride_pool: int = 2,
-        stride_conv0: int = 2,
-        stride_conv1: int = 1,
-        stride_conv2: int = 1,
-        padding_pool: int = 1,
-        padding_conv0: int = 3,
-        padding_conv2: int = 1,
-        kernel_size_trans: int = 2,
-        stride_trans: int = 2,
+        kernel_size_conv0: PositiveInt = 7,
+        kernel_size_conv1: PositiveInt = 1,
+        kernel_size_conv2: PositiveInt = 3,
+        kernel_size_pool: PositiveInt = 3,
+        stride_pool: PositiveInt = 2,
+        stride_conv0: PositiveInt = 2,
+        stride_conv1: PositiveInt = 1,
+        stride_conv2: PositiveInt = 1,
+        padding_pool: NonNegativeInt = 1,
+        padding_conv0: NonNegativeInt = 3,
+        padding_conv2: NonNegativeInt = 1,
+        kernel_size_trans: PositiveInt = 2,
+        stride_trans: PositiveInt = 2,
         # EEGModuleMixin parameters
         # (another way to present the same parameters)
         chs_info: list[dict] | None = None,

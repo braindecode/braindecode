@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import re
-from typing import Any, List, Tuple, cast
+from typing import Annotated, Any, List, cast
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeInt
 from torch import nn
 
 from braindecode.datautil.channel_utils import (
@@ -12,7 +13,11 @@ from braindecode.datautil.channel_utils import (
     match_hemisphere_chans,
 )
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    Sizes,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 
 
 class EEGSym(EEGModuleMixin, nn.Module):
@@ -180,11 +185,11 @@ class EEGSym(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model parameters
-        filters_per_branch: int = 8,
-        scales_time: Tuple[int, int, int] = (500, 250, 125),
-        drop_prob: float = 0.25,
+        filters_per_branch: Annotated[int, Field(gt=0, multiple_of=8)] = 8,
+        scales_time: Sizes = (500, 250, 125),
+        drop_prob: Probability = 0.25,
         activation: type[nn.Module] = nn.ELU,
-        spatial_resnet_repetitions: int = 1,
+        spatial_resnet_repetitions: NonNegativeInt = 1,
         left_right_chs: list[tuple[str, str]] | None = None,
         middle_chs: list[str] | None = None,
     ) -> None:
@@ -192,8 +197,6 @@ class EEGSym(EEGModuleMixin, nn.Module):
             raise ValueError(
                 "Either both or none of left_right_chs and middle_chs must be provided."
             )
-        if filters_per_branch <= 0 or filters_per_branch % 8 != 0:
-            raise ValueError("filters_per_branch must be a positive multiple of 8.")
         super().__init__(
             n_outputs=n_outputs,
             n_chans=n_chans,

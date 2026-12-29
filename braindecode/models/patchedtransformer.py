@@ -11,12 +11,14 @@ from typing import Optional, Tuple
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import (
     init_weights_,
     scaled_dot_product_attention,
 )
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability, check_bounds, check_divisible
 
 # Weight initialization of the reference implementation.
 _init_weights = partial(
@@ -219,11 +221,11 @@ class PBT(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model parameters
-        d_input: int = 64,
-        embed_dim: int = 128,
-        num_layers: int = 4,
-        num_heads: int = 4,
-        drop_prob: float = 0.1,
+        d_input: PositiveInt = 64,
+        embed_dim: PositiveInt = 128,
+        num_layers: NonNegativeInt = 4,
+        num_heads: PositiveInt = 4,
+        drop_prob: Probability = 0.1,
         learnable_cls: bool = True,
         bias_transformer: bool = False,
         activation: type[nn.Module] = nn.GELU,
@@ -241,11 +243,7 @@ class PBT(EEGModuleMixin, nn.Module):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if not 0 < d_input <= self.n_times:
-            raise ValueError(
-                f"PBT requires 0 < d_input <= n_times to form a patch per channel, "
-                f"got d_input={d_input} and n_times={self.n_times}."
-            )
+        check_bounds(d_input=d_input, n_times=self.n_times)
         # Store hyperparameters
         self.d_input = d_input
         self.embed_dim = embed_dim
@@ -421,7 +419,7 @@ class _MHSA(nn.Module):
     ) -> None:
         super().__init__()
 
-        assert embed_dim % n_head == 0, "embed_dim must be divisible by n_head"
+        check_divisible(embed_dim=embed_dim, num_heads=n_head)
 
         # qkv and output projection
         self.attn = nn.Linear(embed_dim, 3 * embed_dim, bias=bias)
