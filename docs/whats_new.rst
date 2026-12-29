@@ -32,6 +32,9 @@ Enhancements
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
+- Show how to augment EEG and per-sample event labels together while excluding padding
+  from the loss in the :doc:`data augmentation tutorial <auto_examples/advanced_training/plot_data_augmentation>`
+  (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
