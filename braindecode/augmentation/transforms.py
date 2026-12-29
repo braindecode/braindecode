@@ -1606,6 +1606,8 @@ class AmplitudeScale(_SignalTransform):
     ----------
     probability : float
         Float setting the probability of applying the operation.
+    interval : sequence of float, default=(0.5, 2)
+        ``(low, high)`` bounds for the uniform random amplitude scale factor.
     random_state : int | numpy.random.Generator, optional
         Seed to be used to instantiate numpy random number generator instance.
         Used to decide whether or not to transform given the probability
