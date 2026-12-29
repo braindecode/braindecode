@@ -1093,6 +1093,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "AXON": "Constraints violated (time)",
     "BBL": "Constraints violated (time)",
     "BENDR": "Constraints violated (time)",
+    "BioCodec": "Constraints violated (time)",
     "BIOT": "Constraints violated (time)",
     "BrainBERT": "Constraints violated (time)",
     "BrainOmni": "Cannot create Dim with inconsistent min and max",

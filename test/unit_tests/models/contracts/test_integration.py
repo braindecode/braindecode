@@ -32,6 +32,7 @@ from braindecode.models import (
     SAMBA,
     SSTDPN,
     ZUNA,
+    BioCodec,
     BrainTokenizer,
     Brant,
     EEGInceptionMI,
@@ -301,6 +302,7 @@ def test_model_has_activation_parameter(model_class):
         SAMBA,  # released encoder uses fixed ReLU/SiLU activations
         Brant,
         BrainTokenizer,  # the released SEANet codec has fixed ELU activations
+        BioCodec,  # the released SEANet codec has fixed ELU activations
         MEGXL,  # fixed BioCodec ELUs and BrainOmni's SELU block, as released
         EEGMiner,
         REVE,
@@ -364,6 +366,7 @@ def test_model_has_drop_prob_parameter(model_class):
     if model_class in [
         SAMBA,  # released encoder and linear downstream head have no dropout
         BBL,
+        BioCodec,  # the released SEANet codec has no dropout
         SyncNet,
         EEGSimpleConv,
         USleep,

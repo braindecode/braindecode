@@ -47,6 +47,7 @@ from braindecode.models import (
     SAMBA,
     ZUNA,
     BaRISTA,
+    BioCodec,
     BrainBERT,
     BrainOF,
     BrainOmni,
@@ -373,6 +374,14 @@ COMPAT = {
         sfreq=128,
         n_times=3840,
         canon=None,
+        channels="agnostic",
+    ),
+    # Every channel is tokenized on its own; no channel name or position is read.
+    "BioCodec": dict(
+        cls=BioCodec,
+        sfreq=250,
+        n_times=1000,
+        canon=TEN_TWENTY,
         channels="agnostic",
     ),
     "TFMTokenizer": dict(

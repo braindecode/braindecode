@@ -76,7 +76,7 @@ _BADGE_TO_CATEGORY: dict[str, str] = {
 _BADGE_RE = re.compile(r":bdg-[\w-]+:`[^`]+`")
 
 _TOKENIZERS: frozenset[str] = frozenset(
-    {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
+    {"BioCodec", "BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
     {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}
@@ -163,6 +163,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_filters": 55,
         "kernel_size": 16,
     },
+    "BioCodec": {"n_chans": 22, "n_times": 1000, "sfreq": 250},
     "BIOT": {"n_chans": 2, "n_outputs": 5, "n_times": 6000, "sfreq": 200},
     "BrainBERT": {"n_chans": 2, "n_outputs": 5, "n_times": 2048},
     "CBraMod": {"n_chans": 19, "n_outputs": 2, "n_times": 1000},

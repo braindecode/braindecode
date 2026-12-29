@@ -72,6 +72,7 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`BBL` - MEG foundation encoder from *The Brain's Bitter Lesson* with
       pre-trained weights
     - :class:`BENDR` - Foundation model with pre-trained weights
+    - :class:`BioCodec` - Neural codec that tokenizes single-channel EEG
     - :class:`BIOT` - Foundation model with pre-trained weights
     - :class:`BrainBERT` - Intracranial (sEEG/iEEG) foundation model with pre-trained
       weights
@@ -197,6 +198,7 @@ interface for all EEG models and can derive variable names when needed.
      BBL
      BDTCN
      BENDR
+     BioCodec
      BIOT
      BrainBERT
      BrainModule
