@@ -97,7 +97,7 @@ def sign_flip(X: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Ten
     return -X, y
 
 
-def _new_random_fft_phase_odd(
+def _new_random_fft_phase(
     batch_size: int,
     c: int,
     n: int,
@@ -105,44 +105,15 @@ def _new_random_fft_phase_odd(
     random_state: int | np.random.RandomState | None,
 ) -> torch.Tensor:
     rng = check_random_state(random_state)
-    random_phase = torch.from_numpy(
-        2j * np.pi * rng.random((batch_size, c, (n - 1) // 2))
+    random_phase = _to_device(
+        torch.from_numpy(2j * np.pi * rng.random((batch_size, c, (n - 1) // 2))),
+        device,
     )
-    random_phase = _to_device(random_phase, device)
-    return torch.cat(
-        [
-            torch.zeros((batch_size, c, 1), device=device, dtype=random_phase.dtype),
-            random_phase,
-            -torch.flip(random_phase, [-1]),
-        ],
-        dim=-1,
-    )
-
-
-def _new_random_fft_phase_even(
-    batch_size: int,
-    c: int,
-    n: int,
-    device: torch.device,
-    random_state: int | np.random.RandomState | None,
-) -> torch.Tensor:
-    rng = check_random_state(random_state)
-    random_phase = torch.from_numpy(
-        2j * np.pi * rng.random((batch_size, c, n // 2 - 1))
-    )
-    random_phase = _to_device(random_phase, device)
-    return torch.cat(
-        [
-            torch.zeros((batch_size, c, 1), device=device, dtype=random_phase.dtype),
-            random_phase,
-            torch.zeros((batch_size, c, 1), device=device, dtype=random_phase.dtype),
-            -torch.flip(random_phase, [-1]),
-        ],
-        dim=-1,
-    )
-
-
-_new_random_fft_phase = {0: _new_random_fft_phase_even, 1: _new_random_fft_phase_odd}
+    zero = torch.zeros((batch_size, c, 1), device=device, dtype=random_phase.dtype)
+    parts = [zero, random_phase, -torch.flip(random_phase, [-1])]
+    if n % 2 == 0:
+        parts.insert(2, zero)
+    return torch.cat(parts, dim=-1)
 
 
 def ft_surrogate(
@@ -197,7 +168,7 @@ def ft_surrogate(
     device = X.device
 
     n = f.shape[-1]
-    random_phase = _new_random_fft_phase[n % 2](
+    random_phase = _new_random_fft_phase(
         f.shape[0],
         f.shape[-2] if channel_indep else 1,
         n,
@@ -574,39 +545,6 @@ def _analytic_transform(x: torch.Tensor) -> torch.Tensor:
     return ifft(f * h, dim=-1)
 
 
-def _nextpow2(n: int) -> int:
-    """Return the first integer N such that 2**N >= abs(n)."""
-    return int(np.ceil(np.log2(np.abs(n))))
-
-
-def _frequency_shift(X: torch.Tensor, fs: float, f_shift: float) -> torch.Tensor:
-    """
-    Shift the specified signal by the specified frequency.
-
-    See https://gist.github.com/lebedov/4428122
-    """
-    # Pad the signal with zeros to prevent the FFT invoked by the transform
-    # from slowing down the computation:
-    n_channels, N_orig = X.shape[-2:]
-    N_padded = 2 ** _nextpow2(N_orig)
-    t = torch.arange(N_padded, device=X.device) / fs
-    padded = pad(X, (0, N_padded - N_orig))
-    analytical = _analytic_transform(padded)
-    if isinstance(f_shift, torch.Tensor):
-        _f_shift = f_shift
-    elif isinstance(f_shift, (float, int, np.ndarray, list)):
-        _f_shift = torch.as_tensor(f_shift).float()
-    else:
-        raise ValueError(f"Invalid f_shift type: {type(f_shift)}")
-    _f_shift = _f_shift.to(X.device)
-    f_shift_stack = _f_shift.repeat(N_padded, n_channels, 1)
-    reshaped_f_shift = f_shift_stack.permute(
-        *torch.arange(f_shift_stack.ndim - 1, -1, -1)
-    )
-    shifted = analytical * torch.exp(2j * np.pi * reshaped_f_shift * t)
-    return shifted[..., :N_orig].real.float()
-
-
 def frequency_shift(
     X: torch.Tensor, y: torch.Tensor, delta_freq: float, sfreq: float
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -632,21 +570,30 @@ def frequency_shift(
     torch.Tensor
         Transformed labels.
     """
-    transformed_X = _frequency_shift(
-        X=X,
-        fs=sfreq,
-        f_shift=delta_freq,
+    # Pad the signal with zeros to the next power of 2 for fast FFT
+    # (see https://gist.github.com/lebedov/4428122).
+    n_channels, N_orig = X.shape[-2:]
+    N_padded = 1 << (N_orig - 1).bit_length()
+    t = torch.arange(N_padded, device=X.device) / sfreq
+    analytical = _analytic_transform(pad(X, (0, N_padded - N_orig)))
+    if isinstance(delta_freq, torch.Tensor):
+        f_shift = delta_freq
+    elif isinstance(delta_freq, (float, int, np.ndarray, list)):
+        f_shift = torch.as_tensor(delta_freq).float()
+    else:
+        raise ValueError(f"Invalid f_shift type: {type(delta_freq)}")
+    f_shift_stack = f_shift.to(X.device).repeat(N_padded, n_channels, 1)
+    reshaped_f_shift = f_shift_stack.permute(
+        *torch.arange(f_shift_stack.ndim - 1, -1, -1)
     )
-    return transformed_X, y
+    shifted = analytical * torch.exp(2j * np.pi * reshaped_f_shift * t)
+    return shifted[..., :N_orig].real.float(), y
 
 
 def _torch_normalize_vectors(rr: torch.Tensor) -> torch.Tensor:
     """Normalize surface vertices."""
-    norm = torch.linalg.norm(rr, axis=1, keepdim=True)
-    mask = norm > 0
-    norm[~mask] = 1  # in case norm is zero, divide by 1
-    new_rr = rr / norm
-    return new_rr
+    norm = torch.linalg.norm(rr, dim=1, keepdim=True)
+    return rr / torch.where(norm > 0, norm, torch.ones_like(norm))
 
 
 def _torch_legval(
