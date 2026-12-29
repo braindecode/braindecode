@@ -31,15 +31,7 @@ import torch.nn.functional as F
 from docstring_inheritance import NumpyDocstringInheritanceInitMeta
 from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
-from torchinfo import ModelStatistics, summary
 
-from braindecode.functional.patches import pad_or_crop_to_patches, patch_count
-from braindecode.models._adapt import (
-    _uses_ensure4d,
-    adapt_model_input,
-    attach_init_channel_layer,
-    build_init_channel_layer,
-)
 from braindecode.models._deprecations import (  # noqa: F401
     _forward_deprecation,
     _legacy_call,
@@ -72,10 +64,9 @@ from braindecode.models.util import (
     resolve_type_kwargs,
     track_model_init_kwargs,
 )
-from braindecode.modules.parametrization import (
-    make_parametrizations_scriptable,
-    reset_layer,
-)
+
+if TYPE_CHECKING:
+    from torchinfo import ModelStatistics
 
 log = logging.getLogger(__name__)
 
@@ -211,8 +202,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         ``"field"``, ``"source"``, ``"region"``, ``"wiener"`` (call
         ``model.channel_layer.fit`` first) or ``"latent"`` map the montage of ``chs_info`` (or of the
         ``chs_info`` given to ``forward``) onto the backbone's channels with a
-        :class:`~braindecode.modules.ChannelLayer`. Saved in the config.
-        ``model(x)`` and ``model.forward(x)`` both apply the layer.
+        :class:`~braindecode.modules.ChannelLayer`. Saved in the config and
+        applied via a PyTorch forward pre-hook when calling ``model(x)``.
     channel_strategy_kwargs : dict or None, default=None
         Options of the strategy (e.g. ``{"reg": 1e-2}`` for ``"spline"``).
 
@@ -472,9 +463,17 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             raise ValueError(
                 f"{n_times=} different from {input_window_seconds=} * {sfreq=}"
             )
-        layer, chs_info, n_chans = build_init_channel_layer(
-            self, channel_strategy, channel_strategy_kwargs, chs_info, n_chans
-        )
+        layer = None
+        if channel_strategy != "native":
+            from braindecode.models._adapt import build_init_channel_layer
+
+            layer, chs_info, n_chans = build_init_channel_layer(
+                self, channel_strategy, channel_strategy_kwargs, chs_info, n_chans
+            )
+        elif channel_strategy_kwargs:
+            raise ValueError(
+                "channel_strategy='native' takes no channel_strategy_kwargs."
+            )
 
         self._input_window_seconds = input_window_seconds  # type: ignore[assignment]
         self._chs_info = chs_info  # type: ignore[assignment]
@@ -522,7 +521,10 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             self.on_non_divisible = "crop"
 
         super().__init__()
-        attach_init_channel_layer(self, layer)
+        if layer is not None:
+            from braindecode.models._adapt import attach_init_channel_layer
+
+            attach_init_channel_layer(self, layer)
 
     def _apply(self, fn, recurse=True):
         # adapt_input keeps its layers out of the children (out of nn.Sequential
@@ -564,10 +566,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         EEGModuleMixin
             The model. :meth:`get_config` saves the adaptation, and
             :meth:`from_config` and ``from_pretrained`` apply it again.
-            ``model(x)`` and ``model.forward(x)`` apply it; TorchScript does not.
+            Applied via a PyTorch forward pre-hook when calling ``model(x)``;
+            TorchScript does not run it.
             The added layers are not submodules: ``.modules()`` and ``.apply()``
             do not see them.
         """
+        from braindecode.models._adapt import adapt_model_input
+
         return adapt_model_input(
             self,
             chs_info=chs_info,
@@ -700,18 +705,40 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 "feature flag, whose 2.0 output TorchScript does not reproduce; "
                 "build it without the flag and call forward(x, return_features=True)."
             )
+        from braindecode.modules.parametrization import make_parametrizations_scriptable
+
         return make_parametrizations_scriptable(self)
 
     def _signal_param(self, name: str) -> Any | None:
         """Return signal parameter ``name`` or ``None`` if unset and not inferable."""
         if name not in _EEG_PARAMS:
             raise KeyError(f"Unknown signal parameter {name!r}.")
-        if name == "n_outputs":
-            return getattr(self, "_n_outputs", None)
-        try:
-            return getattr(self, name)
-        except ValueError:
-            return None
+        val = getattr(self, f"_{name}", None)
+        if val is not None or name in ("n_outputs", "chs_info"):
+            return val
+        if name == "n_chans":
+            chs = getattr(self, "_chs_info", None)
+            return (
+                len(chs)
+                if chs is not None
+                else getattr(self, "_materialized_n_chans", None)
+            )
+        win = getattr(self, "_input_window_seconds", None)
+        sfreq = getattr(self, "_sfreq", None)
+        n_times = getattr(self, "_n_times", None)
+        if name == "n_times":
+            return (
+                int(round(win * sfreq))
+                if win is not None and sfreq is not None
+                else getattr(self, "_materialized_n_times", None)
+            )
+        if name == "input_window_seconds":
+            return (
+                float(n_times / sfreq)
+                if n_times is not None and sfreq is not None
+                else None
+            )
+        return float(n_times / win) if win is not None and n_times is not None else None
 
     def _call_arg(self, args: tuple, kwargs: dict, name: str, default=None) -> Any:
         """Value of the ``forward`` argument ``name`` in this call (a keyword the
@@ -742,6 +769,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         return (offset, step) if offset > 0 else (step, 0)
 
     def _snap_grid_tensor(self, name: str, x: torch.Tensor) -> torch.Tensor:
+        from braindecode.functional.patches import pad_or_crop_to_patches
+
         patch, step = self._grid()
         on_non_divisible = getattr(self, "on_non_divisible", "crop")
         return pad_or_crop_to_patches(x, patch, on_non_divisible, step=step)
@@ -749,8 +778,11 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     def _input_chans_and_times(self, x: torch.Tensor) -> tuple[int, int | None, bool]:
         if x.ndim < 3:
             return x.shape[1], None, False
-        if x.ndim == 4 and x.shape[3] == 1 and _uses_ensure4d(self):
-            return x.shape[1], x.shape[2], False
+        if x.ndim == 4 and x.shape[3] == 1:
+            from braindecode.models._adapt import _uses_ensure4d
+
+            if _uses_ensure4d(self):
+                return x.shape[1], x.shape[2], False
         return x.shape[1], x.shape[-1], True
 
     def _check_declared_n_times(self) -> None:
@@ -1106,6 +1138,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         reproducible draw.
         """
 
+        from braindecode.modules.parametrization import reset_layer
+
         self.apply(lambda module: None if module is self else reset_layer(module))
         self._init_parameters()
         provenance = self.__dict__.get("_pretrained_provenance")
@@ -1327,11 +1361,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         torchinfo.ModelStatistics
             ModelStatistics generated by torchinfo.summary.
         """
+        summary_fn = sys.modules[__name__].summary
+
         n_chans = self._signal_param("n_chans") or 1
         n_times = self._signal_param("n_times") or 200
 
         with _probe_context(self) as target:
-            statistics = summary(
+            statistics = summary_fn(
                 target,
                 input_size=(1, n_chans, n_times),
                 col_names=col_names,
@@ -1341,7 +1377,11 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         # torchinfo 1.8 also stores the summary layers in a module-level dict,
         # keyed by class name, whatever ``cache_forward_pass`` is: it kept the
         # last printed instance of each class alive. braindecode never reads it.
-        cache = getattr(sys.modules[summary.__module__], "_cached_forward_pass", {})
+        cache = getattr(
+            sys.modules.get(getattr(summary_fn, "__module__", "")),
+            "_cached_forward_pass",
+            {},
+        )
         cache.pop(type(self).__name__, None)
         return statistics
 
@@ -1421,6 +1461,8 @@ def _can_reset_head(model: EEGModuleMixin) -> bool:
 
 
 def _snap_grid_target(model: EEGModuleMixin, got_times: int) -> int:
+    from braindecode.functional.patches import patch_count
+
     patch, step = model._grid()
     on_non_divisible = getattr(model, "on_non_divisible", "crop")
     n_patches = patch_count(got_times, patch, on_non_divisible, step=step)
@@ -1562,3 +1604,11 @@ def _probe_context(model: EEGModuleMixin):
     extra = [p.device for p in target.parameters() if p.device.type != "cpu"]
     with torch.random.fork_rng(devices=extra):
         yield target
+
+
+def __getattr__(name: str) -> Any:
+    if name in ("ModelStatistics", "summary"):
+        import torchinfo
+
+        return getattr(torchinfo, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

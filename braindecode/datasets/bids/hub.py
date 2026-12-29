@@ -42,7 +42,6 @@ from uuid import uuid4
 import mne
 import numpy as np
 import pandas as pd
-import scipy
 from mne.utils import _soft_import
 
 import braindecode
@@ -66,33 +65,50 @@ from .hub_io import (
     _save_windows_to_zarr,
 )
 
-# Lazy import zarr and huggingface_hub
-zarr = _soft_import("zarr", purpose="hugging face integration", strict=False)
-huggingface_hub = _soft_import(
-    "huggingface_hub", purpose="hugging face integration", strict=False
-)
+
+def _get_zarr():
+    if "zarr" in globals():
+        return globals()["zarr"]
+    return _soft_import("zarr", purpose="hugging face integration", strict=False)
+
+
+def _get_huggingface_hub():
+    if "huggingface_hub" in globals():
+        return globals()["huggingface_hub"]
+    return _soft_import(
+        "huggingface_hub", purpose="hugging face integration", strict=False
+    )
+
+
+def __getattr__(name: str):
+    if name == "zarr":
+        return _get_zarr()
+    if name == "huggingface_hub":
+        return _get_huggingface_hub()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 log = logging.getLogger(__name__)
 
 _LOCK_FILE = "format_info.json"
 
 
+def _convert_for_json(obj):
+    if isinstance(obj, np.ndarray):
+        return _convert_for_json(obj.tolist())
+    if isinstance(obj, dict):
+        return {key: _convert_for_json(item) for key, item in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_convert_for_json(item) for item in obj]
+    if isinstance(obj, np.generic):
+        return _convert_for_json(obj.item())
+    return obj
+
+
 def _normalize_kwargs_for_json(value, field_name):
     """Return one preprocessing-kwargs value as native strict JSON."""
-
-    def _convert(obj):
-        if isinstance(obj, np.ndarray):
-            return _convert(obj.tolist())
-        if isinstance(obj, dict):
-            return {key: _convert(item) for key, item in obj.items()}
-        if isinstance(obj, (list, tuple)):
-            return [_convert(item) for item in obj]
-        if isinstance(obj, np.generic):
-            return _convert(obj.item())
-        return obj
-
     try:
-        converted = _convert(value)
+        converted = _convert_for_json(value)
         if isinstance(converted, str):
             raise ValueError(
                 "a root string is ambiguous with the legacy encoded format"
@@ -206,6 +222,8 @@ class HubDatasetMixin:
         ...     repo_id="myusername/nmt-dataset",
         ... )
         """
+        huggingface_hub = _get_huggingface_hub()
+        zarr = _get_zarr()
         if huggingface_hub is False or zarr is False:
             raise ImportError(
                 "huggingface-hub or zarr is not installed. Install with: "
@@ -552,6 +570,8 @@ class HubDatasetMixin:
         >>> from torch.utils.data import DataLoader
         >>> loader = DataLoader(dataset, batch_size=32, shuffle=True)
         """
+        zarr = _get_zarr()
+        huggingface_hub = _get_huggingface_hub()
         if zarr is False or huggingface_hub is False:
             raise ImportError(
                 "huggingface hub functionality is not installed. Install with: "
@@ -706,6 +726,7 @@ class HubDatasetMixin:
     ) -> None:
         """Convert dataset to Zarr format (inline implementation)."""
 
+        zarr = _get_zarr()
         if zarr is False:
             raise ImportError("Local Zarr storage requires zarr>=3.1.")
 
@@ -777,6 +798,8 @@ class HubDatasetMixin:
         root.attrs["numpy_version"] = np.__version__
         root.attrs["pandas_version"] = pd.__version__
         root.attrs["zarr_version"] = zarr.__version__
+        import scipy
+
         root.attrs["scipy_version"] = scipy.__version__
 
         # Save preprocessing kwargs from the preflight cache. These are
@@ -866,6 +889,7 @@ class HubDatasetMixin:
         if not input_path.exists():
             raise FileNotFoundError(f"{input_path} does not exist.")
 
+        zarr = _get_zarr()
         if zarr is False:
             raise ImportError("Local Zarr storage requires zarr>=3.1.")
 
