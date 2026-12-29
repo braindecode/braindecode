@@ -32,21 +32,8 @@ from docstring_inheritance import NumpyDocstringInheritanceInitMeta
 from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
 
-from braindecode.models._deprecations import (  # noqa: F401
-    _forward_deprecation,
-    _legacy_call,
-    _map_deprecated_args,
-    _true_legacy_flag,
-    _warn_deprecated_argument,
-    deprecated_forward_kwargs,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
-)
 from braindecode.models._hub import (  # noqa: F401
     _RECORD_LOADED_KEYS,
-    HAS_HF_HUB,
-    _BaseHubMixin,
-    _BaseHubMixinStub,
     _BraindecodeHubMixin,
     _checkpoint_source,
     _deserialize_chs_info,
@@ -60,7 +47,6 @@ from braindecode.models.util import (
     _numpy_scalars_to_python,
     build_model_config,
     check_ranges,
-    resolve_config_type,
     resolve_type_kwargs,
     track_model_init_kwargs,
 )
@@ -104,8 +90,6 @@ class _BraindecodeDocstringMeta(_DocstringMetaBase):
         # overwrite _braindecode_init_kwargs captured by the subclass.
         if any(isinstance(b, _BraindecodeDocstringMeta) for b in class_bases):
             track_model_init_kwargs(cls)
-        # Once per class: __call__ only reads a plain attribute (torch.compile).
-        cls._forward_deprecation = _forward_deprecation(cls)
 
 
 def _new_head_follows_model(reset_head):
@@ -147,10 +131,6 @@ def _new_head_follows_model(reset_head):
                 if head is not None:  # refused: the model stays headless
                     self._head_spec, self.final_layer = head, torch.nn.Identity()
         self._update_init_kwargs(n_outputs=n_outputs_int)
-        flag = self.__dict__.pop("_legacy_head_flag", None)
-        if flag is not None:  # as in 2.0, a new head clears that flag (not a refusal)
-            self._update_init_kwargs(**{flag: False})
-            self._legacy_flag = _true_legacy_flag(self)
         if ref is not None:
             for module in self.modules():
                 tensors = [*module.parameters(), *module.buffers()]
@@ -348,7 +328,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     __jit_unused_properties__ = ["chs_info"]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        license = kwargs.pop("license", "bsd-3-clause")
         forward = getattr(cls, "forward", None)
         cls._native_features = (
             forward is not None
@@ -380,45 +359,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             )
             cls.__doc__ = cls.__doc__.rstrip() + "\n" + hub_notes
 
-        if not HAS_HF_HUB:
-            super().__init_subclass__(**kwargs)
-            return
-
-        base_tags = ["braindecode", cls.__name__]
-        user_tags = kwargs.pop("tags", None)
-        tags = list(user_tags) if user_tags is not None else []
-        for tag in base_tags:
-            if tag not in tags:
-                tags.append(tag)
-
-        docs_url = kwargs.pop(
-            "docs_url",
-            f"https://braindecode.org/stable/generated/braindecode.models.{cls.__name__}.html",
-        )
-        repo_url = kwargs.pop("repo_url", "https://braindecode.org")
-        library_name = kwargs.pop("library_name", "braindecode")
-        # Register a coder so that type[nn.Module] parameters
-        # (e.g. activation=nn.ELU) are serialized as importable
-        # strings in config.json and decoded back on load.
-        coders = kwargs.pop("coders", None) or {}
-        coders.setdefault(
-            type,
-            (
-                lambda t: f"{t.__module__}.{t.__qualname__}",
-                resolve_config_type,
-            ),
-        )
-
-        # TODO: model_card_template can be added in the future for custom model cards
-        super().__init_subclass__(
-            tags=tags,
-            docs_url=docs_url,
-            repo_url=repo_url,
-            library_name=library_name,
-            license=license,
-            coders=coders,
-            **kwargs,
-        )
+        super().__init_subclass__(**kwargs)
 
     def __init__(
         self,
@@ -490,14 +431,9 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         self._n_times = n_times  # type: ignore[assignment]
         self._sfreq = sfreq  # type: ignore[assignment]
 
-        # Back-fill instance attributes from captured init kwargs (or
-        # _hub_mixin_config) for any params the subclass didn't store on self.
-        # Skip EEG params (stored as self._*) and descriptors (properties).
-        init_config = (
-            getattr(self, "_braindecode_init_kwargs", None)
-            or getattr(self, "_hub_mixin_config", None)
-            or {}
-        )
+        # Back-fill instance attributes from captured init kwargs for any
+        # params the subclass didn't store on self. Skip EEG params and properties.
+        init_config = getattr(self, "_braindecode_init_kwargs", None) or {}
         for key, val in init_config.items():
             if key in _EEG_PARAMS or isinstance(val, (torch.nn.Module, torch.Tensor)):
                 continue
@@ -689,21 +625,12 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         hidden = {*_EEG_PARAMS, "input_shape"} - stored
         return [n for n in super().__dir__() if n not in hidden]
 
-    #: The true deprecated constructor flag that decides the output (deprecated_init_flags).
-    _legacy_flag = None
-
     def __prepare_scriptable__(self) -> torch.nn.Module:
         # Called by torch.jit.script before compiling the model.
         if self._adapt_config is not None:
             raise NotImplementedError(
                 f"TorchScript does not compile {type(self).__name__}.adapt_input: "
                 "use torch.export or torch.jit.trace on the adapted model."
-            )
-        if self._legacy_flag is not None:
-            raise RuntimeError(
-                f"{type(self).__name__} was built with a deprecated constructor "
-                "feature flag, whose 2.0 output TorchScript does not reproduce; "
-                "build it without the flag and call forward(x, return_features=True)."
             )
         from braindecode.modules.parametrization import make_parametrizations_scriptable
 
@@ -876,14 +803,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         return None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        spec = type(self)._forward_deprecation
-        if spec is not None:
-            args, kwargs = _map_deprecated_args(
-                type(self).__name__, args, kwargs, *spec
-            )
-        # 2.0: an explicit return_features=False or None kept the flag's output.
-        if self._legacy_flag is not None and not kwargs.get("return_features"):
-            return _legacy_call(self, args, kwargs)
         if self._head_spec is not None and not self._call_arg(
             args, kwargs, "return_features", False
         ):
@@ -1076,13 +995,18 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         constructor feature flags (``return_feats`` and the like) that are false,
         the default, so that loading them does not warn, and those removed since.
         """
-        for old, new in getattr(cls, "_deprecated_init_kwargs", (None, {}))[1].items():
-            if old in kwargs:
+        params = inspect.signature(cls.__init__).parameters
+        takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
+        for old, new in (
+            ("num_layers", "n_layers"),
+            ("emb_dim", "embed_dim"),
+            ("emb_size", "embed_dim"),
+            ("nhead", "n_heads"),
+        ):
+            if old in kwargs and old not in params and (takes_any or new in params):
                 val = kwargs.pop(old)
                 if val is not None and new not in kwargs:
                     kwargs[new] = val
-        params = inspect.signature(cls.__init__).parameters
-        takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
         for flag in (
             "return_feats",
             "return_feature",
@@ -1118,12 +1042,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         **init_kwargs
             Constructor argument names mapped to their new values.
         """
-        for config in (
-            getattr(self, "_braindecode_init_kwargs", None),
-            getattr(self, "_hub_mixin_config", None),
-        ):
-            if config is None:
-                continue
+        config = getattr(self, "_braindecode_init_kwargs", None)
+        if config is not None:
             for name, value in init_kwargs.items():
                 if name in config:
                     config[name] = _numpy_scalars_to_python(value)

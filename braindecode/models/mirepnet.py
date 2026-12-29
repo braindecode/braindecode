@@ -15,8 +15,6 @@ from torch import Tensor, nn
 
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import (
     Probability,
@@ -40,10 +38,6 @@ MIREPNET_CHANNEL_ORDER = [
 ]
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
-@deprecated_init_flags(
-    return_features={"features": "features", "cls_token": "cls_token"},
-)
 class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
     r"""MIRepNet from Liu et al. (2026) [liu2026mirepnet]_.
 
@@ -150,11 +144,6 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
     attention_scale : float or None, default=None
         Attention-score multiplier. ``None`` uses the released
         ``embed_dim ** -0.5`` scale.
-    return_features : bool, default=False
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        Whether ``forward`` returns the unified feature dictionary by default.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -203,10 +192,8 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         att_drop_prob: Probability = 0.5,
         feedforward_drop_prob: Probability = 0.5,
         attention_scale: PositiveFloat | None = None,
-        return_features: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

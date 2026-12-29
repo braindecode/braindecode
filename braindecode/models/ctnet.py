@@ -19,7 +19,7 @@ from mne.utils import warn
 from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 from braindecode.modules import (
     FeedForwardBlock,
@@ -29,7 +29,6 @@ from braindecode.modules import (
 )
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class CTNet(EEGModuleMixin, nn.Module, license="mit"):
     r"""CTNet from Zhao, W et al (2024) [ctnet]_.
 
@@ -92,8 +91,6 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         Dropout probability for the positional encoding in the Transformer.
     final_drop_prob : float, default=0.5
         Dropout probability before the final classification layer.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -139,8 +136,6 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         depth_multiplier: PositiveInt | None = 2,
         pool_size_1: PositiveInt = 8,
         pool_size_2: PositiveInt = 8,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -162,7 +157,6 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         self.final_drop_prob = final_drop_prob
         self.num_heads = num_heads
         self.n_layers = n_layers
-        self.num_layers = n_layers
         # n_times - pool_size_1 / p
         self.sequence_length = math.floor(
             (
