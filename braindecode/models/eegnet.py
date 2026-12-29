@@ -126,6 +126,7 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
     .. [Chollet2017] Chollet, F., *Xception: Deep Learning with Depthwise Separable
         Convolutions*, CVPR, 2017.
 
+    .. versionadded:: 0.5
     """
 
     _time_axis = "dense"

@@ -20,7 +20,7 @@ from mne.utils import warn
 from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
-from braindecode.models.base import EEGModuleMixin
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import (
     FeedForwardBlock,
@@ -30,6 +30,7 @@ from braindecode.modules import (
 )
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
     r"""MSCFormer from Zhao, W et al (2025) [mscformer]_.
 
@@ -94,7 +95,7 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         Activation function in the Transformer feed-forward blocks.
     num_heads : int, default=8
         Number of attention heads in the Transformer encoder.
-    num_layers : int, default=5
+    n_layers : int, default=5
         Number of encoder blocks in the Transformer.
     forward_expansion : int, default=4
         Expansion factor of the feed-forward block hidden layer.
@@ -115,6 +116,8 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         original implementation (max abs logit diff < 1e-6 with matched
         weights); passing ``head_dim ** -0.5`` explicitly instead gives a
         max abs logit diff of about 0.035 on a random smoke input.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -133,6 +136,8 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         https://doi.org/10.1038/s41598-025-96611-5
     .. [mscformercode] Zhao, W. et al. MSCFormer source code:
         https://github.com/snailpt/MSCFormer
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "free"
@@ -155,12 +160,14 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         activation_cnn: type[nn.Module] = nn.ELU,
         activation_ffn: type[nn.Module] = nn.GELU,
         num_heads: PositiveInt = 8,
-        num_layers: NonNegativeInt = 5,
+        n_layers: NonNegativeInt = 5,
         forward_expansion: PositiveInt = 4,
         att_drop_prob: Probability = 0.5,
         att_positional_drop_prob: Probability = 0.1,
         final_drop_prob: Probability = 0.25,
         attention_scale: PositiveFloat | None = None,
+        *,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -179,7 +186,8 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self.activation_cnn = activation_cnn
         self.activation_ffn = activation_ffn
         self.num_heads = num_heads
-        self.num_layers = num_layers
+        self.n_layers = n_layers
+        self.num_layers = n_layers
         self.forward_expansion = forward_expansion
         self.att_drop_prob = att_drop_prob
         self.att_positional_drop_prob = att_positional_drop_prob
@@ -241,7 +249,7 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
                             ),
                             att_drop_prob,
                         )
-                        for _ in range(num_layers)
+                        for _ in range(n_layers)
                     ]
                 )
             )

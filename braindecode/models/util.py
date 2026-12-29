@@ -221,6 +221,45 @@ def _numpy_scalars_to_python(val):
     return val
 
 
+def pop_deprecated_init_kwargs(
+    cls: type,
+    kwargs: dict[str, Any],
+    *,
+    owner_name: str | None = None,
+    explicit_keys: set[str] | None = None,
+    hub_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    spec = getattr(cls, "_deprecated_init_kwargs", None)
+    if not spec:
+        return {}
+    removed_in, aliases = spec
+    owner = owner_name or cls.__name__
+    active = explicit_keys if explicit_keys is not None else set(kwargs)
+    moved: dict[str, Any] = {}
+    for old, new in aliases.items():
+        if old not in kwargs:
+            continue
+        val = kwargs.pop(old)
+        active.discard(old)
+        if val is None:
+            if hub_cfg is not None:
+                hub_cfg.pop(old, None)
+            continue
+        if new in active:
+            raise TypeError(f"{owner} got both {old!r} (deprecated) and {new!r}.")
+        warnings.warn(
+            f"{owner}({old}=...) is deprecated and will be removed in "
+            f"braindecode {removed_in}; pass {new}=... instead.",
+            FutureWarning,
+            stacklevel=3,
+        )
+        kwargs[new] = moved[new] = val
+        active.add(new)
+        if hub_cfg is not None and old in hub_cfg:
+            hub_cfg[new] = hub_cfg.pop(old)
+    return moved
+
+
 def track_model_init_kwargs(cls) -> None:
     """Instrument a model class so constructor kwargs are checked and tracked."""
     init = cls.__init__
@@ -242,10 +281,21 @@ def track_model_init_kwargs(cls) -> None:
                 "natively (see the channel strategies page of the models documentation)."
             )
         bound = init_signature.bind(self, *args, **kwargs)
-        explicit_keys = frozenset(bound.arguments.keys() - {"self"})
+        explicit_keys = set(bound.arguments.keys() - {"self"})
         bound.apply_defaults()
         check_ranges(
             init, bound.arguments, type(self).__name__, allow_whole_float=_EEG_PARAMS
+        )
+        dep_aliases = getattr(cls, "_deprecated_init_kwargs", (None, {}))[1]
+        hub_cfg = getattr(self, "_hub_mixin_config", None) if outermost else None
+        bound.arguments.update(
+            pop_deprecated_init_kwargs(
+                cls,
+                kwargs,
+                owner_name=type(self).__name__,
+                explicit_keys=explicit_keys,
+                hub_cfg=hub_cfg if isinstance(hub_cfg, dict) else None,
+            )
         )
         # Reached through super(): the subclass already captured its own kwargs,
         # and this parent sees only the ones the subclass forwards.
@@ -254,14 +304,14 @@ def track_model_init_kwargs(cls) -> None:
 
         captured_kwargs = {}
         for name, param in init_signature.parameters.items():
-            if name == "self" or name not in bound.arguments:
+            if name == "self" or name in dep_aliases or name not in bound.arguments:
                 continue
             value = bound.arguments[name]
             if param.kind == param.VAR_KEYWORD:
                 captured_kwargs.update(value)
             elif param.kind != param.VAR_POSITIONAL:
                 captured_kwargs[name] = value
-        self._braindecode_explicit_init_keys = explicit_keys
+        self._braindecode_explicit_init_keys = frozenset(explicit_keys)
         self._braindecode_init_kwargs = captured_kwargs
         init(self, *args, **kwargs)
         self._drop_headless_head()
@@ -953,7 +1003,7 @@ models_mandatory_parameters: list[
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         # 10 s at the released 50 Hz (42 tokens); 2 of the 8 released blocks.
-        {"sfreq": 50.0, "n_times": 500, "num_layers": 2},
+        {"sfreq": 50.0, "n_times": 500, "n_layers": 2},
     ),
     (
         "DIVER1",
@@ -1013,7 +1063,7 @@ models_mandatory_parameters: list[
             "n_chans": 19,
             "n_times": 1024,  # 4 s @ 256 Hz
             "sfreq": 256.0,
-            "num_layers": 2,  # 2 of 8 Transformer layers
+            "n_layers": 2,  # 2 of 8 Transformer layers
         },
     ),
     (

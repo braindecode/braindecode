@@ -13,7 +13,11 @@ import torch.nn.functional as F
 from pydantic import PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
 from braindecode.models.util import (
     Probability,
     _disable_batch_norm_training_if_batch_size_one,
@@ -36,6 +40,7 @@ MIREPNET_CHANNEL_ORDER = [
 ]
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 @deprecated_init_flags(
     return_features={"features": "features", "cls_token": "cls_token"},
 )
@@ -126,7 +131,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         Length of the temporal average-pooling kernel, in samples.
     pool_time_stride : int, default=15
         Stride of the temporal average pooling, in samples.
-    num_layers : int, default=6
+    n_layers : int, default=6
         Number of Transformer encoder blocks.
     num_heads : int, default=8
         Number of attention heads.
@@ -148,6 +153,8 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
     return_features : bool, default=False
         Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
         Whether ``forward`` returns the unified feature dictionary by default.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -187,7 +194,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         filter_time_length: PositiveInt = 25,
         pool_time_length: PositiveInt = 75,
         pool_time_stride: PositiveInt = 15,
-        num_layers: PositiveInt = 6,
+        n_layers: PositiveInt = 6,
         num_heads: PositiveInt = 8,
         feedforward_expansion: PositiveInt = 4,
         activation: type[nn.Module] = nn.ELU,
@@ -199,6 +206,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         return_features: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -251,7 +259,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
                     ),
                     att_drop_prob,
                 )
-                for _ in range(num_layers)
+                for _ in range(n_layers)
             ]
         )
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)

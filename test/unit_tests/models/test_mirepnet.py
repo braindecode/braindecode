@@ -14,7 +14,7 @@ def test_mirepnet_rejects_non_divisible_embed_dim():
             n_outputs=2,
             n_times=256,
             embed_dim=15,
-            num_layers=2,
+            n_layers=2,
             num_heads=4,
             feedforward_expansion=2,
         )

@@ -240,6 +240,8 @@ class EEGPT(EEGModuleMixin, nn.Module):
     These components are used only during the self-supervised pre-training phase
     (Masked Auto-Encoder) and are not part of this encoder-only model used for
     downstream tasks. It is safe to ignore them.
+
+    .. versionadded:: 1.4
     """
 
     _time_axis = "fixed"  # fixed: final_layer.probe2.parametrizations.weight.original

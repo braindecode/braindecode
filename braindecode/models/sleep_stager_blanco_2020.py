@@ -66,6 +66,8 @@ class SleepStagerBlanco2020(EEGModuleMixin, nn.Module):
     .. [Blanco2020] Fernandez-Blanco, E., Rivero, D. & Pazos, A. Convolutional
         neural networks for sleep stage scoring on a two-channel EEG signal.
         Soft Comput 24, 4067–4079 (2020). https://doi.org/10.1007/s00500-019-04174-1
+
+    .. versionadded:: 0.6
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight

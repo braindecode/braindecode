@@ -14,7 +14,7 @@ from einops.layers.torch import Rearrange
 from pydantic import PositiveInt
 
 from braindecode.functional import sinusoidal_positional_encoding
-from braindecode.models.base import EEGModuleMixin
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
 from braindecode.models.util import (
     Probability,
     Sizes,
@@ -24,6 +24,7 @@ from braindecode.models.util import (
 )
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
     r"""SeizureTransformer from Wu et al. (2025) [Wu2025]_.
 
@@ -154,7 +155,7 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Kernel sizes of the residual blocks, one block per entry.
     final_kernel_size : int, default=11
         Kernel size of the output convolution.
-    num_layers : int, default=8
+    n_layers : int, default=8
         Number of Transformer encoder layers.
     num_heads : int, default=4
         Number of attention heads. Must divide ``n_filters[-1]``.
@@ -167,6 +168,8 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Non-linearity after the encoder and decoder convolutions.
     activation_res : type[nn.Module], default=nn.ReLU
         Non-linearity inside the residual blocks.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -206,12 +209,13 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         decoder_kernel_sizes: Sizes = (3, 5, 5, 7, 7),
         res_kernel_sizes: tuple[PositiveInt, ...] = (3, 3, 3, 3, 2, 3, 2),
         final_kernel_size: PositiveInt = 11,
-        num_layers: PositiveInt = 8,
+        n_layers: PositiveInt = 8,
         num_heads: PositiveInt = 4,
         dim_feedforward: PositiveInt = 2048,
         drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.ELU,
         activation_res: type[nn.Module] = nn.ReLU,
+        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -267,7 +271,7 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
                 dropout=drop_prob,
                 batch_first=True,
             ),
-            num_layers=num_layers,
+            num_layers=n_layers,
             enable_nested_tensor=False,
         )
         self.to_features = Rearrange("batch time features -> batch features time")

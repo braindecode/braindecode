@@ -68,6 +68,8 @@ class TIDNet(EEGModuleMixin, nn.Module):
         people.
         J. Neural Eng. 17, 056008 (2020).
         doi: 10.1088/1741-2552/abb7a7.
+
+    .. versionadded:: 0.6
     """
 
     _time_axis = "free"

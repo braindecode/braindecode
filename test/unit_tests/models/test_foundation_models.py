@@ -135,7 +135,7 @@ def model_config_tokenizer(
         "n_outputs": n_outputs,
         "patch_size": patch_size,
         "embed_dim": emb_size,
-        "num_layers": n_layers,
+        "n_layers": n_layers,
         "num_heads": num_heads,
         "neural_tokenizer": True,
     }
@@ -154,7 +154,7 @@ def model_config_decoder(
         "embed_dim": emb_size,
         "conv_in_channels": 8,
         "conv_out_channels": 8,
-        "num_layers": n_layers,
+        "n_layers": n_layers,
         "num_heads": num_heads,
         "neural_tokenizer": False,
     }
@@ -355,7 +355,7 @@ def test_labram_neural_decoder_ignores_ch_names(ch_names):
         n_outputs=2,
         n_times=400,
         embed_dim=8,
-        num_layers=1,
+        n_layers=1,
         num_heads=2,
         neural_tokenizer=False,
     ).eval()
@@ -406,7 +406,7 @@ def test_labram_neural_decoder_temporal_embeddings_match_time_patches(
         patch_size=200,
         embed_dim=4,
         conv_in_channels=8,
-        num_layers=0,
+        n_layers=0,
         num_heads=1,
         use_abs_pos_emb=False,
         # The [CLS] readout ends in ``norm``, replaced by Identity below, so
@@ -600,7 +600,7 @@ def _small_labram_for_ch_names(chs_info, n_outputs):
         n_outputs=n_outputs,
         patch_size=200,
         embed_dim=64,
-        num_layers=1,
+        n_layers=1,
         num_heads=4,
         neural_tokenizer=True,
     )
@@ -1916,7 +1916,7 @@ def _small(cls, **kwargs):
     config = dict(n_chans=3, n_times=1280, n_outputs=5, sfreq=128.0, patch_size=64)
     config |= dict(embed_dim=16, drop_prob=0.0, max_seq_length=32)
     if cls is SleepFM:
-        config |= dict(num_heads=4, num_layers=1, pooling_heads=4)
+        config |= dict(num_heads=4, n_layers=1, pooling_heads=4)
     else:
         config |= dict(channel_modalities=["A", "A", "B"], encoder_chunk_patches=8)
         config |= dict(encoder_num_heads=4, encoder_num_layers=1)
@@ -3683,7 +3683,7 @@ def test_labram_warns_when_tokenizer_overrides_embed_dim():
 def test_labram_free_window_length_and_temporal_embedding_limit():
     names = list(LABRAM_CHANNEL_ORDER[:3])
     model = Labram(
-        n_chans=3, n_outputs=2, n_times=600, num_layers=1, num_heads=4
+        n_chans=3, n_outputs=2, n_times=600, n_layers=1, num_heads=4
     ).eval()
     with torch.no_grad():
         assert model(torch.randn(2, 3, 200), ch_names=names).shape == (2, 2)

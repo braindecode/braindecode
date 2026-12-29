@@ -457,24 +457,6 @@ _KNOWN_HELPER_BEFORE_PUBLIC = {
     (braindecode.models._LAZY[n], n)
     for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
 }
-_KNOWN_NON_CANONICAL_PARAMS = {
-    (braindecode.models._LAZY[n], n)
-    for n in (
-        "BIOT BrainOmni BrainTokenizer CBraMod CSBrain CTNet ContraWR EEGConformer "
-        "EEGDINO EMG2QwertyNet Labram MEDFormer MEGXL MIRepNet MSCFormer MSVTNet "
-        "PBT SeizureTransformer SleepFM"
-    ).split()
-}
-_KNOWN_MISSING_VERSIONADDED = {
-    (braindecode.models._LAZY[n], n)
-    for n in (
-        "AXON BDTCN BENDR CBraMod CSBrain CTNet CodeBrain DGCNN Deep4Net DeepSleepNet "
-        "EEGITNet EEGInceptionERP EEGInceptionMI EEGNet EEGPT EEGSym FBCNet "
-        "FBLightConvNet FBMSNet GCNsNet IFNet LUNA MEDFormer MSCFormer MSVTNet PBT "
-        "REVE SCCNet SSTDPN ShallowFBCSPNet SincShallowNet SleepStagerBlanco2020 "
-        "SleepStagerChambon2018 SyncNet TIDNet TMSANet TSception USleep"
-    ).split()
-}
 
 
 def _model_sources() -> dict[str, str]:
@@ -856,6 +838,29 @@ _NON_CANONICAL_PARAMS = {
 }
 
 
+def _valid_deprecated_kwonly_aliases(
+    cls: ast.ClassDef, fn: ast.FunctionDef, all_args: set[str]
+) -> set[str]:
+    kw_none = {
+        a.arg
+        for a, d in zip(fn.args.kwonlyargs, fn.args.kw_defaults)
+        if isinstance(d, ast.Constant) and d.value is None
+    }
+    return {
+        kw.arg
+        for dec in cls.decorator_list
+        if isinstance(dec, ast.Call)
+        and (getattr(dec.func, "attr", None) or getattr(dec.func, "id", None))
+        == "deprecated_init_kwargs"
+        for kw in dec.keywords
+        if kw.arg
+        and kw.arg != "removed_in"
+        and isinstance(kw.value, ast.Constant)
+        and kw.arg in kw_none
+        and kw.value.value in (all_args - _NON_CANONICAL_PARAMS)
+    }
+
+
 def _scan_style(sources: dict[str, str], reg: set[str]):
     c12: set[tuple[str, str]] = set()
     c14: set[tuple[str, str]] = set()
@@ -866,6 +871,9 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
     for stem, src in sources.items():
         if stem in _INFRA_STEMS:
             continue
+        bad_params = _NON_CANONICAL_PARAMS - (
+            {"hop_length"} if ".stft(" in src else set()
+        )
         classes = [n for n in ast.parse(src).body if isinstance(n, ast.ClassDef)]
         first_priv = min(
             (c.lineno for c in classes if c.name.startswith("_")), default=10**9
@@ -894,7 +902,8 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
             if fn is None:
                 continue
             all_args = {a.arg for a in (*fn.args.args, *fn.args.kwonlyargs)}
-            if all_args & _NON_CANONICAL_PARAMS:
+            valid_deprecated = _valid_deprecated_kwonly_aliases(cls, fn, all_args)
+            if (all_args - valid_deprecated) & bad_params:
                 c16.add((stem, cls.name))
             if any(
                 isinstance(n, ast.Call)
@@ -930,23 +939,18 @@ def test_no_new_model_style_violations() -> None:
         c14, set(), rule="C14", remediation="No get_output_shape() in __init__."
     )
     _check_allowlist(b4, set(), rule="B4", remediation="del signal params in __init__.")
-    _check_allowlist(
-        c16,
-        _KNOWN_NON_CANONICAL_PARAMS,
-        rule="C16 (non-canonical parameter name)",
-        remediation="Use embed_dim, n_heads/num_heads, n_layers/depth, patch_size, patch_stride, drop_prob.",
+    assert c16 == set(), (
+        f"C16 (non-canonical parameter name) violations in braindecode.models: "
+        f"{sorted(c16)}. Use embed_dim, n_heads/num_heads, n_layers/depth, "
+        f"patch_size, patch_stride (hop_length on STFT only), drop_prob."
     )
-    _check_allowlist(
-        no_ver,
-        _KNOWN_MISSING_VERSIONADDED,
-        rule="C17a (missing .. versionadded::)",
-        remediation="Add .. versionadded:: X.Y to the model docstring.",
+    assert no_ver == set(), (
+        f"C17a (missing .. versionadded::) violations in braindecode.models: "
+        f"{sorted(no_ver)}. Add .. versionadded:: X.Y to the model docstring."
     )
-    _check_allowlist(
-        no_arch,
-        set(),
-        rule="C17b (missing Architecture Overview rubric)",
-        remediation="Add .. rubric:: Architecture Overview to 2.2+ model docstrings.",
+    assert no_arch == set(), (
+        f"C17b (missing Architecture Overview rubric) violations in braindecode.models: "
+        f"{sorted(no_arch)}. Add .. rubric:: Architecture Overview to 2.2+ model docstrings."
     )
 
 
@@ -1192,6 +1196,16 @@ def test_c12_c14_b4_style_rules() -> None:
     )
     assert _scan_style({"m": bad_v22}, {"M"})[5] == {("m", "M")}
     assert _scan_style({"m": good}, {"M"}) == (set(), set(), set(), set(), set(), set())
+    hdr = 'class M:\n    """M.\n\n    .. versionadded:: 2.0\n    """\n'
+    dec = '@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")\n'
+    for snippet, exp in (
+        (f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=None): pass\n", set()),
+        (f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=8): pass\n", {("m", "M")}),
+        (f"{dec}{hdr}    def __init__(self, embed_dim=8, emb_dim=None): pass\n", {("m", "M")}),
+        (f"{hdr}    def __init__(self, hop_length=100): torch.stft(x, 200, hop_length)\n", set()),
+        (f"{hdr}    def __init__(self, hop_length=100): pass\n", {("m", "M")}),
+    ):
+        assert _scan_style({"m": snippet}, {"M"})[3] == exp
 
 
 _CANONICAL_SHARED_MODULES = frozenset(

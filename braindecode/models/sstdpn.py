@@ -220,6 +220,8 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         brain–computer interface. Knowledge-Based Systems,
         315, 113315. GitHub repository.
         https://github.com/hancan16/SST-DPN
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = "fixed"  # fixed: proto_sep is sized by n_times

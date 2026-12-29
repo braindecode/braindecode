@@ -67,6 +67,8 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
         Network Approach for Decoding Time-resolved EEG Motor Imagery
         Signals. IEEE Transactions on Neural Networks and Learning Systems.
         https://ieeexplore.ieee.org/abstract/document/9889159
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "free"

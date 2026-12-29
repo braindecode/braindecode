@@ -144,6 +144,7 @@ class SCCNet(EEGModuleMixin, nn.Module):
         Intelligence-Based EEG Analysis. In NeurIPS 2023 AI for
         Science Workshop.
 
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.weight

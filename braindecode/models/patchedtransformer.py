@@ -17,7 +17,11 @@ from braindecode.functional import (
     init_weights_,
     scaled_dot_product_attention,
 )
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_forward_kwargs,
+    deprecated_init_kwargs,
+)
 from braindecode.models.util import Probability, check_bounds, check_divisible
 
 # Weight initialization of the reference implementation.
@@ -36,6 +40,7 @@ _init_encoder_weights = partial(
 )
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class PBT(EEGModuleMixin, nn.Module):
     r"""Patched Brain Transformer (PBT) model from Klein et al (2025) [pbt]_.
 
@@ -172,7 +177,7 @@ class PBT(EEGModuleMixin, nn.Module):
         Each channel must contain at least one complete patch.
     embed_dim : int, optional
         Transformer embedding dimensionality.
-    num_layers : int, optional
+    n_layers : int, optional
         Number of Transformer encoder layers.
     num_heads : int, optional
         Number of attention heads.
@@ -189,6 +194,8 @@ class PBT(EEGModuleMixin, nn.Module):
         :class:`~braindecode.models.base.EEGModuleMixin`.
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -206,6 +213,8 @@ class PBT(EEGModuleMixin, nn.Module):
         Fitzgibbon, A. (2021). Efficient sequence packing without
         cross-contamination: Accelerating large language models without
         impacting performance. arXiv preprint arXiv:2107.02027.
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = "free"
@@ -223,7 +232,7 @@ class PBT(EEGModuleMixin, nn.Module):
         # Model parameters
         d_input: PositiveInt = 64,
         embed_dim: PositiveInt = 128,
-        num_layers: NonNegativeInt = 4,
+        n_layers: NonNegativeInt = 4,
         num_heads: PositiveInt = 4,
         drop_prob: Probability = 0.1,
         learnable_cls: bool = True,
@@ -231,6 +240,8 @@ class PBT(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        *,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -247,7 +258,8 @@ class PBT(EEGModuleMixin, nn.Module):
         # Store hyperparameters
         self.d_input = d_input
         self.embed_dim = embed_dim
-        self.num_layers = num_layers
+        self.n_layers = n_layers
+        self.num_layers = n_layers
         self.num_heads = num_heads
         self.drop_prob = drop_prob
 
@@ -288,7 +300,7 @@ class PBT(EEGModuleMixin, nn.Module):
 
         # Transformer encoder stack
         self.transformer_encoder = _TransformerEncoder(
-            num_layers=num_layers,
+            num_layers=n_layers,
             embed_dim=self.embed_dim,
             n_head=num_heads,
             drop_prob=drop_prob,

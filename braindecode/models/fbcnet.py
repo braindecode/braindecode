@@ -69,6 +69,8 @@ class FBCNet(EEGModuleMixin, nn.Module):
         neural network for brain-computer interface. preprint arXiv:2104.01233.
     .. [fbcnetcode2021] Link to source-code:
         https://github.com/ravikiran-mane/FBCNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"

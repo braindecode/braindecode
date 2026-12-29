@@ -96,6 +96,9 @@ Enhancements
 API and behavior changes
 ========================
 
+- Standardize model constructor names on ``embed_dim``, ``n_heads`` / ``num_heads``, and
+  ``n_layers`` / ``depth`` across :mod:`braindecode.models`; legacy keyword names (``emb_dim``,
+  ``emb_size``, ``nhead``, ``num_layers``) remain accepted with a ``FutureWarning`` until 3.0 (by `Bruno Aristimunha`_).
 - Annotated :class:`braindecode.preprocessing.Preprocessor` subclasses,
   :func:`~braindecode.preprocessing.exponential_moving_standardize`, and samplers in
   :mod:`braindecode.samplers` now validate parameter ranges at construction time (by `Bruno Aristimunha`_).

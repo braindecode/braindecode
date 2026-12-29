@@ -12,11 +12,16 @@ from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.functional import spectral_input
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
 from braindecode.models.util import Probability, check_bounds, warn_if_sfreq_differs
 from braindecode.modules import PatchTokenizer, PreNormBlock, TimmAttention
 
 
+@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads")
 @deprecated_init_flags(
     identity_head=("return_encoder_output",),
     return_encoder_output=lambda out: out["features"].mean(dim=1),
@@ -121,7 +126,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         for the released weights (the FFT branch uses ``patch_size // 2 + 1`` bins).
     n_layer : int, default=12
         Number of transformer encoder layers.
-    nhead : int, default=8
+    n_heads : int, default=8
         Number of attention heads.
     dim_feedforward : int, default=512
         Hidden size of the transformer feed-forward block.
@@ -155,6 +160,8 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
         If True, ``final_layer`` is :class:`~torch.nn.Identity` and ``forward``
         returns the pooled encoder representation (linear probing).
+    nhead : int, optional
+        Deprecated, removed in 3.0: pass ``n_heads`` instead.
 
     References
     ----------
@@ -181,7 +188,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         patch_size: PositiveInt = 200,
         n_layer: PositiveInt = 12,
-        nhead: PositiveInt = 8,
+        n_heads: PositiveInt = 8,
         dim_feedforward: PositiveInt = 512,
         channels_kernel_stride_padding_norm: Sequence[
             tuple[int, int, int, int, tuple[int, int]]
@@ -200,6 +207,8 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        *,
+        nhead: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -240,7 +249,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
                 # BEiT attention with q/v biases, in the reference op order
                 TimmAttention(
                     self.emb_dim,
-                    nhead,
+                    n_heads,
                     qv_bias=True,
                     attn_drop=drop_prob,
                     proj_drop=drop_prob,
@@ -322,7 +331,7 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 EEGDINO_CONFIGS = {
     "small": dict(
         n_layer=12,
-        nhead=8,
+        n_heads=8,
         dim_feedforward=512,
         channels_kernel_stride_padding_norm=(
             (25, 49, 25, 24, (5, 25)),
@@ -332,7 +341,7 @@ EEGDINO_CONFIGS = {
     ),
     "medium": dict(
         n_layer=16,
-        nhead=8,
+        n_heads=8,
         dim_feedforward=1024,
         channels_kernel_stride_padding_norm=(
             (64, 49, 25, 24, (8, 64)),
@@ -342,7 +351,7 @@ EEGDINO_CONFIGS = {
     ),
     "large": dict(
         n_layer=24,
-        nhead=8,
+        n_heads=8,
         dim_feedforward=2048,
         channels_kernel_stride_padding_norm=(
             (128, 49, 25, 24, (16, 128)),

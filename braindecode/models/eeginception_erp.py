@@ -172,6 +172,7 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
        Demonstrations Track, in Proceedings of Machine Learning Research
        176:205-219 Available from https://proceedings.mlr.press/v176/wei22a.html.
 
+    .. versionadded:: 0.8
     """
 
     _time_axis = "fixed"  # fixed: final_layer.fc.weight

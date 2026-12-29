@@ -22,7 +22,7 @@ from braindecode.modules.quantization import ResidualVectorQuantizer
 from braindecode.modules.spatial_temporal import _RotaryPositionalEmbedding
 
 _SMALL = dict(
-    emb_dim=16,
+    embed_dim=16,
     n_neuro=3,
     n_filters=8,
     codebook_dim=16,
@@ -380,13 +380,13 @@ def test_braintokenizer_tokenize_restores_train_mode():
     "build, match",
     [
         (lambda: _small_tokenizer(n_filters=1), "n_filters"),
-        (lambda: _small_tokenizer(emb_dim=15), "tokenizer_num_heads"),
+        (lambda: _small_tokenizer(embed_dim=15), "tokenizer_num_heads"),
         (lambda: _small_brainomni(overlap_ratio=1.0), "overlap_ratio"),
         (lambda: _small_brainomni(overlap_ratio=-0.1), "overlap_ratio"),
         (lambda: _small_brainomni(num_heads=3), "num_heads"),
         (lambda: _small_brainomni(lm_dim=12, num_heads=4), "num_heads"),
     ],
-    ids=["n_filters", "emb_dim", "overlap_1", "overlap_neg", "odd_heads", "odd_head_dim"],
+    ids=["n_filters", "embed_dim", "overlap_1", "overlap_neg", "odd_heads", "odd_head_dim"],
 )
 def test_rejects_invalid_arguments(build, match):
     with pytest.raises(ValueError, match=match):
