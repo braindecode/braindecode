@@ -13,6 +13,7 @@ import warnings
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import (
     check_ch_mask,
@@ -27,7 +28,7 @@ from braindecode.functional import (
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import Probability, check_bounds, warn_if_sfreq_differs
 
 
 class BrainBERT(EEGModuleMixin, nn.Module, license="unknown"):
@@ -162,18 +163,18 @@ class BrainBERT(EEGModuleMixin, nn.Module, license="unknown"):
     def __init__(
         self,
         # --- BrainBERT hyper-parameters (modest defaults; "large" in docstring) ---
-        hidden_dim: int = 192,
-        ffn_dim: int = 384,
-        n_layers: int = 2,
-        n_heads: int = 4,
-        nperseg: int = 400,
-        noverlap: int = 350,
-        idx_freq_cutoff: int = 40,
-        stft_clip: int = 10,
+        hidden_dim: PositiveInt = 192,
+        ffn_dim: PositiveInt = 384,
+        n_layers: PositiveInt = 2,
+        n_heads: PositiveInt = 4,
+        nperseg: PositiveInt = 400,
+        noverlap: NonNegativeInt = 350,
+        idx_freq_cutoff: PositiveInt = 40,
+        stft_clip: NonNegativeInt = 10,
         stft_zscore_before_clip: bool = True,
-        pool_n_frames: int | None = 10,
+        pool_n_frames: PositiveInt | None = 10,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
         on_non_divisible: str = "pad",
         # --- braindecode mandatory signal parameters ---
         n_outputs: int | None = None,
@@ -199,11 +200,6 @@ class BrainBERT(EEGModuleMixin, nn.Module, license="unknown"):
 
         # Refuse rather than silently fall back to a different pooling: the
         # number of frames averaged is part of the published protocol.
-        if pool_n_frames is not None and pool_n_frames <= 0:
-            raise ValueError(
-                f"pool_n_frames must be positive; got {pool_n_frames}. "
-                "Pass None to average every frame instead."
-            )
         _check_on_non_divisible(on_non_divisible)
         self.on_non_divisible = on_non_divisible
         self.pool_n_frames = pool_n_frames
@@ -391,17 +387,8 @@ class _STFTSpectrogram(nn.Module):
         min_frames: int = 0,
     ):
         super().__init__()
-        if not 0 <= noverlap < nperseg:
-            raise ValueError(
-                f"noverlap ({noverlap}) must be in [0, nperseg={nperseg})."
-            )
-        if not 1 <= idx_freq_cutoff <= nperseg // 2 + 1:
-            raise ValueError(
-                f"idx_freq_cutoff ({idx_freq_cutoff}) must be in [1, "
-                f"{nperseg // 2 + 1}] for nperseg={nperseg}."
-            )
-        if clip < 0:
-            raise ValueError(f"clip must be >= 0; got {clip}.")
+        check_bounds(noverlap=noverlap, nperseg=nperseg, strict=True)
+        check_bounds(idx_freq_cutoff=idx_freq_cutoff, max_freq_bins=nperseg // 2 + 1)
         self.nperseg = nperseg
         self.idx_freq_cutoff = idx_freq_cutoff
         self.clip = clip

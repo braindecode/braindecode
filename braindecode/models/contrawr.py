@@ -3,10 +3,14 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 from mne.utils import warn
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import _real_dft, spectral_input
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 
 
 class ContraWR(EEGModuleMixin, nn.Module):
@@ -74,14 +78,14 @@ class ContraWR(EEGModuleMixin, nn.Module):
         n_chans: int | None = None,
         n_outputs: int | None = None,
         sfreq: float | None = None,
-        emb_size: int = 256,
-        res_channels: list[int] = [32, 64, 128],
-        steps: int = 20,
+        emb_size: PositiveInt = 256,
+        res_channels: list[PositiveInt] = [32, 64, 128],
+        steps: PositiveInt = 20,
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.5,
-        stride_res: int = 2,
-        kernel_size_res: int = 3,
-        padding_res: int = 1,
+        drop_prob: Probability = 0.5,
+        stride_res: PositiveInt = 2,
+        kernel_size_res: PositiveInt = 3,
+        padding_res: NonNegativeInt = 1,
         # Another way to pass the EEG parameters
         chs_info: list[dict] | None = None,
         n_times: int | None = None,

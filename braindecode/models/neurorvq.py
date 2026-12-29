@@ -9,17 +9,23 @@ from __future__ import annotations
 import math
 import warnings
 from functools import partial
-from typing import Callable, Dict, Optional, Union
+from typing import Annotated, Callable, Dict, Literal, Optional, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import init_weights_, patch_count
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.labram import _Attention
-from braindecode.models.util import _in_model_resample
+from braindecode.models.util import (
+    Probability,
+    _in_model_resample,
+    check_bounds,
+    check_divisible,
+)
 from braindecode.modules import MLP, PatchTokenizer, PreNormBlock
 
 # Channel order used to train NeuroRVQ-EEG v1. Keep in sync with the released
@@ -515,21 +521,22 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         sfreq: float | None = None,
         *,
         channel_names: tuple[str, ...] | list[str] | None = None,
-        modality: str = "eeg",
-        patch_size: int | None = None,
+        modality: Literal["eeg", "ecg", "emg", "ppg"] = "eeg",
+        patch_size: PositiveInt | None = None,
         on_non_divisible: str = "pad",
-        on_missing: str = "error",
-        max_patches: int | None = None,
-        depth: int = 12,
-        num_heads: int = 10,
-        mlp_ratio: float = 4.0,
-        out_chans: int = 8,
+        on_missing: Literal["error", "drop"] = "error",
+        max_patches: PositiveInt | None = None,
+        depth: PositiveInt = 12,
+        num_heads: PositiveInt = 10,
+        mlp_ratio: PositiveFloat = 4.0,
+        # a multiple of the 4 groups of the GroupNorm
+        out_chans: Annotated[int, Field(gt=0, multiple_of=4)] = 8,
         qkv_bias: bool = True,
         qk_norm: bool = True,
-        init_values: float = 1e-5,
-        drop_prob: float = 0.0,
-        attn_drop_rate: float = 0.0,
-        drop_path_rate: float = 0.0,
+        init_values: NonNegativeFloat = 1e-5,
+        drop_prob: Probability = 0.0,
+        attn_drop_rate: Probability = 0.0,
+        drop_path_rate: Probability = 0.0,
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -548,10 +555,6 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if on_missing not in ("error", "drop"):
-            raise ValueError(
-                f'on_missing must be "error" or "drop", got {on_missing!r}.'
-            )
         preset = _modality(self, modality, resample=True)
         patch_size = patch_size or preset["patch_size"]
         max_patches = max_patches or preset["max_patches"]
@@ -566,29 +569,9 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             )
         # ceil for "pad", floor for "crop", exact for "error" (raises otherwise).
         num_patches = patch_count(self._n_times_model, patch_size, on_non_divisible)
-        if num_patches > max_patches:
-            raise ValueError(
-                f"n_times supports at most {max_patches} patches (got {num_patches})."
-            )
-        for name, value in (
-            ("depth", depth),
-            ("num_heads", num_heads),
-            ("out_chans", out_chans),
-            ("max_patches", max_patches),
-        ):
-            if value <= 0:
-                raise ValueError(f"{name} must be positive.")
-        if out_chans % 4:
-            raise ValueError("out_chans must be divisible by 4 for GroupNorm.")
+        check_bounds(num_patches=num_patches, max_patches=max_patches)
         embed_dim = out_chans * (patch_size // 8)
-        if embed_dim % num_heads:
-            raise ValueError(
-                "The derived embedding width must be divisible by num_heads."
-            )
-        if init_values is None:
-            raise ValueError(
-                "init_values must be a number; the reference requires a numeric value."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
 
         self.embed_dim = embed_dim
         self.patch_size = patch_size

@@ -6,9 +6,13 @@
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+)
 
 
 @deprecated_init_flags(
@@ -183,35 +187,35 @@ class DeepSleepNet(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         activation_large: type[nn.Module] = nn.ELU,
         activation_small: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.5,
-        bilstm_hidden_size: int = 512,
-        bilstm_num_layers: int = 2,
+        drop_prob: Probability = 0.5,
+        bilstm_hidden_size: PositiveInt = 512,
+        bilstm_num_layers: PositiveInt = 2,
         # Small CNN parameters
-        small_n_filters_1: int = 64,
-        small_n_filters_2: int = 128,
-        small_first_kernel_size: int = 50,
-        small_first_stride: int = 6,
-        small_first_padding: int = 22,
-        small_pool1_kernel_size: int = 8,
-        small_pool1_stride: int = 8,
-        small_pool1_padding: int = 2,
-        small_deep_kernel_size: int = 8,
-        small_pool2_kernel_size: int = 4,
-        small_pool2_stride: int = 4,
-        small_pool2_padding: int = 1,
+        small_n_filters_1: PositiveInt = 64,
+        small_n_filters_2: PositiveInt = 128,
+        small_first_kernel_size: PositiveInt = 50,
+        small_first_stride: PositiveInt = 6,
+        small_first_padding: NonNegativeInt = 22,
+        small_pool1_kernel_size: PositiveInt = 8,
+        small_pool1_stride: PositiveInt = 8,
+        small_pool1_padding: NonNegativeInt = 2,
+        small_deep_kernel_size: PositiveInt = 8,
+        small_pool2_kernel_size: PositiveInt = 4,
+        small_pool2_stride: PositiveInt = 4,
+        small_pool2_padding: NonNegativeInt = 1,
         # Large CNN parameters
-        large_n_filters_1: int = 64,
-        large_n_filters_2: int = 128,
-        large_first_kernel_size: int = 400,
-        large_first_stride: int = 50,
-        large_first_padding: int = 175,
-        large_pool1_kernel_size: int = 4,
-        large_pool1_stride: int = 4,
-        large_pool1_padding: int = 0,
-        large_deep_kernel_size: int = 6,
-        large_pool2_kernel_size: int = 2,
-        large_pool2_stride: int = 2,
-        large_pool2_padding: int = 1,
+        large_n_filters_1: PositiveInt = 64,
+        large_n_filters_2: PositiveInt = 128,
+        large_first_kernel_size: PositiveInt = 400,
+        large_first_stride: PositiveInt = 50,
+        large_first_padding: NonNegativeInt = 175,
+        large_pool1_kernel_size: PositiveInt = 4,
+        large_pool1_stride: PositiveInt = 4,
+        large_pool1_padding: NonNegativeInt = 0,
+        large_deep_kernel_size: PositiveInt = 6,
+        large_pool2_kernel_size: PositiveInt = 2,
+        large_pool2_stride: PositiveInt = 2,
+        large_pool2_padding: NonNegativeInt = 1,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

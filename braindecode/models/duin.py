@@ -22,6 +22,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import (
     init_weights_,
@@ -30,7 +31,12 @@ from braindecode.functional import (
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import (
+    Probability,
+    Sizes,
+    check_divisible,
+    warn_if_sfreq_differs,
+)
 from braindecode.modules import FeedForwardBlock, MultiHeadAttention, PatchTokenizer
 
 
@@ -211,20 +217,20 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        patch_size: int = 100,
+        patch_size: PositiveInt = 100,
         on_non_divisible: str = "pad",
-        n_neural: int = 16,
-        n_filters: tuple[int, ...] = (128, 128, 16),
-        kernel_sizes: tuple[int, ...] = (19, 3, 3),
-        strides: tuple[int, ...] = (10, 1, 1),
-        n_layers: int = 8,
-        n_heads: int = 8,
-        head_dim: int = 64,
-        ffn_dim: int = 320,
-        head_hidden_dim: int = 128,
+        n_neural: PositiveInt = 16,
+        n_filters: Sizes = (128, 128, 16),
+        kernel_sizes: Sizes = (19, 3, 3),
+        strides: Sizes = (10, 1, 1),
+        n_layers: NonNegativeInt = 8,
+        n_heads: PositiveInt = 8,
+        head_dim: PositiveInt | None = 64,
+        ffn_dim: PositiveInt | None = 320,
+        head_hidden_dim: NonNegativeInt | None = 128,
         activation: type[nn.Module] = nn.ReLU,
-        attn_drop_prob: float = 0.2,
-        drop_prob: float = 0.2,
+        attn_drop_prob: Probability = 0.2,
+        drop_prob: Probability = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -240,15 +246,9 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if patch_size < 1 or any(s < 1 for s in strides):
-            raise ValueError(
-                f"patch_size ({patch_size}) and strides ({strides}) must be positive."
-            )
-        if patch_size % math.prod(strides):
-            raise ValueError(
-                f"patch_size ({patch_size}) must be divisible by the product of "
-                f"strides ({math.prod(strides)})."
-            )
+        check_divisible(
+            **{"patch_size": patch_size, "prod(strides)": math.prod(strides)}
+        )
         _check_on_non_divisible(on_non_divisible)
         warn_if_sfreq_differs("DuIN", self._sfreq, 1000)
 

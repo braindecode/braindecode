@@ -17,9 +17,11 @@ import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
 from mne.utils import warn
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import (
     FeedForwardBlock,
     LearnedPositionalEncoding,
@@ -146,19 +148,19 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         # Model specific arguments
-        kernel_sizes: tuple[int, int, int] = (85, 65, 45),
-        n_filters_time: int = 16,
-        pooling_size: int = 44,
-        cnn_drop_prob: float = 0.5,
+        kernel_sizes: Sizes = (85, 65, 45),
+        n_filters_time: PositiveInt = 16,
+        pooling_size: PositiveInt = 44,
+        cnn_drop_prob: Probability = 0.5,
         activation_cnn: type[nn.Module] = nn.ELU,
         activation_ffn: type[nn.Module] = nn.GELU,
-        num_heads: int = 8,
-        num_layers: int = 5,
-        forward_expansion: int = 4,
-        att_drop_prob: float = 0.5,
-        att_positional_drop_prob: float = 0.1,
-        final_drop_prob: float = 0.25,
-        attention_scale: float | None = None,
+        num_heads: PositiveInt = 8,
+        num_layers: NonNegativeInt = 5,
+        forward_expansion: PositiveInt = 4,
+        att_drop_prob: Probability = 0.5,
+        att_positional_drop_prob: Probability = 0.1,
+        final_drop_prob: Probability = 0.25,
+        attention_scale: PositiveFloat | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -182,8 +184,6 @@ class MSCFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self.att_drop_prob = att_drop_prob
         self.att_positional_drop_prob = att_positional_drop_prob
         self.final_drop_prob = final_drop_prob
-        if attention_scale is not None and attention_scale <= 0:
-            raise ValueError("attention_scale must be positive or None.")
         self.attention_scale = attention_scale
 
         self.embed_dim = n_filters_time * len(kernel_sizes)

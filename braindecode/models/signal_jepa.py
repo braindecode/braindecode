@@ -7,10 +7,11 @@ import math
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
-from typing import Any, Dict, Optional, Self, Sequence, Union
+from typing import Any, Dict, Literal, Optional, Self, Sequence, Union
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -19,6 +20,7 @@ from braindecode.functional import (
     sinusoidal_positional_encoding,
 )
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 
 _DEFAULT_CONV_LAYER_SPEC = (  # downsampling: 128Hz -> 1Hz, receptive field 1.1875s, stride 1s
     (8, 32, 8),
@@ -515,24 +517,24 @@ class SignalJEPA(_BaseSignalJEPA):
         *,
         # feature_encoder
         feature_encoder__conv_layers_spec: Sequence[
-            tuple[int, int, int]
+            tuple[PositiveInt, PositiveInt, PositiveInt]
         ] = _DEFAULT_CONV_LAYER_SPEC,
-        drop_prob: float = 0.0,
-        feature_encoder__mode: str = "default",
+        drop_prob: Probability = 0.0,
+        feature_encoder__mode: Literal["default", "layer_norm"] = "default",
         feature_encoder__conv_bias: bool = False,
         activation: type[nn.Module] = nn.GELU,
         # pos_encoder
-        pos_encoder__spat_dim: int = 30,
-        pos_encoder__time_dim: int = 34,
-        pos_encoder__sfreq_features: float = 1.0,
+        pos_encoder__spat_dim: PositiveInt = 30,
+        pos_encoder__time_dim: PositiveInt = 34,
+        pos_encoder__sfreq_features: PositiveFloat = 1.0,
         pos_encoder__spat_kwargs: dict | None = None,
         # transformer
-        transformer__d_model: int = 64,
-        transformer__num_encoder_layers: int = 8,
-        transformer__num_decoder_layers: int = 4,
-        transformer__nhead: int = 8,
+        transformer__d_model: PositiveInt = 64,
+        transformer__num_encoder_layers: PositiveInt = 8,
+        transformer__num_decoder_layers: NonNegativeInt = 4,
+        transformer__nhead: PositiveInt = 8,
         # other
-        channel_embedding: str = "scratch",
+        channel_embedding: Literal["scratch", "pretrain_aligned"] = "scratch",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -689,27 +691,27 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_spat_filters: int = 4,
+        n_spat_filters: PositiveInt = 4,
         # feature_encoder
         feature_encoder__conv_layers_spec: Sequence[
-            tuple[int, int, int]
+            tuple[PositiveInt, PositiveInt, PositiveInt]
         ] = _DEFAULT_CONV_LAYER_SPEC,
-        drop_prob: float = 0.0,
-        feature_encoder__mode: str = "default",
+        drop_prob: Probability = 0.0,
+        feature_encoder__mode: Literal["default", "layer_norm"] = "default",
         feature_encoder__conv_bias: bool = False,
         activation: type[nn.Module] = nn.GELU,
         # pos_encoder
-        pos_encoder__spat_dim: int = 30,
-        pos_encoder__time_dim: int = 34,
-        pos_encoder__sfreq_features: float = 1.0,
+        pos_encoder__spat_dim: PositiveInt = 30,
+        pos_encoder__time_dim: PositiveInt = 34,
+        pos_encoder__sfreq_features: PositiveFloat = 1.0,
         pos_encoder__spat_kwargs: dict | None = None,
         # transformer
-        transformer__d_model: int = 64,
-        transformer__num_encoder_layers: int = 8,
-        transformer__num_decoder_layers: int = 4,
-        transformer__nhead: int = 8,
+        transformer__d_model: PositiveInt = 64,
+        transformer__num_encoder_layers: PositiveInt = 8,
+        transformer__num_decoder_layers: NonNegativeInt = 4,
+        transformer__nhead: PositiveInt = 8,
         # other
-        channel_embedding: str = "scratch",
+        channel_embedding: Literal["scratch", "pretrain_aligned"] = "scratch",
         _init_feature_encoder: bool = True,
         _init_transformer: bool = True,
         channel_strategy: str = "native",
@@ -967,25 +969,25 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_spat_filters: int = 4,
+        n_spat_filters: PositiveInt = 4,
         # feature_encoder
         feature_encoder__conv_layers_spec: Sequence[
-            tuple[int, int, int]
+            tuple[PositiveInt, PositiveInt, PositiveInt]
         ] = _DEFAULT_CONV_LAYER_SPEC,
-        drop_prob: float = 0.0,
-        feature_encoder__mode: str = "default",
+        drop_prob: Probability = 0.0,
+        feature_encoder__mode: Literal["default", "layer_norm"] = "default",
         feature_encoder__conv_bias: bool = False,
         activation: type[nn.Module] = nn.GELU,
         # pos_encoder
-        pos_encoder__spat_dim: int = 30,
-        pos_encoder__time_dim: int = 34,
-        pos_encoder__sfreq_features: float = 1.0,
+        pos_encoder__spat_dim: PositiveInt | None = 30,
+        pos_encoder__time_dim: PositiveInt | None = 34,
+        pos_encoder__sfreq_features: NonNegativeFloat | None = 1.0,
         pos_encoder__spat_kwargs: dict | None = None,
         # transformer
-        transformer__d_model: int = 64,
-        transformer__num_encoder_layers: int = 8,
-        transformer__num_decoder_layers: int = 4,
-        transformer__nhead: int = 8,
+        transformer__d_model: PositiveInt | None = 64,
+        transformer__num_encoder_layers: NonNegativeInt | None = 8,
+        transformer__num_decoder_layers: NonNegativeInt | None = 4,
+        transformer__nhead: PositiveInt | None = 8,
         # other
         _init_feature_encoder: bool = True,
         channel_strategy: str = "native",
@@ -1225,25 +1227,25 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_spat_filters: int = 4,
+        n_spat_filters: PositiveInt = 4,
         # feature_encoder
         feature_encoder__conv_layers_spec: Sequence[
-            tuple[int, int, int]
+            tuple[PositiveInt, PositiveInt, PositiveInt]
         ] = _DEFAULT_CONV_LAYER_SPEC,
-        drop_prob: float = 0.0,
-        feature_encoder__mode: str = "default",
+        drop_prob: Probability = 0.0,
+        feature_encoder__mode: Literal["default", "layer_norm"] = "default",
         feature_encoder__conv_bias: bool = False,
         activation: type[nn.Module] = nn.GELU,
         # pos_encoder
-        pos_encoder__spat_dim: int = 30,
-        pos_encoder__time_dim: int = 34,
-        pos_encoder__sfreq_features: float = 1.0,
+        pos_encoder__spat_dim: PositiveInt | None = 30,
+        pos_encoder__time_dim: PositiveInt | None = 34,
+        pos_encoder__sfreq_features: NonNegativeFloat | None = 1.0,
         pos_encoder__spat_kwargs: dict | None = None,
         # transformer
-        transformer__d_model: int = 64,
-        transformer__num_encoder_layers: int = 8,
-        transformer__num_decoder_layers: int = 4,
-        transformer__nhead: int = 8,
+        transformer__d_model: PositiveInt | None = 64,
+        transformer__num_encoder_layers: NonNegativeInt | None = 8,
+        transformer__num_decoder_layers: NonNegativeInt | None = 4,
+        transformer__nhead: PositiveInt | None = 8,
         # other
         _init_feature_encoder: bool = True,
         channel_strategy: str = "native",
@@ -1418,13 +1420,9 @@ class _ConvFeatureEncoder(nn.Sequential):
         conv_bias: bool = False,
         activation: type[nn.Module] = nn.GELU,
     ):
-        assert mode in {"default", "layer_norm"}
-
         input_channels = 1
         conv_layers = []
         for i, layer_spec in enumerate(conv_layers_spec):
-            # Each layer_spec should be a tuple: (output_channels, kernel_size, stride)
-            assert len(layer_spec) == 3, "Invalid conv definition: " + str(layer_spec)
             output_channels, kernel_size, stride = layer_spec
             conv_layers.append(
                 self._get_block(

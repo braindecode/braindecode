@@ -14,11 +14,12 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pydantic import PositiveInt
 from sklearn.metrics import pairwise_distances
 from sklearn.neighbors import kneighbors_graph
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import extract_channel_locations_from_chs_info
+from braindecode.models.util import Probability, extract_channel_locations_from_chs_info
 from braindecode.modules import ChebyshevGraphConv
 from braindecode.util import resolve_montage_name
 
@@ -371,12 +372,12 @@ class DGCNN(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        n_filters: int = 64,
-        cheb_order: int = 2,
-        n_neighbors: int = 5,
-        mlp_dims: tuple[int, ...] = (256,),
+        n_filters: PositiveInt = 64,
+        cheb_order: PositiveInt = 2,
+        n_neighbors: PositiveInt = 5,
+        mlp_dims: tuple[PositiveInt, ...] = (256,),
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.5,
+        drop_prob: Probability = 0.5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

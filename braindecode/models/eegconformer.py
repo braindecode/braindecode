@@ -7,10 +7,12 @@ from typing import Any, Literal
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 from torch.utils.checkpoint import checkpoint
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -218,15 +220,15 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         self,
         n_outputs: int | None = None,
         n_chans: int | None = None,
-        n_filters_time: int = 40,
-        filter_time_length: int = 25,
-        pool_time_length: int = 75,
-        pool_time_stride: int = 15,
-        drop_prob: float = 0.5,
-        num_layers: int = 6,
-        num_heads: int = 10,
-        att_drop_prob: float = 0.5,
-        final_fc_length: Literal["auto"] | int = "auto",
+        n_filters_time: PositiveInt = 40,
+        filter_time_length: PositiveInt = 25,
+        pool_time_length: PositiveInt = 75,
+        pool_time_stride: PositiveInt = 15,
+        drop_prob: Probability = 0.5,
+        num_layers: NonNegativeInt = 6,
+        num_heads: PositiveInt = 10,
+        att_drop_prob: Probability = 0.5,
+        final_fc_length: Literal["auto"] | PositiveInt = "auto",
         return_features: bool = False,
         activation: type[nn.Module] = nn.ELU,
         activation_transfor: type[nn.Module] = nn.GELU,

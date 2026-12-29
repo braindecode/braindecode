@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Literal
 
 import torch
+from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import masked_mean
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import CausalConv1d
 
 
@@ -174,14 +177,19 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model parameters.
-        filters: Sequence[Sequence[int]] = ((32, 32), (32, 32), (64, 64), (128,)),
-        kernel_size: int = 3,
-        dilation_growth: int = 2,
-        drop_prob: float = 0.05,
+        filters: Sequence[Sequence[PositiveInt]] = (
+            (32, 32),
+            (32, 32),
+            (64, 64),
+            (128,),
+        ),
+        kernel_size: PositiveInt = 3,
+        dilation_growth: PositiveInt = 2,
+        drop_prob: Probability = 0.05,
         activation: type[nn.Module] = nn.ReLU,
-        classification_head: str = "att",
+        classification_head: Literal["aot", "att"] = "att",
         mask_value: float | None = -10.0,
-        eps: float = 1e-7,
+        eps: NonNegativeFloat = 1e-7,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -193,10 +201,6 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if classification_head not in ("aot", "att"):
-            raise ValueError(
-                f"classification_head must be 'aot' or 'att', got {classification_head!r}."
-            )
         self.mask_value = mask_value
 
         blocks = []

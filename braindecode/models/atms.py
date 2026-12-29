@@ -9,9 +9,11 @@ from typing import Dict, Optional, Union
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_bounds
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -25,6 +27,18 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
     r"""ATM-S EEG/MEG encoder from Li et al. (2024) [li2024atm]_.
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
+
+    .. figure:: ../_static/model/atms_arch.png
+       :align: center
+       :alt: ATMS architecture
+       :width: 100%
+
+       Structure of ATM: each channel's sequence is embedded as one variate
+       token alongside a subject or shared token, mixed by channel-wise
+       attention, aggregated by the temporal-spatial convolution module and
+       mapped by the residual MLP projector. Reproduced from Fig. 3 of
+       [li2024atm]_ (MIT, ``imgs/encoder.png`` of the reference repository at
+       ``773f0ccb85``).
 
     .. versionadded:: 2.2
 
@@ -190,21 +204,21 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        d_model: int = 250,
-        n_heads: int = 4,
-        n_layers: int = 1,
-        d_ff: int = 256,
-        n_subjects: int = 1,
+        d_model: PositiveInt = 250,
+        n_heads: PositiveInt = 4,
+        n_layers: PositiveInt = 1,
+        d_ff: PositiveInt = 256,
+        n_subjects: NonNegativeInt = 1,
         transformer_activation: type[nn.Module] = nn.GELU,
-        drop_prob_transformer: float = 0.25,
-        n_filters: int = 40,
-        filter_time_length: int = 25,
-        pool_time_length: int = 51,
-        pool_time_stride: int = 5,
-        embed_dim: int = 1024,
+        drop_prob_transformer: Probability = 0.25,
+        n_filters: PositiveInt = 40,
+        filter_time_length: PositiveInt = 25,
+        pool_time_length: PositiveInt = 51,
+        pool_time_stride: PositiveInt = 5,
+        embed_dim: PositiveInt = 1024,
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.5,
-        drop_prob_proj: float = 0.5,
+        drop_prob: Probability = 0.5,
+        drop_prob_proj: Probability = 0.5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -216,35 +230,11 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        sizes = dict(
-            d_model=d_model,
-            n_heads=n_heads,
-            n_layers=n_layers,
-            d_ff=d_ff,
-            n_filters=n_filters,
-            filter_time_length=filter_time_length,
-            pool_time_length=pool_time_length,
-            pool_time_stride=pool_time_stride,
-            embed_dim=embed_dim,
-        )
-        for name, value in sizes.items():
-            if value < 1:
-                raise ValueError(f"{name} must be at least 1, got {value}.")
-        if n_subjects < 0:
-            raise ValueError(f"n_subjects must be at least 0, got {n_subjects}.")
-        if n_heads > d_model:
-            raise ValueError(
-                f"n_heads ({n_heads}) must not exceed d_model ({d_model}): "
-                "each head is d_model // n_heads wide."
-            )
+        check_bounds(n_heads=n_heads, d_model=d_model)
         # The TSConv reads d_model positions; its first token needs
         # filter_time_length + pool_time_length - 1 of them.
         receptive_field = filter_time_length + pool_time_length - 1
-        if d_model < receptive_field:
-            raise ValueError(
-                f"d_model ({d_model}) must be at least filter_time_length + "
-                f"pool_time_length - 1 ({receptive_field})."
-            )
+        check_bounds(receptive_field=receptive_field, d_model=d_model)
 
         self.n_subjects = n_subjects
         self.embed_dim = embed_dim

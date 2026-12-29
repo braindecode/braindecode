@@ -10,10 +10,15 @@ from __future__ import annotations
 from typing import Dict, Optional, Union
 
 import torch.nn.functional as F
+from pydantic import PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    _disable_batch_norm_training_if_batch_size_one,
+    check_divisible,
+)
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -176,21 +181,21 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        embed_dim: int = 256,
-        n_filters_time: int = 64,
-        n_filters_spat: int = 128,
-        filter_time_length: int = 25,
-        pool_time_length: int = 75,
-        pool_time_stride: int = 15,
-        num_layers: int = 6,
-        num_heads: int = 8,
-        feedforward_expansion: int = 4,
+        embed_dim: PositiveInt = 256,
+        n_filters_time: PositiveInt = 64,
+        n_filters_spat: PositiveInt = 128,
+        filter_time_length: PositiveInt = 25,
+        pool_time_length: PositiveInt = 75,
+        pool_time_stride: PositiveInt = 15,
+        num_layers: PositiveInt = 6,
+        num_heads: PositiveInt = 8,
+        feedforward_expansion: PositiveInt = 4,
         activation: type[nn.Module] = nn.ELU,
         activation_trans: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.5,
-        att_drop_prob: float = 0.5,
-        feedforward_drop_prob: float = 0.5,
-        attention_scale: float | None = None,
+        drop_prob: Probability = 0.5,
+        att_drop_prob: Probability = 0.5,
+        feedforward_drop_prob: Probability = 0.5,
+        attention_scale: PositiveFloat | None = None,
         return_features: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -206,30 +211,7 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, positive_value in (
-            ("embed_dim", embed_dim),
-            ("n_filters_time", n_filters_time),
-            ("n_filters_spat", n_filters_spat),
-            ("filter_time_length", filter_time_length),
-            ("pool_time_length", pool_time_length),
-            ("pool_time_stride", pool_time_stride),
-            ("num_layers", num_layers),
-            ("num_heads", num_heads),
-            ("feedforward_expansion", feedforward_expansion),
-        ):
-            if positive_value <= 0:
-                raise ValueError(f"{name} must be positive.")
-        if embed_dim % num_heads:
-            raise ValueError("embed_dim must be divisible by num_heads.")
-        for name, probability in (
-            ("drop_prob", drop_prob),
-            ("att_drop_prob", att_drop_prob),
-            ("feedforward_drop_prob", feedforward_drop_prob),
-        ):
-            if not 0 <= probability <= 1:
-                raise ValueError(f"{name} must be between 0 and 1.")
-        if attention_scale is not None and attention_scale <= 0:
-            raise ValueError("attention_scale must be positive or None.")
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
 
         self.embed_dim = embed_dim
         self.mapping = {
