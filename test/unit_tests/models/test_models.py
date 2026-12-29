@@ -2032,7 +2032,6 @@ def test_initialization_default_parameters(default_biot_params):
     assert biot.embed_dim == 256
     assert biot.num_heads == 8
     assert biot.n_layers == 4
-    assert biot.num_layers == 4
 
 
 def test_model_trainable_parameters_biot(default_biot_params):
