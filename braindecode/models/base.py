@@ -211,8 +211,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         ``"field"``, ``"source"``, ``"region"``, ``"wiener"`` (call
         ``model.channel_layer.fit`` first) or ``"latent"`` map the montage of ``chs_info`` (or of the
         ``chs_info`` given to ``forward``) onto the backbone's channels with a
-        :class:`~braindecode.modules.ChannelLayer`. Saved in the config.
-        ``model(x)`` and ``model.forward(x)`` both apply the layer.
+        :class:`~braindecode.modules.ChannelLayer`. Saved in the config and
+        applied via a PyTorch forward pre-hook when calling ``model(x)``.
     channel_strategy_kwargs : dict or None, default=None
         Options of the strategy (e.g. ``{"reg": 1e-2}`` for ``"spline"``).
 
@@ -564,7 +564,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         EEGModuleMixin
             The model. :meth:`get_config` saves the adaptation, and
             :meth:`from_config` and ``from_pretrained`` apply it again.
-            ``model(x)`` and ``model.forward(x)`` apply it; TorchScript does not.
+            Applied via a PyTorch forward pre-hook when calling ``model(x)``;
+            TorchScript does not run it.
             The added layers are not submodules: ``.modules()`` and ``.apply()``
             do not see them.
         """
