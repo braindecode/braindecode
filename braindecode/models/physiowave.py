@@ -4,14 +4,15 @@
 
 from __future__ import annotations
 
-import math
 from functools import partial
-from numbers import Integral
+from typing import Annotated
 
 import torch
 import torch.nn.functional as F
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction, OddInt, check_divisible
 from braindecode.functional import (
     init_weights_,
     rotary_frequencies,
@@ -26,13 +27,18 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Classify multichannel biosignal windows with the original
     `PhysioWave classifier <https://github.com/ForeverBlue816/PhysioWave/blob/6f7bec7996254e1a03ae929bbbf728fadd942c13/model.py>`_.
     Use the same electrode order, units, sampling rate and preprocessing
     as during training. The example configuration targets eight-channel
     surface EMG sampled at 2000 Hz with 64-sample patches.
+
+    .. figure:: ../_static/model/physiowave_arch.png
+        :align: center
+        :alt: PhysioWave Architecture
+        :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -134,7 +140,7 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Signal parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -142,24 +148,24 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model parameters
-        n_levels: int = 3,
-        wave_kernel_size: int = 16,
-        selector_width: int = 128,
-        gate_heads: int = 4,
-        scale_heads: int = 4,
-        scale_expansion: int = 4,
-        scale_kernel: int = 3,
-        sigma_init: float = 1e-5,
-        scale_init: float = 0.1,
-        patch_size: int = 64,
-        embed_dim: int = 128,
-        depth: int = 6,
-        n_heads: int = 8,
-        mlp_ratio: int = 4,
-        drop_prob: float = 0.1,
+        n_levels: PositiveInt = 3,
+        wave_kernel_size: Annotated[int, Field(ge=2)] = 16,
+        selector_width: PositiveInt = 128,
+        gate_heads: PositiveInt = 4,
+        scale_heads: PositiveInt = 4,
+        scale_expansion: PositiveInt = 4,
+        scale_kernel: OddInt = 3,
+        sigma_init: Annotated[float, Field(allow_inf_nan=False)] = 1e-5,
+        scale_init: Annotated[float, Field(allow_inf_nan=False)] = 0.1,
+        patch_size: PositiveInt = 64,
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=4)] = 128,
+        depth: PositiveInt = 6,
+        n_heads: PositiveInt = 8,
+        mlp_ratio: PositiveInt = 4,
+        drop_prob: Fraction = 0.1,
         activation: type[nn.Module] = nn.GELU,
-        norm_eps: float = 1e-5,
-        init_std: float = 0.02,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
+        init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.02,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -171,51 +177,9 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         channels = self.n_chans
-        for name, size in (
-            ("n_chans", channels),
-            ("n_outputs", self.n_outputs),
-            ("n_levels", n_levels),
-            ("wave_kernel_size", wave_kernel_size),
-            ("selector_width", selector_width),
-            ("gate_heads", gate_heads),
-            ("scale_heads", scale_heads),
-            ("scale_kernel", scale_kernel),
-            ("scale_expansion", scale_expansion),
-            ("patch_size", patch_size),
-            ("embed_dim", embed_dim),
-            ("depth", depth),
-            ("n_heads", n_heads),
-            ("mlp_ratio", mlp_ratio),
-        ):
-            minimum = 2 if name == "wave_kernel_size" else 1
-            if not isinstance(size, Integral) or size < minimum:
-                raise ValueError(f"{name} must be an integer >= {minimum}, got {size}.")
-        if channels % gate_heads:
-            raise ValueError(f"gate_heads={gate_heads} must divide n_chans={channels}.")
-        if 2 * channels % scale_heads:
-            raise ValueError(
-                f"scale_heads={scale_heads} must divide twice n_chans={channels}."
-            )
-        if embed_dim % 4 or embed_dim % (2 * n_heads):
-            raise ValueError(
-                f"embed_dim={embed_dim} must be divisible by 4 and twice n_heads={n_heads}."
-            )
-        if scale_kernel % 2 == 0:
-            raise ValueError(f"scale_kernel must be odd, got {scale_kernel}.")
-        for name, value in (
-            ("sigma_init", sigma_init),
-            ("scale_init", scale_init),
-            ("norm_eps", norm_eps),
-            ("init_std", init_std),
-        ):
-            if not math.isfinite(value) or (
-                name in ("norm_eps", "init_std") and value <= 0
-            ):
-                raise ValueError(
-                    f"{name} must be finite and epsilons and deviations positive, got {value}."
-                )
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
+        check_divisible(n_chans=channels, gate_heads=gate_heads)
+        check_divisible(two_n_chans=2 * channels, scale_heads=scale_heads)
+        check_divisible(embed_dim=embed_dim, n_heads=n_heads, factor=2)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation}."

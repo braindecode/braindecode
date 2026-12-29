@@ -185,6 +185,7 @@ cites the paper):
 
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
+- `docs/_static/model/physiowave_arch.png` (Chen et al., NeurIPS 2025 / arXiv:2506.10351, Fig. 1, cropped; CC BY 4.0)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 
 ### USC Academic License Files
