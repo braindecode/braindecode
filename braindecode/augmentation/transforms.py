@@ -365,6 +365,17 @@ class GaussianNoise(_SignalTransform):
         }
 
 
+def _mirror_electrode(electrode: str) -> str:
+    """Mirror a 10-20 electrode name across the midline (odd <-> even)."""
+    d = "".join(filter(str.isdecimal, electrode))
+    # A number alone (MNE's duplicate suffix in "C3-1") or 0 has no side.
+    if not d or d == electrode or int(d) == 0:
+        return electrode
+    d_int = int(d)
+    sym = d_int - 1 if d_int % 2 == 0 else d_int + 1
+    return electrode.replace(str(d_int), str(sym))
+
+
 def _channels_mirror(
     X: torch.Tensor, y: torch.Tensor, permutation: Sequence[int], sign: Sequence[int]
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -422,25 +433,12 @@ class ChannelsSymmetry(_SignalTransform):
             and all(isinstance(ch, str) for ch in ordered_ch_names)
         ), "ordered_ch_names should be a sequence of str."
 
-        def mirror(electrode):
-            # Find digits in electrode name (assuming 10-20 system)
-            d = "".join(filter(str.isdecimal, electrode))
-            # A number alone (MNE's duplicate suffix in "C3-1") or 0 has no side.
-            if not d or d == electrode or int(d) == 0:
-                return electrode
-            d = int(d)
-            if d % 2 == 0:  # pair/right electrodes
-                sym = d - 1
-            else:  # odd/left electrodes
-                sym = d + 1
-            return electrode.replace(str(d), str(sym))
-
         index = {name.upper(): i for i, name in enumerate(ordered_ch_names)}
         self.permutation, self.sign, unmatched = [], [], []
         for idx, ch_name in enumerate(ordered_ch_names):
             # A bipolar channel "T3-C3" is mirrored electrode by electrode; when the
             # montage stores the mirror reversed ("C4-T4"), it is used negated.
-            ends = [mirror(e) for e in channel_electrodes(ch_name)]
+            ends = [_mirror_electrode(e) for e in channel_electrodes(ch_name)]
             new = index.get("-".join(ends).upper())
             reverse = (
                 index.get("-".join(ends[::-1]).upper()) if len(ends) == 2 else None
