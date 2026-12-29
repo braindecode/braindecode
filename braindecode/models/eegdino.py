@@ -258,8 +258,6 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace ``final_layer`` with a fresh classification head for ``n_outputs``."""
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = self._make_head()
 
     def forward(

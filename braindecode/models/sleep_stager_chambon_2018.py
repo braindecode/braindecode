@@ -58,6 +58,7 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
     _channel_axis = "fixed"  # fixed: final_layer.1.weight
+    _four_d_layout = "b1ct"
 
     def __init__(
         self,
@@ -125,17 +126,11 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
         self._min_n_times = max(
             1, min_after_pool1 * max_pool_size + time_conv_size - 1 - 2 * pad_size
         )
-        self._check_declared_n_times()
 
         self.final_layer = nn.Sequential(
             nn.Dropout(p=drop_prob),
             nn.Linear(in_features=self.len_last_layer, out_features=self.n_outputs),
         )
-
-    def _input_chans_and_times(self, x: torch.Tensor) -> tuple[int, int | None, bool]:
-        if x.ndim == 4 and x.shape[1] == 1:
-            return x.shape[2], x.shape[3], True
-        return super()._input_chans_and_times(x)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """

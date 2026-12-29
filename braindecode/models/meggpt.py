@@ -213,6 +213,7 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
 
     _time_axis = "free"
     _channel_axis = "fixed"  # fixed: channel_embedding
+    _feature_axes_flexible = (True, False)
 
     def __init__(
         self,
@@ -292,11 +293,6 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         self._snaps_in_prepare_inputs = False
         self._min_n_times = 1 if self.on_non_divisible == "pad" else self.segment_len
         self._init_parameters()
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        return bool(self._call_arg(args, kwargs, "return_features"))
 
     def _init_parameters(self) -> None:
         # Reference initialisation (meg_gpt/optim/initializer.py): Xavier linear

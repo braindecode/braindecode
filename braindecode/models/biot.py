@@ -239,15 +239,10 @@ class BIOT(EEGModuleMixin, nn.Module):
         )
         self._min_n_times = max(1, self.n_fft)
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        x = self._first_input(args, kwargs)
-        return x is not None and x.ndim >= 2 and 1 <= x.shape[1] <= self.n_chans
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
+        return x.ndim >= 2 and 1 <= x.shape[1] <= self.n_chans, False
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _ClassificationHead(
             emb_size=self.embed_dim,
             n_outputs=n_outputs,
