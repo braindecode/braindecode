@@ -1007,12 +1007,14 @@ def test_model_card_scalar_and_escaped_html(tmp_path):
 
 
 def test_model_html_uses_input_montage():
+    from braindecode.models._hub import _pretrained_summary
+
     model = EEGNet(n_chans=4, n_times=128, n_outputs=2)
     model.channel_layer = nn.Identity()
     model.channel_layer.chs_info = [{"ch_name": "Cz"}, {"ch_name": "Pz"}]
-    assert model._pretrained_summary()["geometry"]["n_chans"] == 2
+    assert _pretrained_summary(model)["geometry"]["n_chans"] == 2
     model.channel_layer.chs_info = None
-    assert model._pretrained_summary()["geometry"]["n_chans"] == "set at forward"
+    assert _pretrained_summary(model)["geometry"]["n_chans"] == "set at forward"
 
 
 @pytest.mark.parametrize("head_hidden_dim", [0, 8])
