@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from braindecode.models.base import _can_reset_head
+
 if TYPE_CHECKING:
     from braindecode.models.base import EEGModuleMixin
 
@@ -581,7 +583,7 @@ def _capabilities(
         "Cropped decoding": cls._dense_conversion,
         # the rule adapt_input applies: one input of EEG electrodes
         "adapt_input": "EEG" in _modalities(modality) and len(cls._time_inputs) == 1,
-        "reset_head": head and model is not None and model._can_reset_head(),
+        "reset_head": head and model is not None and _can_reset_head(model),
         # every model but a tokenizer; test_return_features checks each one
         "return_features": head,
     }

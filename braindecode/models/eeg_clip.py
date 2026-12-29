@@ -389,7 +389,6 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Rebuild both projection heads for a new shared embedding dimension."""
-        self._set_n_outputs(n_outputs)
         for name, in_dim in (
             ("text_projection", self.text_embedding_dim),
             ("final_layer", self.eeg_embedding_dim),

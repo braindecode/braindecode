@@ -312,7 +312,6 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         A reconstruction model (``n_outputs=0``) becomes a classifier: its
         decoder and channel embedding are removed.
         """
-        self._set_n_outputs(n_outputs)
         self.num_classes = n_outputs
         self.final_layer = _ClassificationHeadWithQueries(
             input_dim=self.patch_size,

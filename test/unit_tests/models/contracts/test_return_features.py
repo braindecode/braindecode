@@ -14,7 +14,7 @@ from braindecode.models import (
     EEGDINO,
     Labram,
 )
-from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
+from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin, _can_reset_head
 from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 from braindecode.models.util import (
     models_dict,
@@ -274,7 +274,7 @@ def test_default_reset_head_refuses_heads_it_cannot_swap(name):
     state = {k: v.clone() for k, v in model.state_dict().items()}
     with pytest.raises(NotImplementedError, match=f"{name} needs its own reset_head"):
         model.reset_head(model.n_outputs + 3)
-    assert not model._can_reset_head()
+    assert not _can_reset_head(model)
     torch.testing.assert_close(model.state_dict(), state)
 
 

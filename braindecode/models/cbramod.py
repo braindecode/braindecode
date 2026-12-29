@@ -281,7 +281,6 @@ class CBraMod(EEGModuleMixin, nn.Module):
         return bool(self._call_arg(args, kwargs, "return_features", False))
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         if self._knows_geometry():
             n_patch = self._n_patch()
             # proj_out reads the encoder output, whose size is d_model.

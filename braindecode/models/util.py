@@ -26,12 +26,9 @@ from typing import (
     get_type_hints,
 )
 
-import mne
 import numpy as np
 import torch  # noqa: F401  # exposed so TorchScript can resolve ``torch`` through the BatchNorm-guard wrapper's __globals__
-from mne.io.constants import FIFF
 from torch import nn
-from torchaudio.transforms import Resample
 
 from braindecode import modules as bd_modules
 from braindecode._validation import (
@@ -59,16 +56,6 @@ from braindecode._validation import (
     check_same_length as check_same_length,
 )
 from braindecode.functional import check_n_chans  # noqa: F401
-from braindecode.util import resolve_montage_name
-
-# Canonical MNE channel-type name for the electrode kinds braindecode models
-# tell apart.
-_KIND_TO_CH_TYPE = {
-    FIFF.FIFFV_EEG_CH: "eeg",
-    FIFF.FIFFV_SEEG_CH: "seeg",
-    FIFF.FIFFV_DBS_CH: "dbs",
-    FIFF.FIFFV_ECOG_CH: "ecog",
-}
 
 #: MNE channel types recorded from inside the skull.
 INTRACRANIAL_CH_TYPES = frozenset({"seeg", "dbs", "ecog"})
@@ -106,16 +93,15 @@ else:  # hidden from checkers so misspelled names stay errors
 
 # Resolve serialized classes by exact lookup, never by importing a config path.
 # Include public aliases and the defining paths emitted by get_config().
-_CONFIG_MODULE_TYPES = {}
-for _module in (nn, bd_modules):
-    for _name, _type in vars(_module).items():
-        if (
-            not _name.startswith("_")
-            and isinstance(_type, type)
-            and issubclass(_type, nn.Module)
-        ):
-            _CONFIG_MODULE_TYPES[f"{_module.__name__}.{_name}"] = _type
-            _CONFIG_MODULE_TYPES[f"{_type.__module__}.{_type.__qualname__}"] = _type
+_CONFIG_MODULE_TYPES: dict[str, type[nn.Module]] = {}
+for _name, _type in vars(nn).items():
+    if (
+        not _name.startswith("_")
+        and isinstance(_type, type)
+        and issubclass(_type, nn.Module)
+    ):
+        _CONFIG_MODULE_TYPES[f"{nn.__name__}.{_name}"] = _type
+        _CONFIG_MODULE_TYPES[f"{_type.__module__}.{_type.__qualname__}"] = _type
 
 
 def resolve_config_type(value: object) -> Any:
@@ -126,9 +112,24 @@ def resolve_config_type(value: object) -> Any:
     """
     if not isinstance(value, str):
         return value
-    if value not in _CONFIG_MODULE_TYPES:
+    if value in _CONFIG_MODULE_TYPES:
+        return _CONFIG_MODULE_TYPES[value]
+    if not value.startswith("braindecode.modules."):
         raise ValueError(f"Unsupported serialized module type: {value!r}")
-    return _CONFIG_MODULE_TYPES[value]
+    parts = value.split(".")
+    name = parts[-1]
+    submod = bd_modules._LAZY.get(name)
+    valid_path = submod is not None and (
+        len(parts) == 3 or (len(parts) == 4 and parts[2] == submod)
+    )
+    if not valid_path:
+        raise ValueError(f"Unsupported serialized module type: {value!r}")
+    candidate = getattr(bd_modules, name)
+    if not (isinstance(candidate, type) and issubclass(candidate, nn.Module)):
+        raise ValueError(f"Unsupported serialized module type: {value!r}")
+    _CONFIG_MODULE_TYPES[f"braindecode.modules.{name}"] = candidate
+    _CONFIG_MODULE_TYPES[f"{candidate.__module__}.{candidate.__qualname__}"] = candidate
+    return candidate
 
 
 def _has_type_annotation(annotation):
@@ -271,6 +272,8 @@ def track_model_init_kwargs(cls) -> None:
         p.kind is p.VAR_KEYWORD for p in init_signature.parameters.values()
     )
 
+    from braindecode.models._deprecations import _apply_deprecated_init_flags
+
     @wraps(init)
     def wrapped(self, *args, **kwargs):
         outermost = type(self).__init__ is wrapped
@@ -314,8 +317,14 @@ def track_model_init_kwargs(cls) -> None:
         self._braindecode_explicit_init_keys = frozenset(explicit_keys)
         self._braindecode_init_kwargs = captured_kwargs
         init(self, *args, **kwargs)
-        self._drop_headless_head()
-        self._apply_deprecated_init_flags()
+        # Headless build (n_outputs=None): swap final_layer for Identity so no
+        # unused head parameters remain until reset_head() attaches one.
+        if self.__dict__.pop("_headless_build", None) and isinstance(
+            getattr(self, "final_layer", None), nn.Module
+        ):
+            self._head_spec = (self.final_layer,)
+            self.final_layer = nn.Identity()
+        _apply_deprecated_init_flags(self)
 
     setattr(wrapped, "_braindecode_tracks_init_kwargs", True)
     cls.__init__ = wrapped
@@ -369,10 +378,13 @@ def build_model_config(model: nn.Module) -> dict:
     chs_info = (
         layer.chs_info if layer is not None else getattr(model, "_chs_info", None)
     )
-    if chs_info is not None:
-        config["chs_info"] = model._serialize_chs_info(chs_info)
-    if adaptation.get("chs_info") is not None:
-        adaptation["chs_info"] = model._serialize_chs_info(adaptation["chs_info"])
+    if chs_info is not None or adaptation.get("chs_info") is not None:
+        from braindecode.models._hub import _serialize_chs_info
+
+        if chs_info is not None:
+            config["chs_info"] = _serialize_chs_info(chs_info)
+        if adaptation.get("chs_info") is not None:
+            adaptation["chs_info"] = _serialize_chs_info(adaptation["chs_info"])
     if adaptation:
         config["input_adaptation"] = adaptation
     return config
@@ -486,6 +498,10 @@ def _fixture_montage_chs() -> tuple[tuple[str, tuple[float, ...]], ...]:
     tuple of (str, tuple of float)
         ``(ch_name, loc)`` for the 339 distinct channels of the montage.
     """
+    import mne
+
+    from braindecode.util import resolve_montage_name
+
     montage = mne.channels.make_standard_montage(resolve_montage_name("standard_1005"))
     info = mne.create_info(montage.ch_names, 1.0, "eeg")
     info.set_montage(montage)
@@ -612,6 +628,8 @@ def dkt_region_slots() -> tuple[str, ...]:
     tuple of str
         The 74 region names, index ``i`` being embedding slot ``i``.
     """
+    import mne
+
     lut, _ = mne.read_freesurfer_lut()
     cortical = sorted(
         name.removeprefix("ctx-lh-")
@@ -1296,6 +1314,11 @@ def resolve_channel_indices(
     if montage is None:
         return None
 
+    import mne
+    from mne.io.constants import FIFF
+
+    from braindecode.util import resolve_montage_name
+
     unknown = [chs_info[i] for i in unresolved]
     if any(
         ch.get("coord_frame", FIFF.FIFFV_COORD_HEAD)
@@ -1492,7 +1515,7 @@ def warn_if_sfreq_differs(
 
 def _in_model_resample(
     model_name: str, sfreq: float, model_sfreq: int, n_times: int
-) -> tuple[Resample, int]:
+) -> tuple[nn.Module, int]:
     """A :class:`torchaudio.transforms.Resample` from the integer ``sfreq`` to
     ``model_sfreq``, with a warning, and the resampled length of ``n_times``.
 
@@ -1506,6 +1529,8 @@ def _in_model_resample(
         "resampled inside the model.",
         UserWarning,
     )
+    from torchaudio.transforms import Resample
+
     resample = Resample(int(sfreq), model_sfreq)
     resample.register_buffer("kernel", resample.kernel, persistent=False)
     return resample, math.ceil(n_times * model_sfreq / sfreq)  # torchaudio's length
@@ -1552,7 +1577,15 @@ def channel_types_from_chs_info(
         if isinstance(kind, str):
             types.append(kind.lower())
         elif isinstance(kind, int):
-            types.append(_KIND_TO_CH_TYPE.get(kind, "unknown"))
+            from mne.io.constants import FIFF
+
+            kind_to_ch_type = {
+                FIFF.FIFFV_EEG_CH: "eeg",
+                FIFF.FIFFV_SEEG_CH: "seeg",
+                FIFF.FIFFV_DBS_CH: "dbs",
+                FIFF.FIFFV_ECOG_CH: "ecog",
+            }
+            types.append(kind_to_ch_type.get(kind, "unknown"))
         else:
             types.append("unknown")
     return types
@@ -1562,6 +1595,8 @@ def fnirs_chromophores_from_chs_info(chs_info: Sequence[Dict[str, Any]]) -> list
     """``"hbo"``, ``"hbr"`` or ``"unknown"`` per channel, from MNE's
     ``coil_type`` (``FIFFV_COIL_FNIRS_HBO`` / ``_HBR``), else from the
     ``" hbo"`` / ``" hbr"`` suffix of its name (MNE names them ``"S1_D1 hbo"``)."""
+    from mne.io.constants import FIFF
+
     coils = {FIFF.FIFFV_COIL_FNIRS_HBO: "hbo", FIFF.FIFFV_COIL_FNIRS_HBR: "hbr"}
     out = []
     for ch in chs_info:
@@ -1640,10 +1675,17 @@ def fnirs_split_hbo_hbr(
 
 
 _SENSOR_CODE = {"eeg": 0, "mag": 1, "grad": 2}
-# FIFF coil names by value, so plain-int coil types (serialized chs_info) resolve.
-_COIL_NAMES = {
-    int(value): name for name, value in FIFF.items() if name.startswith("FIFFV_COIL_")
-}
+
+
+@lru_cache(maxsize=1)
+def _coil_names() -> dict[int, str]:
+    from mne.io.constants import FIFF
+
+    return {
+        int(value): name
+        for name, value in FIFF.items()
+        if name.startswith("FIFFV_COIL_")
+    }
 
 
 def sensor_type_of(chs_info: list[dict], index: int) -> str:
@@ -1651,13 +1693,16 @@ def sensor_type_of(chs_info: list[dict], index: int) -> str:
 
     So CTF/KIT axial gradiometers are GRAD although MNE types them ``mag``.
     """
+    import mne
+    from mne.io.constants import FIFF
+
     ch = chs_info[index]
     kind = ch.get("kind")
     if kind is not None and not isinstance(kind, str):
         if int(kind) == FIFF.FIFFV_EEG_CH:
             return "eeg"
         if int(kind) == FIFF.FIFFV_MEG_CH and "coil_type" in ch:
-            coil_name = _COIL_NAMES.get(int(ch.get("coil_type", 0)), "")
+            coil_name = _coil_names().get(int(ch.get("coil_type", 0)), "")
             return "mag" if "MAG" in coil_name else "grad"
         return mne.channel_type({"chs": chs_info}, index)
     resolved_type = ch.get("ch_type", kind)
@@ -1686,9 +1731,10 @@ def geometry_from_chs_info(chs_info: list[dict]) -> tuple[np.ndarray, np.ndarray
         )
     sensor_type = np.array([_SENSOR_CODE[t] for t in types], dtype=np.int64)
 
+    coil_names = _coil_names()
     ori = np.zeros((len(chs_info), 3))
     for index in np.flatnonzero(sensor_type > 0):
-        planar = "PLANAR" in _COIL_NAMES.get(
+        planar = "PLANAR" in coil_names.get(
             int(chs_info[index].get("coil_type", 0)), ""
         )
         axis = np.asarray(chs_info[index]["loc"], dtype=np.float64)

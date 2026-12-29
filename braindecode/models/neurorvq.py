@@ -631,7 +631,6 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         return self.final_layer(features)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(
             self.fc_norm.normalized_shape[0],
             n_outputs,

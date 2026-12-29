@@ -319,7 +319,6 @@ class Pratibha2(EEGModuleMixin, nn.Module, license="apache-2.0"):
         n_outputs : int
             Number of outputs of the new head.
         """
-        self._set_n_outputs(n_outputs)
         self.final_layer = self._build_head(n_outputs)
 
     def encode(self, x: torch.Tensor) -> torch.Tensor:
