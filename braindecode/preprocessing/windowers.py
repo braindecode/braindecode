@@ -845,8 +845,9 @@ def _create_windows_from_events(
                 type_stops if isinstance(type_stops, list) else type_stops.tolist()
             )
 
-        # Sort chronologically by start sample
-        sort_order = np.argsort(all_starts)
+        # Sort trials by their first window, keeping each trial's windows together
+        first_starts = pd.Series(all_starts).groupby(all_i_trials).transform("min")
+        sort_order = np.lexsort((all_i_trials, first_starts))
         i_trials = [all_i_trials[i] for i in sort_order]
         i_window_in_trials = [all_i_window_in_trials[i] for i in sort_order]
         starts = [all_starts[i] for i in sort_order]
@@ -1194,6 +1195,31 @@ def create_windows_from_target_channels(
     last_target_only: bool = True,
     verbose: bool | str | int | None = "error",
 ) -> BaseConcatDataset[EEGWindowsDataset]:
+    """Create windows ending at non-``NaN`` samples in ``misc`` target channels.
+
+    Parameters
+    ----------
+    concat_ds : BaseConcatDataset[RawDataset]
+        Concatenated raw datasets containing ``misc`` target channels.
+    window_size_samples : int | None
+        Window length in samples. Must be an integer; ``None`` raises an error.
+    preload, picks, reject, flat, verbose
+        Recorded in ``window_kwargs`` for serialization; unused during windowing.
+    n_jobs : int
+        Number of parallel jobs across recordings.
+    last_target_only : bool
+        If ``True``, use only the final target sample of each window; otherwise
+        return the full target time series of the window.
+
+    Returns
+    -------
+    BaseConcatDataset[EEGWindowsDataset]
+        Windowed datasets reading targets from ``misc`` channels.
+    """
+    # Every window ends at a target, so there is no size to infer from None.
+    if window_size_samples is None:
+        raise ValueError("window_size_samples must be an int, got None.")
+    _check_windowing_arguments(0, 0, window_size_samples, window_size_samples)
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_target_channels)(
             ds,
