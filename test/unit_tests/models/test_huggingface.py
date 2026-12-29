@@ -26,7 +26,7 @@ from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
 from braindecode.models.util import models_dict, models_mandatory_parameters
 from test.unit_tests.models._fixtures import non_classification_models
 
-from .test_integration import get_sp
+from .contracts.test_integration import get_sp
 
 all_models_dict = dict(models_dict)
 
@@ -286,7 +286,7 @@ def test_from_pretrained_builds_a_new_head_at_the_first_forward(tmp_path):
     from braindecode.models import CBraMod
 
     small = dict(
-        patch_size=16, emb_dim=16, nhead=2, n_layer=1, dim_feedforward=16,
+        patch_size=16, embed_dim=16, n_heads=2, n_layer=1, dim_feedforward=16,
         channels_kernel_stride_padding_norm=(
             (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
         ),
@@ -880,7 +880,7 @@ def test_pretrained_provenance_in_repr(tmp_path):
 
     from braindecode.models import BIOT
 
-    kwargs = dict(n_chans=4, n_times=400, sfreq=200, embed_dim=16, num_heads=2, num_layers=1)
+    kwargs = dict(n_chans=4, n_times=400, sfreq=200, embed_dim=16, num_heads=2, n_layers=1)
     model = BIOT(n_outputs=2, **kwargs)
     datasets = ["BNCI2014_001", "ds002718", "braindecode/chbmit"]
     model.save_pretrained(tmp_path, model_card_kwargs={"datasets": datasets})
@@ -1056,7 +1056,7 @@ def test_provenance_labram_resized_embedding_is_conservatively_mixed(
 
     kwargs = dict(
         n_chans=2, n_outputs=2, patch_size=8, embed_dim=8,
-        conv_out_channels=8, num_layers=1, num_heads=2,
+        conv_out_channels=8, n_layers=1, num_heads=2,
     )
     saved = Labram(n_times=source_slots * 8, **kwargs)
     saved.save_pretrained(tmp_path)
@@ -1122,7 +1122,7 @@ def test_provenance_sleepfm_supplement_records_encoder_and_source(tmp_path):
         staging_pooling_heads=2,
     )
     encoder = SleepFM(
-        **kwargs, max_seq_length=128, num_heads=2, num_layers=1, pooling_heads=2,
+        **kwargs, max_seq_length=128, num_heads=2, n_layers=1, pooling_heads=2,
     )
     stager.save_pretrained(tmp_path / "stager")
     encoder.save_pretrained(tmp_path / "encoder")
@@ -1170,7 +1170,7 @@ def test_sleepfm_stager_from_pretrained_eval_and_supplementary_warnings(
         staging_pooling_heads=2,
     )
     encoder = SleepFM(
-        **kwargs, max_seq_length=128, num_heads=2, num_layers=6, pooling_heads=2,
+        **kwargs, max_seq_length=128, num_heads=2, n_layers=6, pooling_heads=2,
     )
     stager.save_pretrained(tmp_path / "full")
     full = SleepFMStager.from_pretrained(tmp_path / "full", local_files_only=True)
@@ -1279,7 +1279,7 @@ def test_checkpoint_source_without_config(monkeypatch, tmp_path):
 def test_labram_reset_classifier_invalidates_head_origin(tmp_path):
     from braindecode.models import Labram
     model = Labram(n_chans=2, n_times=128, n_outputs=2, patch_size=8, embed_dim=8,
-                   conv_out_channels=8, num_layers=1, num_heads=2)
+                   conv_out_channels=8, n_layers=1, num_heads=2)
     model.save_pretrained(tmp_path)
     loaded = Labram.from_pretrained(tmp_path)
     loaded.reset_classifier(3)

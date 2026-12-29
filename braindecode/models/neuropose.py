@@ -12,11 +12,17 @@ from functools import partial
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Probability,
+    Sizes,
+    _disable_batch_norm_training_if_batch_size_one,
+    check_same_length,
+)
 
 # Truncated-normal convolutions and linears, unit/zero normalization layers.
 _init_weights = partial(
@@ -33,7 +39,7 @@ class NeuroPose(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
-    .. figure:: https://braindecode.org/dev/_static/model/neuropose.png
+    .. figure:: ../_static/model/neuropose.png
        :align: center
        :alt: NeuroPose encoder / ResNet / decoder architecture
 
@@ -213,19 +219,23 @@ class NeuroPose(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        encoder_channels: tuple[int, ...] = (32, 128, 256),
-        encoder_pool_sizes: tuple[tuple[int, int], ...] = ((10, 2), (8, 2), (4, 4)),
-        decoder_channels: tuple[int, ...] = (128, 32, 1),
-        decoder_upsample_sizes: tuple[tuple[int, int], ...] = (
+        encoder_channels: Sizes = (32, 128, 256),
+        encoder_pool_sizes: tuple[tuple[PositiveInt, PositiveInt], ...] = (
+            (10, 2),
+            (8, 2),
+            (4, 4),
+        ),
+        decoder_channels: Sizes = (128, 32, 1),
+        decoder_upsample_sizes: tuple[tuple[PositiveInt, PositiveInt], ...] = (
             (10, 4),
             (8, 4),
             (4, 2),
         ),
-        n_res_blocks: int = 5,
-        n_convs_per_block: int = 3,
-        kernel_size: tuple[int, int] = (3, 2),
+        n_res_blocks: NonNegativeInt = 5,
+        n_convs_per_block: PositiveInt = 3,
+        kernel_size: tuple[PositiveInt, PositiveInt] = (3, 2),
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.05,
+        drop_prob: Probability = 0.05,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -237,23 +247,13 @@ class NeuroPose(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if len(encoder_channels) != len(encoder_pool_sizes):
-            raise ValueError(
-                "encoder_channels and encoder_pool_sizes must have the same "
-                f"length; got {len(encoder_channels)} and {len(encoder_pool_sizes)}."
-            )
-        if len(decoder_channels) != len(decoder_upsample_sizes):
-            raise ValueError(
-                "decoder_channels and decoder_upsample_sizes must have the same "
-                f"length; got {len(decoder_channels)} and "
-                f"{len(decoder_upsample_sizes)}."
-            )
-        if n_res_blocks < 0:
-            raise ValueError(f"n_res_blocks must be >= 0; got {n_res_blocks}.")
-        if n_convs_per_block < 1:
-            raise ValueError(
-                f"n_convs_per_block must be >= 1; got {n_convs_per_block}."
-            )
+        check_same_length(
+            encoder_channels=encoder_channels, encoder_pool_sizes=encoder_pool_sizes
+        )
+        check_same_length(
+            decoder_channels=decoder_channels,
+            decoder_upsample_sizes=decoder_upsample_sizes,
+        )
 
         self.encoder = nn.Sequential(
             *[

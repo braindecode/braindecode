@@ -15,7 +15,7 @@ from braindecode.models import (
     Labram,
 )
 from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
-from braindecode.models.labram import _LABRAM_TARGET_CHS_INFO
+from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 from braindecode.models.util import (
     models_dict,
     models_mandatory_parameters,
@@ -199,7 +199,7 @@ def test_feature_fallback_refuses_repeated_heads():
 _LEGACY = [
     pytest.param(
         Labram,
-        {"patch_size": 200, "chs_info": _LABRAM_TARGET_CHS_INFO},
+        {"patch_size": 200, "chs_info": LABRAM_TARGET_CHS_INFO},
         {"return_all_tokens": True},
         lambda out: isinstance(out, torch.Tensor),
         id="Labram-all_tokens",
@@ -320,7 +320,7 @@ def test_reset_head_on_feature_extractor_reloads_as_classifier(name, kwargs, tmp
 @pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize("via_pretrained", [False, True])
 def test_labram_reset_to_zero_reloads_as_identity(tmp_path, via_pretrained):
-    model = Labram(n_chans=2, n_times=200, n_outputs=2, num_layers=1, num_heads=10)
+    model = Labram(n_chans=2, n_times=200, n_outputs=2, n_layers=1, num_heads=10)
     if via_pretrained:
         model.save_pretrained(tmp_path / "positive")
         model = Labram.from_pretrained(tmp_path / "positive", n_outputs=0)

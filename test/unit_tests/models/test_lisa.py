@@ -219,21 +219,7 @@ def test_lisa_published_configuration():
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        ({"n_branches": 0}, "n_branches"),
-        ({"n_spatial_channels": 0}, "n_spatial_channels"),
-        ({"n_spatial_harmonics": 0}, "n_spatial_harmonics"),
         ({"n_spatial_harmonics": 120}, "overflow"),
-        ({"n_subjects": 0}, "n_subjects"),
-        ({"temporal_kernel_size": 0}, "temporal_kernel_size"),
-        ({"n_decoder_blocks": -1}, "n_decoder_blocks"),
-        ({"decoder_kernel_size": 0}, "decoder_kernel_size"),
-        ({"decoder_dilations": ()}, "decoder_dilations"),
-        ({"decoder_dilations": (1, 0)}, "decoder_dilations"),
-        ({"decoder_glu_dilation": 0}, "decoder_glu_dilation"),
-        ({"drop_prob": 1.5}, "dropout"),
-        ({"sequence_head_kernel_size": 0}, "sequence_head_kernel_size"),
-        ({"sequence_head_stride": 0}, "sequence_head_stride"),
-        ({"output_mode": "window"}, "output_mode"),
         ({"output_mode": "sequence", "n_times": 2}, "at least 3"),
         ({"use_unmixing": False}, "4 channels reach the temporal filter"),
         ({"chs_info": _chs_info([[1, 0, 0], [0, 1, 0], [0, 0, 0]])}, "position"),
@@ -246,7 +232,7 @@ def test_lisa_published_configuration():
         ({"temporal_filter_bands": [(12.0, 8.0)]}, "cutoff"),
         ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": None}, "sfreq"),
         ({"temporal_filter_bands": [(8.0, 12.0), (8.0, np.nan)]}, "finite"),
-        ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": np.nan}, "finite"),
+        ({"temporal_filter_bands": [(8.0, 12.0)], "sfreq": np.nan}, "sfreq"),
     ],
 )
 def test_lisa_rejects_invalid_configuration(kwargs, match):

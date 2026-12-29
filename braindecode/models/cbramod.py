@@ -11,6 +11,7 @@ from functools import partial
 from typing import Dict, Optional, Sequence, Union
 
 import torch
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import (
@@ -20,13 +21,19 @@ from braindecode.functional import (
     patch_count,
     spectral_input,
 )
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import (
+    EEGModuleMixin,
+    deprecated_init_flags,
+    deprecated_init_kwargs,
+)
+from braindecode.models.util import Probability
 from braindecode.modules import CrissCrossTransformerEncoderLayer
 from braindecode.modules.blocks import PatchTokenizer
 
 logger = logging.getLogger(__name__)
 
 
+@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads", emb_dim="embed_dim")
 @deprecated_init_flags(
     identity_head=("return_encoder_output",),
     return_encoder_output="features",
@@ -142,11 +149,11 @@ class CBraMod(EEGModuleMixin, nn.Module):
         Dimension of the feedforward network in Transformer layers.
     n_layer : int, default=12
         Number of Transformer layers.
-    nhead : int, default=8
+    n_heads : int, default=8
         Number of attention heads.
     activation : type[nn.Module], default=nn.GELU
         Activation function used in Transformer feedforward layers.
-    emb_dim : int, default=200
+    embed_dim : int, default=200
         Output dimension of ``proj_out``, the pretraining reconstruction layer.
         It is kept so the released weights load, but it is not applied: features
         and head use the encoder output, of size ``d_model``.
@@ -162,6 +169,10 @@ class CBraMod(EEGModuleMixin, nn.Module):
         If false (default), the features are flattened and passed through a final linear layer
         to produce class logits of size ``n_outputs``.
         If True, the model returns the encoder output features.
+    nhead : int, optional
+        Deprecated, removed in 3.0: pass ``n_heads`` instead.
+    emb_dim : int, optional
+        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -169,6 +180,8 @@ class CBraMod(EEGModuleMixin, nn.Module):
        CBraMod: A Criss-Cross Brain Foundation Model for EEG Decoding.
        In The Thirteenth International Conference on Learning Representations (ICLR 2025).
        https://arxiv.org/abs/2412.07236
+
+    .. versionadded:: 1.4
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
@@ -182,12 +195,12 @@ class CBraMod(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        patch_size: int = 200,
-        dim_feedforward: int = 800,
-        n_layer: int = 12,
-        nhead: int = 8,
+        patch_size: PositiveInt = 200,
+        dim_feedforward: PositiveInt = 800,
+        n_layer: NonNegativeInt = 12,
+        n_heads: PositiveInt = 8,
         activation: type[nn.Module] = nn.GELU,
-        emb_dim: int = 200,
+        embed_dim: PositiveInt = 200,
         channels_kernel_stride_padding_norm: Sequence[
             tuple[int, int, int, int, tuple[int, int]]
         ] = (
@@ -195,11 +208,14 @@ class CBraMod(EEGModuleMixin, nn.Module):
             (25, 3, 1, 1, (5, 25)),
             (25, 3, 1, 1, (5, 25)),
         ),
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
         return_encoder_output: bool = False,
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        *,
+        nhead: PositiveInt | None = None,
+        emb_dim: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -229,7 +245,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
         d_model = self.patch_embedding.d_model
         encoder_layer = CrissCrossTransformerEncoderLayer(
             d_model=d_model,
-            nhead=nhead,
+            nhead=n_heads,
             dim_feedforward=dim_feedforward,
             batch_first=True,
             norm_first=True,
@@ -237,7 +253,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
             dropout=drop_prob,
         )
         self.encoder = _TransformerEncoder(encoder_layer, num_layers=n_layer)
-        self.proj_out = nn.Sequential(nn.Linear(d_model, emb_dim))
+        self.proj_out = nn.Sequential(nn.Linear(d_model, embed_dim))
 
         self._patch_size = patch_size
         self._init_parameters()
