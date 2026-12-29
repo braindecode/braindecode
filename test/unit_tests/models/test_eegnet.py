@@ -1,5 +1,6 @@
 # License: BSD (3-clause)
 import copy
+from functools import partial
 
 import pytest
 import torch
@@ -21,16 +22,19 @@ def _model(kernel_length=64, n_chans=16, **kwargs):
     ).double()
 
 
+def _spy_spatial_first(calls, original, *args):
+    calls.append(args)
+    return original(*args)
+
+
 def _count_fast_steps(monkeypatch):
     """Record the calls of the fast path, which still runs."""
     calls = []
-    original = eegnet._spatial_first
-
-    def spy(*args):
-        calls.append(args)
-        return original(*args)
-
-    monkeypatch.setattr(eegnet, "_spatial_first", spy)
+    monkeypatch.setattr(
+        eegnet,
+        "_spatial_first",
+        partial(_spy_spatial_first, calls, eegnet._spatial_first),
+    )
     return calls
 
 
