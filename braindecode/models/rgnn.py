@@ -4,11 +4,15 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import numpy as np
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from scipy.spatial.distance import cdist
 from torch import nn
 
+from braindecode._validation import Probability
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import extract_channel_locations_from_chs_info
 
@@ -18,7 +22,7 @@ class RGNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-dark-line:`Channel`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This EEG emotion classifier follows the signed graph in
     `LibEER's SymSimGCNNet <https://github.com/XJTU-EEG/LibEER/blob/dddff9776dbdae21195fe320dff0a5ba61628a18/LibEER/models/RGNN_official.py>`_.
@@ -28,6 +32,11 @@ class RGNN(EEGModuleMixin, nn.Module, license="mit"):
 
     Keep the feature count and band order fixed. Do not use
     ``adapt_input(sfreq=...)`` to resample a feature axis.
+
+    .. figure:: ../_static/model/rgnn_arch.png
+       :align: center
+       :alt: RGNN Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -99,7 +108,7 @@ class RGNN(EEGModuleMixin, nn.Module, license="mit"):
     def __init__(
         self,
         # Braindecode parameters
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
@@ -107,12 +116,12 @@ class RGNN(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_filters: int = 64,
-        n_steps: int = 2,
-        distance_scale: float = 5.0,
+        n_filters: PositiveInt = 64,
+        n_steps: PositiveInt = 2,
+        distance_scale: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 5.0,
         global_pairs: tuple[tuple[str, str], ...] | None = None,
         activation: type[nn.Module] = nn.ReLU,
-        drop_prob: float = 0.7,
+        drop_prob: Probability = 0.7,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -123,21 +132,6 @@ class RGNN(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in (
-            ("n_steps", n_steps),
-            ("n_filters", n_filters),
-            ("n_times", self.n_times),
-            ("n_outputs", self.n_outputs),
-        ):
-            if not isinstance(value, int) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value!r}.")
-        if not np.isfinite(distance_scale) or distance_scale <= 0:
-            raise ValueError(
-                f"distance_scale must be finite and positive, got {distance_scale}."
-            )
-        if not 0 <= drop_prob <= 1:
-            raise ValueError(f"drop_prob must be in [0, 1], got {drop_prob}.")
-
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(
                 f"activation must be an nn.Module class, got {activation!r}."
