@@ -72,6 +72,9 @@ Enhancements
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
 - Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- :class:`braindecode.modules.ChannelLayer` now builds each channel map at most once per mixed batch,
+  even when more than 16 montages recur. Maps now distinguish EEG from current source density
+  channels with the same name and position (by `Bruno Aristimunha`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
