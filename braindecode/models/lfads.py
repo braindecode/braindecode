@@ -13,9 +13,11 @@ import math
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 from torch.distributions import Independent, Normal, kl_divergence
 
+from braindecode._validation import Probability
 from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import SubjectLayers
 
@@ -24,6 +26,18 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
     r"""LFADS from Sussillo et al. (2016) and Pandarinath et al. (2018), as tuned by AutoLFADS (Keshtkaran et al. 2022) [sussillo2016]_ [pandarinath2018]_ [keshtkaran2022]_.
 
     :bdg-secondary:`Recurrent`
+
+    .. figure:: ../_static/model/lfads_arch.png
+       :align: center
+       :alt: LFADS architecture
+       :width: 100%
+
+       Overview of LFADS and AutoLFADS: (a) bidirectional IC and CI encoders
+       map binned spikes to the generator's initial condition and the
+       controller's inferred inputs, unrolling low-dimensional factors and
+       Poisson firing rates; (b-e) coordinated dropout prevents single-trial
+       spike overfitting during population-based training. Reproduced from
+       Fig. 1 of [keshtkaran2022]_ (PMC9825111).
 
     .. versionadded:: 2.2
 
@@ -191,22 +205,22 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_forward_times: int = 0,
-        ic_enc_dim: int = 100,
-        ci_enc_dim: int = 80,
-        con_dim: int = 80,
-        co_dim: int = 4,
-        ic_dim: int = 100,
-        gen_dim: int = 100,
-        fac_dim: int = 40,
-        ci_lag: int = 1,
-        cell_clip: float = 5.0,
-        ic_post_var_min: float = 1e-4,
-        ic_prior_var: float = 0.1,
-        co_prior_tau: float = 10.0,
-        co_prior_var: float = 0.1,
-        drop_prob: float = 0.3,
-        n_sessions: int = 0,
+        n_forward_times: NonNegativeInt = 0,
+        ic_enc_dim: PositiveInt = 100,
+        ci_enc_dim: NonNegativeInt = 80,
+        con_dim: NonNegativeInt = 80,
+        co_dim: NonNegativeInt = 4,
+        ic_dim: PositiveInt = 100,
+        gen_dim: PositiveInt = 100,
+        fac_dim: PositiveInt = 40,
+        ci_lag: NonNegativeInt = 1,
+        cell_clip: PositiveFloat = 5.0,
+        ic_post_var_min: NonNegativeFloat = 1e-4,
+        ic_prior_var: PositiveFloat = 0.1,
+        co_prior_tau: PositiveFloat = 10.0,
+        co_prior_var: PositiveFloat = 0.1,
+        drop_prob: Probability = 0.3,
+        n_sessions: NonNegativeInt = 0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -218,35 +232,12 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, value in (
-            ("ic_enc_dim", ic_enc_dim),
-            ("ic_dim", ic_dim),
-            ("gen_dim", gen_dim),
-            ("fac_dim", fac_dim),
-        ):
-            if value < 1:
-                raise ValueError(f"{name} must be >= 1, got {value}.")
         controller_dims = (ci_enc_dim, con_dim, co_dim)
-        if any(d < 0 for d in controller_dims) or (
-            any(d > 0 for d in controller_dims)
-            and not all(d > 0 for d in controller_dims)
-        ):
+        if any(controller_dims) and not all(controller_dims):
             raise ValueError(
                 "ci_enc_dim, con_dim and co_dim must all be positive (controller) or "
                 f"all 0 (no controller), got {controller_dims}."
             )
-        if n_forward_times < 0 or ci_lag < 0:
-            raise ValueError(
-                f"n_forward_times and ci_lag must be >= 0, got {n_forward_times}, {ci_lag}."
-            )
-        if cell_clip <= 0 or ic_post_var_min < 0 or ic_prior_var <= 0:
-            raise ValueError(
-                "cell_clip and ic_prior_var must be > 0, ic_post_var_min >= 0."
-            )
-        if co_prior_tau <= 0 or co_prior_var <= 0:
-            raise ValueError("co_prior_tau and co_prior_var must be > 0.")
-        if n_sessions < 0:
-            raise ValueError(f"n_sessions must be >= 0, got {n_sessions}.")
 
         self.use_con = co_dim > 0
         self.n_forward_times = n_forward_times
@@ -259,17 +250,17 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
             _SessionLinear(self.n_chans, fac_dim, n_sessions) if n_sessions else None
         )
         encoder_input_dim = fac_dim if n_sessions else self.n_chans
-        self.ic_enc_h0 = nn.Parameter(torch.zeros(2, 1, ic_enc_dim))
+        self.ic_enc_h0 = nn.Parameter(torch.empty(2, 1, ic_enc_dim))
         self.ic_encoder = _BidirectionalClippedGRU(
             encoder_input_dim, ic_enc_dim, cell_clip
         )
         self.ic_linear = nn.Linear(2 * ic_enc_dim, 2 * ic_dim)
         if self.use_con:
-            self.ci_enc_h0 = nn.Parameter(torch.zeros(2, 1, ci_enc_dim))
+            self.ci_enc_h0 = nn.Parameter(torch.empty(2, 1, ci_enc_dim))
             self.ci_encoder = _BidirectionalClippedGRU(
                 encoder_input_dim, ci_enc_dim, cell_clip
             )
-            self.con_h0 = nn.Parameter(torch.zeros(1, con_dim))
+            self.con_h0 = nn.Parameter(torch.empty(1, con_dim))
             self.con_cell = _ClippedGRUCell(
                 2 * ci_enc_dim + fac_dim, con_dim, cell_clip, scale_dim=None
             )
@@ -295,12 +286,16 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
 
     def _init_parameters(self) -> None:
         """lfads-torch's initialization: N(0, 1 / fan-in) linears with zero
-        biases (``init_linear_``, ``FanInLinear``), the clipped GRU cells' own,
-        the IC prior mean at 0 and the AR(1) prior at its initial values."""
+        biases (``init_linear_``, ``FanInLinear``), zero initial hidden states,
+        the clipped GRU cells' own, the IC prior mean at 0 and the AR(1) prior
+        at its initial values."""
+        nn.init.zeros_(self.ic_enc_h0)
         linears = [self.ic_linear, self.ic_to_g0, self.fac_linear]
         if self.read_in is None:  # _SessionLinear starts at N(0, 1 / fan-in) itself
             linears.append(self.final_layer)
         if self.use_con:
+            nn.init.zeros_(self.ci_enc_h0)
+            nn.init.zeros_(self.con_h0)
             linears.append(self.co_linear)
             nn.init.constant_(self.co_prior_logtau, math.log(self.co_prior_tau))
             nn.init.constant_(self.co_prior_lognvar, math.log(self.co_prior_var))
@@ -483,6 +478,12 @@ class _SessionLinear(SubjectLayers):
     def __init__(self, in_channels: int, out_channels: int, n_sessions: int):
         super().__init__(in_channels, out_channels, n_sessions)
         self.bias = nn.Parameter(torch.zeros(n_sessions, out_channels))
+
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        super().reset_parameters()
+        if hasattr(self, "bias"):
+            self.bias.zero_()
 
     def forward(self, x: torch.Tensor, subjects: torch.Tensor) -> torch.Tensor:
         # each trial's weights (batch, out, in) and bias (batch, out, 1)

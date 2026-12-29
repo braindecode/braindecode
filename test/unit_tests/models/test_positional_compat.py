@@ -87,12 +87,15 @@ def test_1_8_1_positional_parameters_keep_their_position():
     # slow by the conftest.
     moved = {}
     for name, old in POSITIONAL_1_8_1.items():
+        cls = getattr(models, name)
+        aliases = vars(cls).get("_deprecated_init_kwargs", (None, {}))[1]
+        expected = [aliases.get(n, n) for n in old]
         params = [
             p.name
-            for p in inspect.signature(getattr(models, name)).parameters.values()
+            for p in inspect.signature(cls).parameters.values()
             if p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
         ]
-        if params[: len(old)] != old:
-            moved[name] = params[: len(old)]
+        if params[: len(expected)] != expected:
+            moved[name] = params[: len(expected)]
     assert len(POSITIONAL_1_8_1) == 61
     assert not moved, moved

@@ -60,19 +60,19 @@ def test_lfads_floors_the_ic_posterior_variance():
     torch.testing.assert_close(ic_std, torch.full((3, 4), 0.2))
 
 
+def _first_changed_step(model, x, t):
+    other = x.clone()
+    other[:, 0, t] += 3
+    return int((model(other) != model(x)).any(dim=(0, 1)).nonzero()[0])
+
+
 def test_lfads_controller_reads_earlier_and_later_bins_not_its_own():
     model = LFADS(n_chans=5, n_outputs=5, n_times=9, ci_lag=1, **_SMALL).eval()
     with torch.no_grad():
         model.ic_linear.weight.zero_()  # the input reaches the generator by the controller only
     x = _spikes()
-
-    def first_changed_step(t):
-        other = x.clone()
-        other[:, 0, t] += 3
-        return int((model(other) != model(x)).any(dim=(0, 1)).nonzero()[0])
-
-    assert first_changed_step(0) == 1  # forward encoding, one bin late
-    assert first_changed_step(1) == 0  # backward encoding, one bin ahead
+    assert _first_changed_step(model, x, 0) == 1  # forward encoding, one bin late
+    assert _first_changed_step(model, x, 1) == 0  # backward encoding, one bin ahead
 
 
 def test_lfads_factors_ignore_the_scale_of_their_weights():

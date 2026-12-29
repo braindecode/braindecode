@@ -19,10 +19,12 @@ from __future__ import annotations
 
 import re
 from numbers import Integral
+from typing import Annotated, Literal
 
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import Field, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -35,6 +37,7 @@ from braindecode.functional import (
     spectral_input,
     unpack_channels,
 )
+from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _in_model_resample, dkt_region_slots
 from braindecode.modules import FeedForwardBlock
@@ -254,13 +257,14 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         *,
         contact_labels: list[str] | None = None,
         regions: list[str | int | None] | None = None,
-        d_model: int = 384,
-        mlp_ratio: int = 4,
+        # a multiple of the head dimension, 64
+        d_model: Annotated[int, Field(gt=0, multiple_of=64)] = 384,
+        mlp_ratio: PositiveInt = 4,
         region_embed: bool = True,
         space_rope: bool = True,
         deep_sup: bool = True,
-        pooling: str = "mean",
-        normalization: str = "window",
+        pooling: Literal["mean", "flatten"] = "mean",
+        normalization: Literal["window", "session", "none"] = "window",
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -285,18 +289,6 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if d_model <= 0 or d_model % 64:  # head dimension 64
-            raise ValueError(
-                f"d_model must be a positive multiple of the head dimension 64, "
-                f"got {d_model}."
-            )
-        if pooling not in ("mean", "flatten"):
-            raise ValueError(f"pooling must be 'mean' or 'flatten', got {pooling!r}.")
-        if normalization not in ("window", "session", "none"):
-            raise ValueError(
-                f"normalization must be 'window', 'session' or 'none', got "
-                f"{normalization!r}."
-            )
         # The bands are FFT bin slices at 2048 Hz on a 32 Hz frame clock, so
         # another raw rate is resampled to 2048 Hz in forward; session inputs
         # are already the 32 Hz spectrogram. sfreq is validated only when it
@@ -357,15 +349,21 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             labels = [str(channel["ch_name"]) for channel in self.chs_info]
         else:
             labels = [f"A{contact + 1}" for contact in range(self.n_chans)]
+        target_device = torch.get_default_device()
+        with torch.device("cpu"):
+            default_indices = self.sensor_indices(labels, regions)
+            layout = self._token_layout(default_indices, self.n_frames)
         self.register_buffer(
             "default_sensor_indices",
-            self.sensor_indices(labels, regions),
+            default_indices.to(target_device),
             persistent=False,
         )
         # Precompute the default montage's token layout as buffers, so it rides
         # along across devices and the common forward path stays export-stable
         # (the layout is rebuilt at call time only for a foreign montage).
-        layout = self._token_layout(self.default_sensor_indices, self.n_frames)
+        layout = tuple(
+            t.to(target_device) if isinstance(t, torch.Tensor) else t for t in layout
+        )
         names = (
             "gather_idx",
             "key_mask",
@@ -642,21 +640,6 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             k_full,
         )
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear classification head for a new ``n_outputs``.
-
-        The new head keeps the old one's device and dtype, and the value is
-        validated and recorded through the mixin's :meth:`_set_n_outputs`.
-        """
-        self._set_n_outputs(n_outputs)
-        old = self.final_layer
-        self.final_layer = nn.Linear(
-            old.in_features,
-            n_outputs,
-            device=old.weight.device,
-            dtype=old.weight.dtype,
-        )
-
     def forward(
         self,
         x: torch.Tensor,
@@ -924,10 +907,8 @@ class _SpectrogramFrontend(nn.Module):
             if self.normalization == "window":
                 # Robust z-score per contact and bin over time: median centre,
                 # MAD scale (x1.4826), zero the sub-floor bins.
-                median = band.median(dim=-1, keepdim=True).values
-                sigma = (
-                    1.4826 * (band - median).abs().median(dim=-1, keepdim=True).values
-                )
+                median = _lower_median(band, dim=-1)
+                sigma = 1.4826 * _lower_median((band - median).abs(), dim=-1)
                 z = (band - median) / sigma.clamp(min=1e-6)
                 band = torch.where(sigma >= 1e-6, z, torch.zeros_like(z))
             bands.append(band.reshape(batch, n_chans, k1 - k0 + 1, n_frames).to(x))

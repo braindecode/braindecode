@@ -12,12 +12,14 @@ from typing import Any, Dict, Optional, Tuple, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import _real_dft, spectral_input
-from braindecode.functional.functions import _next_fast_len
+from braindecode.functional.functions import _is_onnx_export, _next_fast_len
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import Probability
 
 # Cache of one-sided DFT cosine/sine bases keyed by (device, n_fft): the TUEG
 # geometry reuses one basis for every block, forward and backward.
@@ -145,6 +147,8 @@ class CodeBrain(EEGModuleMixin, nn.Module):
     .. [codebrain] Yi Ding, Xuyang Chen, Yong Li, Rui Yan, Tao Wang, Le Wu (2025).
        CodeBrain: Scalable Code EEG Pre-Training for Unified Downstream BCI Tasks.
        https://arxiv.org/abs/2506.09110
+
+    .. versionadded:: 1.5
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
@@ -163,27 +167,27 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # Model specific arguments
-        patch_size: int = 200,
-        res_channels: int = 200,
-        skip_channels: int = 200,
-        out_channels: int = 200,
-        num_res_layers: int = 8,
-        drop_prob: float = 0.1,
+        patch_size: PositiveInt = 200,
+        res_channels: PositiveInt = 200,
+        skip_channels: PositiveInt = 200,
+        out_channels: PositiveInt = 200,
+        num_res_layers: PositiveInt = 8,
+        drop_prob: Probability = 0.1,
         s4_bidirectional: bool = True,
         s4_layernorm: bool = False,
-        s4_lmax: int = 570,
-        s4_d_state: int = 64,
-        conv_out_chans: int = 25,
-        conv_groups: int = 5,
-        proj_kernel_size: int = 49,
-        proj_padding: int = 24,
-        proj_refine_kernel: int = 3,
+        s4_lmax: PositiveInt = 570,
+        s4_d_state: PositiveInt | None = 64,
+        conv_out_chans: PositiveInt = 25,
+        conv_groups: PositiveInt = 5,
+        proj_kernel_size: PositiveInt = 49,
+        proj_padding: NonNegativeInt = 24,
+        proj_refine_kernel: PositiveInt = 3,
         pos_kernel: tuple = (19, 7),
-        spectral_dropout: float = 0.1,
-        mlp_hidden_multiplier: int = 4,
-        swa_window_size: int = 1,
-        codebook_size_t: int = 4096,
-        codebook_size_f: int = 4096,
+        spectral_dropout: Probability = 0.1,
+        mlp_hidden_multiplier: PositiveInt = 4,
+        swa_window_size: PositiveInt = 1,
+        codebook_size_t: PositiveInt = 4096,
+        codebook_size_f: PositiveInt = 4096,
         pretrain_mode: bool = False,
         activation: type[nn.Module] = nn.ReLU,
         channel_strategy: str = "native",
@@ -199,6 +203,7 @@ class CodeBrain(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         # ========== Parameters ==========
         self.patch_size = patch_size
@@ -317,7 +322,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         n_outputs : int
             New number of outputs.
         """
-        self._set_n_outputs(n_outputs)
         # The hidden layers do not change, so the new layer keeps its input width
         self.final_layer[-1] = nn.Linear(self.final_layer[-1].in_features, n_outputs)
 
@@ -535,6 +539,15 @@ class _GConv(nn.Module):
             )
             self.output_linear = nn.Linear(self.d_model * self.channels, self.d_model)
 
+    @torch.no_grad()
+    def reset_parameters(self) -> None:
+        """Draw the kernels again; the next forward computes their norm."""
+        nn.init.normal_(self.skip_weight)
+        for kernel in self.kernel_list:  # CodeBrain only uses the "randn" mode
+            nn.init.normal_(kernel)
+        self.kernel_norm_initialized.fill_(False)
+        self._kernel_norm_ready = False
+
     def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
         super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
         self._kernel_norm_ready = bool(self.kernel_norm_initialized)
@@ -571,13 +584,15 @@ class _GConv(nn.Module):
         # leave inference tensors in the buffers for a later training step.
         # The buffer decides, not the flag: a copy fed through its buffers (EMA)
         # or a DataParallel replica keeps the norm already set.
+        kernel_norm = self.kernel_norm
         if not self._kernel_norm_ready:
             norm = torch.linalg.vector_norm(kernel, 2, dim=-1, keepdim=True).detach()
-            self.kernel_norm.copy_(
-                torch.where(self.kernel_norm_initialized, self.kernel_norm, norm)
-            )
-            self.kernel_norm_initialized.fill_(True)
-            self._kernel_norm_ready = True
+            # ONNX reads the old buffer after an in-place update.
+            kernel_norm = torch.where(self.kernel_norm_initialized, kernel_norm, norm)
+            if not _is_onnx_export(x):
+                self.kernel_norm.copy_(kernel_norm)
+                self.kernel_norm_initialized.fill_(True)
+                self._kernel_norm_ready = True
 
         # Pad or truncate kernel to match seq_len
         if kernel.size(-1) > seq_len:
@@ -586,7 +601,7 @@ class _GConv(nn.Module):
             kernel = F.pad(kernel, (0, seq_len - kernel.size(-1)))
 
         # kernel: (channels, d_model, seq_len) — normalised
-        kernel = kernel / self.kernel_norm
+        kernel = kernel / kernel_norm
 
         if self.bidirectional:
             # (2 * channels, d_model, seq_len) -> 2 x (channels, d_model, seq_len)
@@ -611,10 +626,10 @@ class _GConv(nn.Module):
             # spectral_input(x) dtype: x's, at least float32 (the reference's .float()).
             x_in = spectral_input(x)
             kernel_freq = torch.fft.rfft(kernel.roll(start, -1).to(x_in), n=n_fft)
-            # x_freq: (batch, d_model, freq_bins)
-            x_freq = torch.fft.rfft(x_in, n=n_fft)
+            # x_freq: (batch, 1, d_model, freq_bins)
+            x_freq = torch.fft.rfft(x_in.unsqueeze(1), n=n_fft)
             # out_freq: (batch, channels, d_model, freq_bins)
-            out_freq = torch.einsum("bhl,chl->bchl", x_freq, kernel_freq)
+            out_freq = x_freq * kernel_freq
             # out: (batch, channels, d_model, seq_len)
             out = torch.fft.irfft(out_freq, n=n_fft)[..., start : start + seq_len].to(x)
 
@@ -710,6 +725,10 @@ class _Conv(nn.Module):
                 padding=padding,
             )
         )
+        self.reset_parameters()
+
+    def reset_parameters(self) -> None:
+        """Draw the direction of the weight; its magnitude keeps the layer's own."""
         nn.init.kaiming_normal_(self.conv.parametrizations.weight.original1)
 
     def forward(self, x):
@@ -727,7 +746,7 @@ class _ZeroConv1d(nn.Module):
         return self.conv(x)
 
 
-class _RMSNorm(nn.Module):
+class _ChannelRMSNorm(nn.Module):
     def __init__(self, dim, eps=1e-8):
         super().__init__()
 
@@ -736,6 +755,10 @@ class _RMSNorm(nn.Module):
 
         # ========== Learnable parameters ==========
         self.scale = nn.Parameter(torch.ones(1, dim, 1))
+
+    def reset_parameters(self) -> None:
+        """Set a unit scale."""
+        nn.init.ones_(self.scale)
 
     def forward(self, x):
         norm = torch.linalg.vector_norm(x, 2, dim=1, keepdim=True)
@@ -763,7 +786,7 @@ class _ResidualBlock(nn.Module):
         self.swa_window_size = swa_window_size
 
         # ========== Layers ==========
-        self.rms_norm = _RMSNorm(res_channels)
+        self.rms_norm = _ChannelRMSNorm(res_channels)
         self.conv_layer = _Conv(res_channels, 2 * res_channels, kernel_size=3)
         self.gelu = nn.GELU()
 
@@ -793,6 +816,12 @@ class _ResidualBlock(nn.Module):
             nn.Conv1d(res_channels, skip_channels, kernel_size=1)
         )
         nn.init.kaiming_normal_(self.skip_conv.parametrizations.weight.original1)
+
+    def reset_parameters(self) -> None:
+        """Draw the directions of the 1x1 convolutions, as the constructor does
+        after each layer's own initialization."""
+        for conv in (self.res_conv, self.skip_conv):
+            nn.init.kaiming_normal_(conv.parametrizations.weight.original1)
 
     def generate_local_window_mask(
         self,
