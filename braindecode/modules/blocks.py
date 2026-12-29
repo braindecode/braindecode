@@ -252,10 +252,6 @@ class MLP(nn.Sequential):
         drop: float = 0.0,
         normalize: bool = False,
     ) -> None:
-        def normalization(n_features):
-            # LayerNorm over the output features of the preceding Linear
-            return nn.LayerNorm(n_features) if normalize else None
-
         self.in_features = in_features
         self.out_features = out_features or self.in_features
         if hidden_features:
@@ -274,7 +270,7 @@ class MLP(nn.Sequential):
                 [
                     nn.Linear(in_features=before, out_features=after),
                     self.activation(),
-                    normalization(after),
+                    nn.LayerNorm(after) if normalize else None,
                 ]
             )
 
