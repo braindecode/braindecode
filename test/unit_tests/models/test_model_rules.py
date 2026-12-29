@@ -54,15 +54,6 @@ _CANONICAL_SIGNAL_PARAMS = (
     "sfreq",
 )
 _DOC_IMAGE_RE = re.compile(r"\.\.\s+(?:image|figure)::\s*(\S+)")
-_STEP_ARROW_RE = re.compile(r"(?:-->|──>|──▶|->|=>|→)")
-_TABULAR_STEP_RE = re.compile(
-    r"^\s*\S.+\s{2,}\([^)]*(?:batch|\bB\b|\bN\b)[^)]*\)",
-    re.I | re.M,
-)
-_ARCH_OVERVIEW_RE = re.compile(
-    r"\.\.\s+rubric::\s+Architecture Overview(.*?)(?:\.\.\s+rubric::|\n\s*Parameters\s*\n\s*----------|\Z)",
-    re.S,
-)
 
 # C4: load_state_dict / _load_from_state_dict overrides and load hooks (excluding base.py).
 _KNOWN_LOAD_STATE_DICT_OVERRIDES: set[tuple[str, str]] = {
@@ -629,8 +620,14 @@ _KNOWN_MISSING_DOCSTRING_STRUCTURE: set[tuple[str, str]] = {
     ("usleep", "USleep"),
 }
 
-# C15b: registered model docstring with neither an image/figure nor an Architecture Overview steps trace.
-_KNOWN_MISSING_VISUAL_ELEMENT: set[tuple[str, str]] = set()
+# C15b: registered model docstring missing a .. figure:: or .. image:: directive.
+_KNOWN_MISSING_MODEL_FIGURE: set[tuple[str, str]] = {
+    ("atms", "ATMS"),
+    ("deepsoz", "DeepSOZ"),
+    ("eegx", "EEGX"),
+    ("resbilstm", "ResBiLSTM"),
+    ("universal_brain", "UniversalBrainModel"),
+}
 
 # C15c: local .. figure:: / .. image:: path in a model docstring that does not exist on disk.
 _KNOWN_BROKEN_LOCAL_IMAGES: set[tuple[str, str]] = set()
@@ -1174,18 +1171,12 @@ def _find_c15_docstring_and_visuals(
         ):
             missing_meta.add((stem, cls.name))
         imgs = _DOC_IMAGE_RE.findall(doc)
+        if not imgs:
+            missing_visual.add((stem, cls.name))
         for target in imgs:
             if not re.match(r"https?://", target):
                 if not _resolve_doc_image_path(repo_root, target).is_file():
                     broken_images.add((stem, f"{cls.name}:{target}"))
-        overview_match = _ARCH_OVERVIEW_RE.search(doc)
-        overview_sec = overview_match.group(1) if overview_match else ""
-        has_steps = (
-            bool(_STEP_ARROW_RE.search(overview_sec))
-            or len(_TABULAR_STEP_RE.findall(overview_sec)) >= 2
-        )
-        if not (imgs or has_steps):
-            missing_visual.add((stem, cls.name))
     return missing_meta, missing_visual, broken_images
 
 
@@ -1261,11 +1252,11 @@ def test_model_docstrings_have_structure_and_visual_elements() -> None:
     )
     _check_allowlist(
         missing_visual,
-        _KNOWN_MISSING_VISUAL_ELEMENT,
-        rule="C15b (missing docstring visual element)",
+        _KNOWN_MISSING_MODEL_FIGURE,
+        rule="C15b (missing .. figure:: / .. image:: directive in model docstring)",
         remediation=(
-            "Add a local .. figure:: ../_static/model/<name>_arch.png or a structured "
-            "Architecture Overview steps diagram (arrows or shape trace) to the docstring."
+            "Add an architecture figure directive (e.g. `.. figure:: ../_static/model/<name>_arch.png`) "
+            "to the class docstring and place the image in docs/_static/model/."
         ),
     )
     _check_allowlist(
@@ -1672,8 +1663,8 @@ def test_c15_docstring_visual_and_local_image_checks(tmp_path: Path) -> None:
         set(),
     )
 
-    # Valid tabular shape-trace steps diagram passes without a separate figure file
-    with_steps = (
+    # Text-only steps diagram without .. figure:: / .. image:: still fails C15b
+    steps_without_figure = (
         "class DummyModel:\n"
         '    """Dummy model.\n\n'
         "    .. versionadded:: 2.2\n\n"
@@ -1684,9 +1675,11 @@ def test_c15_docstring_visual_and_local_image_checks(tmp_path: Path) -> None:
         "        Logits   (B, n_outputs)\n"
         '    """\n'
     )
-    assert _find_c15_docstring_and_visuals(with_steps, "dummy", reg, tmp_path) == (
+    assert _find_c15_docstring_and_visuals(
+        steps_without_figure, "dummy", reg, tmp_path
+    ) == (
         set(),
-        set(),
+        {("dummy", "DummyModel")},
         set(),
     )
 

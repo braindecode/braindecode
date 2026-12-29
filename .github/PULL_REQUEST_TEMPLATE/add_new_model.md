@@ -37,7 +37,7 @@ than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 - [ ] Test case added to `models_mandatory_parameters` in `braindecode/models/util.py`, with suitable signal parameters; task-specific test exceptions explained if needed
 - [ ] Row added to `braindecode/models/summary.csv`, including `#Parameters` and `get_#Parameters` (`test_completeness_summary_table` checks row presence)
 - [ ] API entry in `docs/api.rst`
-- [ ] Visual element in the docstring (enforced by `test_model_rules.py`): a verified local figure at `docs/_static/model/<name>_arch.{png,svg,jpg}` and/or a structured `Architecture Overview` steps/shape-trace block (automatically rendered into the page's SVG flow card by `docs/sphinxext/model_flow.py`)
+- [ ] Architecture figure imported in the class docstring (`.. figure:: ../_static/model/<name>_arch.png`, with the image file committed under `docs/_static/model/` and its source/license recorded in `NOTICE.txt`; enforced by `test_model_rules.py`)
 - [ ] Entry in `docs/whats_new.rst`, at most 3 lines (required by the changelog CI check)
 
 ### Validation and compatibility

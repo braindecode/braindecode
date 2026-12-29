@@ -333,6 +333,10 @@ class MyNewModel(EEGModuleMixin, nn.Module):
 
     .. versionadded:: 2.2
 
+    .. figure:: ../_static/model/my_new_model_arch.png
+       :align: center
+       :alt: MyNewModel Architecture
+
     Short summary of the model and its source paper/implementation.
 
     .. rubric:: Architecture Overview
@@ -497,9 +501,9 @@ Explaining the template and internal convention:
    Braindecode's `EEGClassifier` class handles the softmax, which allows compatibility with both classification and
    regression (`EEGRegressor`) tasks.
 
-9. **Visual documentation and style rules:** Every new model must include a visual element in its docstring — a
-   verified local figure at `docs/_static/model/<name>_arch.png` and/or a structured `.. rubric:: Architecture Overview`
-   steps/shape-trace block (automatically rendered into a model flow card in the HTML docs). Run
+9. **Architecture figure and style rules:** Every new model must include an architecture figure in its docstring
+   (`.. figure:: ../_static/model/<name>_arch.png`, with the image file in `docs/_static/model/` and its source/license
+   in `NOTICE.txt`), plus `.. versionadded::` and `.. rubric:: Architecture Overview`. Run
    `pytest test/unit_tests/models/test_model_rules.py test/unit_tests/models/test_private_blocks.py` and
    `python -m braindecode.models._summary --check` before opening your PR.
 
