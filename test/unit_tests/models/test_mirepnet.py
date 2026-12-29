@@ -7,48 +7,17 @@ import torch
 from braindecode.models.mirepnet import MIRepNet
 
 
-@pytest.mark.parametrize(
-    "kwargs, message",
-    [
-        ({"embed_dim": 0}, "embed_dim"),
-        ({"n_filters_time": 0}, "n_filters_time"),
-        ({"n_filters_spat": 0}, "n_filters_spat"),
-        ({"filter_time_length": 0}, "filter_time_length"),
-        ({"pool_time_length": 0}, "pool_time_length"),
-        ({"pool_time_stride": 0}, "pool_time_stride"),
-        ({"num_layers": 0}, "num_layers"),
-        ({"num_heads": 0}, "num_heads"),
-        (
-            {"embed_dim": 15, "num_heads": 4},
-            "embed_dim.*num_heads",
-        ),
-        (
-            {"feedforward_expansion": 0},
-            "feedforward_expansion",
-        ),
-        ({"drop_prob": -0.1}, "drop_prob"),
-        ({"att_drop_prob": 1.1}, "att_drop_prob"),
-        (
-            {"feedforward_drop_prob": -0.1},
-            "feedforward_drop_prob",
-        ),
-        ({"attention_scale": 0}, "attention_scale"),
-    ],
-)
-def test_mirepnet_edge_cases(kwargs, message):
-    model_kwargs = {
-        "n_chans": 3,
-        "n_outputs": 2,
-        "n_times": 256,
-        "embed_dim": 16,
-        "num_layers": 2,
-        "num_heads": 4,
-        "feedforward_expansion": 2,
-        **kwargs,
-    }
-
-    with pytest.raises(ValueError, match=message):
-        MIRepNet(**model_kwargs)
+def test_mirepnet_rejects_non_divisible_embed_dim():
+    with pytest.raises(ValueError, match="embed_dim.*num_heads"):
+        MIRepNet(
+            n_chans=3,
+            n_outputs=2,
+            n_times=256,
+            embed_dim=15,
+            num_layers=2,
+            num_heads=4,
+            feedforward_expansion=2,
+        )
 
 
 def test_mirepnet_stem_is_the_two_convolutions():

@@ -1065,25 +1065,11 @@ def test_caresleepnet_gives_one_prediction_per_epoch():
     "kwargs, match",
     [
         (dict(n_eog_chans=3), "n_eog_chans"),
-        (dict(n_epochs=0), "n_epochs"),
         (dict(n_times=901), "divisible by n_epochs"),
         (dict(n_times=3 * 168), r"min_epoch_samples \(169\)"),
         (dict(encoder_strides=(12, 1, 1)), "same length"),
-        (dict(encoder_kernel_sizes=(48, 9, 9, 9)), "odd"),
         (dict(n_heads=7), "divisible by n_heads"),
-        (dict(n_heads=0), "n_heads"),
         (dict(transformer_n_heads=7), "divisible by transformer_n_heads"),
-        (dict(transformer_n_heads=0), "transformer_n_heads"),
-        (
-            dict(
-                encoder_widths=(),
-                encoder_kernel_sizes=(),
-                encoder_strides=(),
-                encoder_pool_kernel_sizes=(),
-                encoder_pool_strides=(),
-            ),
-            "encoder_widths",
-        ),
     ],
 )
 def test_caresleepnet_rejects_bad_geometry(kwargs, match):
@@ -1893,16 +1879,15 @@ def test_gcnsnet_compute_pooling_levels(pool_sizes, expected_levels):
     assert GCNsNet._compute_pooling_levels(pool_sizes) == expected_levels
 
 
-@pytest.mark.parametrize("pool_sizes", [(0, 2), (3, 2), (-1, 2)])
-def test_gcnsnet_invalid_pool_sizes(pool_sizes):
-    with pytest.raises(ValueError, match="pool_sizes"):
+def test_gcnsnet_invalid_pool_sizes():
+    with pytest.raises(ValueError, match="pool_sizes must be 1 or powers of 2"):
         GCNsNet(
             n_chans=64,
             n_outputs=2,
             n_times=128,
             n_features=(8, 16),
             cheb_orders=(2, 2),
-            pool_sizes=pool_sizes,
+            pool_sizes=(3, 2),
         )
 
 
@@ -2990,17 +2975,6 @@ def test_fbcnet_stride_factor_warning(stride_factor):
             )
 
 
-def test_fbcnet_invalid_temporal_layer():
-    with pytest.raises(ValueError, match="temporal_layer"):
-        FBCNet(
-            n_chans=22,
-            n_outputs=2,
-            n_times=1000,
-            temporal_layer="InvalidLayer",
-            sfreq=250,
-        )
-
-
 def test_fbmsnet_return_features():
     n_chans = 22
     n_times = 1000
@@ -3076,17 +3050,6 @@ def test_fbmsnet_stride_factor_warning(stride_factor):
                 stride_factor=stride_factor,
                 sfreq=250,
             )
-
-
-def test_fbmsnet_invalid_temporal_layer():
-    with pytest.raises(ValueError, match="temporal_layer"):
-        FBMSNet(
-            n_chans=22,
-            n_outputs=2,
-            n_times=1000,
-            temporal_layer="InvalidLayer",
-            sfreq=250,
-        )
 
 
 @pytest.mark.parametrize("win_len, n_windows", [(100, 10), (250, 4), (500, 2)])
@@ -3351,36 +3314,6 @@ def test_brain_module_parameter_validation():
             sfreq=250,
             subject_layers=True,
             subject_dim=0,
-        )
-
-    # Invalid depth
-    with pytest.raises(ValueError, match="depth"):
-        BrainModule(
-            n_chans=22,
-            n_outputs=4,
-            n_times=1000,
-            sfreq=250,
-            depth=0,
-        )
-
-    # Invalid kernel_size
-    with pytest.raises(ValueError, match="kernel_size"):
-        BrainModule(
-            n_chans=22,
-            n_outputs=4,
-            n_times=1000,
-            sfreq=250,
-            kernel_size=0,
-        )
-
-    # kernel_size must be odd
-    with pytest.raises(ValueError, match="odd"):
-        BrainModule(
-            n_chans=22,
-            n_outputs=4,
-            n_times=1000,
-            sfreq=250,
-            kernel_size=4,
         )
 
     # channel_dropout_type requires channel_dropout_prob > 0
@@ -5143,7 +5076,6 @@ def neurorvq_model_kwargs():
             {"channel_names": ("f3", "f4", "not-an-eeg-channel")},
             "Unsupported NeuroRVQ channel",
         ),
-        ({"on_missing": "bogus"}, "on_missing"),
         (
             {"channel_names": ("x1", "x2", "x3"), "on_missing": "drop"},
             "Unsupported NeuroRVQ channel",
@@ -5152,8 +5084,6 @@ def neurorvq_model_kwargs():
         ({"n_times": 1800, "max_patches": 8}, "max_patches"),
         # the padded count is the one checked against max_patches
         ({"n_times": 1601, "max_patches": 8}, "max_patches"),
-        ({"modality": "eog"}, "modality"),
-        ({"init_values": None}, "init_values"),
     ],
 )
 def test_neurorvq_invalid_configuration(neurorvq_model_kwargs, kwargs, message):
@@ -5442,7 +5372,6 @@ def test_neurorvq_ema_quantizer_eval_code_usage(statistic_code_usage):
         ({"n_times": 401, "on_non_divisible": "error"}, "divisible by patch_size"),
         ({"n_times": 1601, "max_patches": 8}, "max_patches"),
         ({"channel_names": ("f3", "f4", "x")}, "Unsupported NeuroRVQ channel"),
-        ({"on_missing": "bogus"}, "on_missing"),
         (
             {"channel_names": ("x1", "x2", "x3"), "on_missing": "drop"},
             "Unsupported NeuroRVQ channel",
@@ -6418,7 +6347,6 @@ def _cz():
             "divisible by patch_size",
         ),
         ("CodeBrain", dict(n_chans=2, n_times=199, sfreq=200.0), "at least"),
-        ("MSVTNet", dict(n_chans=2, n_times=100, pool1_size=0), "pool1_size"),
         ("CTNet", dict(n_chans=2, n_times=63), "at least"),
         (
             "CTNet",
@@ -6479,16 +6407,6 @@ def _cz():
             dict(n_chans=2, n_times=512, sfreq=74.0),
             "Nyquist",
         ),
-        (
-            "SincShallowNet",
-            dict(n_chans=2, n_times=512, sfreq=64.0, first_freq=-40.0),
-            "first_freq",
-        ),
-        (
-            "SincShallowNet",
-            dict(n_chans=2, n_times=512, sfreq=200.0, bandwidth=0),
-            "bandwidth",
-        ),
         ("SignalJEPA_PostLocal", dict(n_chans=2, n_times=151, sfreq=128.0), "at least"),
         (
             "SleepStagerChambon2018",
@@ -6497,11 +6415,6 @@ def _cz():
         ),
         ("TCFormer", dict(n_chans=2, n_times=55), "at least"),
         ("TMSANet", dict(n_chans=2, n_times=20), "pool_size"),
-        (
-            "BrainModule",
-            dict(n_chans=4, n_times=200, sfreq=100.0, channel_dropout_prob=1.0),
-            "channel_dropout_prob",
-        ),
     ],
 )
 def test_unsupported_geometry_raises_at_construction(name, kwargs, match):
@@ -7034,13 +6947,6 @@ def test_bbl_temporal_features_are_the_sequence_before_pooling(
     assert torch.equal(out["features"][:, :8], out["temporal_features"].mean(-1))
 
 
-@pytest.mark.parametrize("name", ["sensor_kernel_size", "downsample_kernel_size"])
-def test_bbl_projector_kernels_must_be_odd(name):
-    """The padding ``kernel_size // 2`` keeps the length only for an odd kernel."""
-    with pytest.raises(ValueError, match="odd"):
-        _bbl(**{name: 4})
-
-
 def _nice():
     return NICE(n_chans=4, n_times=100, n_outputs=3, n_filters=4, embed_dim=8)
 
@@ -7162,8 +7068,6 @@ def test_atms_return_features_feeds_the_head():
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        (dict(n_subjects=-1), "n_subjects"),
-        (dict(n_layers=0), "n_layers"),
         (dict(n_heads=81), r"n_heads \(81\) must be <= d_model \(80\)"),
         (dict(pool_time_length=57), r"receptive_field .* must be <= d_model \(80\)"),
     ],
@@ -7404,7 +7308,6 @@ def test_fnirs4d_s4d_initialization_parameters_reach_the_kernels(kwargs):
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        ({"mean_branch": "kfold"}, "mean_branch"),
         (
             {"n_chans": 1, "compute_hbt": False, "mean_branch": "time_mean"},
             "n_chans",
@@ -7457,7 +7360,6 @@ def test_fnirst_parameter_counts(
     [
         ({"n_chans": 8}, r"spatial_kernel_size \(5\) must be <= n_pairs \(4\)"),
         ({"n_chans": 10, "spatial_kernel_size": 6}, r"spatial_kernel_size \(6\)"),
-        ({"pool": "max"}, "pool"),
         ({"n_times": 29}, "temporal_kernel_size"),
     ],
 )
@@ -7567,19 +7469,6 @@ def test_fnirspret_forwards_every_argument_to_fnirst():
         assert torch.equal(pret(x), plain(x))
 
 
-def test_fnirspret_even_preprocessing_kernel_raises():
-    """The padding ``k // 2`` of an even kernel adds a sample, which the
-    LayerNorms over ``n_times`` cannot read."""
-    with pytest.raises(ValueError, match="odd"):
-        FNIRSPreT(
-            n_chans=10,
-            n_outputs=2,
-            n_times=60,
-            depth=1,
-            preprocessing_kernel_sizes=(5, 4),
-        )
-
-
 @pytest.mark.parametrize("model_cls", [GeoNIRS, JungMAE])
 def test_fnirs_patch_models_refuse_a_partial_patch(model_cls):
     """A window that is not a whole number of patches raises, as in the reference."""
@@ -7637,9 +7526,7 @@ def test_mtrenirs_leaves_unlocated_channels_out():
     torch.testing.assert_close(tokens[:, :, located], expected)
 
 
-def test_mtrenirs_refuses_a_bad_pool_or_coordinate_count():
-    with pytest.raises(ValueError, match="pool"):
-        MtReNIRS(chs_info=_fnirs_chs_info(2), n_outputs=2, n_times=100, pool="mean")
+def test_mtrenirs_refuses_a_bad_coordinate_count():
     model = MtReNIRS(chs_info=_fnirs_chs_info(2), n_outputs=2, n_times=100, depth=1)
     with pytest.raises(
         ValueError, match="coordinates and x have different channel counts"
@@ -7854,10 +7741,9 @@ def test_pbt_patches_stay_inside_their_channel(n_times):
         model(x[:, :2])
 
 
-@pytest.mark.parametrize("d_input", [-1, 0, 4])
-def test_pbt_requires_a_complete_patch_per_channel(d_input):
+def test_pbt_requires_a_complete_patch_per_channel():
     with pytest.raises(ValueError, match="d_input"):
-        PBT(n_chans=3, n_times=3, n_outputs=2, d_input=d_input)
+        PBT(n_chans=3, n_times=3, n_outputs=2, d_input=4)
 
 
 def test_pbt_fixed_cls_token_follows_dtype_and_device_without_saving_state():

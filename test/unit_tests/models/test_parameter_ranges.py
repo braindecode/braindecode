@@ -9,6 +9,7 @@ from __future__ import annotations
 import inspect
 import math
 from collections.abc import Sequence
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Annotated, Any, Literal, get_args, get_origin
 
 import numpy as np
@@ -28,48 +29,75 @@ from braindecode.models.util import (
 )
 from test.unit_tests.models._fixtures import PARAMS, _get_signal_params
 
-# Parameters without a range in their annotation, and why.
-_UNBOUNDED = {
-    # checked by the code all models share
-    *("channel_strategy", "on_non_divisible"),
-    # channel, contact and montage names
-    *("channel_dropout_type", "channel_names", "contact_labels", "left_right_chs"),
-    *("middle_chs", "montage", "regions"),
-    # any sign is valid: seeds, offsets, coordinates, fill and initial values
-    *("ampli_init_values", "beta_init_values", "coordinate_center", "freq_idx"),
-    *("invariance_offsets", "mask_value", "omega_init_values", "output_scalar"),
-    *("phase_init_values", "random_projection_seed", "rotation_offsets"),
-    *("start_token", "summary", "target_positions"),
-    # EEGMiner clamps its filters in forward
-    *("clamp_f_mean", "filter_bandwidth", "filter_f_mean", "filter_shape"),
-    "group_delay",
-    # structured values: the model reads them with the signal or one another
-    *("a_init_range", "bands", "chan_pos_idx", "channels_kernel_stride_padding_norm"),
-    *("freq_range", "mask_dims", "mpf_frequency_bins", "n_bands"),
-    *("spatial_indices", "temporal_filter_bands"),
-}
+# Parameters intentionally without a numeric/choice range in their annotation.
+_UNBOUNDED = frozenset(
+    {
+        # checked by shared base/patch helpers
+        "channel_strategy",
+        "on_non_divisible",
+        # channel, contact, and montage identifiers
+        "channel_dropout_type",
+        "channel_names",
+        "contact_labels",
+        "left_right_chs",
+        "middle_chs",
+        "montage",
+        "regions",
+        # signed values: seeds, offsets, coordinates, fill/init values
+        "ampli_init_values",
+        "beta_init_values",
+        "coordinate_center",
+        "freq_idx",
+        "invariance_offsets",
+        "mask_value",
+        "omega_init_values",
+        "output_scalar",
+        "phase_init_values",
+        "random_projection_seed",
+        "rotation_offsets",
+        "start_token",
+        "summary",
+        "target_positions",
+        # EEGMiner clamps its filters in forward
+        "clamp_f_mean",
+        "filter_bandwidth",
+        "filter_f_mean",
+        "filter_shape",
+        "group_delay",
+        # structured or signal-dependent parameters
+        "a_init_range",
+        "bands",
+        "chan_pos_idx",
+        "channels_kernel_stride_padding_norm",
+        "freq_range",
+        "mask_dims",
+        "mpf_frequency_bins",
+        "n_bands",
+        "spatial_indices",
+        "temporal_filter_bands",
+    }
+)
 
 
-def _model_parameters(model_name):
-    """The model-specific parameters of a model, with evaluated annotations."""
+def _model_parameters(model_name: str) -> dict[str, Any]:
+    """Return model-specific ``__init__`` parameter annotations (evaluated)."""
     init = inspect.unwrap(models_dict[model_name].__init__)
-    parameters = inspect.signature(init, eval_str=True).parameters
     return {
-        name: parameter.annotation
-        for name, parameter in parameters.items()
+        name: param.annotation
+        for name, param in inspect.signature(init, eval_str=True).parameters.items()
         if name not in {"self", *_EEG_PARAMS}
     }
 
 
 def _is_bare(annotation: Any) -> bool:
-    """Whether an ``int``, ``float`` or ``str`` in ``annotation`` has no range."""
+    """Whether an ``int``, ``float``, or ``str`` in ``annotation`` lacks a range."""
     if get_origin(annotation) in (Annotated, Literal):
         return False
     return annotation in (int, float, str) or any(map(_is_bare, get_args(annotation)))
 
 
 def _bad_value(annotation: Any) -> Any:
-    """A value that every range refuses, or ``None`` without a range."""
+    """Synthesize a value that violates ``annotation``, or ``None`` if unbounded."""
     origin, args = get_origin(annotation), get_args(annotation)
     if origin is Literal:
         return "not-a-choice"
@@ -103,7 +131,7 @@ if TYPE_CHECKING:
 
 
 class _Ranged(EEGModuleMixin, nn.Module):
-    """Model whose parameters declare their range."""
+    """Minimal model exercising every supported range annotation kind."""
 
     def __init__(
         self,
@@ -127,14 +155,14 @@ class _Ranged(EEGModuleMixin, nn.Module):
 
 
 class _Forwards(_Ranged):
-    """Subclass that forwards its arguments."""
+    """Subclass forwarding kwargs to verify parent-class validation still runs."""
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
 
 
 class _UnresolvedAnnotation(EEGModuleMixin, nn.Module):
-    """User model whose annotation only a type checker can resolve."""
+    """User model whose annotation is only defined under ``TYPE_CHECKING``."""
 
     def __init__(self, width: OnlyForTypeCheckers = 1):
         super().__init__()
@@ -153,7 +181,7 @@ class _UnresolvedAnnotation(EEGModuleMixin, nn.Module):
         {"kernel_size": 4},
         {"kernel_size": -1},
         {"drop_prob": 1.5},
-        {"drop_prob": float("nan")},
+        {"drop_prob": math.nan},
         {"strides": (2, 0)},
         {"dilations": np.array([1, 0])},
         {"pooling": "avg"},
@@ -164,7 +192,8 @@ class _UnresolvedAnnotation(EEGModuleMixin, nn.Module):
     ids=str,
 )
 def test_value_outside_its_range_is_refused(model_class, bad):
-    with pytest.raises(ValueError, match=f"{model_class.__name__}: .*{[*bad][0]}="):
+    param = next(iter(bad))
+    with pytest.raises(ValueError, match=f"{model_class.__name__}: .*{param}="):
         model_class(**bad)
 
 
@@ -194,24 +223,69 @@ def test_unresolved_annotation_does_not_break_a_model():
     _UnresolvedAnnotation(width=0)
 
 
-def test_check_divisible():
-    check_divisible(embed_dim=64, num_heads=8, factor=2)
-    with pytest.raises(ValueError, match=r"embed_dim \(65\).*num_heads \(8\)"):
-        check_divisible(embed_dim=65, num_heads=8)
-    with pytest.raises(ValueError, match=r"embed_dim \(24\).*2 \* num_heads \(16\)"):
-        check_divisible(embed_dim=24, num_heads=8, factor=2)
-
-
-def test_check_same_length():
-    check_same_length(widths=(1, 2), strides=[1, 1])
-    with pytest.raises(ValueError, match=r"widths \(2\), strides \(1\)"):
-        check_same_length(widths=(1, 2), strides=(1,))
-
-
-def test_check_bounds():
-    check_bounds(patch_size=8, n_times=8)
-    check_bounds(overlap=7, patch_size=8, strict=True)
-    with pytest.raises(ValueError, match=r"patch_size \(9\) must be <= n_times \(8\)"):
-        check_bounds(patch_size=9, n_times=8)
-    with pytest.raises(ValueError, match=r"overlap \(8\) must be < patch_size \(8\)"):
-        check_bounds(overlap=8, patch_size=8, strict=True)
+@pytest.mark.parametrize(
+    ("check", "kwargs", "expected"),
+    [
+        pytest.param(
+            check_divisible,
+            {"embed_dim": 64, "num_heads": 8, "factor": 2},
+            nullcontext(),
+            id="divisible-ok",
+        ),
+        pytest.param(
+            check_divisible,
+            {"embed_dim": 65, "num_heads": 8},
+            pytest.raises(ValueError, match=r"embed_dim \(65\).*num_heads \(8\)"),
+            id="divisible-fail",
+        ),
+        pytest.param(
+            check_divisible,
+            {"embed_dim": 24, "num_heads": 8, "factor": 2},
+            pytest.raises(ValueError, match=r"embed_dim \(24\).*2 \* num_heads \(16\)"),
+            id="divisible-factor-fail",
+        ),
+        pytest.param(
+            check_same_length,
+            {"widths": (1, 2), "strides": [1, 1]},
+            nullcontext(),
+            id="same-length-ok",
+        ),
+        pytest.param(
+            check_same_length,
+            {"widths": (1, 2), "strides": (1,)},
+            pytest.raises(ValueError, match=r"widths \(2\), strides \(1\)"),
+            id="same-length-fail",
+        ),
+        pytest.param(
+            check_bounds,
+            {"patch_size": 8, "n_times": 8},
+            nullcontext(),
+            id="bounds-le-ok",
+        ),
+        pytest.param(
+            check_bounds,
+            {"overlap": 7, "patch_size": 8, "strict": True},
+            nullcontext(),
+            id="bounds-lt-ok",
+        ),
+        pytest.param(
+            check_bounds,
+            {"patch_size": 9, "n_times": 8},
+            pytest.raises(
+                ValueError, match=r"patch_size \(9\) must be <= n_times \(8\)"
+            ),
+            id="bounds-le-fail",
+        ),
+        pytest.param(
+            check_bounds,
+            {"overlap": 8, "patch_size": 8, "strict": True},
+            pytest.raises(
+                ValueError, match=r"overlap \(8\) must be < patch_size \(8\)"
+            ),
+            id="bounds-lt-fail",
+        ),
+    ],
+)
+def test_relation_helpers(check, kwargs, expected):
+    with expected:
+        check(**kwargs)

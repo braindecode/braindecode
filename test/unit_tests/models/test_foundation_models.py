@@ -1274,28 +1274,6 @@ def test_luna_mapping_includes_temperature_typo():
     assert "cross_attn.temparature" in model.mapping
 
 
-@pytest.mark.parametrize(
-    "patch_size, embed_dim, message",
-    [
-        (0, 16, "patch_size"),
-        (34, 16, "patch_size"),
-        (40, 0, "embed_dim"),
-        (40, 18, "embed_dim"),
-    ],
-)
-def test_luna_rejects_incompatible_patch_geometry(patch_size, embed_dim, message):
-    with pytest.raises(ValueError, match=message):
-        LUNA(
-            n_chans=3,
-            n_times=max(2 * patch_size, 8),
-            n_outputs=2,
-            patch_size=patch_size,
-            embed_dim=embed_dim,
-            num_queries=2,
-            depth=1,
-        )
-
-
 @pytest.mark.parametrize("patch_size, embed_dim", [(4, 16), (36, 32)])
 def test_luna_custom_patch_geometry(patch_size, embed_dim):
     model = LUNA(
@@ -2828,12 +2806,8 @@ def test_diver1_cnn_out_size(patch_size, out_size, tmp_path):
 @pytest.mark.parametrize(
     "options,match",
     [
-        ({"cnn_out_size": 0}, "cnn_out_size"),
-        ({"cnn_out_size": -8}, "cnn_out_size"),
         ({"cnn_out_size": 3}, "cnn_out_size"),
         ({"cnn_out_size": 1024}, "cnn_out_size"),
-        ({"cnn_out_size": 8.0}, "cnn_out_size"),
-        ({"cnn_out_size": True}, "cnn_out_size"),
         ({"cnn_out_size": 32, "d_model": 48, "num_heads": 2}, "d_model.*divisible"),
         ({"cnn_out_size": 8, "cnn_stride": 64}, "mutually exclusive"),
         ({"cnn_out_size": 8, "cnn_stride": 32}, "mutually exclusive"),
@@ -3749,8 +3723,6 @@ def test_duin_rejects_invalid_geometry():
             on_non_divisible="error",
             **_DUIN_SMALL,
         )
-    with pytest.raises(ValueError, match="patch_size"):
-        DuIN(n_chans=3, n_outputs=2, n_times=60, **{**_DUIN_SMALL, "patch_size": 0})
     with pytest.raises(ValueError, match=r"prod\(strides\)"):
         DuIN(n_chans=3, n_outputs=2, n_times=60, **{**_DUIN_SMALL, "strides": (3, 1)})
     model = DuIN(n_chans=3, n_outputs=2, n_times=60, **_DUIN_SMALL)

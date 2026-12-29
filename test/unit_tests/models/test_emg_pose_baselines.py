@@ -244,28 +244,9 @@ def test_vemg2pose_position_and_velocity_parameterizations_diverge():
     assert _small_vemg2pose(parameterization="hybrid").final_layer.out_features == 6
 
 
-@pytest.mark.parametrize(
-    "kwargs, message",
-    [
-        (
-            {
-                "tds_subsample_kernels": (),
-                "tds_subsample_strides": (),
-                "tds_kernel_widths": (),
-            },
-            "tds_subsample_kernels",
-        ),
-        ({"tds_channels": 0}, "tds_channels"),
-        (
-            {"decoder": "mlp", "decoder_hidden_sizes": ()},
-            "decoder_hidden_sizes",
-        ),
-    ],
-    ids=("empty-tds-schedule", "zero-tds-channels", "empty-mlp-schedule"),
-)
-def test_vemg2pose_rejects_malformed_schedules(kwargs, message):
-    with pytest.raises(ValueError, match=message):
-        _small_vemg2pose(**kwargs)
+def test_vemg2pose_rejects_empty_mlp_schedule():
+    with pytest.raises(ValueError, match="decoder_hidden_sizes"):
+        _small_vemg2pose(decoder="mlp", decoder_hidden_sizes=())
 
 
 def test_vemg2pose_rollout_features_resampled_with_aligned_corners():

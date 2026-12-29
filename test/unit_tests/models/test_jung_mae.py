@@ -68,20 +68,6 @@ def test_jung_mae_head_drop_prob_drops_the_features():
     assert not features.any()
 
 
-@pytest.mark.parametrize(
-    "kwargs, match",
-    [
-        ({"minimum_patch_valid_fraction": 0.0}, "minimum_patch_valid_fraction"),
-        ({"minimum_patch_valid_fraction": -0.1}, "minimum_patch_valid_fraction"),
-        ({"minimum_patch_valid_fraction": 1.5}, "minimum_patch_valid_fraction"),
-        ({"patch_size": 0}, "patch_size"),
-    ],
-)
-def test_jung_mae_rejects_invalid_arguments(kwargs, match):
-    with pytest.raises(ValueError, match=match):
-        JungMAE(**{"n_chans": 4, "n_outputs": 2, "n_times": 60, **kwargs})
-
-
 @pytest.mark.network
 @pytest.mark.huggingface
 def test_jung_mae_pretrained_matches_the_release():

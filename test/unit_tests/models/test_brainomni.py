@@ -393,20 +393,6 @@ def test_rejects_invalid_arguments(build, match):
         build()
 
 
-@pytest.mark.parametrize(
-    "build, match",
-    [
-        (lambda: _small_tokenizer(tokenizer_num_heads=0), "tokenizer_num_heads"),
-        (lambda: _small_tokenizer(emb_dim=0), "emb_dim"),
-        (lambda: _small_brainomni(num_heads=0), "num_heads"),
-    ],
-    ids=["tokenizer_heads", "emb_dim", "lm_heads"],
-)
-def test_rejects_non_positive_head_dims(build, match):
-    with pytest.raises(ValueError, match=match):
-        build()
-
-
 @pytest.mark.parametrize("overlap_ratio", [-0.1, 1.0, 0.999])
 def test_braintokenizer_tokenize_rejects_bad_overlap(overlap_ratio):
     with pytest.raises(ValueError, match="overlap_ratio"):
