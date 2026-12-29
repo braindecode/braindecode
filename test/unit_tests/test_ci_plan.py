@@ -558,3 +558,37 @@ def test_kill_switch_and_cli_github_output(
     )
     assert out_kv_full["full_suite"] == "true"
     assert out_kv_full["shard_count"] == "4"
+
+
+def test_shared_onnx_export_runs_all_models(mini_repo, monkeypatch):
+    monkeypatch.delenv("BRAINDECODE_CI_SELECTION", raising=False)
+    module = "braindecode/models/_onnx.py"
+    _write(mini_repo, module, "def export_onnx(model): pass\n")
+    exports = mini_repo / "braindecode/models/__init__.py"
+    with exports.open("a") as f:
+        f.write("from ._onnx import export_onnx\n")
+    _git(mini_repo, "add", ".")
+    _git(mini_repo, "commit", "-m", "add shared ONNX exporter")
+    _write(mini_repo, module, "def export_onnx(model): return model\n")
+    _git(mini_repo, "commit", "-am", "change shared ONNX exporter")
+    plan = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
+    assert plan["select_models"] == ""
+    assert "test/unit_tests/models/test_integration.py" in set().union(
+        *plan["shard_files"].values()
+    )
+
+
+def test_renamed_model_does_not_select_old_name(mini_repo, monkeypatch):
+    """A class rename can leave the module path unchanged."""
+    monkeypatch.delenv("BRAINDECODE_CI_SELECTION", raising=False)
+    for filename in ("__init__.py", "samba.py", "util.py", "summary.csv"):
+        path = mini_repo / "braindecode/models" / filename
+        # Only TYPE_CHECKING imports change in the real lazy model registry.
+        source, sep, runtime = path.read_text().partition("else:")
+        path.write_text(source.replace("SAMBA", "Renamed") + sep + runtime)
+    _git(mini_repo, "commit", "-am", "rename model in place")
+    plan = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
+    assert plan["select_models"] == "Renamed"
+    assert "test/unit_tests/models/test_model_contract.py" in set().union(
+        *plan["shard_files"].values()
+    )

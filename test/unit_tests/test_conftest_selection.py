@@ -1,5 +1,6 @@
 """Rules of the shared ``test/conftest.py``: slow and network tiers, caller state."""
 
+import os
 import random
 from pathlib import Path
 
@@ -182,3 +183,35 @@ def test_select_models_reads_env_var_fallback(pytester, monkeypatch):
     assert "test_by_string[SAMBA]" in passed
     assert "test_by_string[EEGNet]" in passed
     assert "test_by_string[Deep4Net]" not in passed
+
+
+@pytest.mark.parametrize(
+    "args,env,invalid",
+    [
+        (["--select-models=LaBraM"], "", "LaBraM"),
+        (["--select-models=SAMBA,UnknownModel"], "", "UnknownModel"),
+        ([], "export_onnx", "export_onnx"),
+        (["--select-models=, ,"], "", "--select-models"),
+        (["--select-models="], "SAMBA", "--select-models"),
+    ],
+)
+def test_invalid_selection_cannot_pass_on_canary(
+    pytester, monkeypatch, args, env, invalid
+):
+    monkeypatch.setenv("BRAINDECODE_SELECT_MODELS", env)
+    pytester.makeconftest(CONFTEST)
+    pytester.makepyfile(test_invalid=MODEL_SELECTION_TESTS)
+    result = pytester.runpytest("-p", "no:xdist", *args)
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    assert invalid in result.stderr.str()
+
+
+def test_select_models_alias_and_environment_restored(pytester, monkeypatch):
+    monkeypatch.setenv("BRAINDECODE_SELECT_MODELS", "SAMBA")
+    pytester.makeconftest(CONFTEST)
+    pytester.makepyfile(test_alias=MODEL_SELECTION_TESTS)
+    result = pytester.inline_run("-p", "no:xdist", "--select-models=PopT")
+    passed = {r.nodeid.split("::")[-1] for r in result.listoutcomes()[0]}
+    assert "test_by_string[PopT]" in passed
+    assert "test_by_string[SAMBA]" not in passed
+    assert os.environ["BRAINDECODE_SELECT_MODELS"] == "SAMBA"

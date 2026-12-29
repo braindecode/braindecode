@@ -69,12 +69,11 @@ pytest -rfEs <the model's own test file, e.g. test/unit_tests/models/test_<model
   `pytest test/unit_tests/models/test_private_blocks.py test/unit_tests/models/test_model_rules.py`
   and `python -m braindecode.models._summary --check`.
 - A selection of 0 tests (pytest exit code 5) counts as a failure: check the class name
-  and the path. `--select-models` matches the class name exactly, because
-  `test/conftest.py` looks it up in a set. With `--select-models=LaBraM` for the class
-  `Labram`, the tests parametrized over the model are deselected, and the first gate still
-  exits 0 on the tests that are not. A non-zero count does not show that your model ran:
-  its test ids contain `[<Model>`, as in `[EEGNeX]` or `[EEGNeX-required_params31-None]`
-  (`--collect-only -q` lists them).
+  and the path. Use exact class names for `--select-models` and
+  `BRAINDECODE_SELECT_MODELS`. An unknown name such as `LaBraM` for `Labram`
+  raises a usage error (exit code 4). The path and `-k` can still exclude your
+  model while other tests pass. Check the test IDs with `--collect-only -q`
+  and look for `[<Model>`, as in `[EEGNeX]` or `[EEGNeX-required_params31-None]`.
 - `-k` also matches marker names. A bare substring of a marker, such as `filter` (which
   matches `filterwarnings`), selects hundreds of heavy tests: 807 instead of 225 over
   `test/unit_tests/`.

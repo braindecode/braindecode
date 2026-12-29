@@ -647,6 +647,7 @@ class CodebaseGraph:
         non_model_exports = {
             "EEGModuleMixin",
             "TFMTokenizerOutput",
+            "export_onnx",
             "_init_models_dict",
             "build_model_config",
             "extract_channel_locations_from_chs_info",
@@ -943,7 +944,7 @@ def compute_plan(
             if schema_chg:
                 disable_model_filter = True
             else:
-                impacted_models.update(csv_models)
+                impacted_models.update(csv_models & graph.known_model_names)
             impacted_tests.update(
                 {
                     "test/unit_tests/models/test_input_contract.py",
@@ -1084,7 +1085,7 @@ def compute_plan(
             impacted_tests.add("test/unit_tests/test_no_error_catching.py")
             impacted_tests.add("test/unit_tests/test_dependencies.py")
             if util_models:
-                impacted_models.update(util_models)
+                impacted_models.update(util_models & graph.known_model_names)
                 impacted_tests.update(CROSS_MODEL_TEST_FILES)
             for helper_name in util_helpers:
                 for imp_rel in graph.rev_symbol_imports.get(
@@ -1119,6 +1120,11 @@ def compute_plan(
         if m in visited_mods:
             continue
         visited_mods.add(m)
+        if m == "braindecode.models._onnx":
+            # Every registered model uses the same exporter.
+            disable_model_filter = True
+            impacted_tests.add("test/unit_tests/models/test_integration.py")
+            reasons.append("shared model exporter changed")
         if m in graph.model_mod_to_classes:
             impacted_models.update(graph.model_mod_to_classes[m])
             impacted_tests.update(CROSS_MODEL_TEST_FILES)
