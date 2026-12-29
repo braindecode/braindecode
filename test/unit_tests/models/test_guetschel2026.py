@@ -23,9 +23,9 @@ from mne.io.constants import FIFF
 from torch import nn
 
 import braindecode.models.guetschel2026 as guetschel2026_module
+from braindecode.functional import sinusoidal_positional_encoding
 from braindecode.models import Guetschel2026
 from braindecode.models.guetschel2026 import _GaussianRandomProjection
-from braindecode.models.signal_jepa import _pos_encode_time
 from braindecode.modules.channels import _standard_positions
 
 try:
@@ -103,7 +103,9 @@ def _reference_state_dict(seed=0):
             sd[key] = 1 + 0.1 * noise
         elif key.endswith("encoding_time"):
             # the formula + noise, so that a test can tell the buffer from the formula
-            sd[key] = _pos_encode_time(33, 128, 666) + 1e-3 * noise
+            sd[key] = (
+                sinusoidal_positional_encoding(33, 128, base=666.0) + 1e-3 * noise
+            )
         else:
             sd[key] = 0.02 * noise
     return sd
@@ -278,7 +280,7 @@ def test_time_table_is_the_buffer_and_never_grows():
     for p in (1, 2, 33):
         got = enc(p, 2)[..., 384:]  # (batch, n_chans, n_patches, 128)
         assert torch.equal(got, table[:p][None, None].expand(2, 4, -1, -1))
-    formula = _pos_encode_time(34, 128, 666)
+    formula = sinusoidal_positional_encoding(34, 128, base=666.0)
     beyond = enc(34, 2)[..., 384:]
     assert torch.equal(beyond[1, 0], formula)  # recomputed from the formula
     assert not torch.equal(beyond[1, 0, :33], table)  # not the (perturbed) buffer rows
