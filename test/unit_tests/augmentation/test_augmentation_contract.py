@@ -16,7 +16,7 @@ from braindecode._validation import Probability, validate_ranges
 from braindecode.augmentation.base import Transform
 
 _CH_NAMES = ("Fp1", "Fp2", "C3", "C4", "P3", "P4", "O1", "O2")
-_POS_MATRIX = torch.randn(3, len(_CH_NAMES))
+_POS_MATRIX = torch.randn(3, len(_CH_NAMES), generator=torch.Generator().manual_seed(0))
 
 # Minimal valid constructor kwargs for every Transform in braindecode.augmentation.
 _TRANSFORM_CASES = [
@@ -63,7 +63,9 @@ def test_all_public_transforms_are_covered():
     assert public == covered
 
 
-@pytest.mark.parametrize(("name", "kwargs"), _TRANSFORM_CASES, ids=lambda v: str(v))
+@pytest.mark.parametrize(
+    ("name", "kwargs"), _TRANSFORM_CASES, ids=[name for name, _ in _TRANSFORM_CASES]
+)
 def test_transform_runtime_and_reproducibility_contract(name, kwargs):
     cls = getattr(augmentation, name)
     sig = inspect.signature(cls.__init__).parameters
