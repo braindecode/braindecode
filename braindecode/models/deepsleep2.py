@@ -6,14 +6,27 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from functools import partial
-from numbers import Integral, Real
+from typing import Annotated
 
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt, StrictBool
 from torch import nn
 
+from braindecode._validation import (
+    Fraction,
+    OddInt,
+    Sizes,
+    check_divisible,
+    check_same_length,
+)
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+
+_EvenSizes = Annotated[
+    Sequence[Annotated[PositiveInt, Field(multiple_of=2)]], Field(min_length=1)
+]
 
 
 class DeepSleep2(EEGModuleMixin, nn.Module, license="mit"):
@@ -21,12 +34,17 @@ class DeepSleep2(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     DeepSleep 2.0 detects non-apnea sleep arousals in polysomnography (PSG).
     It returns a logit at every input sample. The reference [deepsleep2code]_
     calls this network ``DeepSleepNet``. In Braindecode,
     :class:`~braindecode.models.DeepSleepNet` is a separate sleep stager.
+
+    .. figure:: ../_static/model/deepsleep2_arch.png
+       :align: center
+       :alt: DeepSleep2 Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -116,20 +134,22 @@ class DeepSleep2(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        # Braindecode parameters
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: tuple[int, ...] = (15, 30, 60, 120),
-        pool_sizes: tuple[int, ...] = (4, 8, 16, 32),
-        kernel_size: int = 7,
-        linear: bool = True,
+        # Model-specific parameters
+        n_filters: Sizes = (15, 30, 60, 120),
+        pool_sizes: _EvenSizes = (4, 8, 16, 32),
+        kernel_size: OddInt = 7,
+        linear: StrictBool = True,
         activation: type[nn.Module] = nn.ReLU,
-        norm_eps: float = 1e-5,
-        drop_prob: float = 0.0,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
+        drop_prob: Fraction = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -141,47 +161,13 @@ class DeepSleep2(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        for name, sizes in (
-            ("n_filters", n_filters),
-            ("pool_sizes", pool_sizes),
-            ("n_chans", (self.n_chans,)),
-            ("n_times", (self.n_times,)),
-            ("n_outputs", (self.n_outputs,)),
-            ("kernel_size", (kernel_size,)),
-        ):
-            if (
-                not isinstance(sizes, (tuple, list))
-                or not sizes
-                or any(
-                    isinstance(v, bool) or not isinstance(v, Integral) or v <= 0
-                    for v in sizes
-                )
-            ):
-                raise ValueError(f"{name} needs positive integers, got {sizes}.")
-        if len(n_filters) != len(pool_sizes):
-            raise ValueError(
-                f"n_filters={n_filters} and pool_sizes={pool_sizes} must have equal lengths."
-            )
-        if any(size % 2 for size in pool_sizes):
-            raise ValueError(f"pool_sizes={pool_sizes} must all be even.")
-        if kernel_size % 2 == 0:
-            raise ValueError(f"kernel_size={kernel_size} must be odd.")
-        if not isinstance(linear, bool):
-            raise ValueError(f"linear={linear!r} must be a boolean.")
+        check_same_length(n_filters=n_filters, pool_sizes=pool_sizes)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
-        if not isinstance(norm_eps, Real) or not 0 < norm_eps < math.inf:
-            raise ValueError(f"norm_eps={norm_eps} must be finite and positive.")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob={drop_prob} must be in [0, 1).")
 
         # A partial pooling window would lose labels and misalign the skips.
         self.on_non_divisible = "error"
-        stride = math.prod(pool_sizes)
-        if self.n_times % stride:
-            raise ValueError(
-                f"n_times={self.n_times} must be divisible by {stride}, the product of pool_sizes."
-            )
+        check_divisible(n_times=self.n_times, pool_stride=math.prod(pool_sizes))
 
         pair = partial(
             _double_conv,

@@ -1574,6 +1574,43 @@ def test_dict_params_uniform_values_match_int(concat_ds_two_event_types):
         )
 
 
+# The last trial starts with the second one, or after the overlap.
+@pytest.mark.parametrize("last_onset", [1.25, 3.0])
+def test_dict_params_overlapping_trials_match_int(last_onset):
+    """Overlapping trials raise, or keep the trial order, as with int params."""
+    kwargs = dict(
+        concat_ds=_annotated_concat_ds(
+            [1.0, 1.25, last_onset], [1.0, 0.75, 1.0], ["a", "b", "a"]
+        ),
+        window_size_samples=50,
+        window_stride_samples=50,
+        on_last_window="drop",
+        mapping={"a": 0, "b": 1},
+    )
+    offsets = dict(trial_start_offset_samples={"a": 0, "b": 0})
+    with pytest.raises(ValueError, match="Overlapping trials"):
+        create_windows_from_events(**kwargs, **offsets)
+    kwargs["on_overlapping_events"] = "ignore"
+    pd.testing.assert_frame_equal(
+        create_windows_from_events(**kwargs, **offsets).get_metadata(),
+        create_windows_from_events(**kwargs).get_metadata(),
+    )
+
+
+def test_dict_params_sort_trials_by_first_window():
+    """Offsets per type can put a later event first, without an overlap."""
+    windows = create_windows_from_events(
+        _annotated_concat_ds([2.0, 4.0], [0.5, 0.5], ["a", "b"]),
+        trial_start_offset_samples={"a": 0, "b": -300},
+        trial_stop_offset_samples={"a": 0, "b": -300},
+        window_size_samples=50,
+        window_stride_samples=50,
+        on_last_window="drop",
+        mapping={"a": 0, "b": 1},
+    )
+    assert windows.get_metadata()["i_start_in_trial"].tolist() == [100, 200]
+
+
 @pytest.mark.parametrize(
     "trial_start_offset_samples, trial_stop_offset_samples, "
     "window_stride_samples, use_mne_epochs, expected_t0, expected_t1",
@@ -2482,6 +2519,24 @@ def test_target_channels_windower_picks_by_channel_kind():
     x, y, _ = windows[0]
     np.testing.assert_array_equal(x, [data[0, 5:10]])
     np.testing.assert_array_equal(y, [1.0])
+
+
+@pytest.mark.parametrize(
+    "size, match",
+    [
+        (None, "must be an int, got None"),
+        (50.0, "must be an int"),
+        (True, "must be an int"),
+        (0, "must be > 0"),
+        (-10, "must be > 0"),
+    ],
+)
+def test_target_channels_windower_rejects_invalid_window_size(
+    dataset_target_time_series, size, match
+):
+    concat = dataset_target_time_series[0]
+    with pytest.raises(ValueError, match=f"window_size_samples {match}"):
+        create_windows_from_target_channels(concat, window_size_samples=size)
 
 
 @pytest.mark.parametrize(
