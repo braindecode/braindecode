@@ -83,8 +83,6 @@ _KNOWN_VENDOR_REFERENCES: set[tuple[str, str]] = {
 # C7: private cross-model imports from non-infra model modules.
 _KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = {
     ("csbrain", "cbramod._PatchEmbedding"),
-    ("fbmsnet", "fbcnet._valid_layers"),
-    ("guetschel2026", "signal_jepa._pos_encode_time"),
     ("neurorvq", "labram._Attention"),
     ("neurorvq_tokenizer", "neurorvq._MultiScaleTemporalConv"),
     ("neurorvq_tokenizer", "neurorvq._block"),
@@ -92,8 +90,6 @@ _KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = {
     ("neurorvq_tokenizer", "neurorvq._check_channel_strategy"),
     ("neurorvq_tokenizer", "neurorvq._modality"),
     ("neurorvq_tokenizer", "neurorvq._stack_scales"),
-    ("util", "bendr._BENDR_TARGET_CHS_INFO"),
-    ("util", "labram._LABRAM_TARGET_CHS_INFO"),
 }
 
 # C11: module-level numeric/short-tuple constants and private-block __init__ numeric defaults.

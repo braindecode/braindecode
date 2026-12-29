@@ -1839,7 +1839,7 @@ _LABRAM_TARGET_CHS_TUPLES: list[tuple[str, tuple[float, float, float]]] = [
 ]   # "FP1-F3", "F3-C3", "C3-P3", "P3-O1", "FP2-F4", "F4-C4", "C4-P4", "P4-O2"
 # fmt: on
 
-_LABRAM_TARGET_CHS_INFO = [
+LABRAM_TARGET_CHS_INFO = [
     {
         "ch_name": ch,
         "kind": "eeg",
@@ -1857,4 +1857,4 @@ _LABRAM_N_TIME_SLOTS = 16
 _LABRAM_CANONICAL_INDEX = {n.upper(): i for i, n in enumerate(LABRAM_CHANNEL_ORDER)}
 
 # Under a channel_strategy the backbone consumes this montage.
-Labram._channel_target = _LABRAM_TARGET_CHS_INFO
+Labram._channel_target = LABRAM_TARGET_CHS_INFO

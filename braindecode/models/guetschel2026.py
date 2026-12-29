@@ -20,9 +20,9 @@ from mne.io.constants import FIFF
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode.functional import sinusoidal_positional_encoding
 from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.signal_jepa import _pos_encode_time
 from braindecode.models.util import (
     Probability,
     check_bounds,
@@ -665,7 +665,9 @@ class _PositionalEncoder(nn.Module):
             # the same table, which overwrites them. Computed on the CPU, then moved
             # to the default device.
             # 33 = (6000 - 200) // 180 + 1 patches: the 30 s pre-training window
-            _pos_encode_time(33, self.time_dim, max_n_times).to(device),
+            sinusoidal_positional_encoding(
+                33, self.time_dim, device=torch.device("cpu"), base=float(max_n_times)
+            ).to(device),
         )
 
     def forward(self, n_patches: int, batch_size: int):
@@ -682,8 +684,11 @@ class _PositionalEncoder(nn.Module):
             # the platform's math library, so the checkpoint's values are used
             enc_t = self.encoding_time[:n_patches]
         else:  # beyond the stored table: recomputed for this call, not stored
-            enc_t = _pos_encode_time(
-                n_patches, self.time_dim, self.max_n_times, self.encoding_time.device
+            enc_t = sinusoidal_positional_encoding(
+                n_patches,
+                self.time_dim,
+                device=self.encoding_time.device,
+                base=float(self.max_n_times),
             ).to(self.encoding_time.dtype)
         c = spat.shape[1]
         # the concatenation equals the original zero-padded sum, bitwise
