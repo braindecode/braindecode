@@ -232,15 +232,11 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         else:
             enc_min = getattr(self.eeg_encoder, "_min_n_times", 1)
             self._min_n_times = enc_min if isinstance(enc_min, int) else 1
+            self._channel_axis = "free"
 
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
         nn.init.constant_(self.logit_scale, math.log(1.0 / self.initial_temperature))
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return super()._accepts_any_n_chans(args, kwargs) or not isinstance(
-            self.eeg_encoder, Deep4Net
-        )
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(

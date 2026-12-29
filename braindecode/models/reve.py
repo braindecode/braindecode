@@ -420,16 +420,13 @@ class REVE(EEGModuleMixin, nn.Module):
         if self.use_attention_pooling:
             self._time_axis = "free"
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        pos = self._call_arg(args, kwargs, "pos")
-        return pos is not None and self._accepts_any_n_times(args, kwargs)
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        ret_out = self._call_arg(args, kwargs, "return_output", False)
-        ret_feat = self._call_arg(args, kwargs, "return_features", False)
-        return bool(self.use_attention_pooling or ret_out or ret_feat)
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
+        any_times = bool(
+            self.use_attention_pooling
+            or call_kwargs.get("return_output", False)
+            or call_kwargs.get("return_features", False)
+        )
+        return call_kwargs.get("pos") is not None and any_times, any_times
 
     def _get_flattened_output_dim(self) -> int:
         """Helper function to compute the flattened output dimension after the transformer."""
@@ -464,8 +461,6 @@ class REVE(EEGModuleMixin, nn.Module):
             )
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self._build_head(n_outputs)
 
     def get_positions(self, channel_names: list[str]) -> torch.Tensor:

@@ -573,18 +573,25 @@ def test_declared_subclass_checks_min_n_times_and_fixed_n_times():
             super().__init__(**kwargs)
             self._min_n_times = 201
 
-    free_mod = DeclaredFree(n_outputs=2, n_chans=1, n_times=200)
     with pytest.raises(
         ValueError,
-        match=r"DeclaredFree needs at least 201 time samples and got 200",
+        match=r"DeclaredFree needs at least 201 time samples and got n_times=200",
     ):
-        free_mod.get_output_shape()
+        DeclaredFree(n_outputs=2, n_chans=1, n_times=200)
+
+    free_mod = DeclaredFree(n_outputs=2, n_chans=1, n_times=250)
     with pytest.raises(
         ValueError,
         match=r"DeclaredFree needs at least 201 time samples and got 50",
     ):
         free_mod(torch.randn(2, 1, 50))
     assert free_mod(torch.randn(2, 1, 250)).shape == (2, 1, 250)
+    free_mod._min_n_times = 251
+    with pytest.raises(
+        ValueError,
+        match=r"DeclaredFree needs at least 251 time samples and got 250",
+    ):
+        free_mod.get_output_shape()
 
     class DeclaredFixed(DummyModule):
         _time_axis = "fixed"
@@ -1277,3 +1284,44 @@ def test_reset_head_preserves_dtype_and_eval_mode():
     assert model.n_outputs == 5
     assert model.final_layer.weight.dtype == torch.float64
     assert not model.final_layer.training
+
+
+def test_fast_call_shape_steady_state_and_invalidation():
+    chs = _get_signal_params({"n_chans": 3})["chs_info"]
+    model = CBraMod(
+        chs_info=chs,
+        n_outputs=2,
+        n_times=200,
+        sfreq=200.0,
+        n_layer=1,
+    ).eval()
+    assert model._fast_call_shape is None
+
+    x = torch.randn(2, 3, 200)
+    with torch.no_grad():
+        out1 = model(x)
+        assert model._fast_call_shape == (3, 200)
+        out2 = model(x)
+        torch.testing.assert_close(out1, out2)
+        with pytest.raises(ValueError, match="built for n_chans=3 and got 4"):
+            model(torch.randn(2, 4, 200))
+        with pytest.raises(ValueError, match="built for n_times=200 and got 400"):
+            model(torch.randn(2, 3, 400))
+
+    model.reset_head(4)
+    assert model._fast_call_shape is None
+    with torch.no_grad():
+        assert model(x).shape == (2, 4)
+        assert model._fast_call_shape == (3, 200)
+
+    model.adapt_input(chs_info=chs[::-1])
+    assert model._fast_call_shape is None
+
+    dense = ShallowFBCSPNet(
+        n_chans=3, n_outputs=2, n_times=200, final_conv_length=2
+    ).eval()
+    with torch.no_grad():
+        dense(torch.randn(2, 3, 200))
+        assert dense._fast_call_shape == (3, 200)
+    dense.to_dense_prediction_model()
+    assert dense._fast_call_shape is None

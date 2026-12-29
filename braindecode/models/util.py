@@ -261,6 +261,13 @@ def track_model_init_kwargs(cls) -> None:
         ):
             self._head_spec = (self.final_layer,)
             self.final_layer = nn.Identity()
+        declared = self._signal_param("n_times")
+        min_n_times = getattr(self, "_min_n_times", None)
+        if declared is not None and min_n_times is not None and declared < min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {min_n_times} time "
+                f"samples and got n_times={declared}."
+            )
 
     setattr(wrapped, "_braindecode_tracks_init_kwargs", True)
     cls.__init__ = wrapped
