@@ -445,27 +445,26 @@ def _init_models_dict():
 def _get_model_class(model_name: str):
     """Return the model class registered under ``model_name``.
 
-    Looks the name up in :data:`models_dict` (e.g. for skorch wrappers and
-    pydantic configs).
-
-    Parameters
-    ----------
-    model_name : str
-        Name of the model class to retrieve.
-
-    Returns
-    -------
-    type
-        The model class registered under ``model_name``.
-
-    Raises
-    ------
-    ValueError
-        If ``model_name`` is not a registered model.
+    Looks the name up lazily in ``braindecode.models`` when :data:`models_dict`
+    has not been materialized or patched yet, so string lookups (e.g. for skorch
+    wrappers and pydantic configs) import only the requested model.
     """
-    registry = sys.modules[__name__].models_dict  # also honours a patched models_dict
-    if model_name in registry:
-        return registry[model_name]
+    if "models_dict" in globals() or _models_dict:
+        registry = sys.modules[__name__].models_dict
+        if model_name in registry:
+            return registry[model_name]
+        raise ValueError(f"Unknown model name {model_name!r}.")
+    from braindecode import models
+    from braindecode.models.base import EEGModuleMixin
+
+    if model_name in models._LAZY:
+        obj = getattr(models, model_name)
+        if (
+            inspect.isclass(obj)
+            and issubclass(obj, EEGModuleMixin)
+            and obj is not EEGModuleMixin
+        ):
+            return obj
     raise ValueError(f"Unknown model name {model_name!r}.")
 
 

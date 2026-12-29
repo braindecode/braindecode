@@ -168,6 +168,16 @@ def test_lazy_export_not_shadowed_by_same_name_submodule():
     )
 
 
+def test_model_config_and_string_lookup_import_only_requested_model():
+    _run(
+        "import sys; "
+        "from braindecode.models.config import EEGNetConfig; "
+        "assert 'braindecode.models.eegnet' in sys.modules; "
+        "assert 'braindecode.models.labram' not in sys.modules; "
+        "assert 'braindecode.models.atcnet' not in sys.modules"
+    )
+
+
 def test_public_type_hints_resolve_classes():
     from typing import get_type_hints
 
