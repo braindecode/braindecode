@@ -845,8 +845,9 @@ def _create_windows_from_events(
                 type_stops if isinstance(type_stops, list) else type_stops.tolist()
             )
 
-        # Sort chronologically by start sample
-        sort_order = np.argsort(all_starts)
+        # Sort trials by their first window, keeping each trial's windows together
+        first_starts = pd.Series(all_starts).groupby(all_i_trials).transform("min")
+        sort_order = np.lexsort((all_i_trials, first_starts))
         i_trials = [all_i_trials[i] for i in sort_order]
         i_window_in_trials = [all_i_window_in_trials[i] for i in sort_order]
         starts = [all_starts[i] for i in sort_order]
