@@ -1,5 +1,3 @@
-import ast
-import importlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -88,24 +86,13 @@ if TYPE_CHECKING:
     from .util import aggregate_probas
     from .wrapper import Expression, IntermediateOutputWrapper
 else:  # hidden from checkers so misspelled names stay errors
+    from braindecode._lazy import lazy_getattr, type_checking_imports
 
-    def _type_checking_imports():
-        tree = ast.parse(__spec__.loader.get_source(__name__))
-        block = next(node for node in tree.body if isinstance(node, ast.If))
-        return {alias.name: imp.module for imp in block.body for alias in imp.names}
-
-    _LAZY = _type_checking_imports()
+    _LAZY = type_checking_imports(__name__, __spec__)
     __all__ = list(_LAZY)
 
     def __getattr__(name):
-        if name in _LAZY:
-            value = getattr(importlib.import_module(f".{_LAZY[name]}", __name__), name)
-        elif name in _LAZY.values():
-            value = importlib.import_module(f".{name}", __name__)
-        else:
-            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-        globals()[name] = value
-        return value
+        return lazy_getattr(__name__, name, _LAZY, globals())
 
     def __dir__():
         return sorted(set(globals()) | set(__all__))
