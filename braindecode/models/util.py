@@ -112,25 +112,24 @@ def resolve_config_type(value: object) -> Any:
     """
     if not isinstance(value, str):
         return value
-    resolved = _CONFIG_MODULE_TYPES.get(value)
-    if resolved is not None:
-        return resolved
-    if value.startswith("braindecode.modules."):
-        parts = value.split(".")
-        lazy = bd_modules._LAZY
-        name = parts[-1]
-        submod = lazy.get(name)
-        if submod is not None and (
-            len(parts) == 3 or (len(parts) == 4 and parts[2] == submod)
-        ):
-            candidate = getattr(bd_modules, name)
-            if isinstance(candidate, type) and issubclass(candidate, nn.Module):
-                _CONFIG_MODULE_TYPES[f"braindecode.modules.{name}"] = candidate
-                _CONFIG_MODULE_TYPES[
-                    f"{candidate.__module__}.{candidate.__qualname__}"
-                ] = candidate
-                return candidate
-    raise ValueError(f"Unsupported serialized module type: {value!r}")
+    if value in _CONFIG_MODULE_TYPES:
+        return _CONFIG_MODULE_TYPES[value]
+    if not value.startswith("braindecode.modules."):
+        raise ValueError(f"Unsupported serialized module type: {value!r}")
+    parts = value.split(".")
+    name = parts[-1]
+    submod = bd_modules._LAZY.get(name)
+    valid_path = submod is not None and (
+        len(parts) == 3 or (len(parts) == 4 and parts[2] == submod)
+    )
+    if not valid_path:
+        raise ValueError(f"Unsupported serialized module type: {value!r}")
+    candidate = getattr(bd_modules, name)
+    if not (isinstance(candidate, type) and issubclass(candidate, nn.Module)):
+        raise ValueError(f"Unsupported serialized module type: {value!r}")
+    _CONFIG_MODULE_TYPES[f"braindecode.modules.{name}"] = candidate
+    _CONFIG_MODULE_TYPES[f"{candidate.__module__}.{candidate.__qualname__}"] = candidate
+    return candidate
 
 
 def _has_type_annotation(annotation):
@@ -273,6 +272,8 @@ def track_model_init_kwargs(cls) -> None:
         p.kind is p.VAR_KEYWORD for p in init_signature.parameters.values()
     )
 
+    from braindecode.models._deprecations import _apply_deprecated_init_flags
+
     @wraps(init)
     def wrapped(self, *args, **kwargs):
         outermost = type(self).__init__ is wrapped
@@ -316,10 +317,13 @@ def track_model_init_kwargs(cls) -> None:
         self._braindecode_explicit_init_keys = frozenset(explicit_keys)
         self._braindecode_init_kwargs = captured_kwargs
         init(self, *args, **kwargs)
-        from braindecode.models._deprecations import _apply_deprecated_init_flags
-        from braindecode.models.base import _drop_headless_head
-
-        _drop_headless_head(self)
+        # Headless build (n_outputs=None): swap final_layer for Identity so no
+        # unused head parameters remain until reset_head() attaches one.
+        if self.__dict__.pop("_headless_build", None) and isinstance(
+            getattr(self, "final_layer", None), nn.Module
+        ):
+            self._head_spec = (self.final_layer,)
+            self.final_layer = nn.Identity()
         _apply_deprecated_init_flags(self)
 
     setattr(wrapped, "_braindecode_tracks_init_kwargs", True)
