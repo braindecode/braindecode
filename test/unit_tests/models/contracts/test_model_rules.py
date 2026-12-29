@@ -457,6 +457,24 @@ _KNOWN_HELPER_BEFORE_PUBLIC = {
     (braindecode.models._LAZY[n], n)
     for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
 }
+_KNOWN_NON_CANONICAL_PARAMS = {
+    (braindecode.models._LAZY[n], n)
+    for n in (
+        "BIOT BrainOmni BrainTokenizer CBraMod CSBrain CTNet ContraWR EEGConformer "
+        "EEGDINO EMG2QwertyNet Labram MEDFormer MEGXL MIRepNet MSCFormer MSVTNet "
+        "PBT SeizureTransformer SleepFM"
+    ).split()
+}
+_KNOWN_MISSING_VERSIONADDED = {
+    (braindecode.models._LAZY[n], n)
+    for n in (
+        "AXON BDTCN BENDR CBraMod CSBrain CTNet CodeBrain DGCNN Deep4Net DeepSleepNet "
+        "EEGITNet EEGInceptionERP EEGInceptionMI EEGNet EEGPT EEGSym FBCNet "
+        "FBLightConvNet FBMSNet GCNsNet IFNet LUNA MEDFormer MSCFormer MSVTNet PBT "
+        "REVE SCCNet SSTDPN ShallowFBCSPNet SincShallowNet SleepStagerBlanco2020 "
+        "SleepStagerChambon2018 SyncNet TIDNet TMSANet TSception USleep"
+    ).split()
+}
 
 
 def _model_sources() -> dict[str, str]:
@@ -824,12 +842,27 @@ _SIG_PARAMS = {
     "input_window_seconds",
     "sfreq",
 }
+_NON_CANONICAL_PARAMS = {
+    "emb_size",
+    "emb_dim",
+    "embedding_dim",
+    "nhead",
+    "att_num_heads",
+    "num_layers",
+    "e_layers",
+    "patch_len",
+    "hop_length",
+    "dropout",
+}
 
 
 def _scan_style(sources: dict[str, str], reg: set[str]):
     c12: set[tuple[str, str]] = set()
     c14: set[tuple[str, str]] = set()
     b4: set[tuple[str, str]] = set()
+    c16: set[tuple[str, str]] = set()
+    no_ver: set[tuple[str, str]] = set()
+    no_arch: set[tuple[str, str]] = set()
     for stem, src in sources.items():
         if stem in _INFRA_STEMS:
             continue
@@ -842,6 +875,14 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
                 continue
             if cls.lineno > first_priv:
                 c12.add((stem, cls.name))
+            doc = ast.get_docstring(cls) or ""
+            m_ver = re.search(r"\.\.\s+versionadded::\s+(\d+)\.(\d+)", doc)
+            if not m_ver:
+                no_ver.add((stem, cls.name))
+            elif (int(m_ver.group(1)), int(m_ver.group(2))) >= (2, 2) and (
+                ".. rubric:: Architecture Overview" not in doc
+            ):
+                no_arch.add((stem, cls.name))
             fn = next(
                 (
                     n
@@ -852,6 +893,9 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
             )
             if fn is None:
                 continue
+            all_args = {a.arg for a in (*fn.args.args, *fn.args.kwonlyargs)}
+            if all_args & _NON_CANONICAL_PARAMS:
+                c16.add((stem, cls.name))
             if any(
                 isinstance(n, ast.Call)
                 and (getattr(n.func, "attr", None) or getattr(n.func, "id", None))
@@ -869,11 +913,13 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
             }
             if pres and not (pres <= dels):
                 b4.add((stem, cls.name))
-    return c12, c14, b4
+    return c12, c14, b4, c16, no_ver, no_arch
 
 
 def test_no_new_model_style_violations() -> None:
-    c12, c14, b4 = _scan_style(_model_sources(), set(_summary_table.index))
+    c12, c14, b4, c16, no_ver, no_arch = _scan_style(
+        _model_sources(), set(_summary_table.index)
+    )
     _check_allowlist(
         c12,
         _KNOWN_HELPER_BEFORE_PUBLIC,
@@ -884,6 +930,24 @@ def test_no_new_model_style_violations() -> None:
         c14, set(), rule="C14", remediation="No get_output_shape() in __init__."
     )
     _check_allowlist(b4, set(), rule="B4", remediation="del signal params in __init__.")
+    _check_allowlist(
+        c16,
+        _KNOWN_NON_CANONICAL_PARAMS,
+        rule="C16 (non-canonical parameter name)",
+        remediation="Use embed_dim, n_heads/num_heads, n_layers/depth, patch_size, patch_stride, drop_prob.",
+    )
+    _check_allowlist(
+        no_ver,
+        _KNOWN_MISSING_VERSIONADDED,
+        rule="C17a (missing .. versionadded::)",
+        remediation="Add .. versionadded:: X.Y to the model docstring.",
+    )
+    _check_allowlist(
+        no_arch,
+        set(),
+        rule="C17b (missing Architecture Overview rubric)",
+        remediation="Add .. rubric:: Architecture Overview to 2.2+ model docstrings.",
+    )
 
 
 def test_no_new_load_state_dict_overrides() -> None:
@@ -1109,10 +1173,25 @@ def test_unallowlisted_configuring_constant_fails_and_tables_ignored() -> None:
 
 
 def test_c12_c14_b4_style_rules() -> None:
-    bad = "class _H: pass\nclass M:\n    def __init__(self, n_outputs=None): self.get_output_shape()\n"
-    good = "class M:\n    def __init__(self, n_outputs=None): del n_outputs\nclass _H: pass\n"
-    assert _scan_style({"m": bad}, {"M"}) == ({("m", "M")}, {("m", "M")}, {("m", "M")})
-    assert _scan_style({"m": good}, {"M"}) == (set(), set(), set())
+    bad = (
+        "class _H: pass\nclass M:\n    def __init__(self, n_outputs=None, *, emb_dim=8): "
+        "self.get_output_shape()\n"
+    )
+    bad_v22 = 'class M:\n    """M.\n\n    .. versionadded:: 2.2\n    """\n    def __init__(self): pass\n'
+    good = (
+        'class M:\n    """M.\n\n    .. versionadded:: 2.2\n\n    .. rubric:: Architecture Overview\n    """\n'
+        "    def __init__(self, n_outputs=None, *, embed_dim=8): del n_outputs\nclass _H: pass\n"
+    )
+    assert _scan_style({"m": bad}, {"M"}) == (
+        {("m", "M")},
+        {("m", "M")},
+        {("m", "M")},
+        {("m", "M")},
+        {("m", "M")},
+        set(),
+    )
+    assert _scan_style({"m": bad_v22}, {"M"})[5] == {("m", "M")}
+    assert _scan_style({"m": good}, {"M"}) == (set(), set(), set(), set(), set(), set())
 
 
 _CANONICAL_SHARED_MODULES = frozenset(
