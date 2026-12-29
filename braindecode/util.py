@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 from warnings import warn
 
-import h5py
 import mne
 import numpy as np
 import numpy.typing as npt
@@ -370,6 +369,8 @@ def create_mne_dummy_raw(
             save_fname["fif"] = fif_fname
         if "hdf5" in save_format:
             h5_fname = fname + ".h5"
+            import h5py
+
             with h5py.File(h5_fname, "w") as f:
                 f.create_dataset("fake_raw", dtype="f8", data=raw.get_data())
             save_fname["hdf5"] = h5_fname
