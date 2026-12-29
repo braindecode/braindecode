@@ -207,11 +207,15 @@ def test_full_suite_4_shard_partition_completeness_on_real_checkout(
     assert plan["run_docs"] is True
 
     shard_files = plan["shard_files"]
+    model_sharded = plan["model_sharded_files"]
     slow_by_shard = plan["slow_files_by_shard"]
 
-    # 1. Default files across shards 0..3 have 0 duplicates
+    assert set(model_sharded) == ci_plan.MODEL_SHARDABLE_TEST_FILES
+
+    # 1. Default files across shards 0..3 have 0 duplicates and don't repeat model-sharded files
     default_lists = [f for s in ("0", "1", "2", "3") for f in shard_files[s]]
     assert len(default_lists) == len(set(default_lists)), "Duplicate default test file!"
+    assert not (set(default_lists) & set(model_sharded))
 
     # 2. Slow files across shards 0..3 have 0 duplicates
     slow_lists = [f for s in ("0", "1", "2", "3") for f in slow_by_shard[s]]
@@ -231,14 +235,14 @@ def test_full_suite_4_shard_partition_completeness_on_real_checkout(
             overlap = per_shard_unions[i] & per_shard_unions[j]
             assert not overlap, f"Shards {i} and {j} overlap on {overlap}"
 
-    # 4. Union across Shards 0..3 equals 100% of test/**/test_*.py (0 missing, 0 extra)
+    # 4. Union across Shards 0..3 + model_sharded_files equals 100% of test/**/test_*.py
     expected_all = {
         p.relative_to(REPO_ROOT).as_posix()
         for pat in ("test_*.py", "*_test.py")
         for p in (REPO_ROOT / "test").rglob(pat)
         if p.is_file()
     }
-    actual_union = set().union(*per_shard_unions)
+    actual_union = set().union(*per_shard_unions) | set(model_sharded)
     assert actual_union == expected_all
 
     # 5. The compile and ONNX files mix regular and slow cases. Distributed
@@ -491,7 +495,9 @@ def test_deleted_and_renamed_files_and_inline_skip_lists(
     _git(mini_repo, "commit", "-m", "delete samba.py")
     head_del_model = _git(mini_repo, "rev-parse", "HEAD")
     plan_del_model = ci_plan.compute_plan(mini_repo, mini_repo, head_mv, head_del_model)
-    del_files = set().union(*plan_del_model["shard_files"].values())
+    del_files = set().union(*plan_del_model["shard_files"].values()) | set(
+        plan_del_model["model_sharded_files"]
+    )
     assert plan_del_model["select_models"] == ""
     assert "test/unit_tests/models/contracts/test_integration.py" in del_files
     assert "test/unit_tests/models/contracts/test_input_contract.py" in del_files
@@ -583,6 +589,6 @@ def test_shared_onnx_and_rename_selection(mini_repo, monkeypatch):
     p2 = ci_plan.compute_plan(mini_repo, mini_repo, "HEAD^", "HEAD")
     assert p2[
         "select_models"
-    ] == "" and "test/unit_tests/models/contracts/test_integration.py" in set().union(
-        *p2["shard_files"].values()
+    ] == "" and "test/unit_tests/models/contracts/test_integration.py" in (
+        set().union(*p2["shard_files"].values()) | set(p2["model_sharded_files"])
     )
