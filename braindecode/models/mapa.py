@@ -640,21 +640,6 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             k_full,
         )
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear classification head for a new ``n_outputs``.
-
-        The new head keeps the old one's device and dtype, and the value is
-        validated and recorded through the mixin's :meth:`_set_n_outputs`.
-        """
-        self._set_n_outputs(n_outputs)
-        old = self.final_layer
-        self.final_layer = nn.Linear(
-            old.in_features,
-            n_outputs,
-            device=old.weight.device,
-            dtype=old.weight.dtype,
-        )
-
     def forward(
         self,
         x: torch.Tensor,

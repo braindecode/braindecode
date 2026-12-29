@@ -300,12 +300,6 @@ class Brant(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self.final_layer = nn.Linear(self.embed_dim, self.n_outputs)
         self._n_times_step = self.patch_size
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the classification head for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        head = nn.Linear(self.final_layer.in_features, n_outputs)
-        self.final_layer = head.to(self.final_layer.weight)
-
     def load_state_dict(
         self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
     ) -> torch.nn.modules.module._IncompatibleKeys:

@@ -406,18 +406,6 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # (batch, 2 * bottleneck_channels) -> (batch, n_outputs)
         return self.final_layer(features)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace ``final_layer`` by a new one with ``n_outputs`` outputs.
-
-        Parameters
-        ----------
-        n_outputs : int
-            New number of outputs.
-        """
-        self._set_n_outputs(n_outputs)
-        # The features do not change, so the head keeps its input width
-        self.final_layer = nn.Linear(self.final_layer.in_features, self.n_outputs)
-
 
 # -----------------------------------------------------------------------------
 # Blocks of SAMBA, below the model class
