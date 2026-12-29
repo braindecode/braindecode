@@ -197,6 +197,14 @@ DEFAULT_FAST_CPU_SECONDS: dict[str, float] = {
     "test/unit_tests/augmentation/test_base.py": 0.35,
 }
 
+# Measured serial wall durations (seconds) for ``-m slow`` test files on Ubuntu
+# 2-vCPU GitHub runners; unlisted slow files default to 25.0 s.
+DEFAULT_SLOW_WALL_SECONDS: dict[str, float] = {
+    "test/unit_tests/models/contracts/test_onnx.py": 160.0,
+    "test/unit_tests/test_compile_estimator.py": 25.0,
+    "test/integration_tests/test_distributed_windows.py": 15.0,
+}
+
 MAX_SURGICAL_MODELS = 25
 SINGLE_SHARD_MAX_WALL_S = 150.0
 
@@ -1267,7 +1275,12 @@ def _pack_plan(
             return max(3.0, base * model_scale)
         return base
 
-    slow_serial_s = 22.5 * len(slow_files) if slow_files else 0.0
+    def _est_slow_wall(f: str) -> float:
+        return durations_map.get(f, {}).get(
+            "slow_wall", DEFAULT_SLOW_WALL_SECONDS.get(f, 25.0)
+        )
+
+    slow_serial_s = sum(_est_slow_wall(f) for f in slow_files)
     total_xdist_cpu = sum(_est_cpu(f) for f in suite_files)
     est_single_shard_wall = total_xdist_cpu / 2.0 + slow_serial_s + 8.0
 
@@ -1284,16 +1297,12 @@ def _pack_plan(
         slow_by_shard["0"] = list(slow_files)
         est_max_wall = est_single_shard_wall
     else:
-        # LPT balancing across shards; place slow_files on the last shard and
-        # keep mixed default+slow files on the same shard so shard_files are
-        # strictly pairwise disjoint. Split heavy O(N_models) suites across all
-        # shards via ``--model-shard=k/N`` when no --select-models filter is active.
+        # LPT balancing across shards: distribute slow_files (paired with their
+        # default-tier entries when mixed, keeping per-shard unions strictly
+        # pairwise disjoint) and split heavy O(N_models) suites via --model-shard.
         loads = [0.0] * shard_count
         slow_set = set(slow_files)
-        slow_shard_idx = shard_count - 1
-        if slow_files:
-            slow_by_shard[str(slow_shard_idx)] = list(slow_files)
-            loads[slow_shard_idx] += slow_serial_s
+        suite_set = set(suite_files)
 
         if not select_models:
             model_sharded_files = sorted(
@@ -1308,10 +1317,13 @@ def _pack_plan(
                 loads[s] += per_shard_model_wall
         model_sharded_set = set(model_sharded_files)
 
-        pinned_mixed = [f for f in suite_files if f in slow_set]
-        for f in pinned_mixed:
-            shard_files[str(slow_shard_idx)].append(f)
-            loads[slow_shard_idx] += _est_cpu(f) / 2.0
+        for f in sorted(slow_files, key=lambda x: (-_est_slow_wall(x), x)):
+            best = min(range(shard_count), key=lambda s: loads[s])
+            slow_by_shard[str(best)].append(f)
+            loads[best] += _est_slow_wall(f)
+            if f in suite_set:
+                shard_files[str(best)].append(f)
+                loads[best] += _est_cpu(f) / 2.0
 
         remaining = [
             f

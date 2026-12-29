@@ -454,15 +454,6 @@ def _build_rotary_frequency_table(
 
 
 class _RotaryPositionEmbedding(nn.Module):
-    def __init__(self):
-        super().__init__()
-
-        # Layers
-        self.merge_rotary_pairs = Rearrange(
-            "batch sequence head frequency_pair complex_component "
-            "-> batch sequence head (frequency_pair complex_component)"
-        )
-
     def forward(
         self,
         query: torch.Tensor,
@@ -479,19 +470,21 @@ class _RotaryPositionEmbedding(nn.Module):
         work = torch.promote_types(query.dtype, torch.float32)
         # Each (real, imaginary) pair (a, b) rotates to (-b, a): swap the pair
         # here; the sign is in ``rotary_sine`` (see _ZUNAEncoder).
-        query_pairs = query.to(work).reshape(
-            batch_size, sequence_length, num_heads, head_dim // 2, 2
+        q = query.to(work)
+        k = key.to(work)
+        rotated_query = (
+            q.reshape(batch_size, sequence_length, num_heads, head_dim // 2, 2)
+            .flip(-1)
+            .flatten(-2)
         )
-        key_pairs = key.to(work).reshape(
-            batch_size, sequence_length, num_heads, head_dim // 2, 2
+        rotated_key = (
+            k.reshape(batch_size, sequence_length, num_heads, head_dim // 2, 2)
+            .flip(-1)
+            .flatten(-2)
         )
-        rotated_query = self.merge_rotary_pairs(query_pairs.flip(-1))
-        rotated_key = self.merge_rotary_pairs(key_pairs.flip(-1))
 
-        query = (query.to(work) * rotary_cosine + rotated_query * rotary_sine).type_as(
-            query
-        )
-        key = (key.to(work) * rotary_cosine + rotated_key * rotary_sine).type_as(key)
+        query = (q * rotary_cosine + rotated_query * rotary_sine).type_as(query)
+        key = (k * rotary_cosine + rotated_key * rotary_sine).type_as(key)
         return query, key
 
 
