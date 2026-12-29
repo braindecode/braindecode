@@ -92,6 +92,8 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
        to movement execution and imagination. Neural Networks, 129, 55-74.
     .. [sincshallowcode] Sinc-ShallowNet re-implementation source code:
        https://github.com/marcellosicbaldi/SincNet-Tensorflow
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.weight

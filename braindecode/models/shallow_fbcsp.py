@@ -78,6 +78,8 @@ class ShallowFBCSPNet(EEGModuleMixin, nn.Sequential):
        visualization.
        Human Brain Mapping , Aug. 2017.
        Online: http://dx.doi.org/10.1002/hbm.23730
+
+    .. versionadded:: 0.5
     """
 
     _time_axis = "dense"

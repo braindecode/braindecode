@@ -103,6 +103,8 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
         Rehabilitation Engineering.
     .. [lightconvnetcode] Link to source-code:
         https://github.com/Ma-Xinzhi/LightConvNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: attn_conv.weight is sized by n_times // win_len

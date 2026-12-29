@@ -19,7 +19,7 @@ from mne.utils import warn
 from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
-from braindecode.models.base import EEGModuleMixin
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
 from braindecode.models.util import Probability
 from braindecode.modules import (
     FeedForwardBlock,
@@ -29,6 +29,7 @@ from braindecode.modules import (
 )
 
 
+@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class CTNet(EEGModuleMixin, nn.Module, license="mit"):
     r"""CTNet from Zhao, W et al (2024) [ctnet]_.
 
@@ -72,7 +73,7 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         Number of attention heads in the Transformer encoder.
     embed_dim : int or None, default=40
         Embedding size (dimensionality) for the Transformer encoder.
-    num_layers : int, default=6
+    n_layers : int, default=6
         Number of encoder layers in the Transformer.
     n_filters_time : int or None, default=None
         Number of temporal filters in the first convolutional layer. Inferred
@@ -91,6 +92,8 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         Dropout probability for the positional encoding in the Transformer.
     final_drop_prob : float, default=0.5
         Dropout probability before the final classification layer.
+    num_layers : int, optional
+        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -105,6 +108,8 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
     .. [ctnetcode] Zhao, W., Jiang, X., Zhang, B., Xiao, S., & Weng, S. (2024).
         CTNet source code:
         https://github.com/snailpt/CTNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.weight is sized by n_times
@@ -128,12 +133,14 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         # other parameters
         num_heads: PositiveInt = 4,
         embed_dim: PositiveInt | None = 40,
-        num_layers: NonNegativeInt = 6,
+        n_layers: NonNegativeInt = 6,
         n_filters_time: PositiveInt | None = None,
         kernel_size: PositiveInt = 64,
         depth_multiplier: PositiveInt | None = 2,
         pool_size_1: PositiveInt = 8,
         pool_size_2: PositiveInt = 8,
+        *,
+        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -154,7 +161,8 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
         self.att_positional_drop_prob = att_positional_drop_prob
         self.final_drop_prob = final_drop_prob
         self.num_heads = num_heads
-        self.num_layers = num_layers
+        self.n_layers = n_layers
+        self.num_layers = n_layers
         # n_times - pool_size_1 / p
         self.sequence_length = math.floor(
             (
@@ -223,7 +231,7 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
                             ),
                             0.5,
                         )
-                        for _ in range(self.num_layers)
+                        for _ in range(self.n_layers)
                     ]
                 )
             )

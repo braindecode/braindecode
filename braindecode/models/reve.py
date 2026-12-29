@@ -271,6 +271,8 @@ class REVE(EEGModuleMixin, nn.Module):
     electrode names to 3D coordinates, rebuilt from MNE's montages. This enables the
     4D positional encoding to generalize across electrode configurations without
     requiring matched layouts between pretraining and downstream tasks.
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight is sized by n_times

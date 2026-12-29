@@ -142,6 +142,8 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         LUNA: Efficient and Topology-Agnostic Foundation Model for EEG Signal Analysis.
         The Thirty-Ninth Annual Conference on Neural Information Processing Systems - NeurIPS.
         Retrieved from https://openreview.net/forum?id=uazfjnFL0G
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = "free"

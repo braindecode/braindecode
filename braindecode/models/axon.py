@@ -150,6 +150,8 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
        Singh, S., & Panwar, S. (2026). Adaptive Anisotropic Attention for
        Axis-Structured Signals. arXiv:2609.08788.
        https://arxiv.org/abs/2609.08788
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "free"

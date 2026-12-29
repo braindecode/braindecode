@@ -672,7 +672,7 @@ def test_completeness_summary_table(model_class):
 def test_if_models_with_embedding_parameter(model):
     model_name = model.__class__.__name__
     params = inspect.signature(model.__init__).parameters
-    emb_param = next((p for p in params if p in ("emb_size", "embedding_dim", "emb", "embed_dim", "emb_dim")), None)
+    emb_param = next((p for p in params if p in ("embed_dim", "emb", "emb_size", "embedding_dim", "emb_dim")), None)
     if emb_param is None:
         pytest.skip(f"{model_name} does not have an embedding parameter.")
 

@@ -106,6 +106,8 @@ class IFNet(EEGModuleMixin, nn.Module, license="mit"):
         frequency convolutional neural network for enhancing motor imagery
         decoding from EEG.
         https://github.com/Jiaheng-Wang/IFNet
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"

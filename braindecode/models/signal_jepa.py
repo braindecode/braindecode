@@ -1293,14 +1293,6 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
             nn.Linear(self._out_emb_dim, self.n_outputs),
         )
 
-    def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
-        self.final_layer = nn.Sequential(
-            nn.Flatten(start_dim=1),
-            nn.Linear(self._out_emb_dim, n_outputs),
-        )
-
     @classmethod
     def from_pretrained(
         cls,

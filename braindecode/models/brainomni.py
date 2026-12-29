@@ -17,7 +17,7 @@ from pydantic import Field, NonNegativeInt, PositiveInt
 from torch.nn import RMSNorm
 
 from braindecode.functional import check_n_chans, init_weights_
-from braindecode.models.base import EEGModuleMixin
+from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
 from braindecode.models.util import (
     Fraction,
     Probability,
@@ -36,6 +36,7 @@ from braindecode.modules.quantization import ResidualVectorQuantizer
 from braindecode.modules.spatial_temporal import _SELU, _attend
 
 
+@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")
 class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
     r"""BrainTokenizer from Xiao et al. (2025) [brainomni]_.
 
@@ -108,7 +109,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
 
     Parameters
     ----------
-    emb_dim : int
+    embed_dim : int
         Embedding dimension.
     n_neuro : int
         Number of latent source tokens.
@@ -143,6 +144,8 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         geometry of ``chs_info`` (the weights do not depend on it).
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
+    emb_dim : int, optional
+        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -164,7 +167,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        emb_dim: PositiveInt = 256,
+        embed_dim: PositiveInt = 256,
         n_neuro: PositiveInt = 16,
         window_length: PositiveInt = 512,
         # the first residual block has n_filters // 2 channels
@@ -180,6 +183,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: Probability = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        emb_dim: PositiveInt | None = None,
     ) -> None:
         _check_channel_strategy(self, chs_info, channel_strategy)
         super().__init__(
@@ -194,7 +198,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         warn_if_sfreq_differs("BrainTokenizer", self.sfreq, 256)
-        check_divisible(emb_dim=emb_dim, tokenizer_num_heads=tokenizer_num_heads)
+        check_divisible(embed_dim=embed_dim, tokenizer_num_heads=tokenizer_num_heads)
         # Derived from chs_info, so not saved: one checkpoint serves any montage.
         pos, sensor_type = geometry_from_chs_info(self.chs_info)
         self.register_buffer("pos", torch.as_tensor(pos), persistent=False)
@@ -203,26 +207,26 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.window_length = window_length
 
-        self.sensor_embed = _SensorEmbedding(emb_dim)
+        self.sensor_embed = _SensorEmbedding(embed_dim)
         self.encoder = _TokenizerEncoder(
             n_filters,
             ratios,
             kernel_size,
             last_kernel_size,
-            emb_dim,
+            embed_dim,
             tokenizer_num_heads,
             drop_prob,
             n_neuro,
         )
         self.quantizer = ResidualVectorQuantizer(
-            dim=emb_dim,
+            dim=embed_dim,
             codebook_dim=codebook_dim,
             codebook_size=codebook_size,
             num_quantizers=num_quantizers,
             rotation_trick=rotation_trick,
         )
         self.final_layer = _TokenizerDecoder(
-            emb_dim,
+            embed_dim,
             tokenizer_num_heads,
             n_filters,
             ratios,
@@ -306,6 +310,7 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         return feat.flatten(2, 3), indices.flatten(2, 3)
 
 
+@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")
 class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
     r"""BrainOmni from Xiao et al. (2025) [brainomni]_.
 
@@ -375,7 +380,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
 
     Parameters
     ----------
-    emb_dim : int
+    embed_dim : int
         Tokenizer embedding dimension.
     n_neuro : int
         Number of latent source tokens.
@@ -421,6 +426,8 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         geometry of ``chs_info`` (the weights do not depend on it).
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
+    emb_dim : int, optional
+        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -442,7 +449,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        emb_dim: PositiveInt = 256,
+        embed_dim: PositiveInt = 256,
         n_neuro: PositiveInt = 16,
         window_length: PositiveInt = 512,
         overlap_ratio: Fraction = 0.25,
@@ -463,6 +470,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         activation: type[nn.Module] = nn.SELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
+        emb_dim: PositiveInt | None = None,
     ) -> None:
         _check_channel_strategy(self, chs_info, channel_strategy)
         super().__init__(
@@ -486,7 +494,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
             chs_info=self.chs_info,
             n_times=self.n_times,
             sfreq=self.sfreq,
-            emb_dim=emb_dim,
+            embed_dim=embed_dim,
             n_neuro=n_neuro,
             window_length=window_length,
             n_filters=n_filters,
@@ -501,7 +509,7 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
             drop_prob=tokenizer_drop_prob,
         )
         self.projection = (
-            nn.Linear(emb_dim, lm_dim) if emb_dim != lm_dim else nn.Identity()
+            nn.Linear(embed_dim, lm_dim) if embed_dim != lm_dim else nn.Identity()
         )
         self.blocks = nn.ModuleList(
             [SpatialTemporalBlock(lm_dim, num_heads, drop_prob) for _ in range(depth)]

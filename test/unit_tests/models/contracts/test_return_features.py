@@ -320,7 +320,7 @@ def test_reset_head_on_feature_extractor_reloads_as_classifier(name, kwargs, tmp
 @pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize("via_pretrained", [False, True])
 def test_labram_reset_to_zero_reloads_as_identity(tmp_path, via_pretrained):
-    model = Labram(n_chans=2, n_times=200, n_outputs=2, num_layers=1, num_heads=10)
+    model = Labram(n_chans=2, n_times=200, n_outputs=2, n_layers=1, num_heads=10)
     if via_pretrained:
         model.save_pretrained(tmp_path / "positive")
         model = Labram.from_pretrained(tmp_path / "positive", n_outputs=0)

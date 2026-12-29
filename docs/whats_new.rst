@@ -28,8 +28,13 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
+  components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
+- Show how to augment EEG and per-sample event labels together while excluding padding
+  from the loss in the :doc:`data augmentation tutorial <auto_examples/advanced_training/plot_data_augmentation>`
+  (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
@@ -38,6 +43,9 @@ Enhancements
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
+- Show how to train with rater vote distributions and evaluate KL divergence in the
+  :doc:`MNE epochs tutorial <auto_examples/model_building/plot_basic_training_epochs>`
+  (by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).
@@ -53,6 +61,8 @@ Enhancements
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
   :func:`braindecode.preprocessing.create_windows_from_events` infers no longer numbers ``BAD`` and ``EDGE`` annotations, so
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
+- Document how to keep both sessions of the same patient together when splitting
+  :class:`braindecode.datasets.CHBMIT` (by `Bruno Aristimunha`_).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
@@ -70,8 +80,13 @@ Enhancements
 - Add type annotations to :class:`braindecode.training.CroppedLoss`, :class:`braindecode.training.TimeSeriesLoss`,
   :class:`braindecode.training.DanceLoss` and :func:`braindecode.training.mixup_criterion`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Show how to :doc:`reconstruct a speech envelope from continuous EEG <auto_examples/applied_examples/plot_speech_envelope>`
+  with :class:`braindecode.EEGRegressor` and time-shift controls (by `Bruno Aristimunha`_).
 - Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- :class:`braindecode.modules.ChannelLayer` now builds each channel map at most once per mixed batch,
+  even when more than 16 montages recur. Maps now distinguish EEG from current source density
+  channels with the same name and position (by `Bruno Aristimunha`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
@@ -96,6 +111,9 @@ Enhancements
 API and behavior changes
 ========================
 
+- Standardize model constructor names on ``embed_dim``, ``n_heads`` / ``num_heads``, and
+  ``n_layers`` / ``depth`` across :mod:`braindecode.models`; legacy keyword names (``emb_dim``,
+  ``emb_size``, ``nhead``, ``num_layers``) remain accepted with a ``FutureWarning`` until 3.0 (by `Bruno Aristimunha`_).
 - Annotated :class:`braindecode.preprocessing.Preprocessor` subclasses,
   :func:`~braindecode.preprocessing.exponential_moving_standardize`, and samplers in
   :mod:`braindecode.samplers` now validate parameter ranges at construction time (by `Bruno Aristimunha`_).
@@ -131,9 +149,13 @@ Bug fixes
 - ``reset_parameters`` now restores the parameters that a model or layer owns directly (class tokens, layer scales, learned
   filters and biases), for example in :class:`~braindecode.models.Labram`, :class:`~braindecode.models.SyncNet` and
   :class:`~braindecode.models.EEGMiner`; before, these kept trained values (:gh:`1979` by `Bruno Aristimunha`_).
+- :func:`braindecode.preprocessing.create_windows_from_target_channels` raises a ``ValueError`` for a ``window_size_samples`` that is
+  missing, not an int or below 1. It raised unrelated errors, some only when a window was read, and took ``True`` as 1 sample
+  (by `Sinhal Joshi`_).
 - ``reset_parameters`` now redraws the position encoding of :class:`~braindecode.models.CTNet` and
   :class:`~braindecode.models.MSCFormer`, and the subject weights and channel merger of
   :class:`~braindecode.models.BrainModule`, at their initial scale (:gh:`1976` by `Bruno Aristimunha`_).
+- Treat non-string channel names as unresolved when matching electrodes to a reference montage.
 - :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
   such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
   passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
@@ -146,6 +168,8 @@ Bug fixes
 - The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
   ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
+- The distributed windows benchmark now stops stalled Gloo workers and raises
+  ``TimeoutError`` after waiting 120 seconds for the group to finish.
 - :func:`braindecode.preprocessing.create_windows_from_events` applies ``accepted_bads_ratio`` to all trials of a recording also with
   per-event offsets or strides, and warns when an event type loses all its trials; with ``use_mne_epochs=True`` that case
   raised an ``on_missing`` error (:gh:`1826` by `Bruno Aristimunha`_).
@@ -1241,10 +1265,6 @@ Code health
 
 Bugs
 ====
-
-- :func:`braindecode.preprocessing.create_windows_from_target_channels` raises a ``ValueError`` for a ``window_size_samples`` that is
-  missing, not an int or below 1. It raised unrelated errors, some only when a window was read, and took ``True`` as 1 sample
-  (by `Sinhal Joshi`_).
 
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).

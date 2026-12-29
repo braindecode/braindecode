@@ -84,6 +84,8 @@ class TMSANet(EEGModuleMixin, nn.Module, license="mit"):
         for improved motor imagery EEG signal processing. Biomedical Signal
         Processing and Control 102, 107189 (2025).
         https://doi.org/10.1016/j.bspc.2024.107189
+
+    .. versionadded:: 2.0
     """
 
     _time_axis = "fixed"  # fixed: final_layer.weight

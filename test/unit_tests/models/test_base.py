@@ -1137,7 +1137,7 @@ _V2_MODELS = {
         depthwise_kernel_length=4,
     ),
     "CBraMod": lambda _: CBraMod(
-        n_chans=3, n_outputs=2, n_times=32, patch_size=16, emb_dim=16, nhead=2,
+        n_chans=3, n_outputs=2, n_times=32, patch_size=16, embed_dim=16, n_heads=2,
         n_layer=1, dim_feedforward=16,
         channels_kernel_stride_padding_norm=(
             (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
@@ -1158,7 +1158,7 @@ _V2_MODELS = {
     ),
     "PBT": lambda _: PBT(
         n_chans=3, n_times=32, n_outputs=2, d_input=8, embed_dim=16, num_heads=2,
-        num_layers=1,
+        n_layers=1,
     ),
 }
 
@@ -1451,6 +1451,67 @@ def test_deprecated_flags_follow_their_2_0_rules():
     model, x = _flag_model("AttnSleep", return_feats=True)
     with torch.no_grad():
         assert torch.jit.trace(model, x)(x).shape == model(x).shape == (2, 2400)
+
+
+_DEPRECATED_INIT_KWARG_VALUES = {"n_layers": 1, "n_heads": 4, "embed_dim": 32}
+_DEPRECATED_INIT_KWARGS = [
+    (name, old, new)
+    for name, cls in sorted(models_dict.items())
+    for old, new in vars(cls).get("_deprecated_init_kwargs", (None, {}))[1].items()
+]
+
+
+@pytest.mark.parametrize("name,old,new", _DEPRECATED_INIT_KWARGS)
+def test_deprecated_init_kwargs_contract(name, old, new):
+    cls, val = models_dict[name], _DEPRECATED_INIT_KWARG_VALUES[new]
+    req, sig = next((r, s) for n, r, s in models_mandatory_parameters if n == name)
+    base_cfg = {k: v for k, v in _get_signal_params(sig, req).items() if k != new}
+    assert inspect.signature(cls.__init__).parameters[new].default != val
+    msg = rf"{name}\({old}=\.\.\.\) is deprecated and will be removed in braindecode 3\.0; pass {new}=\.\.\. instead"
+    with torch.device("meta"):
+        with pytest.warns(FutureWarning, match=msg) as rec:
+            cfg = cls(**base_cfg, **{old: val}).get_config()
+        assert rec[0].filename == __file__ and cfg[new] == val and old not in cfg
+        with pytest.raises(TypeError, match="got both"):
+            cls(**base_cfg, **{old: val, new: val})
+        with pytest.raises(ValueError, match=rf"\b{old}\b"):
+            cls(**base_cfg, **{old: -1})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            rcfg = cls.from_config({**base_cfg, old: val}).get_config()
+        assert rcfg[new] == val and old not in rcfg
+
+
+def test_deprecated_init_kwargs_skorch_and_from_pretrained(tmp_path):
+    from braindecode.classifier import EEGClassifier
+
+    X = np.random.default_rng(0).standard_normal((4, 3, 64)).astype(np.float32)
+    clf = EEGClassifier(
+        PBT,
+        module__d_input=16,
+        module__embed_dim=16,
+        module__num_heads=2,
+        module__num_layers=1,
+        train_split=None,
+        max_epochs=1,
+        batch_size=2,
+    )
+    with pytest.warns(FutureWarning, match=r"PBT\(num_layers=\.\.\.\) is deprecated"):
+        clf.fit(X, np.array([0, 1, 0, 1]))
+    assert clf.module_.n_layers == clf.module_.num_layers == 1
+    assert "num_layers" not in clf.module_.get_config()
+    pytest.importorskip("huggingface_hub")
+    clf.module_.save_pretrained(tmp_path)
+    legacy = json.loads((tmp_path / "config.json").read_text())
+    legacy["num_layers"] = legacy.pop("n_layers")
+    (tmp_path / "config.json").write_text(json.dumps(legacy))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        reloaded = PBT.from_pretrained(tmp_path, local_files_only=True, strict=True)
+    assert reloaded.get_config()["n_layers"] == 1 and "num_layers" not in reloaded.get_config()
+    with pytest.warns(FutureWarning, match=r"PBT\(num_layers=\.\.\.\) is deprecated"):
+        over = PBT.from_pretrained(tmp_path, local_files_only=True, strict=False, num_layers=2)
+    assert over.get_config()["n_layers"] == 2
 
 
 def test_model_built_without_chs_info_traces():
