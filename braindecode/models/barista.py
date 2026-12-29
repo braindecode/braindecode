@@ -361,9 +361,12 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
                 self._chs_info, num_channels=self.n_chans
             )
             if locations is not None and len(locations) == self.n_chans:
-                positions = torch.as_tensor(locations, dtype=torch.float32)
+                positions = torch.as_tensor(
+                    locations, dtype=torch.float32, device="cpu"
+                )
                 if not positions.isfinite().all():
                     raise ValueError("chs_info positions must be finite.")
+                positions = positions.to(torch.get_default_device())
                 if len({ch.get("coord_frame") for ch in self.chs_info}) > 1:
                     raise ValueError(
                         "chs_info must use the same coordinate frame for all channels."
@@ -382,9 +385,14 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
             if (
                 indices.is_complex()
                 or indices.dtype == torch.bool
-                or (indices < 0).any()
-                or (indices >= n_slots).any()
-                or (indices != indices.long()).any()
+                or (
+                    not indices.is_meta
+                    and (
+                        (indices < 0).any()
+                        or (indices >= n_slots).any()
+                        or (indices != indices.long()).any()
+                    )
+                )
             ):
                 raise ValueError(
                     f"spatial_indices must contain integers in [0, {n_slots})."

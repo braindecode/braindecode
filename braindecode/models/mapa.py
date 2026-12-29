@@ -349,15 +349,21 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             labels = [str(channel["ch_name"]) for channel in self.chs_info]
         else:
             labels = [f"A{contact + 1}" for contact in range(self.n_chans)]
+        target_device = torch.get_default_device()
+        with torch.device("cpu"):
+            default_indices = self.sensor_indices(labels, regions)
+            layout = self._token_layout(default_indices, self.n_frames)
         self.register_buffer(
             "default_sensor_indices",
-            self.sensor_indices(labels, regions),
+            default_indices.to(target_device),
             persistent=False,
         )
         # Precompute the default montage's token layout as buffers, so it rides
         # along across devices and the common forward path stays export-stable
         # (the layout is rebuilt at call time only for a foreign montage).
-        layout = self._token_layout(self.default_sensor_indices, self.n_frames)
+        layout = tuple(
+            t.to(target_device) if isinstance(t, torch.Tensor) else t for t in layout
+        )
         names = (
             "gather_idx",
             "key_mask",

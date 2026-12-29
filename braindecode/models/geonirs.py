@@ -452,7 +452,7 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
         # geometry. Derived from chs_info, so not saved with the weights.
         self.register_buffer(
             "default_geometry",
-            torch.from_numpy(
+            torch.as_tensor(
                 _optode_geometry(self._chs_info, self.channel_order, geometry_scale)
             ),
             persistent=False,
@@ -1476,7 +1476,7 @@ def _optode_geometry(chs_info, channel_order: str, scale: float) -> np.ndarray:
         return empty
 
     # The two chromophores of a pair share their optodes: read the HbO rows
-    channel_index = torch.arange(len(chs_info))[None]
+    channel_index = torch.arange(len(chs_info), device="cpu")[None]
     hbo_index, _ = fnirs_split_hbo_hbr(channel_index, channel_order)
 
     # Source s_c and detector d_c of each pair, from loc[3:9]

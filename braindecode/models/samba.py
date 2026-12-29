@@ -290,9 +290,11 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # montage of the encoder under a channel_strategy). A missing or an
         # all-zero loc comes back as NaN.
         # (n_chans, 3)
+        target_device = torch.get_default_device()
         positions = torch.as_tensor(
             extract_channel_locations_from_chs_info(self.chs_info, fill_missing=True),
             dtype=torch.get_default_dtype(),
+            device="cpu",
         )
         if not positions.isfinite().all():
             raise ValueError(
@@ -306,7 +308,9 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         targets = (
             positions.clone()
             if target_positions is None
-            else torch.tensor(target_positions, dtype=torch.get_default_dtype())
+            else torch.tensor(
+                target_positions, dtype=torch.get_default_dtype(), device="cpu"
+            )
         )
         if targets.ndim != 2 or targets.shape[1] != 3 or not targets.isfinite().all():
             raise ValueError(
@@ -315,6 +319,8 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             )
         # Saved configs rebuild these targets, whatever montage loads the model
         self._update_init_kwargs(target_positions=targets.tolist())
+        positions = positions.to(target_device)
+        targets = targets.to(target_device)
 
         # Every Mamba-2 head takes a whole number of channels: the first stage
         # reads base_channels * expand of them in heads of encoder1_head_dim, the

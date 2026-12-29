@@ -197,9 +197,9 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         check_divisible(emb_dim=emb_dim, tokenizer_num_heads=tokenizer_num_heads)
         # Derived from chs_info, so not saved: one checkpoint serves any montage.
         pos, sensor_type = geometry_from_chs_info(self.chs_info)
-        self.register_buffer("pos", torch.from_numpy(pos), persistent=False)
+        self.register_buffer("pos", torch.as_tensor(pos), persistent=False)
         self.register_buffer(
-            "sensor_type", torch.from_numpy(sensor_type), persistent=False
+            "sensor_type", torch.as_tensor(sensor_type), persistent=False
         )
         self.window_length = window_length
 

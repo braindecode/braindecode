@@ -541,7 +541,7 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self.time_embed = nn.Parameter(torch.zeros(max_patches, embed_dim))
         self.pos_drop = nn.Dropout(drop_prob)
         self._dropout = max(drop_prob, attn_drop_rate, drop_path_rate) > 0
-        drop_paths = torch.linspace(0, drop_path_rate, depth).tolist()
+        drop_paths = torch.linspace(0, drop_path_rate, depth, device="cpu").tolist()
         # LaBraM's attention builds ``qk_norm(head_dim, eps=1e-6)``.
         norm = nn.LayerNorm if qk_norm else None
         self.blocks = nn.ModuleList(

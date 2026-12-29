@@ -492,11 +492,14 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self.final_layer = nn.Linear(conformer_input_dim, self.n_outputs)
         lo = max(1, mpf_window_length, mpf_n_fft)
         hi = max(lo, self._signal_param("n_times") or 64000)
-        while int(self.compute_output_lengths(torch.tensor([hi]))[0]) < 1:
+        while int(self.compute_output_lengths(torch.tensor([hi], device="cpu"))[0]) < 1:
             hi *= 2
         while lo < hi:
             mid = (lo + hi) // 2
-            if int(self.compute_output_lengths(torch.tensor([mid]))[0]) >= 1:
+            if (
+                int(self.compute_output_lengths(torch.tensor([mid], device="cpu"))[0])
+                >= 1
+            ):
                 hi = mid
             else:
                 lo = mid + 1
@@ -720,7 +723,7 @@ class _FrequencyBandAverager(nn.Module):
                 for start, end in frequency_bins
             ]
         ).to(dtype=torch.float32)
-        if (freq_masks.sum(dim=1) == 0).any():
+        if not freq_masks.is_meta and (freq_masks.sum(dim=1) == 0).any():
             raise ValueError("Each frequency band must contain at least one FFT bin")
         return rearrange(freq_masks, "band freq -> 1 1 band freq 1 1")
 
@@ -1158,15 +1161,17 @@ class _VectorizeSymmetricMatrix(nn.Module):
             num_adjacent_cov=num_adjacent_cov, max_adjacent_cov=max_adjacent_cov
         )
 
-        triu_row, triu_col = torch.triu_indices(num_channels, num_channels)
-        adj_mask = self._get_adjacent_cov_mask(num_channels, num_adjacent_cov)
-        keep = adj_mask[triu_row, triu_col] == 1
-        row_indices = triu_row[keep]
-        col_indices = triu_col[keep]
-        flattened_matrix_indices = num_channels * row_indices + col_indices
+        target_device = torch.get_default_device()
+        with torch.device("cpu"):
+            triu_row, triu_col = torch.triu_indices(num_channels, num_channels)
+            adj_mask = self._get_adjacent_cov_mask(num_channels, num_adjacent_cov)
+            keep = adj_mask[triu_row, triu_col] == 1
+            row_indices = triu_row[keep]
+            col_indices = triu_col[keep]
+            flattened_matrix_indices = num_channels * row_indices + col_indices
         self.register_buffer(
             "flattened_matrix_indices",
-            flattened_matrix_indices,
+            flattened_matrix_indices.to(target_device),
             persistent=False,
         )
         self.flatten_matrix = Rearrange(

@@ -670,7 +670,7 @@ class _BranchTransformer(nn.Module):
         self.time_embed = nn.Parameter(torch.zeros(max_patches, embed_dim))
         self.pos_drop = nn.Dropout(drop_prob)
         self._dropout = max(drop_prob, attn_drop_rate, drop_path_rate) > 0
-        drop_paths = torch.linspace(0, drop_path_rate, depth).tolist()
+        drop_paths = torch.linspace(0, drop_path_rate, depth, device="cpu").tolist()
         self.blocks = nn.ModuleList(
             [
                 _block(

@@ -334,7 +334,7 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
         self.pos_drop = nn.Dropout(drop_prob)
-        dpr = torch.linspace(0, drop_path, depth).tolist()
+        dpr = torch.linspace(0, drop_path, depth, device="cpu").tolist()
         self.encoder = nn.Sequential(
             *[
                 PreNormTransformerBlock(

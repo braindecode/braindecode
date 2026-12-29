@@ -356,7 +356,7 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.register_buffer(
             "default_coordinates",
-            torch.from_numpy(default_coordinates),
+            torch.as_tensor(default_coordinates),
             persistent=False,
         )
 

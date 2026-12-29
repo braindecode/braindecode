@@ -394,7 +394,8 @@ class Labram(EEGModuleMixin, nn.Module):
         self.pos_drop = nn.Dropout(p=drop_prob)
 
         dpr = [
-            x.item() for x in torch.linspace(0, drop_path_prob, num_layers)
+            x.item()
+            for x in torch.linspace(0, drop_path_prob, num_layers, device="cpu")
         ]  # stochastic depth decay rule
         self.blocks = nn.ModuleList(
             [

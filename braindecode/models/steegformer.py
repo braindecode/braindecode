@@ -298,10 +298,12 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         # electrode names, then positions in ``chs_info``; if neither is usable,
         # fall back to the identity mapping (channel i -> slot i).
         explicit_chan_pos = chan_pos_idx is not None
-        if explicit_chan_pos:
-            chan_pos_idx = torch.as_tensor(chan_pos_idx, dtype=torch.long)
-        else:
-            chan_pos_idx = self._chan_pos_idx_from_chs_info()
+        target_device = torch.get_default_device()
+        with torch.device("cpu"):
+            if explicit_chan_pos:
+                chan_pos_idx = torch.as_tensor(chan_pos_idx, dtype=torch.long)
+            else:
+                chan_pos_idx = self._chan_pos_idx_from_chs_info()
         if chan_pos_idx.shape != (self.n_chans,):
             raise ValueError(
                 f"chan_pos_idx must have shape ({self.n_chans},), got "
@@ -318,7 +320,9 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         # and is recomputed from chan_pos_idx at construction, so it must NOT be
         # baked into a pushed checkpoint (it would clobber or shape-mismatch a
         # different montage on from_pretrained).
-        self.register_buffer("channel_indices", chan_pos_idx, persistent=False)
+        self.register_buffer(
+            "channel_indices", chan_pos_idx.to(target_device), persistent=False
+        )
         # An EXPLICIT chan_pos_idx must survive the (JSON) config round-trip: the
         # Hub config layer drops numpy/tensor values, silently reverting to the
         # identity mapping. Store the resolved slots as a JSON-able list. An
@@ -349,7 +353,7 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
 
         # Transformer encoder (reuses braindecode's attention/FFN blocks).
         # Stochastic depth follows timm's linear schedule from 0 to drop_path.
-        dpr = torch.linspace(0, drop_path, depth).tolist()
+        dpr = torch.linspace(0, drop_path, depth, device="cpu").tolist()
         self.encoder = nn.Sequential(
             *[
                 PreNormTransformerBlock(

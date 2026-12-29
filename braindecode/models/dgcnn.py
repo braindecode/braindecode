@@ -441,7 +441,7 @@ class _LearnableAdjacency(nn.Module):
 
         init_adj = _build_initial_adjacency(chs_info, n_chans, n_neighbors)
         self.adjacency = nn.Parameter(
-            torch.from_numpy(init_adj) + 0.1 * torch.randn(n_chans, n_chans)
+            torch.as_tensor(init_adj) + 0.1 * torch.randn(n_chans, n_chans)
         )
         self.bias = nn.Parameter(torch.tensor(0.0))
 

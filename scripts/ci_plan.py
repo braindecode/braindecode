@@ -1122,7 +1122,7 @@ def compute_plan(
         visited_mods.add(m)
         if m == "braindecode.models._onnx":
             disable_model_filter = True
-            impacted_tests.add("test/unit_tests/models/test_integration.py")
+            impacted_tests.add("test/unit_tests/models/contracts/test_integration.py")
             reasons.append("shared model exporter changed")
         if m in graph.model_mod_to_classes:
             impacted_models.update(graph.model_mod_to_classes[m])
