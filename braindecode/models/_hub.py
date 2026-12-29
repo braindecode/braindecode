@@ -7,15 +7,17 @@
 from __future__ import annotations
 
 import contextvars
+import functools
 import importlib.util
 import json
 import logging
 import sys
 import warnings
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Optional, Self, Union
+from typing import TYPE_CHECKING, Annotated, Any, Optional, Self, Union
 
 import numpy as np
+import pydantic
 import torch
 from torch.nn.parameter import UninitializedParameter
 
@@ -236,44 +238,59 @@ def _pretrained_summary(model) -> dict[str, Any]:
     )
 
 
+def _to_ndarray(val: Any) -> Any:
+    return (
+        np.asarray(val) if val is not None and not isinstance(val, np.ndarray) else val
+    )
+
+
+class _ChsInfoItem(pydantic.BaseModel):
+    """Pydantic schema for serializing/deserializing MNE ``info['chs']`` entries."""
+
+    model_config = pydantic.ConfigDict(arbitrary_types_allowed=True, extra="ignore")
+
+    ch_name: str = ""
+    ch_type: Optional[str] = None
+    kind: Optional[Union[str, int]] = None
+    coil_type: Optional[Union[str, int]] = None
+    unit: Optional[Union[str, int]] = None
+    coord_frame: Optional[Union[str, int]] = None
+    cal: Optional[float] = None
+    range: Optional[float] = None
+    loc: Optional[
+        Annotated[
+            np.ndarray,
+            pydantic.BeforeValidator(_to_ndarray),
+            pydantic.PlainSerializer(
+                lambda v: v.tolist(), return_type=list[float], when_used="json"
+            ),
+        ]
+    ] = None
+
+
+@functools.lru_cache(maxsize=1)
+def _chs_info_adapter() -> pydantic.TypeAdapter:
+    return pydantic.TypeAdapter(list[_ChsInfoItem])
+
+
 def _serialize_chs_info(chs_info):
     """Serialize MNE channel info (``info["chs"]``) to JSON-compatible dicts."""
     if chs_info is None:
         return None
-    int_fields = ("kind", "coil_type", "unit", "coord_frame")
-    float_fields = ("cal", "range")
-    serialized = []
-    for ch in chs_info:
-        ch_dict = {"ch_name": ch.get("ch_name", "")}
-        if ch.get("ch_type") is not None:
-            ch_dict["ch_type"] = ch["ch_type"]
-        for key in int_fields:
-            val = ch.get(key)
-            if val is not None:
-                ch_dict[key] = val if isinstance(val, str) else int(val)
-        for key in float_fields:
-            val = ch.get(key)
-            if val is not None:
-                ch_dict[key] = float(val)
-        if "loc" in ch and ch["loc"] is not None:
-            ch_dict["loc"] = (
-                ch["loc"].tolist() if hasattr(ch["loc"], "tolist") else list(ch["loc"])
-            )
-        serialized.append(ch_dict)
-    return serialized
+    adapter = _chs_info_adapter()
+    return adapter.dump_python(
+        adapter.validate_python(chs_info), mode="json", exclude_none=True
+    )
 
 
 def _deserialize_chs_info(chs_info_dict):
     """Deserialize JSON channel dicts back to MNE-compatible format."""
     if chs_info_dict is None:
         return None
-    deserialized = []
-    for ch_dict in chs_info_dict:
-        ch = ch_dict.copy()
-        if "loc" in ch and ch["loc"] is not None:
-            ch["loc"] = np.array(ch["loc"])
-        deserialized.append(ch)
-    return deserialized
+    adapter = _chs_info_adapter()
+    return adapter.dump_python(
+        adapter.validate_python(chs_info_dict), mode="python", exclude_none=True
+    )
 
 
 def _warn_if_unloaded(cls, model, provenance):
