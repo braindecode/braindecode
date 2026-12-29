@@ -26,13 +26,23 @@ _MARKER_END = "-->"
 # Marker key for numpy arrays
 _NP_ARRAY_TAG = "__numpy_array__"
 
-preprocessor_dict = {}
+_preprocessor_dict: dict[str, type] = {}
 
 
 def _init_preprocessor_dict():
-    for m in inspect.getmembers(preprocessing, inspect.isclass):
-        if issubclass(m[1], preprocessing.Preprocessor):
-            preprocessor_dict[m[0]] = m[1]
+    if _preprocessor_dict:
+        return _preprocessor_dict
+    for name in preprocessing.__all__:
+        obj = getattr(preprocessing, name)
+        if inspect.isclass(obj) and issubclass(obj, preprocessing.Preprocessor):
+            _preprocessor_dict[name] = obj
+    return _preprocessor_dict
+
+
+def __getattr__(name: str):
+    if name == "preprocessor_dict":
+        return _init_preprocessor_dict()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _numpy_decoder(dct):

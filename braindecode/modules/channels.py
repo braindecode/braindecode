@@ -134,30 +134,11 @@ def resolve_channel_positions(
             f"on_missing must be error, drop or nearest; got {on_missing!r}"
         )
     lower = {k.lower(): k for k in bank}  # entries differing only in case: the last
-
-    def lookup(name):
-        name = re.sub(r"^eeg\s+|-(ref|le|ar)$", "", name.strip(), flags=re.I)
-        for key in (
-            f"{montage}_{name}" if montage else None,
-            name,
-            _ALIASES.get(name.lower()),
-        ):
-            if key is not None and (key in bank or key.lower() in lower):
-                return np.asarray(
-                    bank[key if key in bank else lower[key.lower()]], float
-                )
-        ends = name.split("-")
-        if len(ends) == 2 and all(ends):
-            a, b = lookup(ends[0]), lookup(ends[1])
-            if a is not None and b is not None:
-                return (a + b) / 2
-        return None
-
     keys = list(bank)
     table = np.asarray([bank[k] for k in keys], float)
     positions, kept, missing = [], [], []
     for i, ch in enumerate(chs_info):
-        pos = lookup(str(ch["ch_name"]))
+        pos = _lookup_channel_position(str(ch["ch_name"]), bank, lower, montage)
         loc = np.asarray(
             ch.get("loc") if ch.get("loc") is not None else [np.nan] * 3, float
         )[:3]
@@ -426,21 +407,25 @@ class ChannelLayer(nn.Module):
         if self.trainable:
             nn.init.zeros_(self.parcel_mix)
 
-    def _use(self, chs: list[dict]) -> None:
-        """Select the cached map for the current channel metadata, or build one."""
+    def _map_key(self, chs: list[dict]) -> tuple:
         metadata = tuple(
             (
                 str(c["ch_name"]),
-                c.get("kind") or c.get("ch_type") or "eeg",
+                # MNE distinguishes EEG and CSD by unit despite their shared kind.
+                c.get("ch_type", (c.get("kind"), c.get("coil_type"), c.get("unit"))),
                 np.asarray(c.get("loc"), dtype=np.float64).tobytes(),
             )
             for c in chs
         )
-        key = (self.drop_non_eeg, metadata)
+        return self.drop_non_eeg, metadata
+
+    def _use(self, chs: list[dict], key: tuple | None = None) -> None:
+        """Select the cached map for the current channel metadata, or build one."""
+        if key is None:
+            key = self._map_key(chs)
         if key != self._key:
             maps = self._cache.pop(key, None) or self._build(chs)
             self._cache[key] = maps  # most recent last
-            # shortcut: keep 16 maps; revisit if mixed batches repeatedly rebuild evicted maps.
             if len(self._cache) > 16:
                 self._cache.popitem(last=False)
             for name, t in maps.items():
@@ -673,9 +658,11 @@ class ChannelLayer(nn.Module):
             ch_mask = check_ch_mask(ch_mask, x)
             # real: the mask on the host, one read per batch instead of a sync per sample
             real = None if ch_mask is None else ch_mask.cpu().numpy()
-            signals, observed = [], []
-            for b, montage in enumerate(cast(list[list[dict]], chs)):
-                signal = (  # x[b]: (C, T) -> the real channels (len(montage), T)
+            montages = cast(list[list[dict]], chs)
+            groups: OrderedDict[tuple, list[int]] = OrderedDict()
+            signals, observed = [], {}
+            for b, montage in enumerate(montages):
+                signal = (
                     x[b, : len(montage)]
                     if real is None
                     else x[b, torch.as_tensor(np.flatnonzero(real[b]), device=x.device)]
@@ -685,12 +672,21 @@ class ChannelLayer(nn.Module):
                         f"Sample {b}: ch_mask has {signal.shape[0]} channels, "
                         f"its montage {len(montage)}."
                     )
-                self._use(montage)
-                if self.drop_non_eeg:
-                    signal = signal.masked_fill(~self.electrode_mask[:, None], 0)
-                signals.append(self.weight @ signal)
-                observed.append(self.observed)
-            return torch.stack(signals), torch.stack(observed)
+                signals.append(signal)
+                key = self._map_key(montage)
+                groups.setdefault(key, []).append(b)
+                groups.move_to_end(key)  # leave the last sample's map in the buffers
+            for key, indices in groups.items():
+                self._use(montages[indices[0]], key)
+                for b in indices:
+                    signal = signals[b]
+                    if self.drop_non_eeg:
+                        signal = signal.masked_fill(~self.electrode_mask[:, None], 0)
+                    signals[b] = self.weight @ signal
+                    observed[b] = self.observed
+            return torch.stack(signals), torch.stack(
+                [observed[i] for i in range(len(x))]
+            )
         if ch_mask is not None:
             raise ValueError("ch_mask needs one montage per sample in chs_info.")
         if x.shape[1] != len(chs):
@@ -717,6 +713,30 @@ class ChannelLayer(nn.Module):
         return out, self.observed
 
 
+def _lookup_channel_position(
+    name: str, bank: dict, lower: dict[str, str], montage: str | None
+) -> np.ndarray | None:
+    name = re.sub(r"^eeg\s+|-(ref|le|ar)$", "", name.strip(), flags=re.I)
+    for key in (
+        f"{montage}_{name}" if montage else None,
+        name,
+        _ALIASES.get(name.lower()),
+    ):
+        if key is not None and (key in bank or key.lower() in lower):
+            return np.asarray(bank[key if key in bank else lower[key.lower()]], float)
+    ends = name.split("-")
+    if len(ends) == 2 and all(ends):
+        a = _lookup_channel_position(ends[0], bank, lower, montage)
+        b = _lookup_channel_position(ends[1], bank, lower, montage)
+        if a is not None and b is not None:
+            return (a + b) / 2
+    return None
+
+
+def _montage_positions(kind: str) -> dict[str, np.ndarray]:
+    return mne.channels.make_standard_montage(kind).get_positions()["ch_pos"]
+
+
 @lru_cache(maxsize=1)
 def _reve_position_bank() -> dict[str, np.ndarray]:
     """REVE's electrode positions (m) by name, rebuilt from MNE's montages.
@@ -735,11 +755,8 @@ def _reve_position_bank() -> dict[str, np.ndarray]:
         Release names, in the release's order and spellings, to ``(3,)`` positions.
     """
 
-    def positions(kind):
-        return mne.channels.make_standard_montage(kind).get_positions()["ch_pos"]
-
     groups = [
-        positions(kind)
+        _montage_positions(kind)
         for kind in (
             "colin27_1005",
             "colin27_1020",
@@ -748,14 +765,19 @@ def _reve_position_bank() -> dict[str, np.ndarray]:
             "biosemi128",
         )
     ]
-    egi = positions("GSN-HydroCel-129")
+    egi = _montage_positions("GSN-HydroCel-129")
     shift = groups[0]["Cz"] - egi["Cz"]
     groups.append(
         {("E129" if ch == "Cz" else ch): xyz + shift for ch, xyz in egi.items()}
     )
-    groups += [positions(kind) for kind in ("colin27_alphabetic", "colin27_prefixed")]
+    groups += [
+        _montage_positions(kind) for kind in ("colin27_alphabetic", "colin27_prefixed")
+    ]
     groups.append(
-        {f"biosemi128_{ch}": xyz for ch, xyz in positions("biosemi128").items()}
+        {
+            f"biosemi128_{ch}": xyz
+            for ch, xyz in _montage_positions("biosemi128").items()
+        }
     )
     by_upper: dict[str, np.ndarray] = {}
     for group in groups:

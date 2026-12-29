@@ -9,9 +9,11 @@ from typing import Dict, Optional, Union
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import PositiveInt
 from torch import Tensor, nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability
 from braindecode.modules import PostNormResidual
 
 
@@ -132,14 +134,14 @@ class NICE(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        n_filters: int = 40,
-        filter_time_length: int = 25,
-        pool_time_length: int = 51,
-        pool_time_stride: int = 5,
-        embed_dim: int = 768,
+        n_filters: PositiveInt = 40,
+        filter_time_length: PositiveInt = 25,
+        pool_time_length: PositiveInt = 51,
+        pool_time_stride: PositiveInt = 5,
+        embed_dim: PositiveInt = 768,
         activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.5,
-        drop_prob_proj: float = 0.5,
+        drop_prob: Probability = 0.5,
+        drop_prob_proj: Probability = 0.5,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -195,7 +197,6 @@ class NICE(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head; the encoder is kept."""
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(self.embed_dim, n_outputs)
 
     def forward(

@@ -5,13 +5,23 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from typing import Annotated
 
 import torch
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import check_ch_mask, pack_channels, unpack_channels
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import _disable_batch_norm_training_if_batch_size_one
+from braindecode.models.util import (
+    Fraction,
+    OddInt,
+    Sizes,
+    _disable_batch_norm_training_if_batch_size_one,
+    check_divisible,
+    check_same_length,
+)
 
 
 class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
@@ -19,7 +29,7 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     Estimate whether an electrode belongs to the seizure onset zone from
     single-pulse electrical stimulation (SPES) responses. One example represents
@@ -27,6 +37,11 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
     (convergent) or responses at other sites when stimulating it (divergent).
     The PyHealth implementation [spespyhealth]_ uses a single binary logit
     (``n_outputs=1``). Apply the loss and any class weighting outside the model.
+
+    .. figure:: ../_static/model/spes_cnn_transformer_arch.png
+       :align: center
+       :alt: SPESCNNTransformer Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -80,12 +95,13 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Stem and stage widths. PyHealth scales ``base_channels`` by 1, 2, 4, 4.
     strides : tuple of int, default=(4, 2, 2, 2)
         Temporal stride at each width.
-    embedding_dim : int, default=16
-        Response and CLS token width, at least two for layer normalization.
-    num_layers : int, default=2
-        Transformer depth.
+    embed_dim : int, default=16
+        Response and CLS token width (PyHealth ``embedding_dim``), at least two
+        for layer normalization.
+    n_layers : int, default=2
+        Transformer depth (PyHealth ``num_layers``).
     num_heads : int or None, default=None
-        Attention heads. Defaults to ``max(1, embedding_dim // 8)``.
+        Attention heads. Defaults to ``max(1, embed_dim // 8)``.
     dim_feedforward : int or None, default=None
         Transformer hidden width. Defaults to four times the embedding width.
     activation : type of nn.Module, default=nn.ELU
@@ -115,25 +131,27 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        # braindecode parameters
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        kernel_sizes: tuple[int, ...] = (7, 15, 31),
-        widths: tuple[int, ...] = (8, 16, 32, 32),
-        strides: tuple[int, ...] = (4, 2, 2, 2),
-        embedding_dim: int = 16,
-        num_layers: int = 2,
-        num_heads: int | None = None,
-        dim_feedforward: int | None = None,
-        activation: type[nn.Module] = nn.ELU,
-        drop_prob: float = 0.46,
-        cls_std: float = 0.02,
-        noise_std: float = 0.0,
-        max_channel_dropout: float = 0.0,
+        # model-specific parameters
+        kernel_sizes: Annotated[Sequence[OddInt], Field(min_length=1)] = (7, 15, 31),
+        widths: Sizes = (8, 16, 32, 32),
+        strides: Sizes = (4, 2, 2, 2),
+        embed_dim: Annotated[int, Field(ge=2)] = 16,
+        n_layers: PositiveInt = 2,
+        num_heads: PositiveInt | None = None,
+        dim_feedforward: PositiveInt | None = None,
+        activation: Annotated[type[nn.Module], Field()] = nn.ELU,
+        drop_prob: Fraction = 0.46,
+        cls_std: PositiveFloat = 0.02,
+        noise_std: NonNegativeFloat = 0.0,
+        max_channel_dropout: Fraction = 0.0,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -144,55 +162,16 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
+        check_same_length(widths=widths, strides=strides)
         if num_heads is None:
-            num_heads = max(1, embedding_dim // 8)
+            num_heads = max(1, embed_dim // 8)
         if dim_feedforward is None:
-            dim_feedforward = 4 * embedding_dim
-        for name, sizes in (
-            ("n_outputs", (self.n_outputs,)),
-            ("kernel_sizes", kernel_sizes),
-            ("widths", widths),
-            ("strides", strides),
-            ("embedding_dim", (embedding_dim,)),
-            ("num_layers", (num_layers,)),
-            ("num_heads", (num_heads,)),
-            ("dim_feedforward", (dim_feedforward,)),
-        ):
-            if not sizes or any(type(v) is not int or v < 1 for v in sizes):
-                raise ValueError(f"{name} requires positive integers, got {sizes}.")
-        if len(widths) != len(strides):
-            raise ValueError(
-                f"widths and strides must match in length, got {widths}, {strides}."
-            )
-        if any(k % 2 == 0 for k in kernel_sizes):
-            raise ValueError(f"kernel_sizes must be odd, got {kernel_sizes}.")
-        if embedding_dim == 1:
-            raise ValueError("embedding_dim must be at least 2 for LayerNorm.")
-        if embedding_dim % num_heads:
-            raise ValueError(
-                f"num_heads={num_heads} must divide embedding_dim={embedding_dim}."
-            )
-        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
-            raise ValueError(
-                f"activation must be an nn.Module class, got {activation!r}."
-            )
-        for name, p in (
-            ("drop_prob", drop_prob),
-            ("max_channel_dropout", max_channel_dropout),
-        ):
-            if not 0 <= p < 1:
-                raise ValueError(f"{name} must be in [0, 1), got {p}.")
-        if not math.isfinite(cls_std) or cls_std <= 0:
-            raise ValueError(f"cls_std must be finite and positive, got {cls_std}.")
-        if not math.isfinite(noise_std) or noise_std < 0:
-            raise ValueError(
-                f"noise_std must be finite and nonnegative, got {noise_std}."
-            )
+            dim_feedforward = 4 * embed_dim
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
 
         self._min_n_times = (
             1  # Symmetric padding keeps one sample through every stride.
         )
-        self._check_declared_n_times()
         self._downsample = math.prod(strides)
         self.noise_std = float(noise_std)
         self.max_channel_dropout = float(max_channel_dropout)
@@ -210,12 +189,12 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
                     ),
                 )
             )
-        self.proj = nn.Linear(len(kernel_sizes) * widths[-1], embedding_dim)
+        self.proj = nn.Linear(len(kernel_sizes) * widths[-1], embed_dim)
         self.cls_std = cls_std
-        self.cls_token = nn.Parameter(torch.empty(1, 1, embedding_dim))
+        self.cls_token = nn.Parameter(torch.empty(1, 1, embed_dim))
         self._init_parameters()
         layer = nn.TransformerEncoderLayer(
-            embedding_dim,
+            embed_dim,
             num_heads,
             dim_feedforward,
             drop_prob,
@@ -225,14 +204,14 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.transformer = nn.TransformerEncoder(
             layer,
-            num_layers,
-            norm=nn.LayerNorm(embedding_dim),
+            n_layers,
+            norm=nn.LayerNorm(embed_dim),
             enable_nested_tensor=False,
         )
         self.pre_classifier = nn.Sequential(
-            nn.Linear(embedding_dim, embedding_dim), activation(), nn.Dropout(drop_prob)
+            nn.Linear(embed_dim, embed_dim), activation(), nn.Dropout(drop_prob)
         )
-        self.final_layer = nn.Linear(embedding_dim, self.n_outputs)
+        self.final_layer = nn.Linear(embed_dim, self.n_outputs)
 
     def _init_parameters(self) -> None:
         nn.init.normal_(self.cls_token, std=self.cls_std)

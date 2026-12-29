@@ -58,29 +58,33 @@ def test_spes_noise():
 @pytest.mark.parametrize(
     "name,value,reason",
     [
-        ("n_outputs", 0, "positive integers"),
-        ("widths", (), "positive integers"),
-        ("widths", (8, 0, 4, 4), "positive integers"),
-        ("strides", (2,), "match in length"),
-        ("strides", (4, 2, 2, 0), "positive integers"),
-        ("kernel_sizes", (), "positive integers"),
-        ("kernel_sizes", (0,), "positive integers"),
-        ("kernel_sizes", (2,), "odd"),
-        ("embedding_dim", 0, "positive integers"),
-        ("embedding_dim", 1, "at least 2"),
-        ("num_layers", 0, "positive integers"),
-        ("num_heads", 0, "positive integers"),
-        ("num_heads", 3, "divide"),
-        ("dim_feedforward", 0, "positive integers"),
-        ("activation", nn.ELU(), "class"),
-        ("drop_prob", 1.0, "in "),
-        ("cls_std", 0.0, "positive"),
-        ("noise_std", -0.1, "nonnegative"),
-        ("max_channel_dropout", 1.0, "in "),
+        ("n_outputs", 0, r"invalid n_outputs=0.*greater than 0"),
+        ("widths", (), r"invalid widths=\(\).*at least 1"),
+        ("widths", (8, 0, 4, 4), r"invalid widths=.*greater than 0"),
+        ("strides", (2,), r"same length: widths \(4\), strides \(1\)"),
+        ("strides", (4, 2, 2, 0), r"invalid strides=.*greater than 0"),
+        ("kernel_sizes", (), r"invalid kernel_sizes=\(\).*at least 1"),
+        ("kernel_sizes", (0,), r"invalid kernel_sizes=.*greater than 0"),
+        ("kernel_sizes", (2,), r"invalid kernel_sizes=.*odd"),
+        ("embed_dim", 0, r"invalid embed_dim=0.*greater than or equal to 2"),
+        ("embed_dim", 1, r"invalid embed_dim=1.*greater than or equal to 2"),
+        ("n_layers", 0, r"invalid n_layers=0.*greater than 0"),
+        ("num_heads", 0, r"invalid num_heads=0.*greater than 0"),
+        ("num_heads", 3, r"embed_dim \(16\) must be divisible by num_heads \(3\)"),
+        ("dim_feedforward", 0, r"invalid dim_feedforward=0.*greater than 0"),
+        ("activation", nn.ELU(), r"invalid activation=.*subclass of Module"),
+        ("drop_prob", 1.0, r"invalid drop_prob=1\.0.*less than 1"),
+        ("cls_std", 0.0, r"invalid cls_std=0\.0.*greater than 0"),
+        ("noise_std", -0.1, r"invalid noise_std=-0\.1.*greater than or equal to 0"),
+        (
+            "max_channel_dropout",
+            1.0,
+            r"invalid max_channel_dropout=1\.0.*less than 1",
+        ),
     ],
 )
 def test_spes_invalid_config(name, value, reason):
-    with pytest.raises(ValueError, match=rf"{name}.*{reason}"):
+    with pytest.raises(ValueError, match=reason):
         SPESCNNTransformer(**{"n_outputs": 1, name: value})
 
 
@@ -108,14 +112,14 @@ def test_spes_short_singleton():
 
 
 def test_spes_zero_samples():
-    with pytest.raises(ValueError, match="at least 1 time"):
+    with pytest.raises(ValueError, match="invalid n_times=0"):
         SPESCNNTransformer(n_outputs=1, n_times=0)
 
 
 def test_spes_minimum_embedding_dim():
     torch.manual_seed(5)
     model = SPESCNNTransformer(
-        n_outputs=1, n_chans=3, n_times=73, embedding_dim=2, num_heads=1
+        n_outputs=1, n_chans=3, n_times=73, embed_dim=2, num_heads=1
     ).eval()
     x = torch.randn(4, 3, 73, requires_grad=True)
     model(x).sum().backward()
