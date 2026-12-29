@@ -224,7 +224,7 @@ jobs:
         run: |
           python .github/scripts/with_memory_log.py pytest -vv --durations=0 \
             -n 2 --dist worksteal --max-worker-restart=2 \
-            test/unit_tests/models/test_integration.py -k test_model_compiled \
+            test/unit_tests/models/contracts/test_integration.py -k test_model_compiled \
             test/unit_tests/models/test_codebrain_compile.py
           pytest -vv --durations=0 -m slow test/unit_tests/test_compile_estimator.py
 

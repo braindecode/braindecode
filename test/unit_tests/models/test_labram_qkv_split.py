@@ -99,7 +99,7 @@ def _make_model():
 
     torch.manual_seed(20261026)
     return Labram(n_times=400, n_chans=4, n_outputs=2, embed_dim=64,
-                  num_layers=1, num_heads=4, patch_size=200, neural_tokenizer=True)
+                  n_layers=1, num_heads=4, patch_size=200, neural_tokenizer=True)
 
 
 def _equal_state(a, b):

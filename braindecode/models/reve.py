@@ -11,11 +11,12 @@ import contextlib
 import logging
 import math
 import warnings
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Literal, Optional, Union
 
 import numpy as np
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -27,6 +28,7 @@ from braindecode.functional import (
 )
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.util import check_bounds
 from braindecode.modules.channels import _reve_position_bank, resolve_channel_positions
 from braindecode.modules.layers import RMSNorm
 
@@ -269,6 +271,8 @@ class REVE(EEGModuleMixin, nn.Module):
     electrode names to 3D coordinates, rebuilt from MNE's montages. This enables the
     4D positional encoding to generalize across electrode configurations without
     requiring matched layouts between pretraining and downstream tasks.
+
+    .. versionadded:: 1.2
     """
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight is sized by n_times
@@ -292,21 +296,21 @@ class REVE(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # REVE specific parameters
-        embed_dim: int = 512,
-        depth: int = 22,
-        heads: int = 8,
-        head_dim: int = 64,
-        mlp_dim_ratio: float = 2.66,
+        embed_dim: PositiveInt = 512,
+        depth: NonNegativeInt = 22,
+        heads: PositiveInt = 8,
+        head_dim: PositiveInt = 64,
+        mlp_dim_ratio: PositiveFloat = 2.66,
         use_geglu: bool = True,
-        freqs: int = 4,
-        patch_size: int = 200,
-        patch_overlap: int = 20,
+        freqs: PositiveInt = 4,
+        patch_size: PositiveInt = 200,
+        patch_overlap: NonNegativeInt = 20,
         attention_pooling: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
         on_non_divisible: Optional[str] = None,
         montage: Optional[str] = None,
-        on_missing: str = "error",
+        on_missing: Literal["error", "drop", "nearest"] = "error",
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -318,16 +322,13 @@ class REVE(EEGModuleMixin, nn.Module):
             channel_strategy=channel_strategy,
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
         self.embed_dim = embed_dim
         self.freqs = freqs
         self.patch_size = patch_size
         self.patch_overlap = patch_overlap
-        if patch_overlap >= patch_size:
-            raise ValueError(
-                f"patch_overlap ({patch_overlap}) must be smaller than patch_size "
-                f"({patch_size}): the patch step would not be positive."
-            )
+        check_bounds(patch_overlap=patch_overlap, patch_size=patch_size, strict=True)
         # Unset: crop, as braindecode 1.8 and the reference did, so code written
         # for 1.8 keeps its patch count, head size and outputs.
         default_mode = on_non_divisible is None

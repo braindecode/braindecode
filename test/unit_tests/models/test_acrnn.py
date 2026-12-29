@@ -30,7 +30,12 @@ from braindecode.models import ACRNN
 def test_acrnn_invalid_configuration(name, value):
     kwargs = dict(n_chans=2, n_times=119, n_outputs=3)
     kwargs[name] = value
-    with pytest.raises(ValueError, match=name):
+    pattern = (
+        r"needs at least 119 time samples and got n_times=118"
+        if name == "n_times"
+        else rf"invalid {name}="
+    )
+    with pytest.raises(ValueError, match=pattern):
         ACRNN(**kwargs)
 
 

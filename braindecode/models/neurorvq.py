@@ -9,17 +9,23 @@ from __future__ import annotations
 import math
 import warnings
 from functools import partial
-from typing import Callable, Dict, Optional, Union
+from typing import Annotated, Callable, Dict, Literal, Optional, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import Field, NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import init_weights_, patch_count
 from braindecode.functional.patches import _check_on_non_divisible
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.labram import _Attention
-from braindecode.models.util import _in_model_resample
+from braindecode.models.util import (
+    Probability,
+    _in_model_resample,
+    check_bounds,
+    check_divisible,
+)
 from braindecode.modules import MLP, PatchTokenizer, PreNormBlock
 
 # Channel order used to train NeuroRVQ-EEG v1. Keep in sync with the released
@@ -255,73 +261,6 @@ def _stack_scales(x: Tensor, dropout: bool) -> bool:
     return x.device.type != "cpu" and not dropout
 
 
-class _MultiScaleTemporalConv(nn.Module):
-    """Released four-branch patch embedding; ``kernels`` = (first, second) rows.
-
-    ``forward`` stacks the patches ``(batch, n_chans, n_patches, patch_size)`` as
-    ``(batch, 1, n_chans * n_patches, patch_size)``. Each branch applies two stages,
-    a 2D convolution, a GroupNorm with 4 groups, the activation and an average
-    pooling over time (by 2, then by 4), giving
-    ``(batch, out_chans, n_chans * n_patches, patch_size // 8)``. ``forward``
-    returns one ``(batch, n_chans * n_patches, patch_size // 8 * out_chans)``
-    tensor per branch.
-    """
-
-    def __init__(self, out_chans: int, activation: type[nn.Module], kernels):
-        super().__init__()
-        for i, kernel in enumerate(kernels[0], start=1):
-            setattr(
-                self,
-                f"conv1_{i}",
-                nn.Conv2d(1, out_chans, (1, kernel), padding=(0, kernel // 2)),
-            )
-            setattr(self, f"norm1_{i}", nn.GroupNorm(4, out_chans))
-            setattr(self, f"pool1_{i}", nn.AvgPool2d((1, 2)))
-        for i, kernel in enumerate(kernels[1], start=1):
-            setattr(
-                self,
-                f"conv2_{i}",
-                nn.Conv2d(out_chans, out_chans, (1, kernel), padding=(0, kernel // 2)),
-            )
-            setattr(self, f"norm2_{i}", nn.GroupNorm(4, out_chans))
-            setattr(self, f"pool2_{i}", nn.AvgPool2d((1, 4)))
-        self.gelu1 = activation()
-        self.gelu2 = activation()
-
-    def forward(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        # x: batch x channels x patches x patch_size, in channel-major order.
-        batch, channels, patches, patch_size = x.shape
-        x = x.reshape(batch, channels * patches, patch_size).unsqueeze(1)
-        # Unrolled (no getattr with a computed name) so TorchScript compiles it.
-        return (
-            self._tokens(self._branch1(x), batch, channels * patches),
-            self._tokens(self._branch2(x), batch, channels * patches),
-            self._tokens(self._branch3(x), batch, channels * patches),
-            self._tokens(self._branch4(x), batch, channels * patches),
-        )
-
-    @staticmethod
-    def _tokens(branch: Tensor, batch: int, n_tokens: int) -> Tensor:
-        # Match the reference reshape B,C,channel*patch,time -> B,token,time*C.
-        return branch.permute(0, 2, 3, 1).reshape(batch, n_tokens, -1)
-
-    def _branch1(self, x: Tensor) -> Tensor:
-        x = self.pool1_1(self.gelu1(self.norm1_1(self.conv1_1(x))))
-        return self.pool2_1(self.gelu2(self.norm2_1(self.conv2_1(x))))
-
-    def _branch2(self, x: Tensor) -> Tensor:
-        x = self.pool1_2(self.gelu1(self.norm1_2(self.conv1_2(x))))
-        return self.pool2_2(self.gelu2(self.norm2_2(self.conv2_2(x))))
-
-    def _branch3(self, x: Tensor) -> Tensor:
-        x = self.pool1_3(self.gelu1(self.norm1_3(self.conv1_3(x))))
-        return self.pool2_3(self.gelu2(self.norm2_3(self.conv2_3(x))))
-
-    def _branch4(self, x: Tensor) -> Tensor:
-        x = self.pool1_4(self.gelu1(self.norm1_4(self.conv1_4(x))))
-        return self.pool2_4(self.gelu2(self.norm2_4(self.conv2_4(x))))
-
-
 def _block(
     dim: int,
     num_heads: int,
@@ -515,21 +454,22 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         sfreq: float | None = None,
         *,
         channel_names: tuple[str, ...] | list[str] | None = None,
-        modality: str = "eeg",
-        patch_size: int | None = None,
+        modality: Literal["eeg", "ecg", "emg", "ppg"] = "eeg",
+        patch_size: PositiveInt | None = None,
         on_non_divisible: str = "pad",
-        on_missing: str = "error",
-        max_patches: int | None = None,
-        depth: int = 12,
-        num_heads: int = 10,
-        mlp_ratio: float = 4.0,
-        out_chans: int = 8,
+        on_missing: Literal["error", "drop"] = "error",
+        max_patches: PositiveInt | None = None,
+        depth: PositiveInt = 12,
+        num_heads: PositiveInt = 10,
+        mlp_ratio: PositiveFloat = 4.0,
+        # a multiple of the 4 groups of the GroupNorm
+        out_chans: Annotated[int, Field(gt=0, multiple_of=4)] = 8,
         qkv_bias: bool = True,
         qk_norm: bool = True,
-        init_values: float = 1e-5,
-        drop_prob: float = 0.0,
-        attn_drop_rate: float = 0.0,
-        drop_path_rate: float = 0.0,
+        init_values: NonNegativeFloat = 1e-5,
+        drop_prob: Probability = 0.0,
+        attn_drop_rate: Probability = 0.0,
+        drop_path_rate: Probability = 0.0,
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -548,10 +488,6 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             channel_strategy_kwargs=channel_strategy_kwargs,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if on_missing not in ("error", "drop"):
-            raise ValueError(
-                f'on_missing must be "error" or "drop", got {on_missing!r}.'
-            )
         preset = _modality(self, modality, resample=True)
         patch_size = patch_size or preset["patch_size"]
         max_patches = max_patches or preset["max_patches"]
@@ -566,29 +502,9 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             )
         # ceil for "pad", floor for "crop", exact for "error" (raises otherwise).
         num_patches = patch_count(self._n_times_model, patch_size, on_non_divisible)
-        if num_patches > max_patches:
-            raise ValueError(
-                f"n_times supports at most {max_patches} patches (got {num_patches})."
-            )
-        for name, value in (
-            ("depth", depth),
-            ("num_heads", num_heads),
-            ("out_chans", out_chans),
-            ("max_patches", max_patches),
-        ):
-            if value <= 0:
-                raise ValueError(f"{name} must be positive.")
-        if out_chans % 4:
-            raise ValueError("out_chans must be divisible by 4 for GroupNorm.")
+        check_bounds(num_patches=num_patches, max_patches=max_patches)
         embed_dim = out_chans * (patch_size // 8)
-        if embed_dim % num_heads:
-            raise ValueError(
-                "The derived embedding width must be divisible by num_heads."
-            )
-        if init_values is None:
-            raise ValueError(
-                "init_values must be a number; the reference requires a numeric value."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
 
         self.embed_dim = embed_dim
         self.patch_size = patch_size
@@ -625,7 +541,7 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self.time_embed = nn.Parameter(torch.zeros(max_patches, embed_dim))
         self.pos_drop = nn.Dropout(drop_prob)
         self._dropout = max(drop_prob, attn_drop_rate, drop_path_rate) > 0
-        drop_paths = torch.linspace(0, drop_path_rate, depth).tolist()
+        drop_paths = torch.linspace(0, drop_path_rate, depth, device="cpu").tolist()
         # LaBraM's attention builds ``qk_norm(head_dim, eps=1e-6)``.
         norm = nn.LayerNorm if qk_norm else None
         self.blocks = nn.ModuleList(
@@ -715,10 +631,76 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         return self.final_layer(features)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.Linear(
             self.fc_norm.normalized_shape[0],
             n_outputs,
             device=self.final_layer.weight.device,
             dtype=self.final_layer.weight.dtype,
         )
+
+
+class _MultiScaleTemporalConv(nn.Module):
+    """Released four-branch patch embedding; ``kernels`` = (first, second) rows.
+
+    ``forward`` stacks the patches ``(batch, n_chans, n_patches, patch_size)`` as
+    ``(batch, 1, n_chans * n_patches, patch_size)``. Each branch applies two stages,
+    a 2D convolution, a GroupNorm with 4 groups, the activation and an average
+    pooling over time (by 2, then by 4), giving
+    ``(batch, out_chans, n_chans * n_patches, patch_size // 8)``. ``forward``
+    returns one ``(batch, n_chans * n_patches, patch_size // 8 * out_chans)``
+    tensor per branch.
+    """
+
+    def __init__(self, out_chans: int, activation: type[nn.Module], kernels):
+        super().__init__()
+        for i, kernel in enumerate(kernels[0], start=1):
+            setattr(
+                self,
+                f"conv1_{i}",
+                nn.Conv2d(1, out_chans, (1, kernel), padding=(0, kernel // 2)),
+            )
+            setattr(self, f"norm1_{i}", nn.GroupNorm(4, out_chans))
+            setattr(self, f"pool1_{i}", nn.AvgPool2d((1, 2)))
+        for i, kernel in enumerate(kernels[1], start=1):
+            setattr(
+                self,
+                f"conv2_{i}",
+                nn.Conv2d(out_chans, out_chans, (1, kernel), padding=(0, kernel // 2)),
+            )
+            setattr(self, f"norm2_{i}", nn.GroupNorm(4, out_chans))
+            setattr(self, f"pool2_{i}", nn.AvgPool2d((1, 4)))
+        self.gelu1 = activation()
+        self.gelu2 = activation()
+
+    def forward(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+        # x: batch x channels x patches x patch_size, in channel-major order.
+        batch, channels, patches, patch_size = x.shape
+        x = x.reshape(batch, channels * patches, patch_size).unsqueeze(1)
+        # Unrolled (no getattr with a computed name) so TorchScript compiles it.
+        return (
+            self._tokens(self._branch1(x), batch, channels * patches),
+            self._tokens(self._branch2(x), batch, channels * patches),
+            self._tokens(self._branch3(x), batch, channels * patches),
+            self._tokens(self._branch4(x), batch, channels * patches),
+        )
+
+    @staticmethod
+    def _tokens(branch: Tensor, batch: int, n_tokens: int) -> Tensor:
+        # Match the reference reshape B,C,channel*patch,time -> B,token,time*C.
+        return branch.permute(0, 2, 3, 1).reshape(batch, n_tokens, -1)
+
+    def _branch1(self, x: Tensor) -> Tensor:
+        x = self.pool1_1(self.gelu1(self.norm1_1(self.conv1_1(x))))
+        return self.pool2_1(self.gelu2(self.norm2_1(self.conv2_1(x))))
+
+    def _branch2(self, x: Tensor) -> Tensor:
+        x = self.pool1_2(self.gelu1(self.norm1_2(self.conv1_2(x))))
+        return self.pool2_2(self.gelu2(self.norm2_2(self.conv2_2(x))))
+
+    def _branch3(self, x: Tensor) -> Tensor:
+        x = self.pool1_3(self.gelu1(self.norm1_3(self.conv1_3(x))))
+        return self.pool2_3(self.gelu2(self.norm2_3(self.conv2_3(x))))
+
+    def _branch4(self, x: Tensor) -> Tensor:
+        x = self.pool1_4(self.gelu1(self.norm1_4(self.conv1_4(x))))
+        return self.pool2_4(self.gelu2(self.norm2_4(self.conv2_4(x))))

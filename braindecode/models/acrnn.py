@@ -4,10 +4,14 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import torch
+from pydantic import Field, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Fraction
 
 
 class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
@@ -15,12 +19,17 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     LibEER's ACRNN [acrnnlibeer]_ classifies one EEG window at a time.
     It weights electrodes before convolution and hidden features before
     classification. Each LSTM layer receives a single step, even when
     pooling yields several positions. There is no state across windows.
+
+    .. figure:: ../_static/model/acrnn_arch.png
+       :align: center
+       :alt: ACRNN Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -109,21 +118,23 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        # braindecode parameters
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        attention_size: int = 15,
-        n_filters: int = 40,
-        kernel_length: int = 45,
-        pool_length: int = 75,
-        pool_stride: int = 10,
-        hidden_size: int = 64,
-        drop_prob: float = 0.5,
-        activation: type[nn.Module] = nn.ELU,
+        # model-specific parameters
+        attention_size: PositiveInt = 15,
+        n_filters: PositiveInt = 40,
+        kernel_length: PositiveInt = 45,
+        pool_length: PositiveInt = 75,
+        pool_stride: PositiveInt = 10,
+        hidden_size: PositiveInt = 64,
+        drop_prob: Fraction = 0.5,
+        activation: Annotated[type[nn.Module], Field()] = nn.ELU,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -134,28 +145,8 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("attention_size", attention_size),
-            ("n_filters", n_filters),
-            ("kernel_length", kernel_length),
-            ("pool_length", pool_length),
-            ("pool_stride", pool_stride),
-            ("hidden_size", hidden_size),
-        ):
-            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-                raise ValueError(f"{name} must be a positive integer, got {value}.")
-        minimum = kernel_length + pool_length - 1
-        if self.n_times < minimum:
-            raise ValueError(f"n_times must be at least {minimum}, got {self.n_times}.")
-        if not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob must be in [0, 1), got {drop_prob}.")
-        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
-            raise ValueError(
-                f"activation must be an nn.Module class, got {activation!r}."
-            )
+        self._min_n_times = kernel_length + pool_length - 1
+        self._check_declared_n_times()
 
         self.channel_attention = nn.Sequential(
             nn.Linear(self.n_chans, attention_size),
@@ -169,7 +160,7 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
             nn.MaxPool1d(pool_length, pool_stride),
             nn.Dropout1d(drop_prob),
         )
-        n_positions = 1 + (self.n_times - minimum) // pool_stride
+        n_positions = 1 + (self.n_times - self._min_n_times) // pool_stride
         self.gates = nn.Sequential(
             _ZeroStateLSTM(n_filters * n_positions, hidden_size),
             _ZeroStateLSTM(hidden_size, hidden_size),

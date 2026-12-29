@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import math
 from collections import OrderedDict
+from typing import Annotated, Literal
 
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -31,7 +33,10 @@ from braindecode.functional import (
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
     INTRACRANIAL_CH_TYPES,
+    OddInt,
+    Probability,
     channel_types_from_chs_info,
+    check_divisible,
     extract_channel_locations_from_chs_info,
     valid_location_mask,
 )
@@ -203,24 +208,25 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        patch_size: int = 500,
-        d_model: int = 256,
-        n_layers: int = 12,
-        num_heads: int | None = None,
-        d_ff: int | None = None,
-        cnn_depth: int = 3,
-        cnn_stride: int | None = None,
-        cnn_kernel_size: int = 63,
+        patch_size: PositiveInt = 500,
+        d_model: Annotated[int, Field(ge=4)] = 256,
+        n_layers: NonNegativeInt = 12,
+        num_heads: PositiveInt | None = None,
+        d_ff: PositiveInt | None = None,
+        cnn_depth: PositiveInt = 3,
+        cnn_stride: PositiveInt | None = None,
+        cnn_kernel_size: OddInt = 63,
         use_stcpe: bool = True,
-        stcpe_window: int = 7,
-        stcpe_ratio: int = 8,
+        # odd, so the window is centred
+        stcpe_window: OddInt = 7,
+        stcpe_ratio: PositiveInt = 8,
         use_spectral_emb: bool = True,
         use_position_emb: bool = True,
-        pooling: str = "flatten",
+        pooling: Literal["flatten", "mean"] = "flatten",
         mup_attention: bool = True,
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.SiLU,
-        cnn_out_size: int | None = None,
+        cnn_out_size: PositiveInt | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
     ) -> None:
@@ -242,26 +248,9 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
                 "coordinates from chs_info, which must therefore be given and "
                 "non-empty."
             )
-        if pooling not in ("flatten", "mean"):
-            raise ValueError(f"pooling must be 'flatten' or 'mean', got {pooling!r}.")
-        if patch_size < 1:
-            raise ValueError(f"patch_size must be positive, got {patch_size}.")
         num_heads = num_heads if num_heads is not None else max(1, d_model // 32)
         d_ff = d_ff if d_ff is not None else 4 * d_model
-        if d_model % num_heads:
-            raise ValueError(
-                f"d_model ({d_model}) must be divisible by num_heads ({num_heads})."
-            )
-        if (d_model // num_heads) % 2:
-            raise ValueError(
-                f"The attention head dimension (d_model // num_heads = "
-                f"{d_model // num_heads}) must be even for the rotary embedding."
-            )
-        if stcpe_window % 2 == 0:
-            raise ValueError(
-                f"stcpe_window must be odd so the window is centred, got "
-                f"{stcpe_window}."
-            )
+        check_divisible(d_model=d_model, num_heads=num_heads, factor=2)
 
         self.patch_size = patch_size
         self.d_model = d_model
@@ -371,6 +360,8 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         meta = self._call_arg(args, kwargs, "chan_metadata")
         ret_feat = self._call_arg(args, kwargs, "return_features", False)
         return meta is not None and (self.pooling == "mean" or bool(ret_feat))
+
+    _allows_zero_n_outputs = True
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the linear classification head for a new ``n_outputs``."""
@@ -537,40 +528,19 @@ class _PatchCNN(nn.Sequential):
         out_size: int | None = None,
     ):
         super().__init__()
-        if kernel_size % 2 == 0:
-            raise ValueError(f"cnn_kernel_size must be odd, got {kernel_size}.")
-        if depth < 1:
-            raise ValueError(f"cnn_depth must be at least 1, got {depth}.")
 
         padded = 1 << (patch_size - 1).bit_length()
         if out_size is not None:
             if stride is not None:
                 raise ValueError("cnn_out_size and cnn_stride are mutually exclusive.")
-            if (
-                isinstance(out_size, bool)
-                or not isinstance(out_size, int)
-                or out_size < 1
-                or padded % out_size
-            ):
-                raise ValueError(
-                    f"cnn_out_size ({out_size}) must be a positive integer divisor "
-                    f"of the padded patch length ({padded})."
-                )
+            check_divisible(padded_patch_size=padded, cnn_out_size=out_size)
             stride = padded // out_size
         if stride is None:
             # Reference output lengths: 8 for 1 s patches, 16 for 0.1 s.
             stride = padded // (8 if patch_size >= 100 else 16)
-        if stride < 1 or padded % stride:
-            raise ValueError(
-                f"cnn_stride ({stride}) must be a positive divisor of the padded "
-                f"patch length ({padded})."
-            )
+        check_divisible(padded_patch_size=padded, cnn_stride=stride)
         out_size = padded // stride
-        if d_model % out_size:
-            raise ValueError(
-                f"d_model ({d_model}) must be divisible by the number of patch-CNN "
-                f"output positions ({out_size} = {padded} // {stride})."
-            )
+        check_divisible(d_model=d_model, patch_cnn_out_size=out_size)
         hidden = d_model // out_size
 
         pad_total = padded - patch_size
@@ -641,11 +611,6 @@ class _ChannelMetaEmbedding(nn.Module):
     def __init__(self, d_model: int):
         super().__init__()
         d_type = d_model // 4
-        if d_type < 1:
-            raise ValueError(
-                f"d_model must be at least 4 for the electrode-type embedding, "
-                f"got {d_model}."
-            )
         self.coord_emb = _SinusoidalCoordEmbedding(d_model - d_type)
         self.type_emb = nn.Embedding(2, d_type)
         self.subtype_emb = nn.Embedding(3, d_type)
@@ -969,8 +934,7 @@ class _RotaryEmbedding(nn.Module):
 
     def __init__(self, head_dim: int, max_len: int, base: float = 10000.0):
         super().__init__()
-        if head_dim % 2:
-            raise ValueError(f"head_dim must be even, got {head_dim}.")
+        check_divisible(head_dim=head_dim, pair=2)
         angles = rotary_angles(
             torch.arange(max_len, dtype=torch.float32),
             rotary_frequencies(head_dim, base),
