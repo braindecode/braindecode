@@ -1,22 +1,29 @@
+# Authors: Siyi Tang, xlwang233, Yaguang Li, Braindecode developers
 # Adapted from https://github.com/tsy935/eeg-gnn-ssl (3e60b231).
 # Copyright (c) 2021 Siyi Tang, 2019 xlwang233, 2017 Yaguang Li.
 # License: MIT (see NOTICE.txt)
 
+from __future__ import annotations
+
 import math
-from numbers import Integral, Real
+from typing import Annotated
 
 import numpy as np
 import torch
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Probability, check_bounds
 from braindecode.functional import spectral_input
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import extract_channel_locations_from_chs_info
 from braindecode.modules import ChebyshevGraphConv
 
+_PosFloat = Annotated[PositiveFloat, Field(allow_inf_nan=False)]
+
 
 class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
-    """Diffusion convolutional recurrent network from Tang et al. (2022) [dcrnn]_.
+    r"""Diffusion convolutional recurrent network from Tang et al. (2022) [dcrnn]_.
 
     :bdg-light:`Graph Neural Network` :bdg-secondary:`Recurrent` :bdg-dark-line:`Channel`
 
@@ -27,6 +34,11 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
     The reference uses 19 electrodes at 200 Hz and either a single seizure
     detection logit or four seizure-type logits. The directed dual random
     walk and self-supervised prediction decoder are outside this classifier.
+
+    .. figure:: ../_static/model/dcrnn_arch.png
+       :align: center
+       :alt: DCRNN Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -113,24 +125,26 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        # Braindecode parameters
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
+        # Model-specific parameters
         adjacency: list[list[float]] | None = None,
-        frame_size: int = 200,
-        hidden_size: int = 64,
-        n_layers: int = 2,
-        max_diffusion_step: int = 2,
+        frame_size: Annotated[int, Field(ge=2)] = 200,
+        hidden_size: PositiveInt = 64,
+        n_layers: PositiveInt = 2,
+        max_diffusion_step: PositiveInt = 2,
         activation: type[nn.Module] = nn.Tanh,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
         feature_mean: list[float] | None = None,
         feature_std: list[float] | None = None,
-        log_eps: float = 1e-8,
-        init_gain: float = 1.414,
+        log_eps: _PosFloat = 1e-8,
+        init_gain: _PosFloat = 1.414,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -141,31 +155,11 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        for name, value, minimum in (
-            ("n_chans", self.n_chans, 2),
-            ("n_outputs", self.n_outputs, 1),
-            ("frame_size", frame_size, 2),
-            ("n_times", self.n_times, frame_size),
-            ("hidden_size", hidden_size, 1),
-            ("n_layers", n_layers, 1),
-            ("max_diffusion_step", max_diffusion_step, 1),
-        ):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, Integral)
-                or value < minimum
-            ):
-                raise ValueError(
-                    f"{name} must be an integer >= {minimum}, got {value!r}"
-                )
-        for name, value in (("log_eps", log_eps), ("init_gain", init_gain)):
-            if not isinstance(value, Real) or not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive, got {value!r}")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob <= 1:
-            raise ValueError(f"{drop_prob=} must lie in [0, 1]")
+        check_bounds(min_chans=2, n_chans=self.n_chans)
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"{activation=} must be an nn.Module class")
         self.frame_size = self._min_n_times = frame_size
+        self._check_declared_n_times()
         dtype = torch.get_default_dtype()
         # rFFT uses at least float32, even for low-precision models.
         spectral_dtype = torch.float64 if dtype == torch.float64 else torch.float32

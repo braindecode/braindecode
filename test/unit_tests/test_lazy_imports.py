@@ -19,6 +19,12 @@ assert Labram.__module__ == "braindecode.models.labram"
 assert "braindecode.models.labram" in sys.modules
 assert "braindecode.models.eegnet" not in sys.modules
 assert "sklearn" not in sys.modules and "pandas" not in sys.modules
+assert not {
+    "huggingface_hub",
+    "scipy",
+    "torchaudio",
+    "braindecode.modules.channels",
+}.intersection(sys.modules)
 from braindecode.models import export_onnx
 assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
 """
@@ -29,6 +35,8 @@ import importlib, pkgutil, sys
 import braindecode
 assert "braindecode.models" not in sys.modules
 for m in pkgutil.iter_modules(braindecode.__path__):
+    if m.name.startswith("_"):
+        continue
     assert getattr(braindecode, m.name) is importlib.import_module("braindecode." + m.name), m.name
 assert braindecode.models.EEGNet.__name__ == "EEGNet"
 """
@@ -83,7 +91,11 @@ def test_models_import_from_zip(tmp_path):
 
 def test_subpackages_load_on_attribute_access():
     _run(SUBMODULES_CODE)
-    names = {m.name for m in pkgutil.iter_modules(braindecode.__path__)}
+    names = {
+        m.name
+        for m in pkgutil.iter_modules(braindecode.__path__)
+        if not m.name.startswith("_")
+    }
     assert names - {"version"} == braindecode._SUBMODULES
 
 
@@ -110,6 +122,50 @@ assert "wfdb" not in sys.modules
 
 def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
+
+
+ALL_SUBPACKAGES_LAZY_CODE = """
+import importlib, sys
+for subpkg in (
+    "augmentation",
+    "datasets",
+    "datautil",
+    "functional",
+    "models",
+    "modules",
+    "preprocessing",
+    "samplers",
+    "training",
+    "visualization",
+):
+    importlib.import_module(f"braindecode.{subpkg}")
+heavy = {
+    "torch",
+    "scipy",
+    "sklearn",
+    "pandas",
+    "mne",
+    "mne_bids",
+    "matplotlib",
+    "skorch",
+    "h5py",
+    "huggingface_hub",
+}
+loaded = heavy.intersection(sys.modules)
+assert not loaded, f"Eager heavy imports on subpackage import: {sorted(loaded)}"
+"""
+
+
+def test_subpackage_imports_are_lazy():
+    _run(ALL_SUBPACKAGES_LAZY_CODE)
+
+
+def test_lazy_export_not_shadowed_by_same_name_submodule():
+    _run(
+        "from braindecode.preprocessing import Preprocessor; "
+        "from braindecode.preprocessing import preprocess; "
+        "assert callable(preprocess)"
+    )
 
 
 def test_public_type_hints_resolve_classes():
