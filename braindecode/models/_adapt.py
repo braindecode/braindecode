@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import functools
 import inspect
 import math
 from typing import TYPE_CHECKING, Callable
@@ -91,8 +90,8 @@ def _map_channels(model: EEGModuleMixin, *args, chs_info=None, ch_names=None, **
     return args, kwargs
 
 
-def _adapted_forward(model: EEGModuleMixin, *args, **kwargs):
-    """Run input resampling and/or channel mapping before the model's ``forward``."""
+def _adapt_pre_hook(model: EEGModuleMixin, args: tuple, kwargs: dict):
+    """PyTorch forward pre-hook applying input resampling and/or channel mapping."""
     if model._input_sfreq is not None:  # check and snap lengths at model.sfreq
         from braindecode.models.base import _prepare_inputs, _replace_time_inputs
 
@@ -102,7 +101,13 @@ def _adapted_forward(model: EEGModuleMixin, *args, **kwargs):
         args, kwargs = _prepare_inputs(model, args, kwargs)
     if getattr(model, "channel_layer", None) is not None:
         args, kwargs = _map_channels(model, *args, **kwargs)
-    return type(model).forward(model, *args, **kwargs)
+    return args, kwargs
+
+
+def _ensure_adapt_hook(model: EEGModuleMixin) -> None:
+    """Register ``_adapt_pre_hook`` on ``model`` once."""
+    if not any(h is _adapt_pre_hook for h in model._forward_pre_hooks.values()):
+        model.register_forward_pre_hook(_adapt_pre_hook, with_kwargs=True)
 
 
 def build_init_channel_layer(
@@ -135,11 +140,10 @@ def build_init_channel_layer(
 
 
 def attach_init_channel_layer(model: EEGModuleMixin, layer) -> None:
-    """Register ``layer`` as a submodule and wrap ``model.forward``."""
+    """Register ``layer`` as a submodule and attach the adaptation pre-hook."""
     if layer is not None:
         model.channel_layer = layer
-        # Instance attribute: model(x) and model.forward(x) both map x.
-        setattr(model, "forward", functools.partial(_adapted_forward, model))
+        _ensure_adapt_hook(model)
 
 
 def adapt_model_input(
@@ -255,7 +259,7 @@ def adapt_model_input(
             model.__dict__[key] = (
                 module if ref is None else module.to(ref.device, ref.dtype)
             )
-            model.forward = functools.partial(_adapted_forward, model)
+            _ensure_adapt_hook(model)
     if sfreq is not None:
         if resample is None:
             model.__dict__.pop("input_resample", None)
