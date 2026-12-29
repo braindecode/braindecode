@@ -175,6 +175,9 @@ Bug fixes
 - :func:`braindecode.preprocessing.create_windows_from_events` raises ``ValueError`` instead of ``IndexError``
   when ``accepted_bads_ratio=1.0`` drops every trial because ``window_size_samples`` exceeds all trial durations
   (:gh:`1927` by `lindicaphxag-tech`_).
+- Start alarms at the end of each input window in the :ref:`seizure-alarm-chbmit`
+  tutorial and homepage example. The tutorial now selects the threshold on a
+  separate patient and includes seizure-free recordings (by `Bruno Aristimunha`_).
 - :meth:`braindecode.models.MEGGPT.encode_tokens` averages ``"features"`` only over the kept steps before ``lengths``, as ``forward`` skips
   those after a padded window; calls with ``lengths`` shorter than the ids get new features, other calls are
   unchanged (:gh:`1932` by `Axel Coiffard-Donaty`_).
