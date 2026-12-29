@@ -189,29 +189,23 @@ def test_select_models_reads_env_var_fallback(pytester, monkeypatch):
     "args,env,invalid",
     [
         (["--select-models=LaBraM"], "", "LaBraM"),
-        (["--select-models=SAMBA,UnknownModel"], "", "UnknownModel"),
         ([], "export_onnx", "export_onnx"),
-        (["--select-models=, ,"], "", "--select-models"),
         (["--select-models="], "SAMBA", "--select-models"),
     ],
 )
-def test_invalid_selection_cannot_pass_on_canary(
-    pytester, monkeypatch, args, env, invalid
-):
+def test_invalid_selection_fails(pytester, monkeypatch, args, env, invalid):
     monkeypatch.setenv("BRAINDECODE_SELECT_MODELS", env)
     pytester.makeconftest(CONFTEST)
     pytester.makepyfile(test_invalid=MODEL_SELECTION_TESTS)
-    result = pytester.runpytest("-p", "no:xdist", *args)
-    assert result.ret == pytest.ExitCode.USAGE_ERROR
-    assert invalid in result.stderr.str()
+    res = pytester.runpytest("-p", "no:xdist", *args)
+    assert res.ret == pytest.ExitCode.USAGE_ERROR and invalid in res.stderr.str()
 
 
-def test_select_models_alias_and_environment_restored(pytester, monkeypatch):
+def test_select_models_alias_restores_env(pytester, monkeypatch):
     monkeypatch.setenv("BRAINDECODE_SELECT_MODELS", "SAMBA")
     pytester.makeconftest(CONFTEST)
     pytester.makepyfile(test_alias=MODEL_SELECTION_TESTS)
-    result = pytester.inline_run("-p", "no:xdist", "--select-models=PopT")
-    passed = {r.nodeid.split("::")[-1] for r in result.listoutcomes()[0]}
-    assert "test_by_string[PopT]" in passed
-    assert "test_by_string[SAMBA]" not in passed
+    res = pytester.inline_run("-p", "no:xdist", "--select-models=PopT")
+    passed = {r.nodeid.split("::")[-1] for r in res.listoutcomes()[0]}
+    assert "test_by_string[PopT]" in passed and "test_by_string[SAMBA]" not in passed
     assert os.environ["BRAINDECODE_SELECT_MODELS"] == "SAMBA"

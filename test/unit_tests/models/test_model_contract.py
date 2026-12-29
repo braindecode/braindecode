@@ -233,10 +233,8 @@ def test_registered_model_training_contract(
     # A silent recording can yield finite logits but poison the backward pass.
     train_x = x
     if silent:
-        if _summary_table.at[model_name, "Modality"] == "Spikes":
-            train_x = torch.poisson(torch.ones_like(x))
-        else:
-            train_x = x.clone()
+        spikes = _summary_table.at[model_name, "Modality"] == "Spikes"
+        train_x = torch.poisson(torch.ones_like(x)) if spikes else x.clone()
         train_x[0].zero_()
     model.train()
     leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]

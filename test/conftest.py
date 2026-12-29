@@ -133,39 +133,31 @@ _SELECTED_MODELS = pytest.StashKey[tuple[frozenset[str], frozenset[str]]]()
 
 
 def pytest_configure(config):
-    source = "--select-models"
-    raw = config.getoption(source)
-    if raw is None:
-        source = "BRAINDECODE_SELECT_MODELS"
-        raw = os.environ.get(source, "")
-        if not raw:
-            return
+    raw = config.getoption("--select-models")
+    source = "--select-models" if raw is not None else "BRAINDECODE_SELECT_MODELS"
+    raw = os.environ.get(source, "") if raw is None else raw
+    if not raw and source == "BRAINDECODE_SELECT_MODELS":
+        return
 
     from braindecode import models
 
-    names = {name.strip() for name in raw.split(",") if name.strip()}
+    names = {n.strip() for n in raw.split(",") if n.strip()}
     if not names:
         raise pytest.UsageError(f"{source} needs at least one model class name")
-    selected = {_MODEL_PARAM_ALIASES.get(name, name) for name in names}
-    # Inspect the lazy export map without importing model implementations.
+    selected = {_MODEL_PARAM_ALIASES.get(n, n) for n in names}
     known = {
-        name
-        for name, module in models._LAZY.items()
-        if module not in {"util", "_onnx", "base"} and name != "TFMTokenizerOutput"
+        n
+        for n, mod in models._LAZY.items()
+        if mod not in {"util", "_onnx", "base"} and n != "TFMTokenizerOutput"
     }
-    unknown = selected - known
-    if unknown:
-        raise pytest.UsageError(
-            f"Unknown model(s) in {source}: {', '.join(sorted(unknown))}. "
-            "Use exact class names from braindecode.models."
-        )
+    if unknown := selected - known:
+        raise pytest.UsageError(f"Unknown model(s) in {source}: {', '.join(sorted(unknown))}")
 
     selected.add("EEGNet")
     config.stash[_SELECTED_MODELS] = (
         frozenset(selected),
         frozenset(known | _MODEL_PARAM_ALIASES.keys()),
     )
-    # The compile gate also reads this in workers and nested pytest runs.
     env = pytest.MonkeyPatch()
     env.setenv("BRAINDECODE_SELECT_MODELS", ",".join(sorted(selected)))
     config.add_cleanup(env.undo)

@@ -77,17 +77,7 @@ From within your local repository, run
 pytest test/unit_tests/models/ --select-models=EEGNet -k EEGNet
 ```
 
-The training contract checks both ordinary batches and batches with one silent
-recording. It runs a training step and evaluates the updated model on the
-original inputs. To run just these checks for EEGNet and Deep4Net, use
-
-```
-pytest -v test/unit_tests/models/test_model_contract.py --select-models=EEGNet,Deep4Net -k registered_model_training_contract
-```
-
-Look for both `random` and `mixed-silence` in the test IDs for each model.
-EEGNet is also included as a baseline when you select other models.
-
+It runs the model tests of EEGNet and takes about a minute.
 Slow tests are deselected by default; add `--run-slow` (or `-m slow` for only those) to run them, and `--run-network` to run tests that need network access, such as the Hugging Face Hub tests.
 
 #### Build the documentation
