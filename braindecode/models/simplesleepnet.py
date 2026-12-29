@@ -6,11 +6,11 @@
 
 from __future__ import annotations
 
-from numbers import Integral, Real
-
 import torch
+from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
+from braindecode._validation import Fraction
 from braindecode.functional import spectral_input
 from braindecode.models.base import EEGModuleMixin
 
@@ -20,12 +20,17 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
-    .. versionadded:: 2.2.0
+    .. versionadded:: 2.2
 
     This is Dreem's signal-only ablation [dreemsignals]_. It omits the
     recording index and cycle features of the full model. Give it consecutive
     30-second epochs sampled at 100 Hz in a consistent channel order. It uses
     future context, so split nights before constructing overlapping windows.
+
+    .. figure:: ../_static/model/simplesleepnet_arch.png
+       :align: center
+       :alt: SimpleSleepNet Architecture
+       :width: 100%
 
     .. rubric:: Architecture Overview
 
@@ -109,23 +114,23 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     def __init__(
         self,
-        n_outputs: int | None = None,
+        n_outputs: PositiveInt | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         *,
-        n_filters: int = 30,
-        epoch_hidden_size: int = 25,
-        attention_size: int = 25,
-        sequence_hidden_size: int = 25,
-        n_layers: int = 2,
+        n_filters: PositiveInt = 30,
+        epoch_hidden_size: PositiveInt = 25,
+        attention_size: PositiveInt = 25,
+        sequence_hidden_size: PositiveInt = 25,
+        n_layers: PositiveInt = 2,
         activation: type[nn.Module] = nn.Tanh,
-        drop_prob: float = 0.5,
-        clip_value: float = 500.0,
-        power_floor: float = 1e-20,
-        norm_eps: float = 1e-15,
+        drop_prob: Fraction = 0.5,
+        clip_value: PositiveFloat = 500.0,
+        power_floor: PositiveFloat = 1e-20,
+        norm_eps: PositiveFloat = 1e-15,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -139,36 +144,18 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
         rate = self._signal_param("sfreq")
         if rate is not None and rate != 100:
             raise ValueError(f"sfreq={rate} must be 100 Hz.")
-        for name, value in (
-            ("n_chans", self.n_chans),
-            ("n_outputs", self.n_outputs),
-            ("n_times", self.n_times),
-            ("n_filters", n_filters),
-            ("epoch_hidden_size", epoch_hidden_size),
-            ("attention_size", attention_size),
-            ("sequence_hidden_size", sequence_hidden_size),
-            ("n_layers", n_layers),
-        ):
-            if not isinstance(value, Integral) or isinstance(value, bool) or value <= 0:
-                raise ValueError(f"{name}={value!r} must be a positive integer.")
         self.on_non_divisible = "error"
         if self.n_times % 3000:
             raise ValueError(f"n_times={self.n_times} must be a multiple of 3000.")
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"activation={activation!r} must be an nn.Module class.")
-        if not isinstance(drop_prob, Real) or not 0 <= drop_prob < 1:
-            raise ValueError(f"drop_prob={drop_prob!r} must be in [0, 1).")
+        f32 = torch.finfo(torch.float32)
         for name, value in (
             ("clip_value", clip_value),
             ("power_floor", power_floor),
             ("norm_eps", norm_eps),
         ):
-            if (
-                not isinstance(value, Real)
-                or not torch.finfo(torch.float32).tiny
-                <= value
-                <= torch.finfo(torch.float32).max
-            ):
+            if not f32.tiny <= value <= f32.max:
                 raise ValueError(
                     f"{name}={value!r} must be a positive normal float32 value."
                 )
