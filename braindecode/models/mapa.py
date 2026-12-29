@@ -19,10 +19,12 @@ from __future__ import annotations
 
 import re
 from numbers import Integral
+from typing import Annotated, Literal
 
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import Field, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -255,13 +257,14 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         *,
         contact_labels: list[str] | None = None,
         regions: list[str | int | None] | None = None,
-        d_model: int = 384,
-        mlp_ratio: int = 4,
+        # a multiple of the head dimension, 64
+        d_model: Annotated[int, Field(gt=0, multiple_of=64)] = 384,
+        mlp_ratio: PositiveInt = 4,
         region_embed: bool = True,
         space_rope: bool = True,
         deep_sup: bool = True,
-        pooling: str = "mean",
-        normalization: str = "window",
+        pooling: Literal["mean", "flatten"] = "mean",
+        normalization: Literal["window", "session", "none"] = "window",
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -286,18 +289,6 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if d_model <= 0 or d_model % 64:  # head dimension 64
-            raise ValueError(
-                f"d_model must be a positive multiple of the head dimension 64, "
-                f"got {d_model}."
-            )
-        if pooling not in ("mean", "flatten"):
-            raise ValueError(f"pooling must be 'mean' or 'flatten', got {pooling!r}.")
-        if normalization not in ("window", "session", "none"):
-            raise ValueError(
-                f"normalization must be 'window', 'session' or 'none', got "
-                f"{normalization!r}."
-            )
         # The bands are FFT bin slices at 2048 Hz on a 32 Hz frame clock, so
         # another raw rate is resampled to 2048 Hz in forward; session inputs
         # are already the 32 Hz spectrogram. sfreq is validated only when it

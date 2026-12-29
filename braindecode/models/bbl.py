@@ -12,10 +12,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import check_ch_mask
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import warn_if_sfreq_differs
+from braindecode.models.util import OddInt, check_bounds, warn_if_sfreq_differs
 from braindecode.modules import SEANetEncoder
 
 
@@ -176,18 +177,18 @@ class BBL(EEGModuleMixin, nn.Module, license="mit"):
         sfreq: float | None = None,
         *,
         # model-specific parameters
-        n_sensors: int = 306,
-        n_datasets: int = 4,
-        n_subjects: int = 4096,
-        subject_dim: int = 16,
-        model_dim: int = 512,
-        sensor_kernel_size: int = 3,
-        downsample_kernel_size: int = 3,
-        downsample_stride: int = 2,
-        n_filters: int = 128,
-        ratios: tuple[int, ...] = (4, 2, 2),
-        kernel_size: int = 7,
-        last_kernel_size: int = 7,
+        n_sensors: PositiveInt = 306,
+        n_datasets: PositiveInt = 4,
+        n_subjects: PositiveInt = 4096,
+        subject_dim: NonNegativeInt = 16,
+        model_dim: PositiveInt = 512,
+        sensor_kernel_size: OddInt = 3,
+        downsample_kernel_size: OddInt = 3,
+        downsample_stride: PositiveInt = 2,
+        n_filters: PositiveInt = 128,
+        ratios: tuple[PositiveInt, ...] = (4, 2, 2),
+        kernel_size: PositiveInt = 7,
+        last_kernel_size: PositiveInt = 7,
         activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__(
@@ -201,15 +202,7 @@ class BBL(EEGModuleMixin, nn.Module, license="mit"):
         # The released CamCAN checkpoint runs at 250 Hz (authors' data/preprocess.py).
         warn_if_sfreq_differs("BBL", sfreq, 250.0)
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
-        if self.n_chans > n_sensors:
-            raise ValueError(
-                f"n_chans ({self.n_chans}) is larger than n_sensors ({n_sensors})."
-            )
-        if sensor_kernel_size % 2 == 0 or downsample_kernel_size % 2 == 0:
-            raise ValueError(
-                "sensor_kernel_size and downsample_kernel_size must be odd, got "
-                f"{sensor_kernel_size} and {downsample_kernel_size}."
-            )
+        check_bounds(n_chans=self.n_chans, n_sensors=n_sensors)
         self.n_sensors = n_sensors
         self.n_datasets = n_datasets
         self.features_dim = model_dim + subject_dim

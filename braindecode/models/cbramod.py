@@ -11,6 +11,7 @@ from functools import partial
 from typing import Dict, Optional, Sequence, Union
 
 import torch
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import (
@@ -21,6 +22,7 @@ from braindecode.functional import (
     spectral_input,
 )
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.util import Probability
 from braindecode.modules import CrissCrossTransformerEncoderLayer
 from braindecode.modules.blocks import PatchTokenizer
 
@@ -182,12 +184,12 @@ class CBraMod(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        patch_size: int = 200,
-        dim_feedforward: int = 800,
-        n_layer: int = 12,
-        nhead: int = 8,
+        patch_size: PositiveInt = 200,
+        dim_feedforward: PositiveInt = 800,
+        n_layer: NonNegativeInt = 12,
+        nhead: PositiveInt = 8,
         activation: type[nn.Module] = nn.GELU,
-        emb_dim: int = 200,
+        emb_dim: PositiveInt = 200,
         channels_kernel_stride_padding_norm: Sequence[
             tuple[int, int, int, int, tuple[int, int]]
         ] = (
@@ -195,7 +197,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
             (25, 3, 1, 1, (5, 25)),
             (25, 3, 1, 1, (5, 25)),
         ),
-        drop_prob: float = 0.1,
+        drop_prob: Probability = 0.1,
         return_encoder_output: bool = False,
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",

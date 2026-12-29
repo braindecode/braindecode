@@ -16,11 +16,13 @@ from typing import Dict, List, Optional, Tuple, Union
 
 import torch
 import torch.nn.functional as F
+from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import init_weights_, patch_count
 from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
 from braindecode.models.cbramod import _PatchEmbedding
+from braindecode.models.util import Probability, Sizes
 from braindecode.modules import FeedForwardBlock
 from braindecode.modules.blocks import PatchTokenizer
 
@@ -315,19 +317,19 @@ class CSBrain(EEGModuleMixin, nn.Module):
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        patch_size: int = 200,
+        patch_size: PositiveInt = 200,
         on_non_divisible: str = "pad",
-        dim_feedforward: int = 800,
-        n_layer: int = 12,
-        nhead: int = 8,
+        dim_feedforward: PositiveInt | None = 800,
+        n_layer: NonNegativeInt = 12,
+        nhead: PositiveInt = 8,
         activation: type[nn.Module] = nn.GELU,
-        emb_dim: int = 200,
-        temporal_kernel_sizes: Sequence[int] = (1, 3, 5),
-        drop_prob: float = 0.1,
-        head_drop_prob: float | None = None,
-        brain_regions: Sequence[int] | None = None,
-        channel_order: Sequence[int] | None = None,
-        head_hidden_dim: int | None = None,
+        emb_dim: PositiveInt = 200,
+        temporal_kernel_sizes: Sizes = (1, 3, 5),
+        drop_prob: Probability = 0.1,
+        head_drop_prob: Probability | None = None,
+        brain_regions: Sequence[NonNegativeInt] | None = None,
+        channel_order: Sequence[NonNegativeInt] | None = None,
+        head_hidden_dim: PositiveInt | None = None,
         return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,

@@ -7,6 +7,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
 from numpy import arange
+from pydantic import PositiveInt
 
 from braindecode.functional.functions import _is_onnx_export
 from braindecode.models.base import EEGModuleMixin
@@ -94,9 +95,9 @@ class SyncNet(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # model parameters
-        num_filters: int = 1,
-        filter_width: int = 40,
-        pool_size: int = 40,
+        num_filters: PositiveInt = 1,
+        filter_width: PositiveInt = 40,
+        pool_size: PositiveInt = 40,
         activation: type[nn.Module] = nn.ReLU,
         ampli_init_values: tuple[float, float] = (-0.05, 0.05),
         omega_init_values: tuple[float, float] = (0.0, 1.0),
@@ -122,8 +123,6 @@ class SyncNet(EEGModuleMixin, nn.Module):
         self.beta_init_values = beta_init_values
         self.phase_init_values = phase_init_values
 
-        if self.filter_width < 1 or self.pool_size < 1:
-            raise ValueError("filter_width and pool_size must be positive.")
         self.padding = self._compute_padding(filter_width=self.filter_width)
         # Both the input and the convolution output are zero padded.
         conv_length = self.n_times + sum(self.padding) - self.filter_width + 1

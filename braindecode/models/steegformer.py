@@ -11,15 +11,16 @@ from __future__ import annotations
 import warnings
 from collections.abc import Sequence
 from functools import partial
-from typing import Dict, Union
+from typing import Annotated, Dict, Literal, Union
 
 import torch
 from einops.layers.torch import Rearrange
+from pydantic import Field, NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import init_weights_, sinusoidal_positional_encoding
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import resolve_channel_indices
+from braindecode.models.util import Probability, resolve_channel_indices
 from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
@@ -249,16 +250,18 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # --- model hyperparameters (defaults: "small" variant) ---
-        patch_size: int = 16,
-        embed_dim: int = 512,
-        depth: int = 8,
-        num_heads: int = 8,
-        mlp_ratio: int = 4,
-        drop_prob: float = 0.0,
-        drop_path: float = 0.0,
+        patch_size: PositiveInt = 16,
+        # even for the sinusoidal temporal encoding
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=2)] = 512,
+        depth: NonNegativeInt = 8,
+        num_heads: PositiveInt = 8,
+        # a whole number: FeedForwardBlock expands by an integer factor
+        mlp_ratio: Annotated[float, Field(gt=0, multiple_of=1)] = 4,
+        drop_prob: Probability = 0.0,
+        drop_path: Probability = 0.0,
         activation: type[nn.Module] = nn.GELU,
-        global_pool: str = "avg",
-        n_chans_pos: int = 145,
+        global_pool: Literal["avg", "cls"] = "avg",
+        n_chans_pos: PositiveInt = 145,
         chan_pos_idx: torch.Tensor | Sequence[int] | None = None,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -276,19 +279,6 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if global_pool not in ("avg", "cls"):
-            raise ValueError(
-                f"global_pool must be 'avg' or 'cls', got {global_pool!r}."
-            )
-        if embed_dim % 2 != 0:
-            raise ValueError(
-                f"embed_dim must be even for the sinusoidal temporal encoding, "
-                f"got {embed_dim}."
-            )
-        if isinstance(mlp_ratio, bool) or mlp_ratio != int(mlp_ratio):
-            # FeedForwardBlock expands by an integer factor; reject non-integer
-            # (and bool) ratios rather than silently truncating them.
-            raise ValueError(f"mlp_ratio must be a whole number, got {mlp_ratio!r}.")
         mlp_ratio = int(mlp_ratio)
 
         self.patch_size = patch_size

@@ -11,20 +11,26 @@ import math
 import numbers
 import warnings
 from collections.abc import Mapping
-from typing import Any, Dict, Optional, Union
+from typing import Annotated, Any, Dict, Literal, Optional, Union
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 from mne.io.constants import FIFF
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional.functions import _lower_median
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.signal_jepa import _pos_encode_time
-from braindecode.models.util import has_valid_locations, warn_if_sfreq_differs
+from braindecode.models.util import (
+    Probability,
+    check_bounds,
+    check_divisible,
+    has_valid_locations,
+    warn_if_sfreq_differs,
+)
 
-_NORMALIZATIONS = ("median_std_clip", "none")
 _PRETEXTS = ("mae", "jepa")
 _MASK_RADII = ("one", "6cm", "9cm", "12cm", "all")
 _MASK_LENGTHS = (1, 2, 4, 8, 16, 33)
@@ -437,22 +443,23 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         # backbone; the defaults are the ones of the 58 released checkpoints
-        embed_dim: int = 512,
-        depth: int = 4,
-        num_heads: int = 8,
-        dim_feedforward: int = 1365,
-        patch_size: int = 200,
-        patch_overlap: int = 20,
-        pos_half_range: float = 0.15,
+        # each of the four positional encodings needs an even width
+        embed_dim: Annotated[int, Field(gt=0, multiple_of=8)] = 512,
+        depth: NonNegativeInt = 4,
+        num_heads: PositiveInt = 8,
+        dim_feedforward: PositiveInt = 1365,
+        patch_size: PositiveInt = 200,
+        patch_overlap: NonNegativeInt = 20,
+        pos_half_range: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.15,
         activation: type[nn.Module] = nn.GELU,
-        drop_prob: float = 0.0,
+        drop_prob: Probability = 0.0,
         # input scaling, applied in forward as in the original wrapper
-        normalization: str = "median_std_clip",
-        input_scale: float = 1e6,
-        clip_sigma: float = 15.0,
+        normalization: Literal["median_std_clip", "none"] = "median_std_clip",
+        input_scale: NonNegativeFloat = 1e6,
+        clip_sigma: NonNegativeFloat = 15.0,
         # head; a projection buffer holds random_projection x n_chans x n_patches x 512
         # floats (~0.9 GB for 5000 components at 22 channels, 4 s)
-        random_projection: int | None = None,
+        random_projection: PositiveInt | None = None,
         random_projection_seed: int = 0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -469,55 +476,15 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
 
-        if normalization not in _NORMALIZATIONS:
-            raise ValueError(
-                f"normalization must be one of {_NORMALIZATIONS}, got {normalization!r}."
-            )
-        if embed_dim % 8 != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by 8: each of the four "
-                "positional encodings needs an even width."
-            )
-        if (
-            isinstance(num_heads, bool)
-            or not isinstance(num_heads, numbers.Integral)
-            or num_heads < 1
-        ):
-            raise ValueError(
-                f"num_heads must be a positive integer, got {num_heads!r}."
-            )
-        if embed_dim % num_heads != 0:
-            raise ValueError(
-                f"embed_dim ({embed_dim}) must be divisible by num_heads ({num_heads})."
-            )
-        if not (math.isfinite(pos_half_range) and pos_half_range > 0):
-            raise ValueError(
-                f"pos_half_range must be a positive finite number, got {pos_half_range!r}."
-            )
-        if not 0 <= patch_overlap < patch_size:
-            raise ValueError(
-                f"patch_overlap ({patch_overlap}) must satisfy "
-                f"0 <= patch_overlap < patch_size ({patch_size})."
-            )
-        if random_projection is not None and (
-            isinstance(random_projection, bool)
-            or not isinstance(random_projection, numbers.Integral)
-            or random_projection < 1
-        ):
-            raise ValueError(
-                "random_projection must be None or an integer >= 1, "
-                f"got {random_projection!r}."
-            )
+        check_divisible(embed_dim=embed_dim, num_heads=num_heads)
+        check_bounds(patch_overlap=patch_overlap, patch_size=patch_size, strict=True)
         if isinstance(random_projection_seed, bool) or not isinstance(
             random_projection_seed, numbers.Integral
         ):
             raise ValueError(
                 f"random_projection_seed must be an integer, got {random_projection_seed!r}."
             )
-        if self.n_times < patch_size:
-            raise ValueError(
-                f"n_times ({self.n_times}) must be at least patch_size ({patch_size})."
-            )
+        check_bounds(patch_size=patch_size, n_times=self.n_times)
         if self._sfreq is not None or self._input_window_seconds is not None:
             # sfreq given or derived from n_times / input_window_seconds
             warn_if_sfreq_differs("Guetschel2026", self.sfreq, 200.0)

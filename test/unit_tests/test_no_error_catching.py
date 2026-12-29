@@ -18,6 +18,10 @@ _ALLOWED_EXCEPT = {
     # Same for the card download: a network failure warns, the weights still load.
     ("braindecode/models/base.py", "OSError"),
     ("braindecode/models/base.py", "NotImplementedError"),  # removed by Task 9
+    # pydantic reports range violations by raising ValidationError.
+    ("braindecode/models/util.py", "pydantic.ValidationError"),
+    # A user's subclass may import annotations only under TYPE_CHECKING.
+    ("braindecode/models/util.py", "(NameError, AttributeError)"),
 }
 
 
