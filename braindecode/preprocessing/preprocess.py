@@ -44,10 +44,10 @@ from braindecode.datasets.base import (
     RawDataset,
     RecordDataset,
     WindowsDataset,
-    _overwrite_conflicts,
 )
 from braindecode.datautil.serialization import (
     _check_save_dir_empty,
+    _overwrite_conflicts,
     load_concat_dataset,
 )
 
@@ -429,6 +429,16 @@ def _replace_inplace(concat_ds, new_concat_ds):
     concat_ds.cumulative_sizes = concat_ds.cumsum(concat_ds.datasets)
 
 
+def _preprocess_raw_or_epochs(raw_or_epochs, preprocessors, copy_data: bool):
+    # Copying the data is necessary in some scenarios for parallel processing
+    # to work when data is in memory (else error about _data not being writeable).
+    if raw_or_epochs.preload and copy_data:
+        raw_or_epochs._data = raw_or_epochs._data.copy()
+    for preproc in preprocessors:
+        raw_or_epochs = preproc.apply(raw_or_epochs)
+    return raw_or_epochs
+
+
 def _preprocess(
     ds: RecordDataset,
     ds_index,
@@ -457,15 +467,6 @@ def _preprocess(
         First copy the data in case it is preloaded. Necessary for parallel processing to work.
     """
 
-    def _preprocess_raw_or_epochs(raw_or_epochs, preprocessors):
-        # Copying the data necessary in some scenarios for parallel processing
-        # to work when data is in memory (else error about _data not being writeable)
-        if raw_or_epochs.preload and copy_data:
-            raw_or_epochs._data = raw_or_epochs._data.copy()
-        for preproc in preprocessors:
-            raw_or_epochs = preproc.apply(raw_or_epochs)
-        return raw_or_epochs
-
     if save_dir is not None:
         # preprocess() swaps in the reloaded saved copy, so work on copies: with
         # n_jobs=1 the caller's datasets otherwise stay loaded until the end.
@@ -486,11 +487,11 @@ def _preprocess(
             warn(
                 f"Applying preprocessors {preprocessors} to the mne.io.Raw of an EEGWindowsDataset."
             )
-        processed = _preprocess_raw_or_epochs(ds.raw, preprocessors)
+        processed = _preprocess_raw_or_epochs(ds.raw, preprocessors, copy_data)
         if processed is not ds.raw:
             ds.raw = processed
     elif hasattr(ds, "windows"):
-        processed = _preprocess_raw_or_epochs(ds.windows, preprocessors)
+        processed = _preprocess_raw_or_epochs(ds.windows, preprocessors, copy_data)
         if processed is not ds.windows:
             ds.windows = processed
         # Dropping epochs leaves the cached metadata, crop_inds and y stale.
