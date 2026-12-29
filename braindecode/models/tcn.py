@@ -4,11 +4,13 @@
 #
 # License: BSD-3
 import torch
+from pydantic import PositiveInt
 from torch import nn
 from torch.nn import init
 from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.models.base import EEGModuleMixin
+from braindecode.models.util import Probability, check_bounds
 from braindecode.modules import Chomp1d, Ensure4d, SqueezeFinalOutput
 
 
@@ -42,6 +44,8 @@ class BDTCN(EEGModuleMixin, nn.Module):
     .. [gemein2020] Gemein, L. A., Schirrmeister, R. T., Chrabąszcz, P., Wilson, D.,
        Boedecker, J., Schulze-Bonhage, A., ... & Ball, T. (2020). Machine-learning-based
        diagnostics of EEG pathology. NeuroImage, 220, 117021.
+
+    .. versionadded:: 1.0
     """
 
     _time_axis = "free"
@@ -58,10 +62,10 @@ class BDTCN(EEGModuleMixin, nn.Module):
         sfreq: float | None = None,
         input_window_seconds: float | None = None,
         # Model's parameters
-        n_blocks: int = 3,
-        n_filters: int = 30,
-        kernel_size: int = 5,
-        drop_prob: float = 0.5,
+        n_blocks: PositiveInt = 3,
+        n_filters: PositiveInt = 30,
+        kernel_size: PositiveInt = 5,
+        drop_prob: Probability = 0.5,
         activation: type[nn.Module] = nn.ReLU,
     ) -> None:
         super().__init__(
@@ -83,11 +87,8 @@ class BDTCN(EEGModuleMixin, nn.Module):
             drop_prob=drop_prob,
             activation=activation,
         )
-        if self._n_times is not None and self._n_times < self.base_tcn.min_len:
-            raise ValueError(
-                f"n_times ({self._n_times}) must be at least {self.base_tcn.min_len}, "
-                "the receptive field of the temporal blocks."
-            )
+        if self._n_times is not None:
+            check_bounds(min_len=self.base_tcn.min_len, n_times=self._n_times)
 
         self.final_layer = torch.nn.Sequential(
             torch.nn.AdaptiveAvgPool1d(1), torch.nn.Flatten()

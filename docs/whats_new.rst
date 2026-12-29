@@ -28,11 +28,13 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
-- Show how to :doc:`sample continuous sequences
-  <auto_examples/datasets_io/plot_sequences_with_gaps>` without joining windows
-  across a missing interval.
+- Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
+  components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
+- Show how to augment EEG and per-sample event labels together while excluding padding
+  from the loss in the :doc:`data augmentation tutorial <auto_examples/advanced_training/plot_data_augmentation>`
+  (by `Bruno Aristimunha`_).
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
@@ -41,6 +43,9 @@ Enhancements
 - Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
   and classification. See the :doc:`five-modality tutorial <universal_brain_modalities>` and
   :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
+- Show how to train with rater vote distributions and evaluate KL divergence in the
+  :doc:`MNE epochs tutorial <auto_examples/model_building/plot_basic_training_epochs>`
+  (by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).
@@ -51,11 +56,16 @@ Enhancements
   (Mohammadi Foumani et al., NeurIPS 2026) for classification and feature extraction (:gh:`1892` by `Bruno Aristimunha`_).
 - Add :func:`braindecode.models.reve.reve_block_masks`, REVE's spatio-temporal block masks for masked pretraining of
   :class:`braindecode.models.REVE`, ported from reve_eeg (:gh:`1915` by `Kuber Shahi`_).
+- Show how to :doc:`sample continuous sequences
+  <auto_examples/datasets_io/plot_sequences_with_gaps>` without joining windows
+  across a missing interval.
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
   :func:`braindecode.preprocessing.create_windows_from_events` infers no longer numbers ``BAD`` and ``EDGE`` annotations, so
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
+- Document how to keep both sessions of the same patient together when splitting
+  :class:`braindecode.datasets.CHBMIT` (by `Bruno Aristimunha`_).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
@@ -73,8 +83,13 @@ Enhancements
 - Add type annotations to :class:`braindecode.training.CroppedLoss`, :class:`braindecode.training.TimeSeriesLoss`,
   :class:`braindecode.training.DanceLoss` and :func:`braindecode.training.mixup_criterion`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Show how to :doc:`reconstruct a speech envelope from continuous EEG <auto_examples/applied_examples/plot_speech_envelope>`
+  with :class:`braindecode.EEGRegressor` and time-shift controls (by `Bruno Aristimunha`_).
 - Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- :class:`braindecode.modules.ChannelLayer` now builds each channel map at most once per mixed batch,
+  even when more than 16 montages recur. Maps now distinguish EEG from current source density
+  channels with the same name and position (by `Bruno Aristimunha`_).
 - Attention dropout is an ``nn.Dropout`` that ``model.modules()`` reaches in AXON, BrainOmni,
   BrainTokenizer, DIVER1, Guetschel2026, LUNA, PBT, :class:`~braindecode.modules.MultiHeadAttention`
   and :class:`~braindecode.modules.SpatialTemporalBlock`; outputs are unchanged (:gh:`1837` by `Hamza Abdelhedi`_).
@@ -92,10 +107,22 @@ Enhancements
   for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
   (by `Bruno Aristimunha`_).
+- Model contributors now get a pytest usage error for unknown names in
+  ``--select-models`` or ``BRAINDECODE_SELECT_MODELS``. The training tests also check
+  gradients when one recording in a batch is silent (by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================
 
+- Standardize model constructor names on ``embed_dim``, ``n_heads`` / ``num_heads``, and
+  ``n_layers`` / ``depth`` across :mod:`braindecode.models`; legacy keyword names (``emb_dim``,
+  ``emb_size``, ``nhead``, ``num_layers``) remain accepted with a ``FutureWarning`` until 3.0 (by `Bruno Aristimunha`_).
+- Annotated :class:`braindecode.preprocessing.Preprocessor` subclasses,
+  :func:`~braindecode.preprocessing.exponential_moving_standardize`, and samplers in
+  :mod:`braindecode.samplers` now validate parameter ranges at construction time (by `Bruno Aristimunha`_).
+- All models declare the range of their parameters in the annotations and raise a ``ValueError`` before building for a value outside it.
+  Newly refused: negative counts, zero widths, probabilities outside [0, 1]; :class:`braindecode.models.FBCNet` and :class:`braindecode.models.FBMSNet`
+  no longer raise ``NotImplementedError`` for an unknown ``temporal_layer`` (:gh:`2052` by `Bruno Aristimunha`_).
 - Remove ``drop_last_window`` from :func:`braindecode.preprocessing.create_windows_from_events`
   and :func:`braindecode.preprocessing.create_fixed_length_windows`; passing it raises a ``TypeError``
   that names ``on_last_window`` (:gh:`1831` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -114,6 +141,8 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
+  ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
   no longer return ``nan`` for a window with a very strong artifact, a constant input or a single time step, nor for
   ordinary input in ``float16`` or ``bfloat16`` (:gh:`1985` by `Sinhal Joshi`_).
@@ -126,6 +155,7 @@ Bug fixes
 - ``reset_parameters`` now redraws the position encoding of :class:`~braindecode.models.CTNet` and
   :class:`~braindecode.models.MSCFormer`, and the subject weights and channel merger of
   :class:`~braindecode.models.BrainModule`, at their initial scale (:gh:`1976` by `Bruno Aristimunha`_).
+- Treat non-string channel names as unresolved when matching electrodes to a reference montage.
 - :class:`braindecode.models.EEGDINO` raises ``ValueError`` when called with more channels than ``n_channel_embeddings`` (19 by default). Since 2.0
   such calls ran and gave every channel past the last slot the same channel embedding (1.8 raised a ``RuntimeError``); code that
   passed them now gets the error (:gh:`1931` by `Axel Coiffard-Donaty`_).
@@ -138,6 +168,8 @@ Bug fixes
 - The relative positioning example runs with scikit-learn 1.10, which removed ``penalty`` from
   ``LogisticRegression``; it fits the same L2 model (:gh:`1955` by `Dongyang Li`_).
 
+- The distributed windows benchmark now stops stalled Gloo workers and raises
+  ``TimeoutError`` after waiting 120 seconds for the group to finish.
 - :func:`braindecode.preprocessing.create_windows_from_events` applies ``accepted_bads_ratio`` to all trials of a recording also with
   per-event offsets or strides, and warns when an event type loses all its trials; with ``use_mne_epochs=True`` that case
   raised an ``on_missing`` error (:gh:`1826` by `Bruno Aristimunha`_).

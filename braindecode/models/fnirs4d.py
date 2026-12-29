@@ -13,11 +13,15 @@ from typing import Literal
 import torch
 import torch.nn.functional as F
 from einops.layers.torch import Rearrange
+from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
+    Probability,
     _disable_batch_norm_training_if_batch_size_one,
+    check_bounds,
+    check_divisible,
     fnirs_channel_order,
     fnirs_split_hbo_hbr,
 )
@@ -30,7 +34,7 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     .. versionadded:: 2.1
 
-    .. figure:: https://braindecode.org/dev/_static/model/fnirs4d.png
+    .. figure:: ../_static/model/fnirs4d.png
        :align: center
        :alt: fNIRS4D architecture
 
@@ -213,13 +217,13 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
         sfreq: float | None = None,
         *,
         # Model-specific parameters
-        n_layers: int = 4,
-        d_state: int = 64,
-        dt_min: float = 0.001,
-        dt_max: float = 0.1,
-        a_real_init: float = 0.5,
-        avg_size: int = 10,
-        drop_prob: float = 0.5,
+        n_layers: NonNegativeInt = 4,
+        d_state: PositiveInt = 64,
+        dt_min: PositiveFloat = 0.001,
+        dt_max: PositiveFloat = 0.1,
+        a_real_init: PositiveFloat = 0.5,
+        avg_size: PositiveInt = 10,
+        drop_prob: Probability = 0.5,
         prenorm: bool = False,
         compute_hbt: bool = True,
         channel_order: Literal["stacked", "interleaved"] | None = None,
@@ -242,33 +246,13 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
         self.compute_hbt = compute_hbt
 
         # Checkers
-        # HbT = HbO + HbR is a sum over pairs: an odd number of rows has an
-        # unpaired chromophore
-        if compute_hbt and self.n_chans % 2:
-            raise ValueError(
-                f"compute_hbt needs HbO/HbR pairs, got n_chans={self.n_chans}."
-            )
-        # Knowledge Embedding gives a (H, 1) map per filter, and the instance
-        # normalization cannot normalize a single value
-        if self.n_chans < 2:
-            raise ValueError(f"FNIRS4D needs n_chans >= 2, got n_chans={self.n_chans}.")
-        if mean_branch not in ("multiscale", "time_mean"):
-            raise ValueError(
-                f"mean_branch must be 'multiscale' or 'time_mean', got {mean_branch!r}."
-            )
+        # HbT = HbO + HbR is a sum over pairs; multiscale MAMHB splits H / 2 per scale
+        if compute_hbt or mean_branch == "multiscale":
+            check_divisible(n_chans=self.n_chans, chromophores=2)
+        # Knowledge Embedding gives a (H, 1) map per filter; InstanceNorm needs >= 2
+        check_bounds(min_n_chans=2, n_chans=self.n_chans)
         if mean_branch == "multiscale":
-            # MAMHB has H / 2 filters per scale, so that its two scales give
-            # the H features the FC layer expects
-            if self.n_chans % 2:
-                raise ValueError(
-                    "mean_branch='multiscale' needs an even n_chans, "
-                    f"got {self.n_chans}."
-                )
-            # The moving average (AP_3) needs at least one full window
-            if avg_size > self.n_times:
-                raise ValueError(
-                    f"avg_size must be at most n_times={self.n_times}, got {avg_size}."
-                )
+            check_bounds(avg_size=avg_size, n_times=self.n_times)
         # HbO/HbR layout of the rows, read from chs_info when HbT is formed
         # here (the helper refuses a montage that is not paired HbO/HbR)
         pairs_info = self._chs_info if compute_hbt else None
@@ -348,10 +332,6 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
             in_features=2 * self.n_chans,
             out_features=self.n_outputs,
         )
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(
