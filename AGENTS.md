@@ -87,13 +87,14 @@ What the gates enforce:
 |---|---|
 | `class X(EEGModuleMixin, nn.Module)`, mixin first; the six signal parameters (`n_outputs`, `n_chans`, `chs_info`, `n_times`, `input_window_seconds`, `sfreq`) default to `None` and are passed to `super().__init__`; no `*args` | `test_base.py`, `test_config.py` |
 | The output layer is named `final_layer`, among the last two children | `test_integration.py` |
-| An `activation` parameter whose default is a class, and a `drop_prob` parameter, unless the model is on a skip list | `test_integration.py` |
+| An `activation` parameter whose default is a class, and a `drop_prob` parameter, unless the model is on a skip list; a docstring `.. figure::`/`.. image::` directive with verified local file under `docs/` | `test_integration.py` |
 | `(batch, n_chans, n_times) -> (batch, n_outputs)`; foundation models return `{"features", "cls_token"}` with `return_features=True`; `reset_head` works | `test_return_features.py`, `test_integration.py` |
 | One import line in the `if TYPE_CHECKING:` block of `braindecode/models/__init__.py`, which also gives `__all__`; a `models_mandatory_parameters` entry; a `summary.csv` row; a docstring badge for each category | `test_completeness__models_test_cases`, `test_all_models_in_summary_csv`, `test_model_has_categorization_badges` |
 | Constructor parameters are JSON-serializable or a `type`, such as an activation class; config and Hugging Face round trips reproduce the outputs | `test_config.py`, `test_huggingface.py` |
 | `torch.export`, TorchScript and `torch.compile` pass, unless the model is on a skip list | `test_integration.py` |
 | A model that changes `embed_dim` alone still builds and runs | `test_integration.py::test_if_models_with_embedding_parameter` |
 | Runtime, serialization, training, device, host-sync, accelerator-gap, reset-head, `ch_mask` and fewer-channel contracts; every `mapping` value is a distinct `state_dict` key | `test_model_contract.py` |
+| Public model class before `_`-prefixed helpers; `del` of signal params after `super().__init__`; no `get_output_shape()` dummy forward in `__init__` | `test_model_rules.py` |
 | A model whose source mentions released weights has an entry in `COMPAT` or `EXCLUDED` | `test_pretrained_compat.py::test_compat_covers_every_pretrained_model` |
 
 Never add a skip or an exemption to make a test pass while the model could meet the
@@ -133,7 +134,7 @@ was before #1101.
   Never run the network on a dummy tensor to find a size. A dummy forward you remove was
   also validating the configuration: replace that validation (section 4).
 - **Delete the six signal parameters** after `super().__init__` and read them through
-  `self.n_chans`, `self.n_times` and `self.n_outputs`. No test checks this.
+  `self.n_chans`, `self.n_times` and `self.n_outputs` (enforced by `test_model_rules.py`).
 - **Put the public model class first.** Private blocks, helpers and tables go below it,
   each table with a comment saying what it is and where it comes from.
 - **Reuse** torch, MNE, `braindecode.modules` and `braindecode.functional` instead of
@@ -214,7 +215,9 @@ The class docstring is the model's documentation page. Shorten it without losing
 precision. There is no line-count target.
 
 - **Order:** a header line (`"<Name> from <Author> et al (<year>) [key]_."`, or the
-  `:footcite:` form if the file uses it), the badges, `.. versionadded::`, a short paragraph
+  `:footcite:` form if the file uses it), the badges, an architecture figure
+  (`.. figure:: ../_static/model/<name>_arch.png`, checked by
+  `test_model_has_figure_in_docstring`), `.. versionadded::`, a short paragraph
   on what the model is and where the implementation comes from, then the rubrics
   `Architecture Overview` (with a steps block giving each shape), `Macro Components` (each
   `Model.attr` with *Operations* and *Role*), `Temporal, Spatial, and Spectral Encoding`

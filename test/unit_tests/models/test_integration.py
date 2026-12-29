@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import inspect
 import os
+import re
 import sys
 from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 
 import mne
 import numpy as np
@@ -395,6 +397,15 @@ def test_model_has_drop_prob_parameter(model_class):
         f"{model_class.__name__} does not have an drop_prob parameter."
         f" Found parameters: {param_names}"
     )
+
+
+@pytest.mark.parametrize("model_class", all_models_dict.values())
+def test_model_has_figure_in_docstring(model_class):
+    imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
+    assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
+    gen = Path(__file__).resolve().parents[3] / "docs" / "generated"
+    for t in imgs:
+        assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), f"Missing image {t!r}"
 
 
 # torch.compile takes ~38 min of CI workers over all models. Pull requests

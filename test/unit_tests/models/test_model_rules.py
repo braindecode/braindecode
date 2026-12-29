@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import braindecode.models
+from braindecode.models.util import _summary_table
 
 _INFRA_STEMS = frozenset({"__init__", "_summary", "base", "config", "util"})
 _SHORT_TUPLE = 8
@@ -456,6 +457,11 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("zuna", "_TransformerBlock.multiple_of"),
 }
 
+_KNOWN_HELPER_BEFORE_PUBLIC = {
+    (braindecode.models._LAZY[n], n)
+    for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
+}
+
 
 def _model_sources() -> dict[str, str]:
     models_dir = Path(braindecode.models.__file__).parent
@@ -805,6 +811,46 @@ def _find_c11_configuring_constants(source: str, stem: str) -> set[tuple[str, st
     return found
 
 
+_SIG_PARAMS = {"n_outputs", "n_chans", "chs_info", "n_times", "input_window_seconds", "sfreq"}
+
+
+def _scan_style(sources: dict[str, str], reg: set[str]):
+    c12: set[tuple[str, str]] = set()
+    c14: set[tuple[str, str]] = set()
+    b4: set[tuple[str, str]] = set()
+    for stem, src in sources.items():
+        if stem in _INFRA_STEMS:
+            continue
+        classes = [n for n in ast.parse(src).body if isinstance(n, ast.ClassDef)]
+        first_priv = min((c.lineno for c in classes if c.name.startswith("_")), default=10**9)
+        for cls in classes:
+            if cls.name not in reg:
+                continue
+            if cls.lineno > first_priv:
+                c12.add((stem, cls.name))
+            fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
+            if fn is None:
+                continue
+            if any(
+                isinstance(n, ast.Call)
+                and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == "get_output_shape"
+                for n in ast.walk(fn)
+            ):
+                c14.add((stem, cls.name))
+            pres = {a.arg for a in fn.args.args} & _SIG_PARAMS
+            dels = {t.id for n in ast.walk(fn) if isinstance(n, ast.Delete) for t in n.targets if isinstance(t, ast.Name)}
+            if pres and not (pres <= dels):
+                b4.add((stem, cls.name))
+    return c12, c14, b4
+
+
+def test_no_new_model_style_violations() -> None:
+    c12, c14, b4 = _scan_style(_model_sources(), set(_summary_table.index))
+    _check_allowlist(c12, _KNOWN_HELPER_BEFORE_PUBLIC, rule="C12", remediation="Public class before _Helper.")
+    _check_allowlist(c14, set(), rule="C14", remediation="No get_output_shape() in __init__.")
+    _check_allowlist(b4, set(), rule="B4", remediation="del signal params in __init__.")
+
+
 def test_no_new_load_state_dict_overrides() -> None:
     found = _scan_all(_model_sources(), _find_c4_state_dict_overrides)
     _check_allowlist(
@@ -1025,3 +1071,10 @@ def test_unallowlisted_configuring_constant_fails_and_tables_ignored() -> None:
         "        pass\n"
     )
     assert _find_c11_configuring_constants(benign, "dummy_model") == set()
+
+
+def test_c12_c14_b4_style_rules() -> None:
+    bad = "class _H: pass\nclass M:\n    def __init__(self, n_outputs=None): self.get_output_shape()\n"
+    good = "class M:\n    def __init__(self, n_outputs=None): del n_outputs\nclass _H: pass\n"
+    assert _scan_style({"m": bad}, {"M"}) == ({("m", "M")}, {("m", "M")}, {("m", "M")})
+    assert _scan_style({"m": good}, {"M"}) == (set(), set(), set())
