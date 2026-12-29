@@ -1128,12 +1128,6 @@ def _modalities(cell: str) -> set[str]:
     return {m.strip() for m in cell.split(",")}
 
 
-def _is_real_scalar(val: Any) -> bool:
-    return isinstance(val, (int, float, np.number)) and not isinstance(
-        val, (bool, np.bool_)
-    )
-
-
 def _extract_xyz_row(loc: Any) -> Optional[np.ndarray]:
     if isinstance(loc, np.ndarray):
         if loc.ndim == 1 and loc.size >= 3 and loc.dtype.kind in "iuf":
@@ -1141,7 +1135,11 @@ def _extract_xyz_row(loc: Any) -> Optional[np.ndarray]:
         return None
     if isinstance(loc, (list, tuple)) and len(loc) >= 3:
         head = loc[:3]
-        if all(_is_real_scalar(v) for v in head):
+        if all(
+            isinstance(v, (int, float, np.number))
+            and not isinstance(v, (bool, np.bool_))
+            for v in head
+        ):
             return np.asarray(head, dtype=np.float32)
     return None
 
@@ -1647,10 +1645,6 @@ _COIL_NAMES = {
 }
 
 
-def _coil_name(ch) -> str:
-    return _COIL_NAMES.get(int(ch.get("coil_type", 0)), "")
-
-
 def sensor_type_of(chs_info: list[dict], index: int) -> str:
     """EEG, MAG or GRAD as released: an MEG coil is MAG iff its name has "MAG".
 
@@ -1662,7 +1656,8 @@ def sensor_type_of(chs_info: list[dict], index: int) -> str:
         if int(kind) == FIFF.FIFFV_EEG_CH:
             return "eeg"
         if int(kind) == FIFF.FIFFV_MEG_CH and "coil_type" in ch:
-            return "mag" if "MAG" in _coil_name(ch) else "grad"
+            coil_name = _COIL_NAMES.get(int(ch.get("coil_type", 0)), "")
+            return "mag" if "MAG" in coil_name else "grad"
         return mne.channel_type({"chs": chs_info}, index)
     resolved_type = ch.get("ch_type", kind)
     if resolved_type is None:
@@ -1692,7 +1687,9 @@ def geometry_from_chs_info(chs_info: list[dict]) -> tuple[np.ndarray, np.ndarray
 
     ori = np.zeros((len(chs_info), 3))
     for index in np.flatnonzero(sensor_type > 0):
-        planar = "PLANAR" in _coil_name(chs_info[index])
+        planar = "PLANAR" in _COIL_NAMES.get(
+            int(chs_info[index].get("coil_type", 0)), ""
+        )
         axis = np.asarray(chs_info[index]["loc"], dtype=np.float64)
         axis = axis[3:6] if sensor_type[index] == 2 and planar else axis[9:12]
         if axis.shape != (3,) or not np.isfinite(axis).all():

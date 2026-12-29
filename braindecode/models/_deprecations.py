@@ -14,23 +14,6 @@ from typing import Any, Callable
 import torch
 
 
-def deprecated_args(obj: object, *old_new_args: Any) -> list:
-    out_args = []
-    for old_name, new_name, old_val, new_val in old_new_args:
-        if old_val is None:
-            out_args.append(new_val)
-        else:
-            warnings.warn(
-                f"{obj.__class__.__name__}: {old_name!r} is depreciated. Use {new_name!r} instead."
-            )
-            if new_val is not None:
-                raise ValueError(
-                    f"{obj.__class__.__name__}: Both {old_name!r} and {new_name!r} were specified."
-                )
-            out_args.append(old_val)
-    return out_args
-
-
 def deprecated_forward_kwargs(
     *,
     removed_in: str = "2.3",
