@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import init_weights_
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 
 
@@ -245,7 +245,6 @@ class SPARCNet(EEGModuleMixin, nn.Module):
             )
         )
 
-    @deprecated_forward_kwargs(X="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Forward pass of the model.

@@ -2,7 +2,6 @@
 #          Sarthak Tayal <sarthaktayal2@gmail.com>
 #
 # License: BSD (3-clause)
-import glob
 import inspect
 import os
 import random
@@ -18,16 +17,6 @@ import numpy.typing as npt
 import torch
 from mne.io.constants import FIFF
 from torch import Tensor
-
-
-def _warn_orphaned_api(name):
-    """Warn that the public ``name`` has no user in braindecode."""
-    warn(
-        f"{name} is deprecated and will be removed in braindecode 2.2. It has "
-        "no user in braindecode: copy it into your code if you need it.",
-        FutureWarning,
-        stacklevel=3,
-    )
 
 
 def set_random_seeds(
@@ -126,58 +115,6 @@ def th_to_np(var: Tensor) -> np.ndarray:
     return var.cpu().data.numpy()
 
 
-def corr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """
-    Computes correlation only between terms of a and terms of b, not within.
-
-    a and b.
-
-    .. deprecated:: 2.1
-        It has no user in braindecode and will be removed in 2.2.
-
-    Parameters
-    ----------
-    a, b : 2darray, features x samples
-
-    Returns
-    -------
-    Correlation between features in x and features in y
-    """
-    _warn_orphaned_api("corr")
-    # Difference to numpy: correlation only between terms of a and b,
-    # not within a or within b.
-    demeaned_a = a - np.mean(a, axis=1, keepdims=True)
-    demeaned_b = b - np.mean(b, axis=1, keepdims=True)
-    this_cov = np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
-    divisor = np.outer(
-        np.sqrt(np.var(a, axis=1, ddof=1)), np.sqrt(np.var(b, axis=1, ddof=1))
-    )
-    return this_cov / divisor
-
-
-def cov(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """
-    Computes covariance only between terms of a and terms of b, not within.
-
-    a and b.
-
-    .. deprecated:: 2.1
-        It has no user in braindecode and will be removed in 2.2.
-
-    Parameters
-    ----------
-    a, b : 2darray, features x samples
-
-    Returns
-    -------
-    Covariance between features in x and features in y
-    """
-    _warn_orphaned_api("cov")
-    demeaned_a = a - np.mean(a, axis=1, keepdims=True)
-    demeaned_b = b - np.mean(b, axis=1, keepdims=True)
-    return np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
-
-
 def wrap_reshape_apply_fn(
     stat_fn: Callable,
     a: np.ndarray,
@@ -230,68 +167,6 @@ def wrap_reshape_apply_fn(
     return topo_result
 
 
-def get_balanced_batches(
-    n_trials: int,
-    rng: np.random.RandomState,
-    shuffle: bool,
-    n_batches: int | None = None,
-    batch_size: int | None = None,
-) -> list[np.ndarray]:
-    """Create indices for batches balanced in size.
-
-    (batches will have maximum size difference of 1).
-    Supply either batch size or number of batches. Resulting batches
-    will not have the given batch size but rather the next largest batch size
-    that allows to split the set into balanced batches (maximum size difference 1).
-
-    .. deprecated:: 2.1
-        It has no user in braindecode and will be removed in 2.2.
-
-    Parameters
-    ----------
-    n_trials : int
-        Size of set.
-    rng : RandomState
-    shuffle : bool
-        Whether to shuffle indices before splitting set.
-    n_batches : int, optional
-    batch_size : int, optional
-
-    Returns
-    -------
-    batches : list of list of int
-        Indices for each batch.
-    """
-    _warn_orphaned_api("get_balanced_batches")
-    assert batch_size is not None or n_batches is not None
-    if n_batches is None:
-        n_batches = int(np.round(n_trials / float(batch_size)))
-
-    if n_batches > 0:
-        min_batch_size = n_trials // n_batches
-        n_batches_with_extra_trial = n_trials % n_batches
-    else:
-        n_batches = 1
-        min_batch_size = n_trials
-        n_batches_with_extra_trial = 0
-    assert n_batches_with_extra_trial < n_batches
-    all_inds = np.array(range(n_trials))
-    if shuffle:
-        rng.shuffle(all_inds)
-    i_start_trial = 0
-    i_stop_trial = 0
-    batches = []
-    for i_batch in range(n_batches):
-        i_stop_trial += min_batch_size
-        if i_batch < n_batches_with_extra_trial:
-            i_stop_trial += 1
-        batch_inds = all_inds[range(i_start_trial, i_stop_trial)]
-        batches.append(batch_inds)
-        i_start_trial = i_stop_trial
-    assert i_start_trial == n_trials
-    return batches
-
-
 def create_mne_dummy_raw(
     n_channels: int,
     n_times: int,
@@ -335,7 +210,7 @@ def create_mne_dummy_raw(
     save_fname : dict | None
         Dictionary containing the name the raw data was saved to.
     """
-    from sklearn.utils import check_random_state
+    from braindecode._validation import check_random_state
 
     random_state = check_random_state(random_state)
     data = random_state.rand(n_channels, n_times)
@@ -629,32 +504,3 @@ def _update_moabb_docstring(base_class, docstring):
     base_doc = re.sub(r"\s*\[\d+\]_", "", base_doc)
     out_docstring = base_doc + f"\n\n{docstring}"
     return out_docstring
-
-
-def read_all_file_names(directory: str, extension: str) -> list[str]:
-    """Read all files with specified extension from given path and sorts them.
-
-    based on a given sorting key.
-
-    .. deprecated:: 2.1
-        It has no user in braindecode and will be removed in 2.2.
-
-    Parameters
-    ----------
-    directory : str
-        Parent directory to be searched for files of the specified type.
-    extension : str
-        File extension, i.e. ".edf" or ".txt".
-
-    Returns
-    -------
-    file_paths : list(str)
-        List of all files found in (sub)directories of path.
-    """
-    _warn_orphaned_api("read_all_file_names")
-    assert extension.startswith(".")
-    file_paths = glob.glob(directory + "**/*" + extension, recursive=True)
-    assert len(file_paths) > 0, (
-        f"something went wrong. Found no {extension} files in {directory}"
-    )
-    return file_paths

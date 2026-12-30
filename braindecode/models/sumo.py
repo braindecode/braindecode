@@ -186,7 +186,6 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
         self.factor = int(math.prod(pools))
         # Reflection needs ceil((factor - T) / 2) < T, i.e. 3T >= factor + 2.
         self._min_n_times = (self.factor + 4) // 3
-        self._check_declared_n_times()
 
         self.stem = _pair(self.n_chans, n_filters, kernel_size, dilation, activation)
         self.encoders = nn.ModuleList()
