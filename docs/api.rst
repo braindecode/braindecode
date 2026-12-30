@@ -248,6 +248,7 @@ interface for all EEG models and can derive variable names when needed.
      UniversalBrainModel
      IFNet
      JungMAE
+     KASTBAR
      Labram
      LISA
      LUNA

@@ -460,6 +460,21 @@ models_mandatory_parameters: list[
     ),
     ("EEGDINO", ["n_chans", "n_outputs", "n_times"], None),
     (
+        "KASTBAR",
+        ["n_chans", "n_outputs"],
+        {
+            "n_times": 400,
+            "sfreq": 200.0,
+            # Lightweight depth/width for fast unit tests; 4 heads also divide
+            # the embed_dim=128 of test_if_models_with_embedding_parameter.
+            "embed_dim": 64,
+            "n_layers": 1,
+            "n_heads": 4,
+            "n_fusion_layers": 2,
+            "latent_dim": 32,
+        },
+    ),
+    (
         "NeuroRVQ",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {

@@ -70,6 +70,7 @@ if TYPE_CHECKING:
     from .hybrid import HybridNet
     from .ifnet import IFNet
     from .jung_mae import JungMAE
+    from .kastbar import KASTBAR
     from .labram import Labram
     from .lisa import LISA
     from .luna import LUNA
