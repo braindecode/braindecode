@@ -573,4 +573,15 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "NeuroGPT",
+        ["n_chans", "n_outputs"],
+        {
+            "n_chans": 22,
+            "n_times": 1000,
+            "sfreq": 250.0,
+            "encoder_layers": 2,
+            "n_layers": 2,
+        },
+    ),
 ]
