@@ -159,6 +159,8 @@ Bug fixes
   channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
   (:gh:`2074` by `Sinhal Joshi`_).
 
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises a ``ValueError`` for an unknown subject. It was skipped,
+  and the recordings after it got the wrong ``subject`` (:gh:`2125` by `Axel Coiffard-Donaty`_).
 - Restore API reference links, use API summaries in search descriptions and
   exclude utility pages from indexing. The old ``IntermediateOutputWrapper`` link
   now points to migration guidance.
