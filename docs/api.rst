@@ -212,6 +212,7 @@ interface for all EEG models and can derive variable names when needed.
      CSBrain
      CTNet
      DANCE
+     DBPNet
      DGCNN
      DIVER1
      DuIN
