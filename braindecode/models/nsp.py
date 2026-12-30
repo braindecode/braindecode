@@ -32,6 +32,12 @@ class NSP(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Inputs: n_chans, n_outputs
+    :Example: ``NSP(n_chans=19, n_outputs=4, n_times=1200, sfreq=200)``
+
     .. versionadded:: 2.2
 
     Neural State Prediction (NSP) is a self-supervised framework that trains an

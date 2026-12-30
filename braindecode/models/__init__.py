@@ -6,19 +6,30 @@ from typing import TYPE_CHECKING
 
 _LAZY: dict[str, str]  # public name -> submodule, read below from the imports
 
-# A new model needs one import line here. It gives type checkers the class and,
-# read back at runtime, the lazy name -> submodule map and ``__all__``; so these
-# imports are used although no code names them.
+# The generated imports supply both static typing and the lazy export map.
 # ruff: noqa: F401
 if TYPE_CHECKING:
     from ._onnx import export_onnx
+    from .base import EEGModuleMixin
+    from .hybrid import HybridNet
+    from .tcn import TCN
+    from .tfm_tokenizer import TFMTokenizerOutput
+    from .util import (
+        _init_models_dict,
+        build_model_config,
+        extract_channel_locations_from_chs_info,
+        models_mandatory_parameters,
+        positions_from_chs_info,
+    )
+
+    # isort: split
+    # Generated model exports
     from .atcnet import ATCNet
     from .atms import ATMS
     from .attentionbasenet import AttentionBaseNet
     from .attn_sleep import AttnSleep
     from .axon import AXON
     from .barista import BaRISTA
-    from .base import EEGModuleMixin
     from .bbl import BBL
     from .bendr import BENDR
     from .biot import BIOT
@@ -67,7 +78,6 @@ if TYPE_CHECKING:
     from .gcnsnet import GCNsNet
     from .geonirs import GeoNIRS
     from .guetschel2026 import Guetschel2026
-    from .hybrid import HybridNet
     from .ifnet import IFNet
     from .jung_mae import JungMAE
     from .labram import Labram
@@ -113,34 +123,27 @@ if TYPE_CHECKING:
     from .syncnet import SyncNet
     from .tccnet import TCCNet
     from .tcformer import TCFormer
-    from .tcn import BDTCN, TCN
-    from .tfm_tokenizer import TFMTokenizer, TFMTokenizerOutput
+    from .tcn import BDTCN
+    from .tfm_tokenizer import TFMTokenizer
     from .tidnet import TIDNet
     from .tinymyo import TinyMyo
     from .tmsanet import TMSANet
     from .tsinception import TSception
     from .universal_brain import UniversalBrainModel
     from .usleep import USleep
-    from .util import (
-        _init_models_dict,
-        build_model_config,
-        extract_channel_locations_from_chs_info,
-        models_mandatory_parameters,
-        positions_from_chs_info,
-    )
     from .vemg2pose import VEMG2Pose
     from .zuna import ZUNA
 else:  # hidden from checkers so misspelled names stay errors
 
-    def _type_checking_imports():
+    def _type_checking_imports(source):
         # The loader reads this source from a directory or a zip archive.
-        tree = ast.parse(__spec__.loader.get_source(__name__))
+        tree = ast.parse(source)
         block = next(node for node in tree.body if isinstance(node, ast.If))
         return {alias.name: imp.module for imp in block.body for alias in imp.names}
 
     # Each submodule is imported on first attribute access (PEP 562), so
     # ``import braindecode`` does not load every model.
-    _LAZY = _type_checking_imports()
+    _LAZY = _type_checking_imports(__spec__.loader.get_source(__name__))
     __all__ = list(_LAZY)
 
     def __getattr__(name):

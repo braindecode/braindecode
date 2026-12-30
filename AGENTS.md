@@ -549,6 +549,9 @@ Ask the human first before:
 
 Never:
 
+- add, target or advertise biometric authentication, person identification or user
+  re-identification models, benchmarks or examples: neural signals are never used for
+  authentication or identification in braindecode;
 - add AI co-authorship trailers (`Co-Authored-By:` for Claude, Copilot, Cursor or any
   other tool) or attribution lines to commits and PR bodies, or make a bot the commit
   author: the human who opens the PR is the author;

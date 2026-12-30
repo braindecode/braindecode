@@ -28,6 +28,12 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Visual Decoding
+    :Modality: EEG, MEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/atms_arch.png
        :align: center
        :alt: ATMS architecture
