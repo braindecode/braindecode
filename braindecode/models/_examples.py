@@ -195,6 +195,11 @@ models_mandatory_parameters: list[
     ),
     ("SleepStagerChambon2018", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
     (
+        "SleepEEGNet",
+        ["n_chans", "n_outputs"],
+        {"n_times": 3000, "sfreq": 100.0},
+    ),
+    (
         "SleepFM",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {"n_chans": 3, "n_times": 640, "sfreq": 128.0},
