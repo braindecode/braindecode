@@ -213,6 +213,7 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
 
     _time_axis = "free"
     _channel_axis = "fixed"  # fixed: channel_embedding
+    _feature_axes_flexible = (True, False)
 
     def __init__(
         self,
@@ -293,10 +294,9 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
         self._min_n_times = 1 if self.on_non_divisible == "pad" else self.segment_len
         self._init_parameters()
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        return bool(self._call_arg(args, kwargs, "return_features"))
+    _init_head = staticmethod(
+        partial(init_weights_, weights={nn.Linear: nn.init.xavier_uniform_})
+    )
 
     def _init_parameters(self) -> None:
         # Reference initialisation (meg_gpt/optim/initializer.py): Xavier linear
@@ -564,9 +564,6 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
             "target_valid": target_valid,
             "prediction_mask": prediction_mask,
         }
-
-    def reset_head(self, n_outputs: int) -> None:
-        self.final_layer[1] = nn.Linear(self.final_layer[1].in_features, n_outputs)
 
 
 class _EphysTokenizer(nn.Module):

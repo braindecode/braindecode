@@ -301,7 +301,6 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                 f"activation must be an nn.Module class, got {activation!r}"
             )
         self._min_n_times = patch_size
-        self._check_declared_n_times()
 
         self.tokenizer = _HybridTokenizer(
             patch_size,
