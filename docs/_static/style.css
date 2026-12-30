@@ -656,7 +656,7 @@ html[data-theme="dark"] .bd-cite-quick-btn:hover {
 }
 
 /* -------------------------------------------------------------------------
-   5. Unified Top Navbar Across Landing & Every Sub-Page (Zero Drift)
+   5. Shared navigation
    ------------------------------------------------------------------------- */
 .bd-header {
   background-color: rgba(247, 248, 250, 0.92) !important;
@@ -1046,6 +1046,85 @@ html:not(:has(.bd-landing)) .bd-page-width {
   max-width: 88rem;
 }
 
+/* Keep the citation tools on one line above the documentation navigation. */
+html:not(:has(.bd-landing)) {
+  --pst-header-height: 3.75rem;
+  --docs-width: min(100% - 2rem, 86rem);
+
+  .bd-header-announcement {
+    min-height: 0 !important;
+    background: var(--pst-color-table-heading-bg) !important;
+    border-color: var(--pst-color-border) !important;
+  }
+
+  .bd-header-announcement .bd-header-announcement__content {
+    width: var(--docs-width);
+    min-height: 2.125rem;
+    justify-content: start;
+    gap: .75rem;
+    padding: 0 !important;
+    font-size: .8125rem;
+  }
+
+  .bd-announcement-lead { display: none; }
+  .braindecode-announcement-secondary { color: var(--pst-color-text-muted); font: inherit; }
+  .braindecode-announcement-secondary a { color: var(--pst-color-link); }
+  .bd-announcement-exports { margin-left: auto; }
+
+  .bd-header-announcement a.braindecode-announcement-cta,
+  .bd-cite-quick-btn {
+    padding: 0 .25rem;
+    border: 0;
+    background: transparent !important;
+    box-shadow: none;
+    color: var(--pst-color-link) !important;
+    font: inherit;
+    font-weight: 500;
+    min-height: 2rem;
+    &:hover { text-decoration: underline !important; }
+  }
+
+  .bd-cite-quick-btn[data-copied] { color: var(--pst-color-success) !important; }
+
+  .bd-header-announcement a.braindecode-announcement-cta {
+    padding-left: 0;
+    font-weight: 600;
+  }
+
+  .bd-header .version-switcher__button { font-family: inherit !important; }
+
+  @media (width >= 960px) {
+    .bd-header .bd-header__inner {
+      display: flex !important;
+      width: var(--docs-width) !important;
+      max-width: 86rem !important;
+      column-gap: .5rem !important;
+    }
+    .navbar-header-items__center { flex: 1; }
+    .bd-header .navbar-brand img { height: 2rem !important; }
+  }
+
+  @media (width < 1200px) {
+    .bd-header .navbar-brand img { height: 1.625rem !important; }
+    .bd-header .primary-toggle, .bd-header .secondary-toggle { margin-inline: 0; }
+    .bd-header .search-button-field .search-button__kbd-shortcut { display: none !important; }
+  }
+
+  @media (width < 1040px) {
+    .bd-header .search-button-field .search-button__default-text { display: none; }
+  }
+
+  @media (width < 44rem) {
+    .braindecode-announcement-secondary { display: none; }
+    .bd-header-announcement .bd-header-announcement__content { gap: .25rem; }
+  }
+
+  @media (width < 24rem) {
+    .bd-header-announcement .bd-header-announcement__content { font-size: .75rem; }
+    .bd-announcement-exports { gap: 0; }
+  }
+}
+
 html:not(:has(.bd-landing)) .bd-main .bd-content {
   min-width: 0;
 }
@@ -1054,6 +1133,29 @@ html:not(:has(.bd-landing)) .bd-main .bd-content .bd-article-container {
   background-color: transparent;
   padding-top: 1.75rem;
   min-width: 0;
+  overflow-wrap: anywhere;
+
+  code.literal, a.reference { overflow-wrap: anywhere; }
+  span.pre { white-space: normal; }
+  .sig-param { display: inline-block; max-width: 100%; }
+  dl.simple > dt { display: block; }
+  dl.field-list { grid-template-columns: auto minmax(0, 1fr); }
+  .sphx-glr-download a { max-width: 100%; }
+
+  /* Let wide tables scroll independently when Sphinx's scripts are disabled. */
+  section > table.dataframe.sortable {
+    display: block !important;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  @media (width < 48rem) {
+    dl.field-list { display: block; }
+    dl.field-list > dd { padding-left: 0; }
+    .genindextable { table-layout: fixed; }
+    .genindextable td { display: block; width: 100% !important; }
+    table.docutils { display: block; overflow-x: auto; }
+  }
 }
 
 html:not(:has(.bd-landing)) .bd-article-container h1 {
