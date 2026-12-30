@@ -245,6 +245,7 @@ interface for all EEG models and can derive variable names when needed.
      GCNsNet
      GeoNIRS
      Guetschel2026
+     HEAR
      UniversalBrainModel
      IFNet
      JungMAE
