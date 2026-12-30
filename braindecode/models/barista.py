@@ -328,14 +328,13 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
             self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
         self._init_parameters()
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
         if self.token_pooling is not None:
-            return False
-        spatial = self._call_arg(args, kwargs, "spatial_indices")
-        ch_mask = self._call_arg(args, kwargs, "ch_mask")
-        return spatial is not None or (ch_mask is not None and self.spatial_emb is None)
+            return False, False
+        any_chans = call_kwargs.get("spatial_indices") is not None or (
+            call_kwargs.get("ch_mask") is not None and self.spatial_emb is None
+        )
+        return any_chans, False
 
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""

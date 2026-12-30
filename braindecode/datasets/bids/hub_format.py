@@ -43,15 +43,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional, Union
 
 import mne
-import mne_bids
 import numpy as np
 import pandas as pd
-from mne_bids.write import _channels_tsv, _sidecar_json
 
 import braindecode
+
+if TYPE_CHECKING:
+    import mne_bids
 
 # Default pipeline name for braindecode derivatives
 DEFAULT_PIPELINE_NAME = "braindecode"
@@ -148,13 +149,6 @@ def _raw_from_info(
     return raw
 
 
-def _read_tsv(writer, *args, convert_fmt=None) -> pd.DataFrame:
-    with TemporaryDirectory() as tmpdir, mne.utils.use_log_level("WARNING"):
-        tsv_path = Path(tmpdir) / "sidecar.tsv"
-        writer(*args, fname=tsv_path, convert_fmt=convert_fmt, overwrite=True)
-        return pd.read_csv(tsv_path, sep="\t")
-
-
 def description_to_bids_path(
     description: pd.Series,
     root: Union[str, Path],
@@ -193,6 +187,8 @@ def description_to_bids_path(
     """
     # Extract BIDS entities from description
     entities = _extract_bids_entities(description)
+
+    import mne_bids
 
     # Create BIDSPath using mne_bids
     bids_path = mne_bids.BIDSPath(
@@ -303,6 +299,8 @@ def make_dataset_description(
     """
     path = Path(path)
     path.mkdir(parents=True, exist_ok=True)
+
+    import mne_bids
 
     # Use mne_bids to create the dataset description
     mne_bids.make_dataset_description(
@@ -508,7 +506,12 @@ def create_channels_tsv(
     if raws:
         convert_fmt = _validate_consistent_format(raws)
 
-    return _read_tsv(_channels_tsv, raw, convert_fmt=convert_fmt)
+    from mne_bids.write import _channels_tsv
+
+    with TemporaryDirectory() as tmpdir, mne.utils.use_log_level("WARNING"):
+        tsv_path = Path(tmpdir) / "sidecar.tsv"
+        _channels_tsv(raw, fname=tsv_path, convert_fmt=convert_fmt, overwrite=True)
+        return pd.read_csv(tsv_path, sep="\t")
 
 
 def create_eeg_json_sidecar(
@@ -562,6 +565,8 @@ def create_eeg_json_sidecar(
     manufacturer = manufacturer or "n/a"
     with TemporaryDirectory() as tmpdir, mne.utils.use_log_level("WARNING"):
         sidecar_path = Path(tmpdir) / "eeg.json"
+        from mne_bids.write import _sidecar_json
+
         _sidecar_json(
             raw,
             task_name,

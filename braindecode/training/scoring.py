@@ -11,6 +11,7 @@
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
+from functools import partial
 from itertools import tee
 from operator import itemgetter
 from typing import Any, NamedTuple
@@ -57,6 +58,12 @@ def trial_preds_from_window_preds(
     return list(iter_trial_preds(preds, i_window_in_trials, i_stop_in_trials))
 
 
+def _cached_forward_iter(y_preds, default_device, *args, device=None, **kwargs):
+    target_device = default_device if device is None else device
+    for yp in y_preds:
+        yield yp.to(device=target_device)
+
+
 @contextmanager
 def _cache_net_forward_iter(net, use_caching, y_preds):
     """Caching context for ``skorch.NeuralNet`` instance.
@@ -67,14 +74,7 @@ def _cache_net_forward_iter(net, use_caching, y_preds):
     if not use_caching:
         yield net
         return
-    y_preds = iter(y_preds)
-
-    # pylint: disable=unused-argument
-    def cached_forward_iter(*args, device=net.device, **kwargs):
-        for yp in y_preds:
-            yield yp.to(device=device)
-
-    net.forward_iter = cached_forward_iter
+    net.forward_iter = partial(_cached_forward_iter, iter(y_preds), net.device)
     try:
         yield net
     finally:
@@ -140,44 +140,65 @@ class CroppedTrialEpochScoring(EpochScoring):
         if self.use_caching and training == self.on_train:
             self.y_preds_[-1] = self.y_preds_[-1].cpu()
 
+    def _collect_crop_predictions(self, net: Any, dataset_train: Dataset) -> dict:
+        if self.on_train:
+            rng_state = torch.random.get_rng_state()
+            pred_results = net.predict_with_window_inds_and_ys(dataset_train)
+            torch.random.set_rng_state(rng_state)
+            return pred_results
+        has_inds = bool(self.window_inds_)
+        return {
+            "i_window_in_trials": (
+                np.concatenate([i[0].cpu().numpy() for i in self.window_inds_])
+                if has_inds
+                else None
+            ),
+            "i_window_stops": (
+                np.concatenate([i[2].cpu().numpy() for i in self.window_inds_])
+                if has_inds
+                else None
+            ),
+            "preds": np.concatenate([y_pred.cpu().numpy() for y_pred in self.y_preds_]),
+            "window_ys": np.concatenate([y.cpu().numpy() for y in self.y_trues_]),
+        }
+
+    def _broadcast_and_score(
+        self,
+        net: Any,
+        dataset: Dataset,
+        cb_cls: type,
+        y_preds: list[torch.Tensor],
+        y_trues: Any,
+    ) -> None:
+        if not self.crops_to_trials_computed:
+            for _, cb in net.callbacks_:
+                if type(cb) is cb_cls or (
+                    cb_cls is CroppedTrialEpochScoring
+                    and isinstance(cb, CroppedTrialEpochScoring)
+                    and not isinstance(cb, CroppedTimeSeriesEpochScoring)
+                ):
+                    if cb.on_train == self.on_train:
+                        cb.y_preds_ = y_preds
+                        cb.y_trues_ = y_trues
+                        cb.crops_to_trials_computed = True
+        with _cache_net_forward_iter(
+            net, self.use_caching, self.y_preds_
+        ) as cached_net:
+            current_score = self._scoring(cached_net, dataset, self.y_trues_)
+        self._record_score(net.history, current_score)
+
     def on_epoch_end(
         self, net: Any, dataset_train: Dataset, dataset_valid: Dataset, **kwargs: Any
     ) -> None:
         assert self.use_caching
+        y_preds_per_trial = self.y_preds_
+        trial_ys = self.y_trues_
         if not self.crops_to_trials_computed:
-            if self.on_train:
-                # Prevent that rng state of torch is changed by
-                # creation+usage of iterator
-                rng_state = torch.random.get_rng_state()
-                pred_results = net.predict_with_window_inds_and_ys(dataset_train)
-                torch.random.set_rng_state(rng_state)
-            else:
-                pred_results = {}
-                pred_results["i_window_in_trials"] = (
-                    np.concatenate([i[0].cpu().numpy() for i in self.window_inds_])
-                    if self.window_inds_
-                    else None
-                )
-                pred_results["i_window_stops"] = (
-                    np.concatenate([i[2].cpu().numpy() for i in self.window_inds_])
-                    if self.window_inds_
-                    else None
-                )
-                pred_results["preds"] = np.concatenate(
-                    [y_pred.cpu().numpy() for y_pred in self.y_preds_]
-                )
-                pred_results["window_ys"] = np.concatenate(
-                    [y.cpu().numpy() for y in self.y_trues_]
-                )
-
+            pred_results = self._collect_crop_predictions(net, dataset_train)
             if pred_results["i_window_in_trials"] is None:
                 trial_ys = pred_results["window_ys"]
                 trial_preds = pred_results["preds"]
             else:
-                # A new trial starts
-                # when the index of the window in trials
-                # does not increment by 1
-                # Add dummy infinity at start
                 window_0_per_trial_mask = (
                     np.diff(pred_results["i_window_in_trials"], prepend=[np.inf]) != 1
                 )
@@ -187,36 +208,16 @@ class CroppedTrialEpochScoring(EpochScoring):
                     pred_results["i_window_in_trials"],
                     pred_results["i_window_stops"],
                 )
-
-            # Average across the timesteps of each trial so we have per-trial
-            # predictions already, these will be just passed through the forward
-            # method of the classifier/regressor to the skorch scoring function.
-            # trial_preds is a list, each item is a 2d array classes x time
-            y_preds_per_trial = np.array([np.mean(p, axis=1) for p in trial_preds])
-            # Move into format expected by skorch (list of torch tensors)
-            y_preds_per_trial = [torch.tensor(y_preds_per_trial)]
-
-            # Store the computed trial preds for all Cropped Callbacks
-            # that are also on same set
-            cbs = net.callbacks_
-            epoch_cbs = [
-                cb
-                for name, cb in cbs
-                if isinstance(cb, CroppedTrialEpochScoring)
-                and (cb.on_train == self.on_train)
+            y_preds_per_trial = [
+                torch.tensor(np.array([np.mean(p, axis=1) for p in trial_preds]))
             ]
-            for cb in epoch_cbs:
-                cb.y_preds_ = y_preds_per_trial
-                cb.y_trues_ = trial_ys
-                cb.crops_to_trials_computed = True
-
-        dataset = dataset_train if self.on_train else dataset_valid
-
-        with _cache_net_forward_iter(
-            net, self.use_caching, self.y_preds_
-        ) as cached_net:
-            current_score = self._scoring(cached_net, dataset, self.y_trues_)
-        self._record_score(net.history, current_score)
+        self._broadcast_and_score(
+            net,
+            dataset_train if self.on_train else dataset_valid,
+            CroppedTrialEpochScoring,
+            y_preds_per_trial,
+            trial_ys,
+        )
 
 
 class CroppedTimeSeriesEpochScoring(CroppedTrialEpochScoring):
@@ -229,84 +230,44 @@ class CroppedTimeSeriesEpochScoring(CroppedTrialEpochScoring):
         self, net: Any, dataset_train: Dataset, dataset_valid: Dataset, **kwargs: Any
     ) -> None:
         assert self.use_caching
+        masked_preds = self.y_preds_
+        masked_targets = self.y_trues_
         if not self.crops_to_trials_computed:
-            if self.on_train:
-                # Prevent that rng state of torch is changed by
-                # creation+usage of iterator
-                rng_state = torch.random.get_rng_state()
-                pred_results = net.predict_with_window_inds_and_ys(dataset_train)
-                torch.random.set_rng_state(rng_state)
-            else:
-                pred_results = {}
-                pred_results["i_window_in_trials"] = np.concatenate(
-                    [i[0].cpu().numpy() for i in self.window_inds_]
-                )
-                pred_results["i_window_stops"] = np.concatenate(
-                    [i[2].cpu().numpy() for i in self.window_inds_]
-                )
-                pred_results["preds"] = np.concatenate(
-                    [y_pred.cpu().numpy() for y_pred in self.y_preds_]
-                )
-                pred_results["window_ys"] = np.concatenate(
-                    [y.cpu().numpy() for y in self.y_trues_]
-                )
-
+            pred_results = self._collect_crop_predictions(net, dataset_train)
             num_preds = pred_results["preds"][-1].shape[-1]
-            # slice the targets to fit preds shape
-            pred_results["window_ys"] = [
+            window_ys = [
                 targets[:, -num_preds:] for targets in pred_results["window_ys"]
             ]
-
             trial_preds = trial_preds_from_window_preds(
                 pred_results["preds"],
                 pred_results["i_window_in_trials"],
                 pred_results["i_window_stops"],
             )
-
             trial_ys = trial_preds_from_window_preds(
-                pred_results["window_ys"],
+                window_ys,
                 pred_results["i_window_in_trials"],
                 pred_results["i_window_stops"],
             )
-
-            # the output is a list of predictions/targets per trial where each item is a
-            # timeseries of predictions/targets of shape (n_classes x timesteps)
-
-            # mask NaNs form targets
-            preds = np.hstack(trial_preds)  # n_classes x timesteps in all trials
+            preds = np.hstack(trial_preds)
             targets = np.hstack(trial_ys)
-            # create valid targets mask
             mask = ~np.isnan(targets)
-            # select valid targets that have a matching predictions
-            masked_targets = targets[mask]
-            # For classification there is only one row in targets and n_classes rows in preds
-            if mask.shape[0] != preds.shape[0]:
-                masked_preds = preds[:, mask[0, :]]
-            else:
-                masked_preds = preds[mask]
-
-            # Store the computed trial preds for all Cropped Callbacks
-            # that are also on same set
-            cbs = net.callbacks_
-            epoch_cbs = [
-                cb
-                for name, cb in cbs
-                if isinstance(cb, CroppedTimeSeriesEpochScoring)
-                and (cb.on_train == self.on_train)
+            masked_targets = targets[mask].T
+            masked_preds = [
+                torch.tensor(
+                    (
+                        preds[:, mask[0, :]]
+                        if mask.shape[0] != preds.shape[0]
+                        else preds[mask]
+                    ).T
+                )
             ]
-            masked_preds = [torch.tensor(masked_preds.T)]
-            for cb in epoch_cbs:
-                cb.y_preds_ = masked_preds
-                cb.y_trues_ = masked_targets.T
-                cb.crops_to_trials_computed = True
-
-        dataset = dataset_train if self.on_train else dataset_valid
-
-        with _cache_net_forward_iter(
-            net, self.use_caching, self.y_preds_
-        ) as cached_net:
-            current_score = self._scoring(cached_net, dataset, self.y_trues_)
-        self._record_score(net.history, current_score)
+        self._broadcast_and_score(
+            net,
+            dataset_train if self.on_train else dataset_valid,
+            CroppedTimeSeriesEpochScoring,
+            masked_preds,
+            masked_targets,
+        )
 
 
 class PostEpochTrainScoring(EpochScoring):
@@ -459,8 +420,19 @@ def predict_trials(
     )
     if return_targets:
         predictions, targets = zip(*trials, strict=True)
-        return _stack_trials(list(predictions)), _stack_trials(list(targets))
-    return _stack_trials(list(trials))
+        preds_list, targets_list = list(predictions), list(targets)
+        return (
+            np.array(preds_list)
+            if len({t.shape for t in preds_list}) <= 1
+            else preds_list,
+            np.array(targets_list)
+            if len({t.shape for t in targets_list}) <= 1
+            else targets_list,
+        )
+    preds_list = list(trials)
+    return (
+        np.array(preds_list) if len({t.shape for t in preds_list}) <= 1 else preds_list
+    )
 
 
 def _trial_prediction_loader(dataset, batch_size, num_workers, loader_kwargs):
@@ -529,13 +501,6 @@ def _iter_prediction_windows(module, loader, return_targets):
         shutdown = getattr(batches, "_shutdown_workers", None)
         if shutdown is not None:
             shutdown()
-
-
-def _prepend_first(first, remaining):
-    """Prepend one row, releasing it before advancing the remaining source."""
-    yield first
-    del first
-    yield from remaining
 
 
 def iter_trial_predictions(
@@ -718,14 +683,10 @@ def _iter_trial_outputs(
 ):
     """Yield whole trials (``windows_per_chunk=None``) or chunk records."""
     loader = _trial_prediction_loader(dataset, batch_size, num_workers, loader_kwargs)
-    modes = [(child, child.training) for child in module.modules()]
     # Callbacks run last-in first-out, each one even if an earlier one raises.
     with ExitStack() as cleanup:
-
-        @cleanup.callback
-        def restore_modes():
-            for child, training in modes:
-                child.training = training
+        for child in module.modules():
+            cleanup.callback(setattr, child, "training", child.training)
 
         rows = _iter_prediction_windows(module, loader, return_targets)
         cleanup.callback(rows.close)
@@ -752,6 +713,13 @@ def _iter_trial_outputs(
                 yield prediction
             # Release this output before computing the next one.
             del prediction, target
+
+
+def _prepend_first(first, remaining):
+    """Prepend one row, releasing it before advancing the remaining source."""
+    yield first
+    del first
+    yield from remaining
 
 
 def _iter_chunk_targets(rows, limit):
@@ -783,13 +751,6 @@ def _iter_chunk_targets(rows, limit):
             count = 0
     if count:
         yield first.copy()
-
-
-def _stack_trials(per_trial):
-    """Stack equal-length trials into one array; keep variable-length trials a list."""
-    if len({trial.shape for trial in per_trial}) <= 1:
-        return np.array(per_trial)
-    return per_trial
 
 
 def f1_event(

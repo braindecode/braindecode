@@ -187,6 +187,7 @@ class JungMAE(EEGModuleMixin, nn.Module):
 
     _time_axis = "fixed"  # fixed: final_layer.weight
     _channel_axis = "fixed"  # fixed: final_layer.weight
+    _feature_axes_flexible = (True, True)
 
     def __init__(
         self,
@@ -305,14 +306,6 @@ class JungMAE(EEGModuleMixin, nn.Module):
         self._n_times_step = self.patch_size
         self._snaps_in_prepare_inputs = False
         self._min_n_times = 1 if self.on_non_divisible == "pad" else self.patch_size
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return super()._accepts_any_n_chans(args, kwargs) or self._accepts_any_n_times(
-            args, kwargs
-        )
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
 
     def _init_parameters(self) -> None:
         """Xavier-uniform weights and zero biases of the Linear layers and the
@@ -454,11 +447,8 @@ class JungMAE(EEGModuleMixin, nn.Module):
         x = x.unflatten(0, [batch_size, n_pairs])
         return {"foundation": x, "valid": valid_patches}
 
-    def reset_head(self, n_outputs: int) -> None:
-        # A new classifier over the same C * P * D features, drawn as the
-        # constructor draws it
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-        _init_weights(self.final_layer)
+    def _init_head(self, head: nn.Module) -> None:
+        _init_weights(head)
 
 
 # Xavier-uniform weights and zero biases of the Linear layers and of the
