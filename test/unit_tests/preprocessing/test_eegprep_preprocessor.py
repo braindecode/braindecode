@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from braindecode.datasets import BaseConcatDataset
-from braindecode.datasets.base import BaseDataset
+from braindecode.datasets.base import RawDataset
 from braindecode.preprocessing import Preprocessor, preprocess
 from braindecode.preprocessing.eegprep_preprocess import (
     EEGPrep,
@@ -154,9 +154,9 @@ def _create_synthetic_dataset(include_non_eeg=False, correlated_data=False,
     montage = mne.channels.make_standard_montage('colin27_1020')
     raw.set_montage(montage, on_missing='ignore')
 
-    # Create BaseDataset with minimal metadata
+    # Create RawDataset with minimal metadata
     desc = pd.Series({'subject': 1, 'session': 1})
-    base_dataset = BaseDataset(raw, desc, target_name=None)
+    base_dataset = RawDataset(raw, desc, target_name=None)
 
     # Wrap in BaseConcatDataset
     concat_ds = BaseConcatDataset([base_dataset])
@@ -241,7 +241,7 @@ def test_non_eeg_channels_preserved():
 
     # Create dataset
     desc = pd.Series({'subject': 1, 'session': 1})
-    base_dataset = BaseDataset(raw, desc, target_name=None)
+    base_dataset = RawDataset(raw, desc, target_name=None)
     ds_with_non_eeg = BaseConcatDataset([base_dataset])
 
     # Store original channel order and data
@@ -492,7 +492,7 @@ def test_remove_bad_channels_no_locs():
 
     # Create dataset
     desc = pd.Series({'subject': 1, 'session': 1})
-    base_dataset = BaseDataset(raw, desc, target_name=None)
+    base_dataset = RawDataset(raw, desc, target_name=None)
     concat_ds = BaseConcatDataset([base_dataset])
 
     # Add high-amplitude Gaussian noise to two channels (indices 5 and 10)
@@ -555,7 +555,7 @@ def test_remove_bad_channels():
 
     # Create dataset
     desc = pd.Series({'subject': 1, 'session': 1})
-    base_dataset = BaseDataset(raw, desc, target_name=None)
+    base_dataset = RawDataset(raw, desc, target_name=None)
     concat_ds = BaseConcatDataset([base_dataset])
 
     # Add high-amplitude Gaussian noise to two channels (indices 5 and 10)
@@ -967,7 +967,7 @@ def test_eegprep_pipeline_removes_bad_channels_and_windows():
 
     # Create dataset
     desc = pd.Series({'subject': 1, 'session': 1})
-    base_dataset = BaseDataset(raw, desc, target_name=None)
+    base_dataset = RawDataset(raw, desc, target_name=None)
     concat_ds = BaseConcatDataset([base_dataset])
 
     # Calculate baseline amplitude for noise scaling
@@ -1118,7 +1118,7 @@ def test_remove_bursts():
 
     # Create dataset
     desc = pd.Series({'subject': 1, 'session': 1})
-    base_dataset = BaseDataset(raw, desc, target_name=None)
+    base_dataset = RawDataset(raw, desc, target_name=None)
     concat_ds = BaseConcatDataset([base_dataset])
 
     # Apply RemoveBursts

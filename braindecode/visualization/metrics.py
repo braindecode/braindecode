@@ -9,6 +9,8 @@
 # License: BSD (3-clause)
 
 
+from functools import partial
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -56,8 +58,7 @@ def _ssim_uniform(img_a, img_b, win_size, data_range):
     n_pixels_per_window = float(win_size * win_size)
     cov_norm = n_pixels_per_window / (n_pixels_per_window - 1.0)  # Bessel
 
-    def pool(t):
-        return F.avg_pool2d(t, kernel_size=win_size, stride=1)
+    pool = partial(F.avg_pool2d, kernel_size=win_size, stride=1)
 
     mu_a = pool(a)
     mu_b = pool(b)
@@ -152,8 +153,12 @@ def _prepare_attributions(
     reference = np.nan_to_num(reference, nan=0.0)
 
     if chs_info is not None:
-        explanations = _project_batch(explanations.mean(axis=2), chs_info)
-        reference = _project_batch(reference.mean(axis=2), chs_info)
+        explanations = np.stack(
+            [project_to_topomap(a, chs_info) for a in explanations.mean(axis=2)]
+        )
+        reference = np.stack(
+            [project_to_topomap(a, chs_info) for a in reference.mean(axis=2)]
+        )
         explanations = np.nan_to_num(explanations, nan=0.0)
         reference = np.nan_to_num(reference, nan=0.0)
 
@@ -164,10 +169,6 @@ def _prepare_attributions(
         np.abs(explanations) if abs_explanation else np.clip(explanations, 0, None)
     )
     return explanations, reference, explanation_abs
-
-
-def _project_batch(arr, chs_info):
-    return np.stack([project_to_topomap(a, chs_info) for a in arr])
 
 
 def _compute(attr, gt, attr_abs, prctile_val):
