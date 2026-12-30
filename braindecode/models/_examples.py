@@ -573,4 +573,10 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "MHANet",
+        ["n_chans", "n_outputs", "n_times"],
+        # 1 s at the KUL 128 Hz sampling rate with 64 electrodes (divisible by n_heads=16)
+        {"n_chans": 64, "n_times": 128, "sfreq": 128.0},
+    ),
 ]

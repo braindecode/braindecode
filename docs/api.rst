@@ -256,6 +256,7 @@ interface for all EEG models and can derive variable names when needed.
      MEGGPT
      MEGXL
      MetaNeuromotorHand
+     MHANet
      MIRepNet
      MSCFormer
      MSVTNet
