@@ -110,6 +110,8 @@ interface for all EEG models and can derive variable names when needed.
       weights
     - :class:`MEGXL` - Long-context criss-cross MEG foundation model with pre-trained
       weights
+    - :class:`MINDEEG` - Topography-aware EEG foundation model for monopolar and bipolar
+      montages, compatible with pre-trained weights
     - :class:`MIRepNet` - Motor-imagery pre-trained model
     - :class:`MtReNIRS` - Montage-aware rotary-transformer fNIRS foundation model with
       pre-trained weights
@@ -256,6 +258,7 @@ interface for all EEG models and can derive variable names when needed.
      MEGGPT
      MEGXL
      MetaNeuromotorHand
+     MINDEEG
      MIRepNet
      MSCFormer
      MSVTNet

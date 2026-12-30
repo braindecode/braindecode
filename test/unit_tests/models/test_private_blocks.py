@@ -99,6 +99,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("meta_neuromotor", "_RotationInvariantMPFMLP"),
     ("meta_neuromotor", "_Residual"),
     ("meta_neuromotor", "_MultiHeadAttention"),
+    ("mindeeg", "_TemporalRotaryAttention"),  # physical-time RoPE, arbitrary head_dim
     ("mirepnet", "_PatchEmbedding"),
     ("mscformer", "_MultiScalePatchEmbeddingCNN"),
     ("msvtnet", "_PositionalEncoding"),

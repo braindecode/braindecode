@@ -394,6 +394,11 @@ models_mandatory_parameters: list[
     ("SAMBA", ["chs_info", "n_outputs"], {"n_times": 128, "sfreq": 128.0}),
     ("MEDFormer", ["n_chans", "n_outputs", "n_times"], None),
     ("MEGGPT", ["n_chans", "n_outputs"], None),
+    (
+        "MINDEEG",
+        ["chs_info", "n_outputs"],
+        {"sfreq": 200.0, "n_times": 1000, "depth": 2},  # 2 of 22 blocks
+    ),
     ("MIRepNet", ["n_chans", "n_outputs"], None),
     (
         "TFMTokenizer",
