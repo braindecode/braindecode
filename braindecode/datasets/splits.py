@@ -6,11 +6,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import inspect
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
 from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
+
+from braindecode._validation import check_random_state
 
 from .base import BaseConcatDataset
 
@@ -28,12 +31,11 @@ def _normalize_group_columns(group_by: str | Sequence[str]) -> tuple[str, ...]:
 
     if not isinstance(group_by, Sequence) or isinstance(group_by, (bytes, bytearray)):
         raise TypeError(
-            "group_by must be a str or a sequence of str, "
-            f"got {type(group_by).__name__}."
+            f"group_by must be a str or a sequence of str, got {type(group_by).__name__}."
         )
 
     cols = tuple(group_by)
-    if len(cols) == 0:
+    if not cols:
         raise ValueError("group_by must not be empty.")
     for col in cols:
         if not isinstance(col, str):
@@ -54,7 +56,7 @@ def _extract_group_keys(
     """Extract per-recording group keys from ``dataset.description``."""
     if not isinstance(dataset, BaseConcatDataset):
         raise TypeError(f"Expected a BaseConcatDataset, got {type(dataset).__name__}.")
-    if len(dataset.datasets) == 0:
+    if not dataset.datasets:
         raise ValueError("dataset must contain at least one subdataset.")
 
     description = dataset.description
@@ -77,19 +79,6 @@ def _extract_group_keys(
     if len(group_cols) == 1:
         return subset.iloc[:, 0].tolist()
     return list(subset.itertuples(index=False, name=None))
-
-
-def _encode_group_keys(group_keys: Sequence[Any]) -> tuple[np.ndarray, int]:
-    """Map arbitrary hashable group keys to 1-D integer codes in order of appearance."""
-    mapping: dict[Any, int] = {}
-    codes = np.empty(len(group_keys), dtype=np.int64)
-    for i, key in enumerate(group_keys):
-        code = mapping.get(key)
-        if code is None:
-            code = len(mapping)
-            mapping[key] = code
-        codes[i] = code
-    return codes, len(mapping)
 
 
 def validate_group_disjointness(
@@ -150,8 +139,7 @@ def validate_group_disjointness(
 
     group_to_partitions: dict[Any, list[str]] = {}
     for partition_name, ds in named_splits:
-        keys = _extract_group_keys(ds, group_cols)
-        for key in dict.fromkeys(keys):
+        for key in dict.fromkeys(_extract_group_keys(ds, group_cols)):
             group_to_partitions.setdefault(key, []).append(partition_name)
 
     overlaps = {
@@ -257,7 +245,13 @@ def create_grouped_folds(
             raise ValueError("stratify_by must be a non-empty column name or None.")
 
     group_keys = _extract_group_keys(dataset, group_cols)
-    group_codes, n_groups = _encode_group_keys(group_keys)
+    group_to_code = {key: i for i, key in enumerate(dict.fromkeys(group_keys))}
+    group_codes = np.fromiter(
+        (group_to_code[key] for key in group_keys),
+        dtype=np.int64,
+        count=len(group_keys),
+    )
+    n_groups = len(group_to_code)
     if n_splits_int > n_groups:
         raise ValueError(
             f"n_splits ({n_splits_int}) cannot be greater than the number of "
@@ -265,6 +259,7 @@ def create_grouped_folds(
         )
 
     indices = np.arange(len(dataset.datasets))
+    splits_iter: Iterable[tuple[np.ndarray, np.ndarray]]
     if stratify_by is not None:
         description = dataset.description
         if stratify_by not in description.columns:
@@ -281,22 +276,29 @@ def create_grouped_folds(
                 f"at dataset positions {bad_positions}."
             )
         splitter = StratifiedGroupKFold(
-            n_splits=n_splits_int,
-            shuffle=shuffle,
-            random_state=random_state,
+            n_splits=n_splits_int, shuffle=shuffle, random_state=random_state
         )
         splits_iter = splitter.split(
-            indices,
-            stratify_series.to_numpy(),
-            groups=group_codes,
+            indices, stratify_series.to_numpy(), groups=group_codes
         )
+    elif not shuffle:
+        splits_iter = GroupKFold(n_splits=n_splits_int).split(
+            indices, groups=group_codes
+        )
+    elif "shuffle" in inspect.signature(GroupKFold.__init__).parameters:
+        splits_iter = GroupKFold(
+            n_splits=n_splits_int, shuffle=True, random_state=random_state
+        ).split(indices, groups=group_codes)
     else:
-        splitter = GroupKFold(
-            n_splits=n_splits_int,
-            shuffle=shuffle,
-            random_state=random_state,
-        )
-        splits_iter = splitter.split(indices, groups=group_codes)
+        # scikit-learn < 1.6 lacks shuffle/random_state on GroupKFold.
+        permuted_groups = check_random_state(random_state).permutation(n_groups)
+        splits_iter = [
+            (
+                indices[~np.isin(group_codes, test_groups)],
+                indices[np.isin(group_codes, test_groups)],
+            )
+            for test_groups in np.array_split(permuted_groups, n_splits_int)
+        ]
 
     folds: list[dict[str, BaseConcatDataset]] = []
     for train_idx, test_idx in splits_iter:

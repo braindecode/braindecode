@@ -6,8 +6,10 @@ import mne
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.model_selection import GroupKFold
 
 import braindecode.datasets as bd_datasets
+import braindecode.datasets.splits as splits_mod
 from braindecode.datasets import (
     BaseConcatDataset,
     RawDataset,
@@ -15,6 +17,16 @@ from braindecode.datasets import (
     validate_group_disjointness,
 )
 from braindecode.preprocessing import create_fixed_length_windows
+
+
+class _LegacyGroupKFold:
+    """Mimic scikit-learn 1.4/1.5 GroupKFold without shuffle/random_state kwargs."""
+
+    def __init__(self, n_splits: int = 5):
+        self.n_splits = n_splits
+
+    def split(self, X, y=None, groups=None):
+        return GroupKFold(n_splits=self.n_splits).split(X, y=y, groups=groups)
 
 
 def _make_raw_concat(
@@ -55,6 +67,10 @@ def _make_subject_dataset(
     )
 
 
+def _shift_target(y):
+    return y + 100
+
+
 def test_create_grouped_folds_disjoint_and_complete_coverage():
     dataset = _make_subject_dataset(n_subjects=6, recordings_per_subject=2)
     folds = create_grouped_folds(dataset, group_by="subject", n_splits=3)
@@ -82,6 +98,12 @@ def test_create_grouped_folds_disjoint_and_complete_coverage():
     # Every recording appears in test exactly once across all folds.
     assert sorted(all_test_rec_ids) == dataset.description["rec_id"].tolist()
     validate_group_disjointness(test_partitions, group_by="subject")
+
+    # NumPy integer n_splits is accepted as a valid integer.
+    np_folds = create_grouped_folds(dataset, group_by="subject", n_splits=np.int64(2))
+    assert len(np_folds) == 2
+    for fold in np_folds:
+        validate_group_disjointness(fold, group_by="subject")
 
 
 def test_create_grouped_folds_shuffle_and_reproducibility():
@@ -114,6 +136,56 @@ def test_create_grouped_folds_shuffle_and_reproducibility():
     assert test_groups_a != test_groups_unshuffled
 
 
+def test_create_grouped_folds_sklearn_pre_1_6_fallback(monkeypatch):
+    dataset = _make_subject_dataset(n_subjects=8, recordings_per_subject=2)
+    native_shuffled = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=42
+    )
+    native_test_groups = [
+        set(f["test"].description["subject"]) for f in native_shuffled
+    ]
+
+    monkeypatch.setattr(splits_mod, "GroupKFold", _LegacyGroupKFold)
+
+    # shuffle=False must not pass shuffle/random_state to GroupKFold.
+    legacy_unshuffled = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=False
+    )
+    assert len(legacy_unshuffled) == 4
+    for fold in legacy_unshuffled:
+        validate_group_disjointness(fold, group_by="subject")
+
+    # shuffle=True falls back cleanly and matches sklearn >= 1.6 fold assignments.
+    legacy_a = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=42
+    )
+    legacy_b = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=42
+    )
+    legacy_other = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=7
+    )
+
+    test_groups_a = [set(f["test"].description["subject"]) for f in legacy_a]
+    test_groups_b = [set(f["test"].description["subject"]) for f in legacy_b]
+    test_groups_other = [set(f["test"].description["subject"]) for f in legacy_other]
+    test_groups_unshuffled = [
+        set(f["test"].description["subject"]) for f in legacy_unshuffled
+    ]
+
+    assert test_groups_a == test_groups_b == native_test_groups
+    assert test_groups_a != test_groups_other
+    assert test_groups_a != test_groups_unshuffled
+    assert (
+        sorted(
+            rec_id
+            for fold in legacy_a
+            for rec_id in fold["test"].description["rec_id"].tolist()
+        )
+        == dataset.description["rec_id"].tolist()
+    )
+
+
 def test_create_grouped_folds_composite_groups():
     rows = [
         {"subject": f"sub-{sub}", "session": f"ses-{ses}", "run": run}
@@ -143,7 +215,8 @@ def test_create_grouped_folds_composite_groups():
         )
         test_pairs = set(
             zip(
-                fold["test"].description["subject"], fold["test"].description["session"]
+                fold["test"].description["subject"],
+                fold["test"].description["session"],
             )
         )
         assert train_pairs.isdisjoint(test_pairs)
@@ -189,8 +262,53 @@ def test_create_grouped_folds_stratified(label_map):
         assert set(test_counts.values()) == {2}
 
 
-def _shift_target(y):
-    return y + 100
+def test_create_grouped_folds_stratified_shuffle_and_reproducibility():
+    dataset = _make_subject_dataset(n_subjects=8, recordings_per_subject=2)
+
+    folds_a = create_grouped_folds(
+        dataset,
+        group_by="subject",
+        n_splits=4,
+        shuffle=True,
+        random_state=42,
+        stratify_by="label",
+    )
+    folds_b = create_grouped_folds(
+        dataset,
+        group_by="subject",
+        n_splits=4,
+        shuffle=True,
+        random_state=42,
+        stratify_by="label",
+    )
+    folds_other_seed = create_grouped_folds(
+        dataset,
+        group_by="subject",
+        n_splits=4,
+        shuffle=True,
+        random_state=7,
+        stratify_by="label",
+    )
+    folds_unshuffled = create_grouped_folds(
+        dataset,
+        group_by="subject",
+        n_splits=4,
+        shuffle=False,
+        stratify_by="label",
+    )
+
+    test_groups_a = [set(f["test"].description["subject"]) for f in folds_a]
+    test_groups_b = [set(f["test"].description["subject"]) for f in folds_b]
+    test_groups_other = [
+        set(f["test"].description["subject"]) for f in folds_other_seed
+    ]
+    test_groups_unshuffled = [
+        set(f["test"].description["subject"]) for f in folds_unshuffled
+    ]
+
+    assert test_groups_a == test_groups_b
+    assert test_groups_a != test_groups_other
+    assert test_groups_a != test_groups_unshuffled
 
 
 def test_create_grouped_folds_preserves_target_transform():
@@ -220,6 +338,7 @@ def test_create_grouped_folds_windowed_datasets():
         on_last_window="drop",
         preload=True,
     )
+    eeg_windows_ds.target_transform = _shift_target
     epochs_windows_ds = eeg_windows_ds.to_epochs_dataset()
 
     for windowed_ds in (eeg_windows_ds, epochs_windows_ds):
@@ -228,6 +347,11 @@ def test_create_grouped_folds_windowed_datasets():
         total_test_windows = 0
         for fold in folds:
             validate_group_disjointness(fold, group_by="subject")
+            assert fold["train"].target_transform is _shift_target
+            assert fold["test"].target_transform is _shift_target
+            raw_target = fold["test"].datasets[0].metadata["target"].iloc[0]
+            assert fold["test"][0][1] == raw_target + 100
+
             train_meta = fold["train"].get_metadata()
             test_meta = fold["test"].get_metadata()
             assert set(train_meta["subject"]).isdisjoint(set(test_meta["subject"]))
@@ -334,7 +458,7 @@ def test_create_grouped_folds_invalid_inputs():
     with pytest.raises(TypeError, match="stratify_by"):
         create_grouped_folds(dataset, group_by="subject", n_splits=2, stratify_by=123)
 
-    # Missing/NaN in group_by column.
+    # Missing/NaN in single group_by column.
     ds_nan_group = _make_raw_concat(
         [
             {"subject": "sub-01", "label": 0},
@@ -345,6 +469,20 @@ def test_create_grouped_folds_invalid_inputs():
     )
     with pytest.raises(ValueError, match=r"Missing values.*subject.*\[1\]"):
         create_grouped_folds(ds_nan_group, group_by="subject", n_splits=2)
+
+    # Partial Missing/NaN in composite group_by (only one column is NaN).
+    ds_partial_nan = _make_raw_concat(
+        [
+            {"subject": "sub-01", "session": "ses-01"},
+            {"subject": "sub-02", "session": np.nan},
+            {"subject": "sub-03", "session": "ses-01"},
+            {"subject": "sub-04", "session": "ses-02"},
+        ]
+    )
+    with pytest.raises(ValueError, match=r"Missing values.*session.*\[1\]"):
+        create_grouped_folds(
+            ds_partial_nan, group_by=["subject", "session"], n_splits=2
+        )
 
     # Missing/NaN in stratify_by column.
     ds_nan_strat = _make_raw_concat(
@@ -368,14 +506,14 @@ def test_create_grouped_folds_invalid_inputs():
 
 
 def test_validate_group_disjointness_invalid_inputs():
-    ds_a = _make_raw_concat([{"subject": "sub-01"}])
-    ds_b = _make_raw_concat([{"subject": "sub-02"}])
+    ds_a = _make_raw_concat([{"subject": "sub-01", "session": "ses-01"}])
+    ds_b = _make_raw_concat([{"subject": "sub-02", "session": "ses-01"}])
 
     for too_few in ({}, {"train": ds_a}, [], [ds_a]):
         with pytest.raises(ValueError, match="at least 2 partitions"):
             validate_group_disjointness(too_few, group_by="subject")
 
-    for bad_container in ("train", ds_a, 123):
+    for bad_container in ("train", b"ab", bytearray(b"ab"), ds_a, 123):
         with pytest.raises(TypeError, match="mapping or sequence"):
             validate_group_disjointness(bad_container, group_by="subject")
 
@@ -385,12 +523,19 @@ def test_validate_group_disjointness_invalid_inputs():
     with pytest.raises(ValueError, match="group_by"):
         validate_group_disjointness({"train": ds_a, "test": ds_b}, group_by=[])
 
-    with pytest.raises(KeyError, match="session"):
-        validate_group_disjointness({"train": ds_a, "test": ds_b}, group_by="session")
+    with pytest.raises(KeyError, match="run"):
+        validate_group_disjointness({"train": ds_a, "test": ds_b}, group_by="run")
 
-    ds_nan = _make_raw_concat([{"subject": None}])
+    ds_nan = _make_raw_concat([{"subject": None, "session": "ses-01"}])
     with pytest.raises(ValueError, match=r"Missing values.*subject.*\[0\]"):
         validate_group_disjointness({"train": ds_a, "test": ds_nan}, group_by="subject")
+
+    # Partial Missing/NaN in composite group_by (subject present, session NaN).
+    ds_partial_nan = _make_raw_concat([{"subject": "sub-02", "session": np.nan}])
+    with pytest.raises(ValueError, match=r"Missing values.*session.*\[0\]"):
+        validate_group_disjointness(
+            {"train": ds_a, "test": ds_partial_nan}, group_by=["subject", "session"]
+        )
 
 
 def test_public_exports_in_datasets_namespace():
