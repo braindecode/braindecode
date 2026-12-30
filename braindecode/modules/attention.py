@@ -13,6 +13,7 @@ AttentionBaseNet class.
 # License: BSD (3-clause)
 
 import math
+from collections.abc import Callable
 from typing import Optional
 
 import torch
@@ -904,6 +905,9 @@ class TimmAttention(nn.Module):
     qv_bias : bool, default=False
         BEiT's separate ``q_bias`` and ``v_bias`` parameters (the key has none)
         added after a bias-free ``qkv``.
+    qk_norm : callable or None, default=None
+        Optional per-head normalization layer factory ``qk_norm(head_dim, eps=1e-6)``
+        applied to queries and keys (as in LaBraM and NeuroRVQ).
     attn_drop : float, default=0.0
         Dropout on the attention weights.
     proj_drop : float, default=0.0
@@ -935,6 +939,7 @@ class TimmAttention(nn.Module):
         num_heads: int = 8,
         qkv_bias: bool = False,
         qv_bias: bool = False,
+        qk_norm: Optional[Callable[..., nn.Module]] = None,
         attn_drop: float = 0.0,
         proj_drop: float = 0.0,
         exact: bool = False,
@@ -979,6 +984,12 @@ class TimmAttention(nn.Module):
         else:
             self.q_bias = None
             self.v_bias = None
+        if qk_norm is not None:
+            self.q_norm: Optional[nn.Module] = qk_norm(self.head_dim, eps=1e-6)
+            self.k_norm: Optional[nn.Module] = qk_norm(self.head_dim, eps=1e-6)
+        else:
+            self.q_norm = None
+            self.k_norm = None
         self.attn_drop = nn.Dropout(attn_drop)
         self.proj = nn.Linear(all_head_dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
@@ -998,6 +1009,10 @@ class TimmAttention(nn.Module):
         # unbind, not qkv[0..2]: the backward of three selects writes three
         # zero-filled copies of the whole qkv tensor and sums them.
         q, k, v = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+        if getattr(self, "q_norm", None) is not None:
+            q = self.q_norm(q).type_as(v)
+        if getattr(self, "k_norm", None) is not None:
+            k = self.k_norm(k).type_as(v)
         # Full models saved before RoPE have no rotary_runs attribute.
         rotary_runs = getattr(self, "rotary_runs", None)
         if rotary_runs is not None:

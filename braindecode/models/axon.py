@@ -254,9 +254,7 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
         n_outputs : int
             Number of outputs of the new head.
         """
-        self._n_outputs = n_outputs
         self.final_layer = self._build_head(n_outputs)
-        self._update_init_kwargs(n_outputs=n_outputs)
 
     def encode(self, x: torch.Tensor) -> torch.Tensor:
         """Encode EEG into the grid of token embeddings.
