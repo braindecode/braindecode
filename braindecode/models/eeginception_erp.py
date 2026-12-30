@@ -11,7 +11,7 @@ from pydantic import NonNegativeFloat, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import glorot_weight_zero_bias
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import DepthwiseConv2d, Ensure4d, InceptionBlock
 
@@ -343,7 +343,6 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
 
         self._init_parameters()
 
-    @deprecated_forward_kwargs(input="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:

@@ -3,8 +3,9 @@ from warnings import warn
 
 import torch
 from einops.layers.torch import Rearrange
-from torch import nn
+from torch import Tensor, nn
 
+from braindecode.functional import masked_group_norm, spectral_input
 from braindecode.functional.patches import pad_or_crop_to_patches, patch_count
 
 
@@ -630,3 +631,116 @@ class TDSConvEncoder(nn.Module):
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         output = self.tds_conv_blocks(inputs)
         return output
+
+
+class _SpectralPatchEmbedding(nn.Module):
+    """Time-frequency 2D-conv + rFFT patch embedding shared by CBraMod and CSBrain."""
+
+    def __init__(
+        self,
+        patch_size: int,
+        channels_kernel_stride_padding_norm: Sequence,
+        drop_prob: float = 0.1,
+    ) -> None:
+        super().__init__()
+        self.patch_size = patch_size
+        self.channels_kernel_stride_padding_norm = channels_kernel_stride_padding_norm
+        self.positional_encoding = nn.Sequential(
+            nn.Conv2d(
+                in_channels=self.d_model,
+                out_channels=self.d_model,
+                kernel_size=(19, 7),
+                stride=(1, 1),
+                padding=(9, 3),
+                groups=self.d_model,
+            ),
+        )
+        self.mask_encoding = nn.Parameter(torch.zeros(patch_size), requires_grad=False)
+
+        last_channels = 1
+        proj_in_layers: list[nn.Module] = []
+        for (
+            channels,
+            kernel,
+            stride,
+            padding,
+            norm,
+        ) in channels_kernel_stride_padding_norm:
+            proj_in_layers.extend(
+                [
+                    nn.Conv2d(
+                        in_channels=last_channels,
+                        out_channels=channels,
+                        kernel_size=(1, kernel),
+                        stride=(1, stride),
+                        padding=(0, padding),
+                    ),
+                    nn.GroupNorm(*norm),
+                    nn.GELU(),
+                ]
+            )
+            last_channels = channels
+        self.proj_in = nn.Sequential(*proj_in_layers)
+        self.spectral_proj = nn.Sequential(
+            nn.Linear(patch_size // 2 + 1, self.d_model),
+            nn.Dropout(drop_prob),
+        )
+
+    @property
+    def d_model(self) -> int:
+        last_channels = self.channels_kernel_stride_padding_norm[-1][0]
+        patch_size = self.patch_size
+        for _, kernel, stride, padding, _ in self.channels_kernel_stride_padding_norm:
+            patch_size = int((patch_size + 2 * padding - kernel) / stride + 1)
+        return last_channels * patch_size
+
+    def forward(
+        self,
+        x: Tensor,
+        mask: Tensor | None = None,
+        ch_mask: Tensor | None = None,
+    ) -> Tensor:
+        bz, ch_num, patch_num, patch_size = x.shape
+        if mask is None:
+            mask_x = x
+        else:
+            mask_x = x.clone()
+            mask_x[mask == 1] = self.mask_encoding
+
+        mask_x = mask_x.reshape(bz, 1, ch_num * patch_num, patch_size)
+        if ch_mask is None:
+            patch_emb = self.proj_in(mask_x)  # (b, d, c * n, p2)
+        else:
+            row_mask = ch_mask.repeat_interleave(patch_num, dim=1)
+            patch_emb = mask_x
+            for layer in self.proj_in:
+                if hasattr(layer, "num_groups"):
+                    patch_emb = masked_group_norm(
+                        patch_emb,
+                        layer.num_groups,
+                        row_mask,
+                        layer.weight,
+                        layer.bias,
+                        layer.eps,
+                    )
+                else:
+                    patch_emb = layer(patch_emb)
+        d, p2 = patch_emb.shape[1], patch_emb.shape[3]
+        patch_emb = (
+            patch_emb.reshape(bz, d, ch_num, patch_num, p2)
+            .permute(0, 2, 3, 1, 4)
+            .reshape(bz, ch_num, patch_num, d * p2)
+        )
+
+        mask_x = mask_x.reshape(-1, patch_size)
+        spectral = torch.fft.rfft(spectral_input(mask_x), dim=-1, norm="forward")
+        spectral = torch.abs(spectral).to(mask_x).reshape(bz, ch_num, patch_num, -1)
+        spectral_emb = self.spectral_proj(spectral)
+
+        patch_emb = patch_emb + spectral_emb
+        if ch_mask is not None:
+            patch_emb = patch_emb.masked_fill(~ch_mask[:, :, None, None], 0.0)
+
+        positional_embedding = self.positional_encoding(patch_emb.permute(0, 3, 1, 2))
+        positional_embedding = positional_embedding.permute(0, 2, 3, 1)
+        return patch_emb + positional_embedding

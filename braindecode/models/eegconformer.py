@@ -13,8 +13,6 @@ from torch.utils.checkpoint import checkpoint
 
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability
 from braindecode.modules import (
@@ -24,10 +22,6 @@ from braindecode.modules import (
 )
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
-@deprecated_init_flags(
-    return_features="tokens",
-)
 class EEGConformer(EEGModuleMixin, nn.Module):
     r"""EEG Conformer from Song et al (2022) [song2022]_.
 
@@ -185,10 +179,6 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         Dropout rate of the self-attention layer.
     final_fc_length : int | str
         The dimension of the fully connected layer.
-    return_features : bool
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If True, the forward method returns the features before the
-        last classification layer. Defaults to False.
     activation : type[nn.Module]
         Activation function as parameter. Default is nn.ELU
     activation_transfor : type[nn.Module]
@@ -203,8 +193,6 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         (module or global) and buffers inside the transformer raise an error,
         since recomputation would run them twice. Scripting, tracing, export
         and compilation require ``False``.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -236,7 +224,6 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         num_heads: PositiveInt = 10,
         att_drop_prob: Probability = 0.5,
         final_fc_length: Literal["auto"] | PositiveInt = "auto",
-        return_features: bool = False,
         activation: type[nn.Module] = nn.ELU,
         activation_transfor: type[nn.Module] = nn.GELU,
         n_times: int | None = None,
@@ -244,8 +231,6 @@ class EEGConformer(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
         activation_checkpointing: bool = False,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
