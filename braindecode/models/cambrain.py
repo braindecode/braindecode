@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import math
-from typing import Annotated, Literal
+from typing import Annotated
 
 import torch
 import torch.nn.functional as F
@@ -301,7 +301,7 @@ class CaMBRAIN(EEGModuleMixin, nn.Module, license="mit"):
         head_dim: PositiveInt = 64,
         ssm_expand: PositiveInt = 2,
         n_ssm_groups: PositiveInt = 1,
-        rope_fraction: Literal[0.5, 1.0] = 0.5,
+        rope_fraction: Annotated[float, Field(gt=0.0, le=1.0)] = 0.5,
         mlp_ratio: PositiveFloat = 4.0,
         drop_prob: Probability = 0.0,
         activation: type[nn.Module] = nn.GELU,
@@ -337,6 +337,8 @@ class CaMBRAIN(EEGModuleMixin, nn.Module, license="mit"):
         n_ssm_heads = d_inner // head_dim
         check_divisible(n_ssm_heads=n_ssm_heads, n_ssm_groups=n_ssm_groups)
 
+        if rope_fraction not in (0.5, 1.0):
+            raise ValueError(f"rope_fraction must be 0.5 or 1.0, got {rope_fraction}.")
         split_size = int(d_state * rope_fraction)
         if split_size % 2 != 0:
             split_size -= 1
@@ -371,24 +373,22 @@ class CaMBRAIN(EEGModuleMixin, nn.Module, license="mit"):
         self.init_std = init_std
         self._min_n_times = patch_size
 
+        if self._chs_info is not None and len(self._chs_info) == 0:
+            raise ValueError("chs_info must contain at least one channel.")
+
         # Extract 3D electrode coordinates from chs_info on CPU (safe under meta
-        # device construction), then move to the active default device/dtype.
-        target_device = torch.get_default_device()
-        target_dtype = torch.get_default_dtype()
+        # device construction) and store as an immutable Python tuple so
+        # meta -> to_empty("cpu") -> load_state_dict(strict=True) never leaves
+        # uninitialized non-persistent buffer memory.
         with torch.device("cpu"):
             measured_pos = chs_info_positions(self._chs_info, "CaMBRAIN")
-            if measured_pos is not None:
-                default_pos = measured_pos
-            elif self._n_chans is not None:
-                default_pos = _default_channel_positions(
-                    self._n_chans, torch.device("cpu"), target_dtype
-                )
-            else:
-                default_pos = torch.empty((0, 3), dtype=target_dtype)
-        self.register_buffer(
-            "channel_positions",
-            default_pos.to(device=target_device, dtype=target_dtype),
-            persistent=False,
+        self._measured_positions: tuple[tuple[float, float, float], ...] | None = (
+            tuple(
+                (float(row[0]), float(row[1]), float(row[2]))
+                for row in measured_pos.tolist()
+            )
+            if measured_pos is not None
+            else None
         )
 
         # Stage 1: Topology-agnostic cross-attention channel adapter.
@@ -459,6 +459,7 @@ class CaMBRAIN(EEGModuleMixin, nn.Module, license="mit"):
 
     def _resolve_positions(
         self,
+        batch: int,
         n_chans: int,
         channel_positions: torch.Tensor | None,
         device: torch.device,
@@ -470,15 +471,25 @@ class CaMBRAIN(EEGModuleMixin, nn.Module, license="mit"):
                 channel_positions.ndim not in (2, 3)
                 or channel_positions.shape[-2] != n_chans
                 or channel_positions.shape[-1] != 3
+                or (
+                    channel_positions.ndim == 3
+                    and channel_positions.shape[0] not in (1, batch)
+                )
             ):
                 raise ValueError(
-                    f"channel_positions must have shape ({n_chans}, 3) or "
-                    f"(batch, {n_chans}, 3), got {tuple(channel_positions.shape)}."
+                    f"channel_positions must have shape ({n_chans}, 3), "
+                    f"(1, {n_chans}, 3), or ({batch}, {n_chans}, 3), got "
+                    f"{tuple(channel_positions.shape)}."
                 )
             return channel_positions.to(device=device, dtype=dtype)
-        stored = self.channel_positions
-        if n_chans <= stored.shape[0]:
-            return stored[:n_chans].to(device=device, dtype=dtype)
+        if self._measured_positions is not None and n_chans <= len(
+            self._measured_positions
+        ):
+            return torch.tensor(
+                self._measured_positions[:n_chans], device=device, dtype=dtype
+            )
+        if self._n_chans is not None and n_chans <= self._n_chans:
+            return _default_channel_positions(self._n_chans, device, dtype)[:n_chans]
         return _default_channel_positions(n_chans, device, dtype)
 
     def forward(
@@ -520,7 +531,7 @@ class CaMBRAIN(EEGModuleMixin, nn.Module, license="mit"):
         mask = check_ch_mask(ch_mask, x)
         # Resolve 3D electrode coordinates: (C, 3) or (B, C, 3)
         positions = self._resolve_positions(
-            x.shape[1], channel_positions, x.device, x.dtype
+            x.shape[0], x.shape[1], channel_positions, x.device, x.dtype
         )
 
         # Stage 1: Temporal patching + 3D Fourier position + cross-attention unification
@@ -695,10 +706,13 @@ class _ChannelAdapter(nn.Module):
         """``(batch, n_chans, n_times)`` -> ``(batch, n_patches, embed_dim)``."""
         batch, n_chans, _ = x.shape
 
-        # Zero padded channels before convolution so NaN padding never enters
-        # forward or backward graphs.
+        # Zero padded channels and padded channel coordinates before any ops so
+        # NaN padding never enters forward or backward graphs.
         if ch_mask is not None:
             x = torch.where(ch_mask.unsqueeze(-1), x, torch.zeros_like(x))
+            positions = torch.where(
+                ch_mask.unsqueeze(-1), positions, positions.new_zeros(())
+            )
 
         # Per-channel strided patch embedding
         # (B, C, T) -> (B * C, 1, T) -> (B * C, d_q, G_T)
