@@ -61,6 +61,7 @@ from braindecode.models import (
     MIRepNet,
     MVPFormer,
     NeuroRVQ,
+    NeuroShieldFM,
     PopulationTransformer,
     Pratibha2,
     SignalJEPA,
@@ -503,6 +504,17 @@ COMPAT = {
         canon=TEN_TWENTY,
         channels="coords",
         coords_checked=True,
+    ),
+    # 3D electrode coordinates in metres (scaled by coord_scale=100); variable
+    # window lengths padded to patch_size=50 at 500 Hz.
+    "NeuroShieldFM": dict(
+        cls=NeuroShieldFM,
+        sfreq=500,
+        n_times=500,
+        canon=TEN_TWENTY,
+        channels="coords",
+        coords_checked=True,
+        windows=(200, 1000),
     ),
 }
 

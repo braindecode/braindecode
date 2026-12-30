@@ -118,6 +118,8 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`NeuroPose` - sEMG-to-hand-pose encoder-decoder with pre-trained weights
     - :class:`NeuroRVQ` - Multi-scale biosignal tokenizer foundation model
     - :class:`NeuroRVQTokenizer` - Residual vector quantization EEG tokenizer
+    - :class:`NeuroShieldFM` - Dual-stage temporal and geometry-aware channel EEG
+      foundation model for device-agnostic authentication and decoding
     - :class:`NICE` - Contrastive EEG/MEG image-decoding encoder compatible with
       released weights
     - :class:`PopulationTransformer` - Self-supervised intracranial population
@@ -264,6 +266,7 @@ interface for all EEG models and can derive variable names when needed.
      NeuroPose
      NeuroRVQ
      NeuroRVQTokenizer
+     NeuroShieldFM
      NICE
      PBT
     PopulationTransformer

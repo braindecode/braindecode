@@ -28,6 +28,7 @@ from braindecode.models import (
     Labram,
     MtReNIRS,
     MVPFormer,
+    NeuroShieldFM,
     PopulationTransformer,
     SleepFM,
 )
@@ -159,6 +160,20 @@ _CASES = {
                  depth=1, num_heads=2, mlp_dim=64, pool="channel_temporal_mean"),
         100,
         ("coordinates", lambda i, n: torch.rand((n, 4), generator=torch.Generator().manual_seed(i)), True),
+    ),
+    "NeuroShieldFM": lambda: (
+        NeuroShieldFM(
+            n_chans=2,
+            n_outputs=3,
+            n_times=100,
+            patch_size=50,
+            embed_dim=32,
+            num_heads=4,
+            temporal_depth=1,
+            channel_depth=1,
+        ),
+        100,
+        ("pos", _positions, True),
     ),
 }
 

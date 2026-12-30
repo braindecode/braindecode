@@ -573,4 +573,14 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "NeuroShieldFM",
+        ["chs_info", "n_outputs"],
+        {
+            "sfreq": 500.0,
+            "n_times": 500,
+            "temporal_depth": 2,
+            "channel_depth": 2,
+        },
+    ),
 ]
