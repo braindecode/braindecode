@@ -1285,6 +1285,9 @@ Code health
 Bugs
 ====
 
+- :class:`braindecode.datasets.TUHAbnormal` and :class:`braindecode.datasets.NMT` read ``pathological`` and ``train`` from
+  the folders of the dataset only, not from a parent folder named ``abnormal`` or ``train`` (by `Axel Coiffard-Donaty`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
