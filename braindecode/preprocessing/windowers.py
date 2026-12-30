@@ -709,7 +709,10 @@ def _create_windows_from_events(
     """
     # catch window_kwargs to store to dataset
     window_kwargs = [
-        (create_windows_from_events.__name__, _get_windowing_kwargs(locals())),
+        (
+            create_windows_from_events.__name__,
+            {k: v for k, v in locals().items() if k != "ds"},
+        ),
     ]
     if infer_mapping:
         unique_events = _event_names(ds.raw.annotations)
@@ -824,8 +827,8 @@ def _create_windows_from_events(
             orig_indices_good = orig_indices[good_mask]
 
             type_i_trials, type_i_win, type_starts, type_stops = _compute_window_inds(
-                type_onsets.copy(),
-                type_stops.copy(),
+                type_onsets,
+                type_stops,
                 start_off,
                 stop_off,
                 window_size_samples,
@@ -835,23 +838,28 @@ def _create_windows_from_events(
             )
             # Map local trial indices back to global event indices.
             # type_i_trials index into orig_indices_good (bad trials removed).
-            mapped_i_trials = [orig_indices_good[i] for i in type_i_trials]
-            all_i_trials.extend(mapped_i_trials)
-            all_i_window_in_trials.extend(type_i_win)
-            all_starts.extend(
-                type_starts if isinstance(type_starts, list) else type_starts.tolist()
-            )
-            all_stops.extend(
-                type_stops if isinstance(type_stops, list) else type_stops.tolist()
-            )
+            all_i_trials.append(orig_indices_good[type_i_trials])
+            all_i_window_in_trials.append(type_i_win)
+            all_starts.append(type_starts)
+            all_stops.append(type_stops)
 
-        # Sort trials by their first window, keeping each trial's windows together
-        first_starts = pd.Series(all_starts).groupby(all_i_trials).transform("min")
-        sort_order = np.lexsort((all_i_trials, first_starts))
-        i_trials = [all_i_trials[i] for i in sort_order]
-        i_window_in_trials = [all_i_window_in_trials[i] for i in sort_order]
-        starts = [all_starts[i] for i in sort_order]
-        stops = np.array([all_stops[i] for i in sort_order])
+        if all_starts:
+            cat_trials = np.concatenate(all_i_trials)
+            cat_win = np.concatenate(all_i_window_in_trials)
+            cat_starts = np.concatenate(all_starts)
+            cat_stops = np.concatenate(all_stops)
+            # Sort trials by their first window, keeping each trial's windows together
+            first_starts = pd.Series(cat_starts).groupby(cat_trials).transform("min")
+            sort_order = np.lexsort((cat_trials, first_starts))
+            i_trials = cat_trials[sort_order]
+            i_window_in_trials = cat_win[sort_order]
+            starts = cat_starts[sort_order]
+            stops = cat_stops[sort_order]
+        else:
+            i_trials = np.empty(0, dtype=int)
+            i_window_in_trials = np.empty(0, dtype=int)
+            starts = np.empty(0, dtype=int)
+            stops = np.empty(0, dtype=int)
     else:
         if infer_window_size_stride:
             # window size is trial size
@@ -902,7 +910,7 @@ def _create_windows_from_events(
             drop_last_window,
             accepted_bads_ratio,
         )
-        i_trials = [good_event_indices[i_trial] for i_trial in i_trials]
+        i_trials = good_event_indices[i_trials]
 
     # If every trial was shorter than the requested window, the accepted
     # bad-trial ratio may have allowed _compute_window_inds to drop them all.
@@ -930,11 +938,13 @@ def _create_windows_from_events(
         if on_overlapping_events == "warn":
             warnings.warn(msg)
 
-    events = [
-        [start, window_size_samples, description[i_trials[i_start]]]
-        for i_start, start in enumerate(starts)
-    ]
-    events = np.array(events)
+    events = np.column_stack(
+        [
+            starts,
+            np.full(len(starts), window_size_samples, dtype=int),
+            description[i_trials],
+        ]
+    )
 
     description = events[:, -1]
     emptied = [name for name, code in events_id.items() if code not in description]
@@ -944,14 +954,12 @@ def _create_windows_from_events(
         events_id = {k: v for k, v in events_id.items() if k not in emptied}
 
     if extras is not None:
-        extras = [extras[i_trials[i_start]] for i_start in range(len(starts))]
+        extras = [extras[i] for i in i_trials]
 
     metadata = pd.DataFrame(
         {
             "i_window_in_trial": i_window_in_trials,
-            "i_trial_in_dataset": source_annotation_rows[
-                np.asarray(i_trials, dtype=int)
-            ],
+            "i_trial_in_dataset": source_annotation_rows[i_trials],
             "i_start_in_trial": starts,
             "i_stop_in_trial": stops,
             "target": [targets[code] for code in description],
@@ -966,41 +974,22 @@ def _create_windows_from_events(
             extras_df = extras_df.drop(columns=forbidden_cols)
         metadata = pd.concat([metadata, extras_df.reset_index(drop=True)], axis=1)
 
-    if use_mne_epochs:
-        # window size - 1, since tmax is inclusive
-        mne_epochs = mne.Epochs(
-            ds.raw,
-            events,
-            events_id,
-            baseline=None,
-            tmin=0,
-            tmax=(window_size_samples - 1) / ds.raw.info["sfreq"],
-            metadata=metadata,
-            preload=preload,
-            picks=picks,
-            reject=reject,
-            flat=flat,
-            on_missing=on_missing,
-            verbose=verbose,
-        )
-        if drop_bad_windows:
-            mne_epochs.drop_bad()
-        windows_ds = WindowsDataset(
-            mne_epochs,
-            ds.description,
-        )
-    else:
-        windows_ds = EEGWindowsDataset(
-            ds.raw,
-            metadata=metadata,
-            description=ds.description,
-        )
-    # add window_kwargs and raw_preproc_kwargs to windows dataset
-    setattr(windows_ds, "window_kwargs", window_kwargs)
-    kwargs_name = "raw_preproc_kwargs"
-    if hasattr(ds, kwargs_name):
-        setattr(windows_ds, kwargs_name, getattr(ds, kwargs_name))
-    return windows_ds
+    return _build_windows_dataset(
+        ds,
+        metadata,
+        window_kwargs,
+        use_mne_epochs=use_mne_epochs,
+        events=events,
+        events_id=events_id,
+        window_size_samples=window_size_samples,
+        preload=preload,
+        drop_bad_windows=drop_bad_windows,
+        picks=picks,
+        reject=reject,
+        flat=flat,
+        on_missing=on_missing,
+        verbose=verbose,
+    )
 
 
 def _create_fixed_length_windows(
@@ -1039,7 +1028,10 @@ def _create_fixed_length_windows(
     """
     # catch window_kwargs to store to dataset
     window_kwargs = [
-        (create_fixed_length_windows.__name__, _get_windowing_kwargs(locals())),
+        (
+            create_fixed_length_windows.__name__,
+            {k: v for k, v in locals().items() if k != "ds"},
+        ),
     ]
     stop = ds.raw.n_times if stop_offset_samples is None else stop_offset_samples
     # A window outside the recording would be empty or truncated; mne.Epochs
@@ -1128,6 +1120,7 @@ def _create_fixed_length_windows(
             }
         )
 
+    events, events_id = None, None
     if use_mne_epochs:
         # Construct synthetic events for mne.Epochs
         events = np.column_stack(
@@ -1138,50 +1131,30 @@ def _create_fixed_length_windows(
             ]
         )
         events_id = {"window": 1}
-        # window size - 1, since tmax is inclusive
-        mne_epochs = mne.Epochs(
-            ds.raw,
-            events,
-            events_id,
-            baseline=None,
-            tmin=0,
-            tmax=(window_size_samples - 1) / ds.raw.info["sfreq"],
-            metadata=metadata,
-            preload=preload,
-            picks=picks,
-            reject=reject,
-            flat=flat,
-            on_missing=on_missing,
-            verbose=verbose,
-        )
-        if drop_bad_windows:
-            mne_epochs.drop_bad()
-        windows_ds = WindowsDataset(
-            mne_epochs,
-            ds.description,
-            targets_from=targets_from,
-            last_target_only=last_target_only,
-        )
-    else:
-        windows_ds = EEGWindowsDataset(
-            ds.raw,
-            metadata=metadata,
-            description=ds.description,
-            targets_from=targets_from,
-            last_target_only=last_target_only,
-        )
     window_kwargs.append(
         (
-            type(windows_ds).__name__,
+            (WindowsDataset if use_mne_epochs else EEGWindowsDataset).__name__,
             {"targets_from": targets_from, "last_target_only": last_target_only},
         )
     )
-    # add window_kwargs and raw_preproc_kwargs to windows dataset
-    setattr(windows_ds, "window_kwargs", window_kwargs)
-    kwargs_name = "raw_preproc_kwargs"
-    if hasattr(ds, kwargs_name):
-        setattr(windows_ds, kwargs_name, getattr(ds, kwargs_name))
-    return windows_ds
+    return _build_windows_dataset(
+        ds,
+        metadata,
+        window_kwargs,
+        use_mne_epochs=use_mne_epochs,
+        events=events,
+        events_id=events_id,
+        window_size_samples=window_size_samples,
+        preload=preload,
+        drop_bad_windows=drop_bad_windows,
+        picks=picks,
+        reject=reject,
+        flat=flat,
+        on_missing=on_missing,
+        verbose=verbose,
+        targets_from=targets_from,
+        last_target_only=last_target_only,
+    )
 
 
 def create_windows_from_target_channels(
@@ -1263,7 +1236,10 @@ def _create_windows_from_target_channels(
         Windowed dataset.
     """
     window_kwargs = [
-        (create_windows_from_target_channels.__name__, _get_windowing_kwargs(locals())),
+        (
+            create_windows_from_target_channels.__name__,
+            {k: v for k, v in locals().items() if k != "ds"},
+        ),
     ]
     # picks="misc" raises for an EEG channel that is named "misc"
     target = ds.raw.get_data(picks=np.flatnonzero(_misc_mask(ds.raw.info)))
@@ -1291,25 +1267,80 @@ def _create_windows_from_target_channels(
             {"targets_from": targets_from, "last_target_only": last_target_only},
         )
     )
-    windows_ds = EEGWindowsDataset(
-        ds.raw,
-        metadata=metadata,
-        description=ds.description,
+    return _build_windows_dataset(
+        ds,
+        metadata,
+        window_kwargs,
         targets_from=targets_from,
         last_target_only=last_target_only,
     )
+
+
+def _build_windows_dataset(
+    ds,
+    metadata,
+    window_kwargs,
+    *,
+    use_mne_epochs=False,
+    events=None,
+    events_id=None,
+    window_size_samples=None,
+    preload=False,
+    drop_bad_windows=True,
+    picks=None,
+    reject=None,
+    flat=None,
+    on_missing="error",
+    verbose="error",
+    targets_from="metadata",
+    last_target_only=True,
+):
+    """Wrap windowed metadata in WindowsDataset or EEGWindowsDataset and attach kwargs."""
+    if use_mne_epochs:
+        # window size - 1, since tmax is inclusive
+        mne_epochs = mne.Epochs(
+            ds.raw,
+            events,
+            events_id,
+            baseline=None,
+            tmin=0,
+            tmax=(window_size_samples - 1) / ds.raw.info["sfreq"],
+            metadata=metadata,
+            preload=preload,
+            picks=picks,
+            reject=reject,
+            flat=flat,
+            on_missing=on_missing,
+            verbose=verbose,
+        )
+        if drop_bad_windows:
+            mne_epochs.drop_bad()
+        windows_ds = WindowsDataset(
+            mne_epochs,
+            ds.description,
+            targets_from=targets_from,
+            last_target_only=last_target_only,
+        )
+    else:
+        windows_ds = EEGWindowsDataset(
+            ds.raw,
+            metadata=metadata,
+            description=ds.description,
+            targets_from=targets_from,
+            last_target_only=last_target_only,
+        )
     setattr(windows_ds, "window_kwargs", window_kwargs)
-    kwargs_name = "raw_preproc_kwargs"
-    if hasattr(ds, kwargs_name):
-        setattr(windows_ds, kwargs_name, getattr(ds, kwargs_name))
+    if hasattr(ds, "raw_preproc_kwargs"):
+        setattr(windows_ds, "raw_preproc_kwargs", ds.raw_preproc_kwargs)
     return windows_ds
 
 
 def _check_short_trials(durations, size, accepted_bads_ratio):
     """Mask of the trials shorter than ``size``; raise if there are too many."""
     bads_mask = size > durations
-    if sum(bads_mask) > accepted_bads_ratio * len(durations):
-        current_ratio = sum(bads_mask) / len(durations)
+    n_bads = int(bads_mask.sum())
+    if n_bads > accepted_bads_ratio * len(durations):
+        current_ratio = n_bads / len(durations)
         raise ValueError(
             f"Window size {size} exceeds trial duration "
             f"({durations.min()}) for too many trials "
@@ -1363,66 +1394,38 @@ def _compute_window_inds(
     result_lists: (list, list, list, list)
         Trial, i_window_in_trial, start sample and stop sample of windows.
     """
-    starts = np.array([starts]) if isinstance(starts, int) else starts
-    stops = np.array([stops]) if isinstance(stops, int) else stops
-
-    starts += start_offset
-    stops += stop_offset
+    starts = np.atleast_1d(np.asarray(starts)) + start_offset
+    stops = np.atleast_1d(np.asarray(stops)) + stop_offset
     bads_mask = _check_short_trials(stops - starts, size, accepted_bads_ratio)
-    if any(bads_mask):
+    if bads_mask.any():
         min_duration = (stops - starts).min()
-        starts = starts[np.logical_not(bads_mask)]
-        stops = stops[np.logical_not(bads_mask)]
+        starts = starts[~bads_mask]
+        stops = stops[~bads_mask]
         warnings.warn(
             f"Trials {np.where(bads_mask)[0]} are being dropped as the "
             f"window size ({size}) exceeds their duration {min_duration}."
         )
 
-    i_window_in_trials, i_trials, window_starts = [], [], []
-    for start_i, (start, stop) in enumerate(zip(starts, stops)):
-        # Generate possible window starts, with given stride, between original
-        # trial onsets and stops (shifted by start_offset and stop_offset,
-        # respectively)
-        possible_starts = np.arange(start, stop, stride)
+    if len(starts) == 0:
+        empty = np.empty(0, dtype=int)
+        return empty, empty, empty, empty
 
-        # Possible window start is actually a start, if window size fits in
-        # trial start and stop
-        for i_window, s in enumerate(possible_starts):
-            if (s + size) <= stop:
-                window_starts.append(s)
-                i_window_in_trials.append(i_window)
-                i_trials.append(start_i)
-
-        # If the last window start + window size is not the same as
-        # stop + stop_offset, create another window that overlaps and stops
-        # at onset + stop_offset
-        if not drop_last_window:
-            if window_starts[-1] + size != stop:
-                window_starts.append(stop - size)
-                i_window_in_trials.append(i_window_in_trials[-1] + 1)
-                i_trials.append(start_i)
-
-    # Set window stops to be event stops (rather than trial stops)
-    window_stops = np.array(window_starts) + size
-    if not (len(i_window_in_trials) == len(window_starts) == len(window_stops)):
-        raise ValueError(
-            f"{len(i_window_in_trials)} == {len(window_starts)} == {len(window_stops)}"
-        )
-
+    n_regular = (stops - size - starts) // stride + 1
+    has_extra = (
+        np.zeros(len(starts), dtype=bool)
+        if drop_last_window
+        else (starts + (n_regular - 1) * stride + size != stops)
+    )
+    counts = n_regular + has_extra
+    total = int(counts.sum())
+    i_trials = np.repeat(np.arange(len(starts)), counts)
+    offsets = np.cumsum(counts) - counts
+    i_window_in_trials = np.arange(total) - np.repeat(offsets, counts)
+    window_starts = np.repeat(starts, counts) + i_window_in_trials * stride
+    if has_extra.any():
+        window_starts[np.cumsum(counts)[has_extra] - 1] = stops[has_extra] - size
+    window_stops = window_starts + size
     return i_trials, i_window_in_trials, window_starts, window_stops
-
-
-def _is_int_or_none(v, allow_none=False):
-    if allow_none and v is None:
-        return True
-    # bool is an int subclass, but True is not a sample count.
-    return isinstance(v, (int, np.integer)) and not isinstance(v, bool)
-
-
-def _is_int_or_dict(v, allow_none=False):
-    if isinstance(v, dict):
-        return all(_is_int_or_none(val) for val in v.values())
-    return _is_int_or_none(v, allow_none=allow_none)
 
 
 def _check_windowing_arguments(
@@ -1432,25 +1435,40 @@ def _check_windowing_arguments(
     window_stride_samples,
 ):
     # ValueError rather than assert: python -O would drop these checks.
-    if not _is_int_or_dict(trial_start_offset_samples):
-        raise ValueError(
-            "trial_start_offset_samples must be an int or a dict[str, int], "
-            f"got {trial_start_offset_samples!r}."
+    for name, val, allow_none, allow_dict, desc in (
+        (
+            "trial_start_offset_samples",
+            trial_start_offset_samples,
+            False,
+            True,
+            "an int or a dict[str, int]",
+        ),
+        (
+            "trial_stop_offset_samples",
+            trial_stop_offset_samples,
+            True,
+            True,
+            "an int, None, or a dict[str, int]",
+        ),
+        ("window_size_samples", window_size_samples, True, False, "an int or None"),
+        (
+            "window_stride_samples",
+            window_stride_samples,
+            True,
+            True,
+            "an int, None, or a dict[str, int]",
+        ),
+    ):
+        items = list(val.values()) if (allow_dict and isinstance(val, dict)) else [val]
+        allow_none_item = (
+            False if (allow_dict and isinstance(val, dict)) else allow_none
         )
-    if not _is_int_or_dict(trial_stop_offset_samples, allow_none=True):
-        raise ValueError(
-            "trial_stop_offset_samples must be an int, None, or a dict[str, int], "
-            f"got {trial_stop_offset_samples!r}."
-        )
-    if not _is_int_or_none(window_size_samples, allow_none=True):
-        raise ValueError(
-            f"window_size_samples must be an int or None, got {window_size_samples!r}."
-        )
-    if not _is_int_or_dict(window_stride_samples, allow_none=True):
-        raise ValueError(
-            "window_stride_samples must be an int, None, or a dict[str, int], "
-            f"got {window_stride_samples!r}."
-        )
+        if not all(
+            (allow_none_item and x is None)
+            or (isinstance(x, (int, np.integer)) and not isinstance(x, bool))
+            for x in items
+        ):
+            raise ValueError(f"{name} must be {desc}, got {val!r}.")
 
     # When stride is a dict, window_size_samples must be provided
     stride_is_none = (
@@ -1557,10 +1575,3 @@ def _check_and_set_fixed_length_window_arguments(
             "Cannot use on_last_window other than 'drop' with lazy_metadata=True."
         )
     return stop_offset_samples, window_stride_samples, on_last_window
-
-
-def _get_windowing_kwargs(windowing_func_locals):
-    input_kwargs = windowing_func_locals
-    input_kwargs.pop("ds")
-    windowing_kwargs = {k: v for k, v in input_kwargs.items()}
-    return windowing_kwargs

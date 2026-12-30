@@ -19,7 +19,7 @@ from braindecode.functional import (
     scaled_dot_product_attention,
     sinusoidal_positional_encoding,
 )
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 
 _DEFAULT_CONV_LAYER_SPEC = (  # downsampling: 128Hz -> 1Hz, receptive field 1.1875s, stride 1s
@@ -186,7 +186,7 @@ def _resolve_channel_embedding_config(
     return effective_chs_info, channel_locations, ch_idxs
 
 
-class _BaseSignalJEPA(EEGModuleMixin, nn.Module):
+class SignalJEPABase(EEGModuleMixin, nn.Module):
     r"""Base class for the SignalJEPA models
 
     Parameters
@@ -323,7 +323,6 @@ class _BaseSignalJEPA(EEGModuleMixin, nn.Module):
             for _, k, s in reversed(feature_encoder__conv_layers_spec):
                 min_time = (min_time - 1) * s + k
             self._min_n_times = min_time
-            self._check_declared_n_times()
 
         if _init_transformer:
             assert channel_locations is not None  # narrowing for type checker
@@ -395,7 +394,7 @@ def _self_attention(mha: nn.MultiheadAttention, x: torch.Tensor) -> torch.Tensor
     return out.view(n_tokens, batch_size, emb_dim).transpose(1, 0)
 
 
-class SignalJEPA(_BaseSignalJEPA):
+class SignalJEPA(SignalJEPABase):
     r"""Architecture introduced in signal-JEPA for self-supervised pre-training, Guetschel, P et al (2024) [1]_
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -567,7 +566,6 @@ class SignalJEPA(_BaseSignalJEPA):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self.final_layer = nn.Identity()
 
-    @deprecated_forward_kwargs(X="x")
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> Union[torch.Tensor, Dict[str, Optional[torch.Tensor]]]:
@@ -585,7 +583,7 @@ class SignalJEPA(_BaseSignalJEPA):
         return y  # type: ignore
 
 
-class SignalJEPA_Contextual(_BaseSignalJEPA):
+class SignalJEPA_Contextual(SignalJEPABase):
     r"""Contextual downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -755,8 +753,6 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         )
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _get_separable_clf_layer(
             conv_layers_spec=self._clf_conv_layers_spec,
             n_chans=self.n_chans,
@@ -765,7 +761,6 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
             n_spat_filters=self._clf_n_spat_filters,
         )
 
-    @deprecated_forward_kwargs(X="x")
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> Union[torch.Tensor, Dict[str, Optional[torch.Tensor]]]:
@@ -876,7 +871,7 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         return new_model
 
 
-class SignalJEPA_PostLocal(_BaseSignalJEPA):
+class SignalJEPA_PostLocal(SignalJEPABase):
     r"""Post-local downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -1030,8 +1025,6 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         )
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _get_separable_clf_layer(
             conv_layers_spec=self._clf_conv_layers_spec,
             n_chans=self.n_chans,
@@ -1108,7 +1101,6 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         new_model.feature_encoder = feature_encoder.with_channels(n_chans)
         return new_model
 
-    @deprecated_forward_kwargs(X="x")
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> Union[torch.Tensor, Dict[str, Optional[torch.Tensor]]]:
@@ -1123,7 +1115,7 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         return y
 
 
-class SignalJEPA_PreLocal(_BaseSignalJEPA):
+class SignalJEPA_PreLocal(SignalJEPABase):
     r"""Pre-local downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -1361,7 +1353,6 @@ class SignalJEPA_PreLocal(_BaseSignalJEPA):
         new_model.feature_encoder = feature_encoder.with_channels(n_spat_filters)
         return new_model
 
-    @deprecated_forward_kwargs(X="x")
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> Union[torch.Tensor, Dict[str, Optional[torch.Tensor]]]:

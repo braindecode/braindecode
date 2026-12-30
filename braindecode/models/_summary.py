@@ -433,14 +433,16 @@ def _build_chs_info(kind: str, n_chans: int) -> list[dict[str, Any]]:
     from mne.io.constants import FIFF
 
     from braindecode.models.util import (
+        _canonical_example_channels,
         _draw_chs_info,
         _fixture_montage_chs,
         _fnirs_chs_info,
-        _get_labram_chs_info,
     )
 
     if kind == "labram":
-        return _get_labram_chs_info()
+        from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
+
+        return _canonical_example_channels(LABRAM_TARGET_CHS_INFO)
     if kind == "fnirs":
         return _fnirs_chs_info(n_chans // 2)
     if kind == "seeg":
@@ -578,13 +580,14 @@ def _capabilities(
 ) -> dict[str, str]:
     """The capability columns of a model; ``reset_head`` is read from the built
     ``model`` when one is given."""
-    from braindecode.models.util import _modalities
-
     head = name not in _TOKENIZERS
     flags = {
         "Cropped decoding": cls._dense_conversion,
         # the rule adapt_input applies: one input of EEG electrodes
-        "adapt_input": "EEG" in _modalities(modality) and len(cls._time_inputs) == 1,
+        "adapt_input": (
+            "EEG" in {m.strip() for m in modality.split(",")}
+            and len(cls._time_inputs) == 1
+        ),
         "reset_head": head and model is not None and _can_reset_head(model),
         # every model but a tokenizer; test_return_features checks each one
         "return_features": head,
