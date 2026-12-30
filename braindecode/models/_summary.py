@@ -421,6 +421,12 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_outputs": 4,
         "n_times": 256,
     },
+    "Neuro2Semantic": {
+        "n_chans": 64,
+        "n_outputs": 1536,
+        "n_times": 200,
+        "sfreq": 100.0,
+    },
 }
 
 

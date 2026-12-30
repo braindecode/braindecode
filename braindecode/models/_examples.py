@@ -573,4 +573,11 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "Neuro2Semantic",
+        ["n_chans", "n_outputs"],
+        # 2 s @ 100 Hz high-gamma iEEG envelope; reduced BiLSTM width in generic
+        # CI contracts (paper defaults: hidden_dim=1024, embed_dim=1536).
+        {"n_times": 200, "sfreq": 100.0, "hidden_dim": 64, "embed_dim": 128},
+    ),
 ]
