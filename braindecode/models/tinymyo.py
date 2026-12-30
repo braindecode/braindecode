@@ -30,6 +30,12 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Prediction, Embedding
+    :Sampling rate: 2000 Hz
+    :Example: ``TinyMyo(n_chans=16, n_outputs=53, n_times=1000)``
+
     .. figure:: ../_static/model/tinymyo_arch.png
        :align: center
        :alt: TinyMyo architecture

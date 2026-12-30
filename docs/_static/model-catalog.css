@@ -1,0 +1,116 @@
+#model-catalog {
+  --mc-line: var(--pst-color-border);
+  --mc-tint: var(--pst-color-primary-rgba);
+  container-type: inline-size;
+  margin: 1.5rem 0;
+  font-size: .9rem;
+}
+#model-catalog [hidden] { display: none !important; }
+#model-catalog .mc-toggle { display: none; }
+#mc-filters { grid-column: 1 / -1; }
+#model-catalog form, #mc-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .8rem;
+  margin-bottom: .35rem;
+}
+#model-catalog label, #model-catalog dt {
+  font-weight: 600;
+  font-size: .8rem;
+  color: var(--pst-color-text-muted);
+}
+#model-catalog .mc-search { grid-column: 1 / 4; }
+#model-catalog label:has([name=sort]) { grid-column: 4; grid-row: 1; }
+#model-catalog :is(input, select) {
+  width: 100%;
+  height: 2.6rem;
+  margin-top: .25rem;
+  padding: 0 .6rem;
+  color: var(--pst-color-text-base);
+  background: var(--pst-color-background);
+  border: 1px solid var(--mc-line);
+  border-radius: .4rem;
+  font: 400 .9rem var(--pst-font-family-base);
+}
+#model-catalog :focus-visible { outline: 3px solid var(--pst-color-link); outline-offset: 2px; }
+#model-catalog .mc-status {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+}
+#model-catalog button {
+  border: 0;
+  border-radius: .35rem;
+  background: none;
+  color: var(--pst-color-link);
+  padding: .4rem .5rem;
+  font: inherit;
+  cursor: pointer;
+}
+#model-catalog button:hover, #model-catalog tbody:has([aria-expanded=true]) { background: var(--mc-tint); }
+#model-catalog table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+#model-catalog :is(th, td) { padding: .7rem .5rem; vertical-align: middle; }
+#model-catalog thead {
+  background: var(--pst-color-primary-bg);
+  color: var(--pst-color-primary);
+  font-size: .8rem;
+}
+#model-catalog tbody { border-bottom: 1px solid var(--mc-line); }
+#model-catalog tbody th { font-weight: 600; }
+#model-catalog tr > :nth-child(5) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#model-catalog tr > :nth-child(6) { width: 2.6rem; padding: .15rem; }
+#model-catalog td span { display: block; }
+#model-catalog [data-label=Architecture] { min-width: 11.5rem; }
+#model-catalog [data-label=Modality] span {
+  display: inline-block;
+  padding: .08rem .4rem;
+  border-radius: .25rem;
+  background: var(--mc-tint);
+  color: var(--pst-color-primary);
+  font-size: .8rem;
+  font-weight: 600;
+}
+#model-catalog td button { width: 2.4rem; height: 2.4rem; }
+#model-catalog td button::after {
+  content: "";
+  display: inline-block;
+  width: .6rem;
+  height: .6rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-.16rem) rotate(45deg);
+}
+#model-catalog td button[aria-expanded=true]::after { transform: translateY(.12rem) rotate(225deg); }
+#model-catalog dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .7rem;
+  margin: 0 0 .8rem;
+}
+#model-catalog dd { margin: 0; }
+#model-catalog code { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 680px) {
+  #model-catalog form, #mc-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #model-catalog .mc-search { grid-column: 1 / -1; }
+  #model-catalog .mc-toggle { display: block; align-self: end; border: 1px solid var(--mc-line); height: 2.6rem; }
+  #model-catalog .mc-toggle[aria-expanded=false] + #mc-filters { display: none; }
+  #model-catalog label:has([name=sort]) { grid-column: 1; grid-row: 2; }
+
+  #model-catalog table, #model-catalog tbody, #model-catalog tr { display: block; }
+  #model-catalog thead { display: none; }
+  #model-catalog tbody { position: relative; padding: .6rem 0; border-top: 1px solid var(--mc-line); border-bottom: none; }
+  #model-catalog th { display: block; font-size: 1rem; padding: .5rem 3rem .5rem .5rem; }
+  #model-catalog td { display: block; padding: .2rem .5rem; }
+  #model-catalog td[data-label] { display: grid; grid-template-columns: 6.4rem 1fr; text-align: left; }
+  #model-catalog td[data-label]::before { content: attr(data-label); color: var(--pst-color-text-muted); }
+  #model-catalog tbody th { overflow-wrap: anywhere; }
+  #model-catalog td span { grid-column: 2; width: fit-content; }
+  #model-catalog td:nth-child(6) { position: absolute; top: .5rem; right: .2rem; }
+}

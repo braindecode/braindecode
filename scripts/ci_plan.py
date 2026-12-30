@@ -77,6 +77,7 @@ UTIL_CORE_SYMBOLS = frozenset(
         "resolve_type_kwargs",
         "_init_models_dict",
         "_get_model_class",
+        "_model_cases",
         "_fixture_montage_chs",
         "_draw_chs_info",
         "get_summary_table",
@@ -387,6 +388,17 @@ def diff_models_util(
                 continue
             if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                 other.append(ast.unparse(stmt))
+                continue
+            if (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and stmt.target.id == "_SIGNAL_PARAMS"
+                and isinstance(stmt.value, ast.Dict)
+            ):
+                for key, value in zip(stmt.value.keys, stmt.value.values):
+                    if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+                        return None, None, None
+                    reg_map[key.value] = ast.unparse(value)
                 continue
             is_mmp = False
             val_node = None

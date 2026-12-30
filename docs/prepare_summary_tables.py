@@ -22,17 +22,6 @@ _FONT_FAMILY = (
     "Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
 )
 
-_TABLE_COLUMNS = (
-    "Model",
-    "Application",
-    "Modality",
-    "Type",
-    "Categorization",
-    "Sampling Frequency (Hz)",
-    "#Parameters",
-    "Hyperparameters",
-)
-
 
 def _is_missing(value: Any) -> bool:
     if value is None:
@@ -305,130 +294,78 @@ def gen_models_visualization(
     return str(out_path)
 
 
-def wrap_tags(paradigm_cell: Any) -> str:
-    if _is_missing(paradigm_cell):
-        return ""
-    paradigms = [
-        f'<span class="tag">{html.escape(p.strip())}</span>'
-        for p in str(paradigm_cell).split(",")
-        if p.strip()
-    ]
-    return " ".join(paradigms)
-
-
-def wrap_model_name(name: str) -> str:
-    clean = str(name).strip()
-    escaped = html.escape(clean)
-    url = f"../generated/braindecode.models.{escaped}.html"
-    return f'<a href="{url}">{escaped}</a>'
-
-
-def wrap_hyperparameters(spec: str) -> str:
-    """Turn 'n_chans, n_outputs, n_times,sfreq' into HTML with Font Awesome icons."""
-    if _is_missing(spec):
-        return ""
-
-    icons = {
-        "n_chans": ("wave-square", "n_chans"),
-        "n_times": ("clock", "n_times"),
-        "n_outputs": ("shapes", "n_outputs"),
-        "sfreq": ("signal", "freq&nbsp;(Hz)"),
-        "chs_info": ("circle-info", "chs_info"),
-    }
-
-    def fa(icon: str) -> str:
-        return f'<span class="fa-solid fa-{icon}" aria-hidden="true"></span>'
-
-    tokens = [t.strip() for t in str(spec).split(",") if t.strip()]
-
-    seen: set[str] = set()
-    lines: list[str] = []
-    for t in tokens:
-        if t in seen:
-            continue
-        seen.add(t)
-        if t in icons:
-            icon, label = icons[t]
-            lines.append(f"{fa(icon)}&nbsp;<strong>{label}</strong>")
-        else:
-            lines.append(f"<strong>{html.escape(t)}</strong>")
-
-    return "<br/>".join(lines)
-
-
-def wrap_categorization(spec: str, sep: str = "<br/>") -> str:
-    """Render 'Convolution, Recurrent, Attention/Transformer' as colored pills."""
-    if _is_missing(spec):
-        return ""
-    palette = {
-        "Convolution": "success",
-        "Recurrent": "secondary",
-        "Attention/Transformer": "info",
-        "Filterbank": "primary",
-        "Interpretability": "warning",
-        "SPD": "dark",
-        "Foundation Model": "danger",
-        "Graph Neural Network": "light",
-        "Channel": "dark-line",
-    }
-
-    tokens = [t.strip() for t in str(spec).split(",") if t.strip()]
-    seen: set[str] = set()
-    out: list[str] = []
-    for t in tokens:
-        if t in seen:
-            continue
-        seen.add(t)
-        tone = palette.get(t, "secondary")
-        out.append(f'<span class="tag tag-{tone}">{html.escape(t)}</span>')
-    return sep.join(out)
-
-
-def _format_params_td(raw_val: Any) -> str:
-    cleaned = str(raw_val or "").strip()
-    if not cleaned:
-        return "<td></td>"
-    plain = cleaned.replace(",", "")
-    try:
-        num = int(float(plain))
-        return f'<td data-order="{num}">{num:,}</td>'
-    except ValueError:
-        return f"<td>{html.escape(cleaned)}</td>"
-
-
 def _render_summary_table(rows: list[dict[str, str]]) -> str:
-    header_cells = "".join(
-        f"      <th>{html.escape(col)}</th>\n" for col in _TABLE_COLUMNS
+    """Render a browsable catalogue even when scripts are disabled."""
+    columns = ("Model", "Application", "Modality", "Architecture", "Parameters")
+    filters = ("Application", "Modality", "Architecture", "Task")
+    controls = "".join(
+        f'<label>{field}<select name="{field}"><option value="">All</option></select></label>'
+        for field in filters
     )
-    body_rows: list[str] = []
-    for row in rows:
-        lead_cells = [
-            wrap_model_name(row.get("Model", "")),
-            wrap_tags(row.get("Application", "")),
-            wrap_tags(row.get("Modality", "")),
-            wrap_tags(row.get("Type", "")),
-            wrap_tags(row.get("Categorization", "")),
-            html.escape(str(row.get("Sampling Frequency (Hz)") or "").strip()),
-        ]
-        rendered_cells = (
-            "".join(f"      <td>{cell}</td>\n" for cell in lead_cells)
-            + f"      {_format_params_td(row.get('#Parameters', ''))}\n"
-            + f"      <td>{wrap_hyperparameters(row.get('Hyperparameters', ''))}</td>\n"
+    headings = "".join(f'<th scope="col">{col}</th>' for col in columns)
+    parts = [
+        f"""
+<section id="model-catalog" aria-label="Model catalogue">
+  <form hidden>
+    <label class="mc-search">Search models<input type="search" name="model" placeholder="Name, task or keyword"></label>
+    <label>Sort by<select name="sort">
+      <option value="name">Name A–Z</option>
+      <option value="small">Fewest parameters</option>
+      <option value="large">Most parameters</option>
+      <option value="rate">Sampling rate</option>
+    </select></label>
+    <button type="button" class="mc-toggle" aria-expanded="false" aria-controls="mc-filters">Filters</button>
+    <div id="mc-filters">{controls}</div>
+    <div class="mc-status"><output aria-live="polite"></output><button type="button">Clear filters</button></div>
+  </form>
+  <p hidden>No models match. Try a different term or clear the filters.</p>
+  <table aria-label="Braindecode models">
+    <thead><tr>{headings}<th scope="col"><span class="visually-hidden">Details</span></th></tr></thead>
+"""
+    ]
+    details = {
+        "Task": "Type",
+        "Required inputs": "Hyperparameters",
+        "Output shape": "Output",
+        "Time axis": "Time axis",
+        "Channel axis": "Channel axis",
+        "Cropped decoding": "Cropped decoding",
+        "Adapt input": "adapt_input",
+        "Reset head": "reset_head",
+        "Return features": "return_features",
+    }
+    for index, row in enumerate(sorted(rows, key=lambda r: r["Model"].casefold())):
+        name = html.escape(row["Model"])
+        count = int(row["#Parameters"].replace(",", ""))
+        rate = html.escape(row["Sampling Frequency (Hz)"])
+        cells = []
+        for label, key in zip(
+            columns[1:4], ("Application", "Modality", "Categorization")
+        ):
+            values = " ".join(
+                f"<span>{html.escape(value.strip())}</span>"
+                for value in row[key].split(",")
+            )
+            cells.append(f'<td data-label="{label}">{values}</td>')
+        fields = "".join(
+            f"<div><dt>{label}</dt><dd>{html.escape(row[key])}</dd></div>"
+            for label, key in details.items()
         )
-        body_rows.append(f"    <tr>\n{rendered_cells}    </tr>\n")
-
-    return (
-        '<table border="1" class="dataframe sd-table sortable">\n'
-        "  <thead>\n"
-        "    <tr>\n"
-        f"{header_cells}"
-        "    </tr>\n"
-        "  </thead>\n"
-        "  <tbody>\n"
-        f"{''.join(body_rows)}"
-        "  </tbody>\n"
-        "</table>"
-    )
+        parts.append(f"""
+    <tbody data-count="{count}" data-rate="{rate}" data-task="{html.escape(row["Type"])}">
+      <tr>
+        <th scope="row"><a href="../generated/braindecode.models.{name}.html">{name}</a></th>
+        {"".join(cells)}
+        <td data-label="Parameters">{count:,}</td>
+        <td><button type="button" hidden aria-label="Details for {name}" aria-expanded="true" aria-controls="mc-{index}"></button></td>
+      </tr>
+      <tr id="mc-{index}"><td colspan="6">
+        <dl><div><dt>Sampling rate</dt><dd>{rate} Hz</dd></div>{fields}</dl>
+        <code>{html.escape(row["get_#Parameters"])}</code>
+      </td></tr>
+    </tbody>""")
+    parts.append("</table></section>")
+    return "".join(parts)
 
 
 def main(

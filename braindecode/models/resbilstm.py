@@ -24,6 +24,12 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/resbilstm_arch.jpg
        :align: center
        :alt: ResBiLSTM architecture
