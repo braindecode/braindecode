@@ -144,6 +144,7 @@ Requirements
 Bug fixes
 ==========
 
+- Event windowing now reports dropped event names as plain strings in warnings with NumPy 2 (:gh:`2106`).
 - :class:`braindecode.modules.CAT`, used by :class:`braindecode.models.AttentionBaseNet`, takes the spatial maximum over the
   channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
   (:gh:`2074` by `Sinhal Joshi`_).
