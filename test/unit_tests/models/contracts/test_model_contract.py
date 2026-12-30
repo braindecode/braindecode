@@ -208,6 +208,7 @@ _UNUSED_IN_FORWARD = {
     "DANCE": r"^decoder\.",  # event decoder of detect()
     "DeepSOZ": r"^soz_layer\.",  # onset zone head (return_soz=True)
     "EEGCLIP": r"^(text_projection\.|logit_scale$)",  # text side, trained via forward_paired()
+    "HandDisentanglement": r"^encoder_s\.",  # subject-specific disentanglement branch (return_features)
     "MSVTNet": r"^branch_head\.",  # auxiliary branch heads (return_features)
     "PopulationTransformer": r"^spec_prediction_head\.",  # pretraining head
     "SignalJEPA": r"^transformer\.decoder\.",  # pretraining decoder

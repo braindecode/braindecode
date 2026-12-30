@@ -573,4 +573,11 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "HandDisentanglement",
+        ["n_chans", "n_outputs", "n_times"],
+        # Hyser HD-sEMG: 256 electrodes (16x16 grid) at 2048 Hz with 4 time-domain
+        # features per electrode (step0_main_code.py default unslice_features_half).
+        {"n_chans": 256, "n_times": 4, "sfreq": 2048.0},
+    ),
 ]
