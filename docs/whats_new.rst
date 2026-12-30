@@ -33,6 +33,9 @@ Enhancements
 - Include the Apache License 2.0 text in both the source and wheel distributions.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.ChromoFormer`, a dual-stream spatio-temporal fNIRS
+  decoder ported from the NeuralBench benchmark, with an optional Stream-B
+  initialization from its masked-channel pretraining checkpoint (:gh:`2068` by `Tashin Ahmed`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Show how to augment EEG and per-sample event labels together while excluding padding
@@ -4154,3 +4157,4 @@ Authors
 .. _Ranjan Sharma: https://github.com/Konseptt
 .. _Sinhal Joshi: https://github.com/Zephyr4772
 .. _Muhammad Hassaan: https://github.com/hassaanch23
+.. _Tashin Ahmed: https://github.com/TashinAhmed

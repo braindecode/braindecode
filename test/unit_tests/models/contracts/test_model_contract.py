@@ -202,6 +202,7 @@ _UNUSED_IN_FORWARD = {
     "BrainOmni": r"^blocks\.11\.",  # the reference encode() skips the last block
     "Brant": r"spatial_encoder\.proj_out\.",  # reconstruction head
     "CBraMod": r"^proj_out\.",  # pretraining reconstruction layer
+    "ChromoFormer": r"^channel_emb\.",  # the fallback identity of a channel without optode positions
     "CORTEG": r"^patch_embed_hi\.",  # reads the optional high-gamma stream x_hi
     "CSBrain": r"^proj_out\.",  # pretraining reconstruction layer
     "CodeBrain": r"residual_blocks\.7\.(rms_norm|res_conv)|^lm_head_",  # skip-only last block, tokenizer heads
@@ -218,8 +219,12 @@ _UNUSED_IN_FORWARD = {
 
 
 @pytest.mark.parametrize("silent", [False, True], ids=["random", "mixed-silence"])
-@pytest.mark.parametrize("model_name,required_params,signal_params", models_mandatory_parameters)
-def test_registered_model_training_contract(model_name, required_params, signal_params, silent):
+@pytest.mark.parametrize(
+    "model_name,required_params,signal_params", models_mandatory_parameters
+)
+def test_registered_model_training_contract(
+    model_name, required_params, signal_params, silent
+):
     """A model used under ``torch.inference_mode`` still trains, then evaluates."""
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
@@ -228,7 +233,11 @@ def test_registered_model_training_contract(model_name, required_params, signal_
 
     train_x = x
     if silent:
-        train_x = torch.poisson(torch.ones_like(x)) if _summary_table.at[model_name, "Modality"] == "Spikes" else x.clone()
+        train_x = (
+            torch.poisson(torch.ones_like(x))
+            if _summary_table.at[model_name, "Modality"] == "Spikes"
+            else x.clone()
+        )
         train_x[0].zero_()
     model.train()
     leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]
@@ -617,8 +626,9 @@ _CH_MASK_EXTRAS = {
     "Labram": ("ch_names", lambda i, n: LABRAM_CHANNEL_ORDER[:n]),
     "CORTEG": (
         "pos",
-        lambda i, n: 0.1
-        * torch.rand((n, 3), generator=torch.Generator().manual_seed(i)),
+        lambda i, n: (
+            0.1 * torch.rand((n, 3), generator=torch.Generator().manual_seed(i))
+        ),
     ),
     "MAPA": (
         "sensor_indices",

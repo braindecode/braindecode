@@ -12,6 +12,13 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+The ChromoFormer architecture in `braindecode/models/chromo_former.py` is an
+original implementation by Tashin Ahmed (Nervation), ported from the author's
+reference implementation in the NeuralBench benchmark
+(https://github.com/facebookresearch/neuroai, pull request 462). The
+architecture figure `docs/_static/model/chromo_former_arch.png` is original
+artwork created for braindecode by the same author.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:

@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from .brant import Brant
     from .caresleepnet import CareSleepNet
     from .cbramod import CBraMod
+    from .chromo_former import ChromoFormer
     from .codebrain import CodeBrain
     from .contrawr import ContraWR
     from .corteg import CORTEG

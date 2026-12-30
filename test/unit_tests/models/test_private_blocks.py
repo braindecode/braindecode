@@ -48,6 +48,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("brainof", "_ARNESSBlock"),  # tokens and latents: two inputs
     ("caresleepnet", "_CrossModalBlock"),  # queries from the other signal
     ("cbramod", "_TransformerEncoder"),
+    ("chromo_former", "_TransformerBlock"),
     ("codebrain", "_ChannelRMSNorm"),
     ("codebrain", "_ResidualBlock"),
     ("codebrain", "_ResidualGroup"),
@@ -172,4 +173,6 @@ def test_no_new_private_blocks():
         "class to _KNOWN_PRIVATE_BLOCKS with a reason in its docstring."
     )
     gone = sorted(_KNOWN_PRIVATE_BLOCKS - found)
-    assert not gone, f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    assert not gone, (
+        f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    )
