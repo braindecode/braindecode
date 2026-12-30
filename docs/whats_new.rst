@@ -445,6 +445,7 @@ Bug fixes
 Code health
 ============
 
+- Augmentation transforms now share parameter collection and sensor rotation setup across axes.
 - Channel-type parsing of ``chs_info`` dicts now lives in one place,
   :func:`braindecode.util.channel_type_of`, used by
   :class:`braindecode.modules.ChannelLayer` and
