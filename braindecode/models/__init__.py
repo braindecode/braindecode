@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from .eegx import EEGX
     from .emg2qwerty import EMG2QwertyNet
     from .epint import EpiNT
+    from .fast import FAST
     from .fbcnet import FBCNet
     from .fblightconvnet import FBLightConvNet
     from .fbmsnet import FBMSNet

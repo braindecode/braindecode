@@ -36,6 +36,7 @@ _HAS_CLS_TOKEN = {
     "CORTEG",
     "EEGDINO",
     "EpiNT",
+    "FAST",
     "FNIRSPreT",
     "FNIRST",
     "Labram",
