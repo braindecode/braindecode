@@ -322,6 +322,7 @@ _gallery_jobs = int(os.environ.get("BRAINDECODE_DOCS_JOBS", "1"))
 sphinx_gallery_conf = {
     "examples_dirs": ["../examples"],
     "gallery_dirs": ["auto_examples"],
+    "default_thumb_file": op.join(curdir, "_static", "braindecode.png"),
     "doc_module": ("braindecode", "mne"),
     "backreferences_dir": "generated",
     "parallel": _gallery_jobs,
