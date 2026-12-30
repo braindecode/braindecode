@@ -130,6 +130,7 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`SleepFM` and :class:`SleepFMStager` - Multimodal PSG foundation encoder
       and token-wise sleep-staging model compatible with the authors' CC BY-NC
       checkpoints
+    - :class:`SleepGPT` - Unified time-frequency multiway PSG foundation model
     - :class:`STEEGFormer` - ViT-MAE EEG foundation model with braindecode-format
       re-hosted weights
     - :class:`TFMTokenizer` - Time-frequency motif EEG tokenizer with pre-trained
@@ -282,6 +283,7 @@ interface for all EEG models and can derive variable names when needed.
      SincShallowNet
      SleepFM
      SleepFMStager
+     SleepGPT
      SleepStagerBlanco2020
      SleepStagerChambon2018
      SPARCNet

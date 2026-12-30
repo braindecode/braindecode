@@ -573,4 +573,19 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "SleepGPT",
+        ["n_chans", "n_outputs"],
+        {
+            # 30 s sleep epoch at 100 Hz (3000 samples); 2-layer width-64
+            # multiway geometry (1 split + 1 shared TF block) keeps tests fast.
+            "n_chans": 8,
+            "n_times": 3000,
+            "sfreq": 100.0,
+            "embed_dim": 64,
+            "n_layers": 2,
+            "n_heads": 4,
+            "tfffn_start_layer": 1,
+        },
+    ),
 ]
