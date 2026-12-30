@@ -29,7 +29,7 @@ def test_landing_model_cards_open_filterable_models_table():
     assert 'href = f"generated/braindecode.models.{quote(name)}.html"' in zoo_gen
     assert 'href="models/models_table.html"' in zoo_gen
     assert "_static/model-catalog.js" in layout
-    query = "model.value = new URLSearchParams(location.search).get('model')"
+    query = 'model.value = new URLSearchParams(location.search).get("model")'
     assert query in catalog
     assert re.search(r"^\s*apply\(\);", catalog.split(query, 1)[1], re.MULTILINE)
 

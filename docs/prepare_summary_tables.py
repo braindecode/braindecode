@@ -383,7 +383,7 @@ def _render_summary_table(rows, sources):
 <details class="guide"><summary>Table guide</summary>
 <p><strong>Overview.</strong> Select a model for its API or expand it for the example.
 Hover over, focus or tap a parameter count to see the exact total for that example.
-Bars use a log scale from 100 to 1 billion. Years come from model introductions.
+Bars use a log scale (100 to 1 billion). Years indicate when models were introduced.
 Citations are dated snapshots. Weights links open listed checkpoints. A dash means no data.</p>
 <p><strong>Capabilities.</strong> Window and Channels show whether the input length and
 channel count are fixed or free to vary. Dense models give more predictions for longer inputs.
