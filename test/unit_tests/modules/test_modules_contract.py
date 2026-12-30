@@ -67,13 +67,6 @@ def _pos_x3() -> torch.Tensor:
     return torch.rand(2, 4, 32, generator=_gen()) + 0.1
 
 
-def _build_intermediate_output_wrapper() -> tuple[nn.Module, tuple[torch.Tensor, ...]]:
-    base = nn.Sequential(nn.Linear(16, 8), nn.ReLU(), nn.Linear(8, 4))
-    with pytest.warns(FutureWarning, match="IntermediateOutputWrapper is deprecated"):
-        mod = M.IntermediateOutputWrapper(to_select=["0", "2"], model=base)
-    return mod, (torch.randn(2, 16, generator=_gen()),)
-
-
 # Minimal valid constructor + tiny input builders for every module/factory in braindecode.modules.
 _MODULE_CASES = {
     "AvgPool2dWithConv": lambda: (
@@ -186,7 +179,6 @@ _MODULE_CASES = {
         ),
         _x3(),
     ),
-    "IntermediateOutputWrapper": _build_intermediate_output_wrapper,
     "LearnedPositionalEncoding": lambda: (
         M.LearnedPositionalEncoding(length=16, dim=16),
         _x_seq(),

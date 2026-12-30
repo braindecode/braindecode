@@ -123,7 +123,11 @@ class SepConv1D(EEGModuleMixin, nn.Module):
 
         # Require one complete kernel after padding both ends.
         self._min_n_times = max(1, kernel_size - 2 * padding)
-        self._check_declared_n_times()
+        if self.n_times < self._min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {self._min_n_times} time "
+                f"samples and got n_times={self.n_times}."
+            )
         n_steps = (self.n_times + 2 * padding - kernel_size) // stride + 1
         # First step whose end extends beyond the left padding.
         first = max(0, (padding - kernel_size) // stride + 1)
