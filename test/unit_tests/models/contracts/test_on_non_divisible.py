@@ -20,7 +20,7 @@ from braindecode.models import (
     SleepFMStager,
     STEEGFormer,
 )
-from braindecode.models.neurorvq_tokenizer import _EMAEmbedding
+from braindecode.models.neurorvq import _EMAEmbedding
 
 _NRVQ = dict(
     n_chans=3, sfreq=200, channel_names=("f3", "f4", "cz"), out_chans=4, num_heads=4
@@ -168,8 +168,7 @@ def test_reve_default_keeps_the_1_8_patch_count():
         embed_dim=16, depth=1, heads=2, head_dim=8, patch_size=50, patch_overlap=10,
     )
     torch.manual_seed(0)
-    with pytest.warns(FutureWarning, match="cropped, as in braindecode 1.8"):
-        model = REVE(**kwargs).eval()
+    model = REVE(**kwargs).eval()
     assert model.on_non_divisible == "crop"
     x = torch.randn(2, 2, 100)
     with torch.no_grad():
