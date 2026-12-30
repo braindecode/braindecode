@@ -420,7 +420,7 @@ and cropped decoding. Sampling rates sort by the lowest listed value.</p>
             .split(",")
         )
         weights = (
-            f'<a href="https://huggingface.co/{html.escape(hubs[name])}" aria-label="Weights for {model}">Hub ↗</a>'
+            f'<a href="https://huggingface.co/{html.escape(hubs[name])}" aria-label="Hub weights for {model}">Hub ↗</a>'
             if name in hubs
             else "—"
         )
@@ -460,7 +460,7 @@ and cropped decoding. Sampling rates sort by the lowest listed value.</p>
 </th>
 <td class="overview arch">{", ".join(arch)}</td><td class="overview task">{task}</td>
 <td class="overview year">{year or "—"}</td><td class="rate">{rate}</td>
-<td class="overview size"><button type="button" aria-label="{count:,} parameters"
+<td class="overview size"><button type="button" aria-description="{count:,} parameters"
  style="--size:{100 * (math.log10(count) - 2) / 7:.2f}%">{_compact_params(count)}</button></td>
 <td class="overview cites">{citations}</td><td class="overview weights">{weights}</td>
 <td class="cap axis" data-label="Window">{r["Time axis"]}</td>

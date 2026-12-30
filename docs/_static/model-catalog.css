@@ -133,7 +133,7 @@
     background: linear-gradient(to right, var(--pst-color-accent) var(--size), var(--line) 0);
   }
   .size button:is(:hover, :focus):not(.dismissed)::after {
-    content: attr(aria-label);
+    content: attr(aria-description);
     font-size: var(--small);
     position: absolute;
     z-index: 2;

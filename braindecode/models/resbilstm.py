@@ -66,10 +66,10 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
 
     .. rubric:: Macro Components
 
-    ``blocks`` : the three residual blocks, each followed by dropout.
-    ``lstm`` : single-layer bidirectional LSTM over the residual features.
-    ``final_layer`` : dropout, a hidden fully connected layer, activation,
-        dropout and the output linear layer.
+    - ``blocks`` contains the three residual blocks, each followed by dropout.
+    - ``lstm`` runs a single-layer bidirectional LSTM over the residual features.
+    - ``final_layer`` applies dropout, a hidden fully connected layer, activation,
+      dropout and the output linear layer.
 
     The default widths ``(128, 128, 256)``, the LSTM size ``64`` and the first
     fully connected width ``128`` reproduce the M5 configuration reported in

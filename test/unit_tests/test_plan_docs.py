@@ -235,7 +235,7 @@ def test_model_explorer_multimodal_capabilities():
     table = summary_tables._render_summary_table([row], [])
     assert 'name="signal" value="MEG"' in table
     assert 'data-rate="100"' in table
-    assert 'aria-label="1,500,031 parameters"' in table
+    assert 'aria-description="1,500,031 parameters"' in table
     assert ">1.5M</button>" in table
     assert 'data-label="Window">free</td>' in table
     assert 'data-label="Channels">fixed</td>' in table
