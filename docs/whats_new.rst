@@ -160,6 +160,8 @@ Bug fixes
   channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
   (:gh:`2074` by `Sinhal Joshi`_).
 
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises a ``ValueError`` for an unknown subject. It was skipped,
+  and the recordings after it got the wrong ``subject`` (:gh:`2125` by `Axel Coiffard-Donaty`_).
 - Restore API reference links, use API summaries in search descriptions and
   exclude utility pages from indexing. The old ``IntermediateOutputWrapper`` link
   now points to migration guidance.
@@ -174,6 +176,8 @@ Bug fixes
 - ``reset_parameters`` and :func:`~braindecode.visualization.cascading_layer_reset` now redraw weight-normalized layers
   (for example in :class:`~braindecode.models.BDTCN` and :class:`~braindecode.models.TIDNet`) and any max-norm layer;
   before, these kept trained values (:gh:`1978` by `Bruno Aristimunha`_).
+- :class:`braindecode.datasets.TUHAbnormal` and :class:`braindecode.datasets.NMT` read ``pathological`` and ``train`` from the
+  folders of the dataset only, not from a parent folder named ``abnormal`` or ``train`` (:gh:`2124` by `Axel Coiffard-Donaty`_).
 - ``reset_parameters`` now restores the parameters that a model or layer owns directly (class tokens, layer scales, learned
   filters and biases), for example in :class:`~braindecode.models.Labram`, :class:`~braindecode.models.SyncNet` and
   :class:`~braindecode.models.EEGMiner`; before, these kept trained values (:gh:`1979` by `Bruno Aristimunha`_).
