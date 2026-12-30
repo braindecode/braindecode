@@ -126,21 +126,13 @@ class TUH(BaseConcatDataset):
             # select by chronological position, not by (file listing) label
             descriptions = descriptions.iloc[:, list(recording_ids)]
 
-        # workaround to ensure warnings are suppressed when running in parallel
-        def create_dataset(*args, **kwargs):
-            with warnings.catch_warnings():
-                warnings.filterwarnings(
-                    "ignore", message=".*not in description. '__getitem__'"
-                )
-                return self._create_dataset(*args, **kwargs)
-
         # this is the second loop (slow)
         # create datasets gathering more info about the files touching them
         # reading the raws and potentially preloading the data
         # disable joblib for tests. mocking seems to fail otherwise
         if n_jobs == 1:
             base_datasets = [
-                create_dataset(
+                self._create_dataset_quiet(
                     descriptions[i],
                     target_name,
                     preload,
@@ -152,7 +144,7 @@ class TUH(BaseConcatDataset):
             ]
         else:
             base_datasets = Parallel(n_jobs)(
-                delayed(create_dataset)(
+                delayed(self._create_dataset_quiet)(
                     descriptions[i],
                     target_name,
                     preload,
@@ -163,6 +155,13 @@ class TUH(BaseConcatDataset):
                 for i in descriptions.columns
             )
         super().__init__(base_datasets)
+
+    def _create_dataset_quiet(self, *args, **kwargs):
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore", message=".*not in description. '__getitem__'"
+            )
+            return self._create_dataset(*args, **kwargs)
 
     @property
     def _expected_files_count(self) -> int | None:

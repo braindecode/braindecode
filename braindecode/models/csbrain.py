@@ -22,13 +22,11 @@ from torch import Tensor, nn
 from braindecode.functional import init_weights_, patch_count
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
-from braindecode.models.cbramod import _PatchEmbedding
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import FeedForwardBlock
 from braindecode.modules.blocks import PatchTokenizer
+from braindecode.modules.blocks import _SpectralPatchEmbedding as _PatchEmbedding
 
 log = logging.getLogger(__name__)
 
@@ -185,11 +183,6 @@ def build_region_attention_mask(
     return mask
 
 
-@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads", emb_dim="embed_dim")
-@deprecated_init_flags(
-    identity_head=("return_encoder_output",),
-    return_encoder_output="features",
-)
 class CSBrain(EEGModuleMixin, nn.Module):
     r"""Cross-scale Spatiotemporal Brain Foundation Model from Zhou et al. (2025)
     [zhou2025csbrain]_.
@@ -275,11 +268,6 @@ class CSBrain(EEGModuleMixin, nn.Module):
         ``n_chans * n_patch * d_model * head_hidden_dim`` weights, which grows
         quadratically with the window length by default (about 2.3e9 for 64
         channels and 30 s), so set a smaller width for long windows.
-    return_encoder_output : bool, default=False
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If False (default), the projected encoder output is flattened and
-        passed through the task head to produce class logits of size
-        ``n_outputs``. If True, return the encoder output features.
     channel_strategy : str
         How another montage reaches the encoder; see
         :class:`~braindecode.models.base.EEGModuleMixin`. The encoder keeps the
@@ -287,10 +275,6 @@ class CSBrain(EEGModuleMixin, nn.Module):
         ``mask`` of :meth:`forward` refer to them).
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
-    nhead : int, optional
-        Deprecated, removed in 3.0: pass ``n_heads`` instead.
-    emb_dim : int, optional
-        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     Notes
     -----
@@ -341,12 +325,8 @@ class CSBrain(EEGModuleMixin, nn.Module):
         brain_regions: Sequence[NonNegativeInt] | None = None,
         channel_order: Sequence[NonNegativeInt] | None = None,
         head_hidden_dim: PositiveInt | None = None,
-        return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        nhead: PositiveInt | None = None,
-        emb_dim: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -439,14 +419,7 @@ class CSBrain(EEGModuleMixin, nn.Module):
         self.on_non_divisible = on_non_divisible
         self._n_times_step = patch_size
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        return self.sorted_indices is None and self._accepts_any_n_times(args, kwargs)
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
+        self._feature_axes_flexible = (self.sorted_indices is None, True)
 
     def _n_patch(self) -> int | None:
         n_times = self._signal_param("n_times")

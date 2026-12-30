@@ -223,13 +223,13 @@ def test_split_dataset_failure(concat_ds_targets):
     with pytest.raises(IndexError):
         concat_ds.split([len(concat_ds.description)])
 
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         concat_ds.split([4], [5])
 
-    with pytest.warns(DeprecationWarning, match="Keyword arguments"):
+    with pytest.raises(TypeError):
         concat_ds.split(split_ids=[0])
 
-    with pytest.warns(DeprecationWarning, match="Keyword arguments"):
+    with pytest.raises(TypeError):
         concat_ds.split(property="subject")
 
 
