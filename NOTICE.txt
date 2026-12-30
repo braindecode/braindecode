@@ -143,6 +143,7 @@ The following components are licensed under the Apache License 2.0:
 - `braindecode/models/mvpformer.py`
 - `braindecode/models/zuna.py`
 - `braindecode/models/luna.py`
+- `braindecode/models/lumamba.py`
 - `braindecode/models/tinymyo.py`
 - `braindecode/models/mapa.py`
 - `braindecode/models/brant.py`
@@ -156,6 +157,11 @@ The following components are licensed under the Apache License 2.0:
 The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and rewrites in
 PyTorch the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
 Tri Dao, Albert Gu).
+
+The `lumamba.py` file adapts `pulp-bio/BioFoundation` (`models/LuMamba.py`,
+`models/LUNA.py`, `models/FEMBA.py`, Apache-2.0, Copyright 2025 ETH Zurich) and
+rewrites in PyTorch the `Mamba` selective state space layer of
+`state-spaces/mamba` (Apache-2.0, Copyright 2023 Tri Dao, Albert Gu).
 
 ### CC BY 4.0 Licensed Files
 

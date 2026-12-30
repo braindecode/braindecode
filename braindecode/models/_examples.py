@@ -379,6 +379,7 @@ models_mandatory_parameters: list[
         },
     ),
     ("LUNA", ["n_chans", "n_times", "n_outputs"], None),
+    ("LuMamba", ["n_chans", "n_times", "n_outputs"], None),
     (
         "MAPA",
         ["chs_info", "n_outputs", "n_times"],
