@@ -12,6 +12,11 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+The CoCoT-EEG architecture in `braindecode/models/cocot_eeg.py` is a clean-room
+implementation of Mahuas et al. (2026), arXiv:2607.09543. The diagram
+`docs/_static/model/cocot_eeg_arch.png` is an original Braindecode illustration
+licensed under BSD-3-Clause.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:

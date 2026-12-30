@@ -1077,6 +1077,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "BrainOmni": "Cannot create Dim with inconsistent min and max",
     "BrainTokenizer": "Constraints violated (time)",
     "CareSleepNet": "Constraints violated (time)",
+    "CoCoTEEG": "Constraints violated (time)",
     "ContraWR": "Constraints violated (time)",
     "CORTEG": "Constraints violated (time)",
     "DANCE": "Constraints violated (time)",

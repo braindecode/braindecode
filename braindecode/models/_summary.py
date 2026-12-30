@@ -168,6 +168,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "BIOT": {"n_chans": 2, "n_outputs": 5, "n_times": 6000, "sfreq": 200},
     "BrainBERT": {"n_chans": 2, "n_outputs": 5, "n_times": 2048},
     "CBraMod": {"n_chans": 19, "n_outputs": 2, "n_times": 1000},
+    "CoCoTEEG": {"n_chans": 22, "n_outputs": 4, "n_times": 500, "sfreq": 100.0},
     "CodeBrain": {"n_chans": 19, "n_outputs": 2, "n_times": 6000},
     "CSBrain": {"n_chans": 19, "n_outputs": 2, "n_times": 1000},
     "ContraWR": {
