@@ -1325,3 +1325,13 @@ def test_fast_call_shape_steady_state_and_invalidation():
         assert dense._fast_call_shape == (3, 200)
     dense.to_dense_prediction_model()
     assert dense._fast_call_shape is None
+
+
+@pytest.mark.parametrize(
+    "n_times, seconds, expected",
+    [(220, 1.1, 200.0), (275, 1.1, 250.0), (257, 2.0, 128.5)],
+)
+def test_inferred_sfreq_has_no_division_error(n_times, seconds, expected):
+    """220 / 1.1 is 199.99999999999997, which int() cut to 199 in five models."""
+    model = EEGModuleMixin(n_times=n_times, input_window_seconds=seconds)
+    assert model.sfreq == expected

@@ -1285,6 +1285,9 @@ Code health
 Bugs
 ====
 
+- The ``sfreq`` that a model infers from ``n_times`` and ``input_window_seconds`` is an integer when it is within 1e-6 Hz of
+  one. 220 samples in 1.1 s gave 199.99999999999997 Hz, cut to 199 by five models (by `Axel Coiffard-Donaty`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
