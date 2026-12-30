@@ -397,6 +397,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "NICE": {"n_chans": 63, "n_outputs": 200, "n_times": 250},
     "FNIRSNet": {"n_chans": 72, "n_outputs": 2, "n_times": 30},
     "FNIRS4D": {"n_chans": 72, "n_outputs": 2, "n_times": 30},
+    "LoBrAMamba": {"n_chans": 72, "n_outputs": 2, "n_times": 30},
     "FNIRST": {"n_chans": 72, "n_outputs": 2, "n_times": 200},
     "FNIRSPreT": {"n_chans": 72, "n_outputs": 2, "n_times": 200},
     "GeoNIRS": {
