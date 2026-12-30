@@ -16,6 +16,7 @@ from scipy.spatial.distance import pdist
 from sklearn.preprocessing import OneHotEncoder
 
 from braindecode import models
+from braindecode.models import BaRISTA
 from braindecode.models.util import (
     _draw_chs_info,
     _fixture_montage_chs,
@@ -601,3 +602,20 @@ def test_fnirs_model_without_pairs_ignores_channel_layout(name, kw):
     chs = _fnirs_chs_info(2, interleaved=True)
     chs = [chs[1], chs[0], chs[2], chs[3]]  # balanced, in neither layout
     getattr(models, name)(chs_info=chs, n_outputs=2, n_times=60, **kw)
+
+
+@pytest.mark.parametrize("make", [np.array, torch.tensor])
+def test_array_arguments_stay_in_the_config(make):
+    """Arrays were left out of the config: the reloaded model used its default."""
+    indices = [3, 7, 11, 2]
+    kwargs = dict(n_chans=4, n_outputs=2, n_times=512, sfreq=256)
+    model = BaRISTA(**kwargs, spatial_scale="parcels", spatial_indices=make(indices))
+
+    config = model.get_config()
+
+    assert config["spatial_indices"] == indices
+    rebuilt = BaRISTA.from_config(config).eval()
+    rebuilt.load_state_dict(model.state_dict())
+    x = torch.randn(1, 4, 512, generator=torch.Generator().manual_seed(0))
+    with torch.no_grad():
+        torch.testing.assert_close(rebuilt(x), model.eval()(x), rtol=0, atol=0)

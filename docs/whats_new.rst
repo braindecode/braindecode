@@ -1285,6 +1285,9 @@ Code health
 Bugs
 ====
 
+- ``get_config`` and ``save_pretrained`` keep NumPy arrays and tensors given to a model constructor, as lists. They were
+  dropped, so a reloaded :class:`braindecode.models.BaRISTA` used other ``spatial_indices`` (by `Axel Coiffard-Donaty`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 

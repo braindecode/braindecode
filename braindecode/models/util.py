@@ -224,24 +224,21 @@ def _is_jsonable(val):
     return False
 
 
-def _numpy_scalars_to_python(val):
-    """Return *val* with NumPy scalars, also in lists, tuples and dicts, as Python ones.
+def _arrays_to_python(val):
+    """Return *val* with arrays, tensors and NumPy scalars as Python lists and numbers.
 
-    ``np.int64`` (the type of ``y.max() + 1``) is not an ``int``, so the JSON
-    checks would leave such an argument out of the config.
+    Also inside lists, tuples and dicts. The JSON checks would leave such an
+    argument out of the config, and the reloaded model would use its default.
     """
-    if isinstance(val, np.generic):
-        return val.item()
-    if isinstance(val, np.ndarray) and val.ndim == 0:
-        return val.item()
+    if isinstance(val, (np.generic, np.ndarray)) or (
+        isinstance(val, torch.Tensor) and not val.is_meta
+    ):
+        return val.tolist()
     if isinstance(val, (list, tuple)):
-        items = [_numpy_scalars_to_python(v) for v in val]
+        items = [_arrays_to_python(v) for v in val]
         return type(val)(items) if type(val) in (list, tuple) else items
     if isinstance(val, dict):
-        return {
-            _numpy_scalars_to_python(k): _numpy_scalars_to_python(v)
-            for k, v in val.items()
-        }
+        return {_arrays_to_python(k): _arrays_to_python(v) for k, v in val.items()}
     return val
 
 
@@ -335,7 +332,7 @@ def build_model_config(model: nn.Module) -> dict:
     for name, val in deepcopy(init_kwargs).items():
         if name == "chs_info":
             continue
-        val = _numpy_scalars_to_python(val)
+        val = _arrays_to_python(val)
         if val is not None:
             for coder_type, (encoder, _) in coders.items():
                 if isinstance(val, coder_type):
