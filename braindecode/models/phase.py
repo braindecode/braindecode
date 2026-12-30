@@ -1,4 +1,4 @@
-# Authors: Bruno Aristimunha <b.aristimunha@gmail.com>
+# Authors: Molin Zhao
 #
 # License: BSD (3-clause)
 """PHASE: A Physiology-Guided Hierarchical Foundation Model for Intracranial EEG."""

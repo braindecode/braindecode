@@ -1,4 +1,4 @@
-# Authors: Bruno Aristimunha <b.aristimunha@gmail.com>
+# Authors: Molin Zhao
 #
 # License: BSD (3-clause)
 """Behavioral unit tests for PHASE (PHASE-T and PHASE-ST)."""
