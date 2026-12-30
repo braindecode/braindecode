@@ -398,6 +398,17 @@ img.heading-icon {
   transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
 }
 
+/* Adapt these white Matplotlib canvases and their color bars together. */
+.bd-content img.sphx-glr-single-img[src*="plot_universal_brain_modalities"] {
+  margin-block: 1.5rem;
+  mix-blend-mode: multiply;
+}
+
+html[data-theme="dark"] .bd-content img[src*="sphx_glr_plot_universal_brain_modalities_"] {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
 /* Make the real link the title instead of hiding it under a duplicate. */
 .bd-article-container .sphx-glr-thumbnails {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));

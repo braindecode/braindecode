@@ -1,37 +1,30 @@
 """.. _extract-universal-brain-features-from-five-recording-modalities:
 
-Universal Brain across five modalities
-======================================
+EEG and MEG responses with Universal Brain
+==========================================
 
-What changes when you record the same second with 60 EEG electrodes and
-306 MEG channels? Extract features from both signals, then choose the
-inputs for intracranial EEG, fMRI or fNIRS.
+A checkerboard flashes to the left of a participant's gaze. Follow one
+flash from the MNE sample recording through the EEG and MEG sensors
+to the features of two pretrained Universal Brain encoders.
 
-.. image:: /_static/model/universal_brain_modalities.webp
-    :alt: EEG electrodes, an MEG helmet, intracranial contacts, MRI slices and optical sensors
-    :class: dark-light mb-3
-    :width: 100%
+Start with two raw traces. Average repeated flashes to see the visual
+response, then return to one trial to compare what the encoders produce.
+The last section shows how to switch to iEEG, fMRI or fNIRS.
 
-The first two views show sensor positions from the MNE sample recording
-on a template head. The other three illustrate the recording methods.
-See the `Universal Brain Model blog <https://aidemos.atmeta.com/universal-brain/blog/>`_
-for a tour of the five devices.
-
-Each modality has its own input projection. At a given model size they feed
-a shared transformer. **Patch tokens** retain a channel and time index.
-Four **register tokens** summarize the entire window. We will see why the
-second representation has the same width even when the sensor counts differ.
-
-You can run this example on a CPU. The first run downloads a 128 MB FIF file
-and two Tiny checkpoints. The weights are licensed under CC BY-NC 4.0.
+The example runs on a CPU. The first run downloads one 128 MB FIF file
+from `OpenNeuro ds000248 <https://openneuro.org/datasets/ds000248>`_
+and two Tiny checkpoints (CC BY-NC 4.0). See the
+`Universal Brain Model blog <https://aidemos.atmeta.com/universal-brain/blog/>`_
+for the five recording methods.
 """
 
 # %%
-# Run the MEG encoder on the MNE sample recording
-# -----------------------------------------------
-# Start with the one recording that contains both signals. Keep all channels,
-# including the two marked bad, to inspect the complete input layout. For
-# decoding, inspect bad channels and exclude them or pass a channel mask.
+# Find the flash in the raw recording
+# -----------------------------------
+# MNE reads the stimulus channel alongside the signals. In this FIF file,
+# STI 014 codes 1 and 2 mark left and right tones, and 3 and 4 mark left
+# and right checkerboards. Subtract the recording's first sample to get
+# seconds from the start of the file.
 
 from pathlib import Path
 
@@ -52,160 +45,265 @@ recording = pooch.retrieve(
     path=pooch.os_cache("braindecode") / "universal-brain",
     fname=filename,
 )
-raw = mne.io.read_raw_fif(recording, verbose=False).pick(["meg", "eeg"], exclude=[])
-print(*raw.info["bads"], sep="\n")
+raw = mne.io.read_raw_fif(recording, verbose=False)
+events = mne.find_events(raw, stim_channel="STI 014", verbose=False)
+onsets = (events[:, 0] - raw.first_samp) / raw.info["sfreq"]
+flash = onsets[(events[:, 2] == 3) & (onsets >= 64)][0]
 
 # %%
-# Match the tokenizer's 200 Hz sampling rate. Filter the continuous signal
-# before cropping to avoid filtering a one-second segment in isolation.
-# Use only the first 40 seconds to estimate each channel's median and
-# interquartile range. The window starts 65 seconds into the recording.
+# Pick a posterior EEG electrode and a magnetometer. The shaded second
+# straddles the flash. Dashed lines mark other stimuli. The electrode
+# measures voltage in microvolts (µV) and the
+# magnetometer measures magnetic field in femtotesla (fT).
 
+blue, teal = "#235fa5", "#08786f"
+start, stop = raw.time_as_index([64, 68.8])
+traces, times = raw[["EEG 058", "MEG 2111"], start:stop]
+fig, axes = plt.subplots(2, 1, figsize=(9, 3.8), sharex=True, layout="constrained")
+for ax, trace, label, color in [
+    (axes[0], traces[0] * 1e6, "EEG 058   ·   µV", blue),
+    (axes[1], traces[1] * 1e15, "MEG 2111   ·   fT", teal),
+]:
+    ax.axvspan(flash - 0.5, flash + 0.5, color="#f5dfc5", alpha=0.6)
+    ax.plot(times, trace, lw=1, color=color)
+    ax.set_title(label, loc="left", color=color, weight="bold")
+    ax.spines[:].set_visible(False)
+    ax.set_xlim(times[0], times[-1])
+    for t in onsets[(onsets >= times[0]) & (onsets <= times[-1])]:
+        ax.axvline(t, color="0.7", ls="--", lw=1)
+    ax.axvline(flash, color="#9c531a", lw=1.5)
+axes[0].set_title(f"Left checkerboard at {flash:.2f} s", loc="right", color="#9c531a")
+axes[1].set_xlabel("Time from start of recording (s)")
+plt.show()
+
+# %%
+# What repeats across flashes?
+# ----------------------------
+# A single trace mixes the response with ongoing activity. Align the
+# left-checkerboard trials and average them. Drop the two channels MNE
+# flags as bad. Filter the continuous data and resample the event markers
+# alongside it so time zero stays aligned with the flash.
+#
+# Reserve the first 40 seconds for scaling later in the example. Start
+# after 64 seconds to leave a gap for the filter transition.
+
+raw.pick(["meg", "eeg"], exclude="bads")
 with mne.use_log_level("WARNING"):
-    raw.load_data().notch_filter([50, 60], picks="all")
-    raw.filter(0.1, 75, picks="all").resample(200)
+    raw.load_data().notch_filter([50, 60])
+    raw.filter(0.1, 75)
+    raw, markers = raw.resample(200, events=events)
+epochs = mne.Epochs(
+    raw,
+    markers[onsets >= 64],
+    event_id={"Left checkerboard": 3},
+    tmin=-0.5,
+    tmax=0.495,
+    baseline=None,
+    proj=False,
+    preload=True,
+    verbose=False,
+)
+evoked = epochs.average().apply_baseline((-0.2, 0), verbose=False)
+print(f"{len(epochs)} flashes × {len(epochs.times)} samples")
+
+# %%
+# Each line is one sensor's average over trials, after subtracting its
+# pre-flash baseline. The vertical line and the head map show the same
+# instant, 170 ms after onset. Read the maps from above, nose at the top.
+# The two scales have different units.
+
+# sphinx_gallery_start_ignore
+# sphinx_gallery_thumbnail_number = 2
+# sphinx_gallery_end_ignore
+fig, axes = plt.subplots(
+    2, 2, figsize=(9, 5), width_ratios=[2, 1], layout="constrained"
+)
+for row, kind, unit, scale, color in [
+    (0, "eeg", "µV", 1e6, blue),
+    (1, "mag", "fT", 1e15, teal),
+]:
+    view = evoked.copy().pick(kind).crop(-0.1, 0.4)
+    ax, scalp = axes[row]
+    ax.plot(view.times * 1000, view.data.T * scale, color=color, lw=0.8, alpha=0.42)
+    ax.axvline(0, ls="--", color="0.5", lw=1)
+    ax.axvline(170, color="#9c531a", lw=1.6)
+    ax.set(xlim=(-100, 400), ylabel=unit)
+    ax.set_title(
+        "EEG" if kind == "eeg" else "MEG magnetometers",
+        loc="left",
+        color=color,
+        weight="bold",
+    )
+    ax.spines[["right", "top"]].set_visible(False)
+    field = view.data[:, view.time_as_index(0.17, use_rounding=True)[0]] * scale
+    image, _ = mne.viz.plot_topomap(
+        field, view.info, axes=scalp, show=False, cmap="RdBu_r", extrapolate="head"
+    )
+    fig.colorbar(image, ax=scalp, shrink=0.75, label=unit)
+axes[1, 0].set_xlabel("Time from flash (ms)")
+axes[0, 1].set_title("170 ms", color="#9c531a")
+plt.show()
+
+# %%
+# In this recording the EEG traces spread apart around 170 ms. Look at
+# the posterior electrodes, near the bottom of the map, for the largest
+# negative deflection. The MEG field has both positive and negative lobes.
+# The dots mark sensors. The colors interpolate between them. These are
+# measurements at the scalp and helmet, not estimates of cortical sources.
+
+# %%
+# Run the MEG encoder on the MNE sample recording
+# -----------------------------------------------
+# Go back to the shaded second. Its first 100 samples precede the flash,
+# and the next 100 follow it. The Tiny tokenizer makes one patch from each
+# half. Scale each channel by its median and interquartile range from the
+# calibration interval. Keep the physical units in the plots above.
 
 scaler = RobustScaler().fit(raw.get_data(tmax=40).T)
-window = raw.get_data(tmin=65, tmax=66)
-x = torch.tensor(scaler.transform(window.T).T.clip(-20, 20), dtype=torch.float32)
-print("Input:", tuple(x.shape))
+trial = epochs.get_data(item=0)[0]
+x = torch.tensor(scaler.transform(trial.T).T.clip(-20, 20), dtype=torch.float32)
+meg = mne.pick_types(epochs.info, meg=True)
+eeg = mne.pick_types(epochs.info, meg=False, eeg=True)
+print(f"{len(eeg)} EEG, {len(meg)} MEG")
 
 # %%
-# Describe the sensors
-# --------------------
-# Transform the sensors from the device frame through the head frame into
-# MNI305 coordinates in meters. Each site on this helmet has one magnetometer
-# and two planar gradiometers. Their positions coincide, so the MEG tokenizer
-# also needs a direction and two indicators for the coil type. Rotate direction
-# vectors without translating them.
+# A Neuromag helmet has one magnetometer and two gradiometers at each
+# site. Position alone cannot distinguish them. Give the model each
+# coil's position, direction and two indicators for its type. Transform
+# positions into MNI305 meters and rotate directions without translating
+# them. For other systems, see the recording processor below.
 
-meg = mne.pick_types(raw.info, meg=True, exclude=[])
-coils = np.array([raw.info["chs"][i]["loc"] for i in meg])
-is_mag = np.array(raw.get_channel_types(picks=meg)) == "mag"
+coils = np.array([epochs.info["chs"][i]["loc"] for i in meg])
+is_mag = np.array(epochs.get_channel_types(picks=meg)) == "mag"
 head_to_mni = mne.read_trans(
     Path(mne.__file__).parent / "data/fsaverage/fsaverage-trans.fif"
 )
-device_to_mni = head_to_mni["trans"] @ raw.info["dev_head_t"]["trans"]
+device_to_mni = head_to_mni["trans"] @ epochs.info["dev_head_t"]["trans"]
 xyz = apply_trans(device_to_mni, coils[:, :3])
 directions = np.where(is_mag[:, None], coils[:, 9:12], coils[:, 3:6])
 directions = apply_trans(device_to_mni, directions, move=False)
 metadata = np.column_stack((xyz, directions, is_mag, ~is_mag))
-print("MEG metadata:", metadata.shape)
 
 # %%
-# Each half-second patch contains 100 samples. The first two tokens belong
-# to the first channel, the next two to the second channel, and so on.
-# Use ``encode`` to read the features before the task-specific head.
+# Choose a size and a recording modality. Braindecode looks up the exact
+# checkpoint revision. The encoder returns a feature vector for each
+# patch and four register vectors for the entire second.
 
-model = UniversalBrainModel.from_pretrained(
-    "braindecode/universal-brain-base-meg",
-    revision="8a328ce9a0a52d1a12fb3be94fa2c0fd6fd196ca",
-    n_outputs=2,
-).eval()
+model = UniversalBrainModel.from_release("tiny", modality="meg", n_outputs=2).eval()
 with torch.inference_mode():
     meg_patches, meg_registers = model.encode(
         x[None, meg], channel_positions=torch.tensor(metadata[None], dtype=x.dtype)
     )
-print("Patches:", tuple(meg_patches.shape))
+print("MEG patches:", tuple(meg_patches.shape))
 print("Registers:", tuple(meg_registers.shape))
 
 # %%
-# Compare the same second of EEG
-# ------------------------------
-# For EEG, Braindecode can read electrode positions directly from the MNE
-# channel information. Keep the electrode order identical to the signal order.
+# Compare the same flash in EEG
+# -----------------------------
+# For EEG, Braindecode reads electrode positions directly from MNE channel
+# information. Pass the channels in the same order as the signal rows.
 
-eeg = mne.pick_types(raw.info, eeg=True, exclude=[])
-electrodes = [raw.info["chs"][i] for i in eeg]
-eeg_model = UniversalBrainModel.from_pretrained(
-    "braindecode/universal-brain-base-eeg",
-    revision="e23c1e066efd5303606abd9cbfd8bdf6a4922c45",
-    chs_info=electrodes,
-    n_outputs=2,
+electrodes = [epochs.info["chs"][i] for i in eeg]
+eeg_model = UniversalBrainModel.from_release(
+    "tiny", modality="eeg", chs_info=electrodes
 ).eval()
 with torch.inference_mode():
     eeg_patches, eeg_registers = eeg_model.encode(x[None, eeg])
-print("Patches:", tuple(eeg_patches.shape))
+print("EEG patches:", tuple(eeg_patches.shape))
 print("Registers:", tuple(eeg_registers.shape))
 
 # %%
-# MEG produces 612 patch tokens and EEG produces 120. Both give four
-# registers of width 192. Flattening those registers gives a classifier
-# 768 features per window. Equal widths alone do not guarantee that a
-# classifier trained on one modality will work on another.
+# The 305 MEG channels produce 610 patches, while 59 EEG electrodes
+# produce 118. Both encoders return four registers of width 192. A linear
+# readout would see 768 register features in either case. Equal widths
+# alone do not imply that the same classifier works on both modalities.
 
-assert meg_patches.shape == (1, 612, 192)
-assert eeg_patches.shape == (1, 120, 192)
+assert meg_patches.shape == (1, 610, 192)
+assert eeg_patches.shape == (1, 118, 192)
 for registers in (meg_registers, eeg_registers):
-    assert registers.flatten(1).shape == (1, 768)
+    assert registers.shape == (1, 4, 192)
 
 # %%
-# Where do the two half-seconds differ?
-# -------------------------------------
-# Compare each channel's two patch vectors using cosine distance. A value
-# near zero means the vectors point in similar directions. Look down from
-# above, with the nose at the top. Show just the magnetometers for MEG so
-# the three channels at each site do not obscure one another.
-
-eeg_xyz = apply_trans(head_to_mni, np.array([ch["loc"][:3] for ch in electrodes]))
+# Where do the patch features change?
+# -----------------------------------
+# Compare each sensor's two patch vectors with cosine distance. A value
+# near zero means the vectors point in similar directions. Select just
+# the MEG magnetometers to avoid plotting three coils at the same site.
+# The color scale spans the observed distances across both modalities.
 
 
 def patch_distance(patches):
-    first, second = patches[0].unflatten(0, (-1, 2)).unbind(1)
-    return 1 - torch.cosine_similarity(first, second)
+    before, after = patches[0].unflatten(0, (-1, 2)).unbind(1)
+    return (1 - torch.cosine_similarity(before, after)).numpy()
 
 
 eeg_distance = patch_distance(eeg_patches)
 meg_distance = patch_distance(meg_patches)[is_mag]
-limit = max(eeg_distance.max(), meg_distance.max()).item()
-fig, axes = plt.subplots(1, 2, figsize=(8, 4), layout="constrained", facecolor="black")
-for ax, title, color, positions, distance in [
-    (axes[0], "EEG", "#4dabff", eeg_xyz, eeg_distance),
-    (axes[1], "MEG", "#22e7cd", xyz[is_mag], meg_distance),
+distances = np.r_[eeg_distance, meg_distance]
+fig, axes = plt.subplots(1, 2, figsize=(8, 4.4), layout="constrained")
+for ax, kind, title, color, distance in [
+    (axes[0], "eeg", "EEG", blue, eeg_distance),
+    (axes[1], "mag", "MEG magnetometers", teal, meg_distance),
 ]:
-    points = ax.scatter(
-        *positions[:, :2].T, c=distance, s=70, cmap="viridis", vmin=0, vmax=limit
+    image, _ = mne.viz.plot_topomap(
+        distance,
+        evoked.copy().pick(kind).info,
+        axes=ax,
+        show=False,
+        cmap="YlGnBu",
+        vlim=(distances.min(), distances.max()),
+        contours=0,
+        extrapolate="head",
     )
-    ax.set_aspect("equal")
     ax.set_title(title, color=color, weight="bold")
-    ax.set_axis_off()
-bar = fig.colorbar(points, ax=axes, location="bottom", shrink=0.75, aspect=45)
-bar.set_label("Cosine distance between consecutive patches", color="white")
-bar.ax.tick_params(colors="white")
+bar = fig.colorbar(image, ax=axes, location="bottom", shrink=0.8, aspect=45)
+bar.set_label("Cosine distance between pre-flash and post-flash patches")
 plt.show()
 
 # %%
-# Each token can attend to the whole window. These maps describe changes
-# in the learned representation. They cannot locate the neural source of
-# a signal or establish decoding performance.
+# Compare these maps with the 170 ms maps. The first pair showed the
+# signed field averaged over many trials. This pair shows a change in
+# feature direction over a single trial. Attention mixes both halves
+# and all channels, so a large distance cannot tell us where the visual
+# response started or how accurately the model can decode it.
+#
+# **Try it.** Replace ``item=0`` with ``item=1`` and rerun the encoding
+# steps. Which patterns persist across two presentations of the same
+# stimulus?
 
 # %%
 # Choose the processor for your recording
 # ---------------------------------------
-# The example above spells out the preprocessing for one Neuromag recording.
-# For a new recording, use the authors' processor to apply the checkpoint
-# settings and construct the sensor metadata. The optional examples below
-# are recipes to run separately. They require Python 3.12 or later and
+# The MNE steps above show how one helmet is wired. For another recording,
+# the authors' optional processor can read the file, filter the continuous
+# data and build the sensor metadata. Do this once, before passing batches
+# to the encoder. It needs access to the whole recording, while a network
+# layer sees only the windows in its batch.
+#
+# This shortcut requires Python 3.12 or later and
 # ``universal-brain==0.1.1``. See the
 # `installation instructions <https://github.com/facebookresearch/universal-brain/tree/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed#installation>`_.
+# The processor calls the recording modality ``device``. Use the model's
+# settings for both arguments. Start times and durations are in seconds.
 #
 # .. code-block:: python
 #
 #     from universal_brain import load_processor
 #
-#     processor = load_processor(
-#         "tiny", device="meg", revision="ff11aae548ba58e318f041e2aed581ee69f85383"
-#     )
-#     inputs = processor(recording, starts=[65.0], duration=1.0)
+#     processor = load_processor(model.size, device=model.modality)
+#     inputs = processor(recording, starts=[flash - 0.5], duration=1.0)
 #     with torch.inference_mode():
 #         patches, registers = model.encode(**inputs)
 #
-# Use one modality per batch. Match the processor's ``device`` to the model
-# and pass start times and durations in seconds. Below each device are
-# its four checkpoint revisions, in order of increasing model width.
-# XTiny uses 6 layers of width 128. Tiny, Small and Base use 12 layers
-# of width 192, 384 and 768 respectively. Pass the full hash at the end
-# of the linked URL as ``revision`` to ``from_pretrained``.
+# The processor keeps the channel flagged as bad, so this MEG window
+# has 306 channels and 612 patches. It also fits its scaler on the full
+# recording. Use the explicit calibration split above if later windows
+# must stay out of the fit.
+#
+# Use one modality per batch. ``from_release`` selects the pinned weights
+# for each combination below. Follow the links to inspect the exact
+# revisions. XTiny uses 6 layers of width 128. Tiny, Small and Base use
+# 12 layers of width 192, 384 and 768 respectively.
 #
 # **EEG** uses one MNI305 xyz row per electrode and 100 samples per patch
 # at 200 Hz. An MNE-readable file or Raw object supplies the channels.
@@ -269,9 +367,9 @@ plt.show()
 # %%
 # Fit a readout on labeled windows
 # --------------------------------
-# For a two-class experiment, prepare train and test windows separately with the same
-# MEG processor and use the two-output model above. Split by participant, run or
-# time block before fitting, according to the generalization you want to measure.
+# Use the two-output MEG model above. Split the recordings by participant
+# or by run before preprocessing, then prepare train and test windows
+# separately.
 # Here ``train_inputs`` and ``test_inputs`` are processor
 # dictionaries and ``y_train`` contains one integer class label per training window.
 #
@@ -308,13 +406,8 @@ plt.show()
 #
 #     root = "merk2022"
 #     nemar.download(dataset="nm000405", subject="000", target_dir=root)
-#     processor = load_processor(
-#         "tiny", device="ieeg", revision="ff11aae548ba58e318f041e2aed581ee69f85383"
-#     )
-#     model = UniversalBrainModel.from_pretrained(
-#         "braindecode/universal-brain-base-ieeg",
-#         revision="ce300ed189c1991b5739f67ca87de63a0eac59ad",
-#     ).eval()
+#     model = UniversalBrainModel.from_release("tiny", modality="ieeg").eval()
+#     processor = load_processor(model.size, device=model.modality)
 #
 #     features, force, groups = [], [], []
 #     for run in range(4):

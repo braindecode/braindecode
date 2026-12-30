@@ -50,10 +50,9 @@ Enhancements
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
 - Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
   decoding (:gh:`1964` by `Ilia Semenkov`_).
-- Add :class:`braindecode.models.UniversalBrainModel` with XTiny, Tiny, Small and Base checkpoints for EEG, MEG, iEEG, fNIRS and fMRI features
-  and classification. See the
-  :doc:`five-modality tutorial <auto_examples/advanced_training/plot_universal_brain_modalities>` and
-  :doc:`EEG stimulus-decoding example <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901` by `Bruno Aristimunha`_).
+- Load :class:`braindecode.models.UniversalBrainModel` by size and modality with ``from_release``.
+  See the :doc:`five-modality tutorial <auto_examples/advanced_training/plot_universal_brain_modalities>` and
+  :doc:`EEG stimulus decoding <auto_examples/applied_examples/plot_universal_brain_eeg>` (:gh:`1901`, :gh:`2181` by `Bruno Aristimunha`_).
 - Show how to train with rater vote distributions and evaluate KL divergence in the
   :doc:`MNE epochs tutorial <auto_examples/model_building/plot_basic_training_epochs>`
   (by `Bruno Aristimunha`_).

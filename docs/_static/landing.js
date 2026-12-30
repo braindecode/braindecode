@@ -195,74 +195,44 @@ function initZoo(root) {
   bindSlashShortcut(searchInput);
 }
 
-function setActiveVenueDot(dots, activeIdx) {
-  dots.forEach((dot, idx) => {
-    dot.toggleAttribute("data-active", idx === activeIdx);
-    dot.setAttribute("aria-selected", idx === activeIdx ? "true" : "false");
-  });
-}
-
-function scrollTrackToIndex(track, cards, idx) {
-  const target = cards.at(idx);
-  if (!target) {
-    return;
-  }
-  const offset = target.offsetLeft - track.offsetLeft - 32;
-  track.scrollTo({ left: Math.max(0, offset), behavior: "smooth" });
-}
-
-function computeActiveCardIndex(track, cards) {
-  const scrollEdge = track.scrollLeft + 96;
-  let best = 0;
-  cards.forEach((card, idx) => {
-    if (card.offsetLeft - track.offsetLeft <= scrollEdge) {
-      best = idx;
-    }
-  });
-  return best;
-}
-
-function bindCarouselButtons(wrap, track, cards, dots) {
-  const prevBtn = wrap.querySelector("[data-venue-prev]");
-  const nextBtn = wrap.querySelector("[data-venue-next]");
-  if (prevBtn) {
-    prevBtn.addEventListener("click", () => {
-      const next = Math.max(0, computeActiveCardIndex(track, cards) - 1);
-      scrollTrackToIndex(track, cards, next);
-    });
-  }
-  if (nextBtn) {
-    nextBtn.addEventListener("click", () => {
-      const next = Math.min(cards.length - 1, computeActiveCardIndex(track, cards) + 1);
-      scrollTrackToIndex(track, cards, next);
-    });
-  }
-  dots.forEach((dot, idx) => {
-    dot.addEventListener("click", () => {
-      scrollTrackToIndex(track, cards, idx);
-    });
-  });
-}
-
 function initVenueCarousel(root) {
   const wrap = root.querySelector(".venue-showcase");
-  if (!wrap) {
-    return;
-  }
-  const track = wrap.querySelector(".venue-track");
+  const track = wrap?.querySelector(".venue-track");
   if (!track) {
     return;
   }
   const cards = [...track.querySelectorAll(".venue-card")];
-  const dots = [...wrap.querySelectorAll(".venue-dot")];
-  bindCarouselButtons(wrap, track, cards, dots);
-  track.addEventListener(
-    "scroll",
-    () => {
-      setActiveVenueDot(dots, computeActiveCardIndex(track, cards));
-    },
-    { passive: true }
-  );
+  const dots = wrap.querySelector(".venue-dots");
+  let stops = [];
+  let current = 0;
+  const goTo = (index) => {
+    track.scrollTo({ left: stops[index], behavior: prefersReducedMotion() ? "instant" : "smooth" });
+  };
+  const sync = () => {
+    current = stops.reduce((best, left, i) =>
+      Math.abs(left - track.scrollLeft) < Math.abs(stops[best] - track.scrollLeft) ? i : best, 0);
+    [...dots.children].forEach((dot, i) => {
+      dot.setAttribute("aria-current", String(i === current));
+    });
+  };
+  // Several cards fit on a wide screen. Give each distinct scroll position one button.
+  const resize = () => {
+    const end = track.scrollWidth - track.clientWidth;
+    stops = [...new Set(cards.map((card) => Math.min(card.offsetLeft - cards[0].offsetLeft, end)))];
+    dots.replaceChildren(...stops.map((_, i) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "venue-dot";
+      dot.setAttribute("aria-label", `Show highlights, page ${i + 1} of ${stops.length}`);
+      dot.addEventListener("click", () => goTo(i));
+      return dot;
+    }));
+    sync();
+  };
+  wrap.querySelector("[data-venue-prev]").addEventListener("click", () => goTo(Math.max(0, current - 1)));
+  wrap.querySelector("[data-venue-next]").addEventListener("click", () => goTo(Math.min(stops.length - 1, current + 1)));
+  track.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(resize).observe(track);
 }
 
 function applyDownloads(fields, stats) {

@@ -18,7 +18,6 @@ code and a downloadable notebook.
 
 .. minigallery::
 
-    ../examples/advanced_training/plot_universal_brain_modalities.py
     ../examples/model_building/plot_bcic_iv_2a_moabb_trial.py
     ../examples/model_building/plot_load_pretrained_models.py
     ../examples/model_building/plot_channel_interpolation.py
