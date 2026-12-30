@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from .deep4 import Deep4Net
     from .deepsleepnet import DeepSleepNet
     from .deepsoz import DeepSOZ
+    from .deepsyncnet import DeepSyncNet
     from .dgcnn import DGCNN
     from .diver1 import DIVER1
     from .duin import DuIN
