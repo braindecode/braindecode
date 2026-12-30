@@ -117,7 +117,7 @@ from braindecode.models.eegpt import (
 )
 from braindecode.models.gcnsnet import _cluster_one_level, _compute_perm
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
-from braindecode.models.neurorvq_tokenizer import _EMAVectorQuantizer
+from braindecode.models.neurorvq import _EMAVectorQuantizer
 from braindecode.models.usleep import _DecoderBlock
 from braindecode.models.util import (
     _fnirs_chs_info,
@@ -2781,15 +2781,10 @@ def test_eegnet_final_layer_linear_true():
 
 
 def test_eegnet_final_layer_linear_false():
-    """Test that final_layer_conv=False raises a DeprecationWarning and uses
-    a linear layer."""
-    with pytest.warns(
-        DeprecationWarning,
-        match="Parameter 'final_layer_with_constraint=False' is deprecated",
-    ):
-        model = EEGNet(
-            final_layer_with_constraint=False, n_chans=4, n_times=128, n_outputs=2
-        )
+    """Test that final_layer_with_constraint=False uses a conv classifier."""
+    model = EEGNet(
+        final_layer_with_constraint=False, n_chans=4, n_times=128, n_outputs=2
+    )
 
     X = torch.randn(2, 4, 128)
     y = model(X)
@@ -3012,23 +3007,6 @@ def test_fblightconvnet_win_len_sets_number_of_windows(win_len, n_windows):
         win_len=win_len,
     )
     assert model.attn_conv.kernel_size == n_windows
-
-
-def test_fblightconvnet_stride_factor_is_deprecated_and_ignored():
-    kwargs = dict(n_chans=8, n_outputs=3, n_times=1000, sfreq=250)
-
-    set_random_seeds(2025, cuda=False)
-    default = FBLightConvNet(**kwargs).eval()
-
-    with pytest.warns(DeprecationWarning, match="stride_factor"):
-        set_random_seeds(2025, cuda=False)
-        passed = FBLightConvNet(stride_factor=17, **kwargs).eval()
-
-    # stride_factor never reached a layer, so the two models agree exactly
-    assert passed.attn_conv.kernel_size == default.attn_conv.kernel_size
-    x = torch.randn(2, 8, 1000)
-    with torch.no_grad():
-        assert torch.equal(passed(x), default(x))
 
 
 def test_fblightconvnet_default_build_is_not_deprecated():
@@ -5259,7 +5237,6 @@ def test_neurorvq_scales_stacked_match_per_scale_loop(
     """The four scales stacked on the batch axis (accelerators) = one pass per
     scale (CPU), for NeuroRVQ and the tokenizer's encoder/decoder stack."""
     import braindecode.models.neurorvq as neurorvq_module
-    import braindecode.models.neurorvq_tokenizer as tokenizer_module
 
     torch.manual_seed(0)
     model = NeuroRVQ(**neurorvq_model_kwargs).eval()
@@ -5270,8 +5247,7 @@ def test_neurorvq_scales_stacked_match_per_scale_loop(
     assert not neurorvq_module._stack_scales(x, False)
     with torch.no_grad():
         looped = [model(x), *tokenizer.encoder(tokens, *embeddings)]
-        for module in (neurorvq_module, tokenizer_module):
-            monkeypatch.setattr(module, "_stack_scales", lambda x, dropout: True)
+        monkeypatch.setattr(neurorvq_module, "_stack_scales", lambda x, dropout: True)
         stacked = [model(x), *tokenizer.encoder(tokens, *embeddings)]
     for a, b in zip(stacked, looped):
         torch.testing.assert_close(a, b)

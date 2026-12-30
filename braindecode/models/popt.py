@@ -265,13 +265,6 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
             remapped[key] = value
         return super().load_state_dict(remapped, *args, **kwargs)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the classification head for a new number of outputs."""
-        old = self.final_layer.weight
-        self.final_layer = nn.Linear(self.hidden_dim, n_outputs).to(
-            device=old.device, dtype=old.dtype
-        )
-
     def forward(
         self,
         x: torch.Tensor,

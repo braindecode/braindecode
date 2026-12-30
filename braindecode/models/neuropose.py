@@ -336,17 +336,11 @@ class NeuroPose(EEGModuleMixin, nn.Module):
         self._min_n_times = min_time
         self._init_parameters()
 
+    _init_head = staticmethod(_init_weights)
+
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
         self.apply(_init_weights)
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the output layer for a new output dimensionality."""
-        old = self.final_layer
-        self.final_layer = nn.Linear(
-            in_features=old.in_features, out_features=n_outputs
-        ).to(device=old.weight.device, dtype=old.weight.dtype)
-        _init_weights(self.final_layer)
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(self, x: torch.Tensor) -> torch.Tensor:

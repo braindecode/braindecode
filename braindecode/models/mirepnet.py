@@ -263,14 +263,6 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
             return out
         return self.final_layer(features)
 
-    def reset_head(self, n_outputs: int) -> None:
-        self.final_layer = nn.Linear(
-            self.embed_dim,
-            n_outputs,
-            device=self.final_layer.weight.device,
-            dtype=self.final_layer.weight.dtype,
-        )
-
 
 class _PatchEmbedding(nn.Module):
     def __init__(

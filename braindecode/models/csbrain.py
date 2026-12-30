@@ -23,10 +23,10 @@ from braindecode.functional import init_weights_, patch_count
 from braindecode.models.base import (
     EEGModuleMixin,
 )
-from braindecode.models.cbramod import _PatchEmbedding
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import FeedForwardBlock
 from braindecode.modules.blocks import PatchTokenizer
+from braindecode.modules.blocks import _SpectralPatchEmbedding as _PatchEmbedding
 
 log = logging.getLogger(__name__)
 

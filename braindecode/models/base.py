@@ -953,6 +953,16 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         layers are built and by :meth:`reset_parameters`. The default keeps the
         layers' PyTorch initialization."""
 
+    def _init_head(self, head: torch.nn.Module) -> None:
+        """Model-specific initialization of a newly attached output layer.
+
+        Called by the default :meth:`reset_head` on the replacement head module
+        after matching the existing head's device and dtype. Subclasses whose
+        constructor uses a personalized head distribution (for example
+        ``trunc_normal_``, ``xavier_uniform_``, or Keras Glorot normal)
+        override ``_init_head`` instead of duplicating :meth:`reset_head`.
+        """
+
     @_new_head_follows_model
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head for a new number of outputs.
@@ -961,7 +971,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         user passes an ``n_outputs`` that differs from the saved config, and
         attaches a head to a model built with ``n_outputs=None``. The default
         replaces the last linear or convolutional layer of ``final_layer`` by
-        a new one with ``n_outputs`` outputs, and raises
+        a new one with ``n_outputs`` outputs (initialized via
+        :meth:`_init_head`), and raises
         :class:`NotImplementedError` when that layer is constrained, when
         ``final_layer`` holds more than one such layer, or when it does not end
         with one. Override in subclasses that need
@@ -999,7 +1010,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         if isinstance(old, torch.nn.LazyLinear):  # not sized yet (GCNsNet)
             new = torch.nn.LazyLinear(n_outputs, bias=bias)
         elif isinstance(old, torch.nn.Linear):
-            new = torch.nn.Linear(old.in_features, n_outputs, bias=bias)
+            new = torch.nn.Linear(
+                old.in_features,
+                n_outputs,
+                bias=bias,
+                device=old.weight.device,
+                dtype=old.weight.dtype,
+            )
         else:
             conv = (
                 torch.nn.Conv1d if isinstance(old, torch.nn.Conv1d) else torch.nn.Conv2d
@@ -1012,7 +1029,11 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 padding=old.padding,
                 dilation=old.dilation,
                 bias=bias,
+                device=old.weight.device,
+                dtype=old.weight.dtype,
             )
+        if not isinstance(new, torch.nn.LazyLinear):
+            self._init_head(new)
         if name:
             parent, _, child = name.rpartition(".")
             setattr(self.final_layer.get_submodule(parent), child, new)

@@ -447,11 +447,8 @@ class JungMAE(EEGModuleMixin, nn.Module):
         x = x.unflatten(0, [batch_size, n_pairs])
         return {"foundation": x, "valid": valid_patches}
 
-    def reset_head(self, n_outputs: int) -> None:
-        # A new classifier over the same C * P * D features, drawn as the
-        # constructor draws it
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-        _init_weights(self.final_layer)
+    def _init_head(self, head: nn.Module) -> None:
+        _init_weights(head)
 
 
 # Xavier-uniform weights and zero biases of the Linear layers and of the

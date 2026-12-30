@@ -539,10 +539,6 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         x = x.unflatten(1, [n_windows, n_chans])
         return {"foundation": x, "valid": valid}
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head with a new one of ``n_outputs``."""
-        self.final_layer = nn.Linear(self.feature_dim, n_outputs)
-
     def forward(
         self,
         x: torch.Tensor,
