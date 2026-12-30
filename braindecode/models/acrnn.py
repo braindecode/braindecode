@@ -146,7 +146,11 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         self._min_n_times = kernel_length + pool_length - 1
-        self._check_declared_n_times()
+        if self.n_times < self._min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {self._min_n_times} time "
+                f"samples and got n_times={self.n_times}."
+            )
 
         self.channel_attention = nn.Sequential(
             nn.Linear(self.n_chans, attention_size),

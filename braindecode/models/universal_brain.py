@@ -316,6 +316,7 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     _time_axis = "free"
     _channel_axis = "fixed"
+    _dynamic_chan_kwarg = "channel_positions"
 
     def __init__(
         self,
@@ -427,6 +428,8 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self.dropout = nn.Dropout(drop_prob)
         self.final_layer = nn.Linear(n_registers * embed_dim, self.n_outputs)
         self._min_n_times = 1
+        if modality == "fmri":
+            self._channel_axis = "free"
 
     def _mni_positions(self) -> Tensor | None:
         """MNI305 positions of ``chs_info`` in meters, ``(n_chans, 3)``.
@@ -499,13 +502,6 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             col_names=("num_params",),
             row_settings=("var_names", "depth"),
             verbose=0,
-        )
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return (
-            super()._accepts_any_n_chans(args, kwargs)
-            or self._call_arg(args, kwargs, "channel_positions") is not None
-            or self.modality == "fmri"
         )
 
     @staticmethod

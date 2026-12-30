@@ -28,7 +28,21 @@ OddInt = Annotated[pydantic.PositiveInt, pydantic.AfterValidator(_check_odd)]
 # One size per stage: a non-empty sequence of positive integers.
 Sizes = Annotated[Sequence[pydantic.PositiveInt], pydantic.Field(min_length=1)]
 
+_ADAPTER_CONFIG = pydantic.ConfigDict(arbitrary_types_allowed=True)
+_ADAPTER_CACHE: dict[Any, pydantic.TypeAdapter] = {}
 _RANGE_VALIDATORS: dict[Callable, dict[str, pydantic.TypeAdapter]] = {}
+
+
+def _get_adapter(annotation: Any) -> pydantic.TypeAdapter:
+    try:
+        adapter = _ADAPTER_CACHE.get(annotation)
+    except TypeError:
+        return pydantic.TypeAdapter(annotation, config=_ADAPTER_CONFIG)
+    if adapter is None:
+        adapter = _ADAPTER_CACHE[annotation] = pydantic.TypeAdapter(
+            annotation, config=_ADAPTER_CONFIG
+        )
+    return adapter
 
 
 def _has_range(annotation: Any) -> bool:
@@ -52,10 +66,9 @@ def check_ranges(
         except (NameError, AttributeError):
             # A user subclass may import annotations for type checkers only.
             parameters = {}
-        config = pydantic.ConfigDict(arbitrary_types_allowed=True)
 
         validators = _RANGE_VALIDATORS[init] = {
-            name: pydantic.TypeAdapter(param.annotation, config=config)
+            name: _get_adapter(param.annotation)
             for name, param in parameters.items()
             if _has_range(param.annotation)
         }
