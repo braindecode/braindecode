@@ -370,6 +370,7 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_times": 1280,
     },
     "MIRepNet": {"n_chans": 45, "n_outputs": 4, "n_times": 1000},
+    "MSGM": {"n_chans": 62, "n_outputs": 2, "n_times": 4000, "sfreq": 200.0},
     "NeuroRVQ": {"n_chans": 64, "n_outputs": 4, "n_times": 800, "sfreq": 200},
     "SeizureTransformer": {"n_chans": 19, "n_outputs": 1, "n_times": 15360},
     "DeepSOZ": {"n_chans": 19, "n_outputs": 2, "n_times": 153600},

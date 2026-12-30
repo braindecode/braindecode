@@ -274,6 +274,11 @@ models_mandatory_parameters: list[
     ),
     ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
     ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "MSGM",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        {"n_chans": 8, "n_times": 2000, "sfreq": 100.0},
+    ),
     ("NICE", ["n_chans", "n_outputs", "n_times"], None),
     ("ATMS", ["n_chans", "n_outputs", "n_times"], None),
     ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),

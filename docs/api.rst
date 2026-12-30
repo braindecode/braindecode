@@ -258,6 +258,7 @@ interface for all EEG models and can derive variable names when needed.
      MetaNeuromotorHand
      MIRepNet
      MSCFormer
+     MSGM
      MSVTNet
      MtReNIRS
      MVPFormer
