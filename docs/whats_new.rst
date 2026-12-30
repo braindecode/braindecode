@@ -139,7 +139,8 @@ Requirements
 - :class:`braindecode.models.BENDR` classifies from the last position of the contextualizer, as the authors' code does, in place
   of the start token, whose output hardly depends on the input. Checkpoints load, but models fine-tuned with 2.0 predict
   differently (:gh:`1495` by `Bruno Aristimunha`_).
-- None yet
+- The optional ``moabb`` extra now requires MOABB 1.6.0 or later so that
+  :class:`braindecode.datasets.MOABBDataset` can preserve artifact annotations with ``keep_bad_annotations=True``.
 
 Bug fixes
 ==========
