@@ -573,4 +573,11 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "UniDMFM",
+        ["n_chans", "n_outputs", "n_times"],
+        # 2 of 12 released stages; 4 heads also divides embed_dim=128 in
+        # test_if_models_with_embedding_parameter.
+        {"n_times": 400, "sfreq": 200.0, "n_layers": 2, "n_heads": 4},
+    ),
 ]
