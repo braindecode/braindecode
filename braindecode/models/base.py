@@ -43,7 +43,6 @@ from braindecode.models._adapt import (
 from braindecode.models._hub import (  # noqa: F401
     _RECORD_LOADED_KEYS,
     TrainingDataBlock,
-    TrainingDataEntry,
     _BraindecodeHubMixin,
     _checkpoint_source,
     _deserialize_chs_info,
@@ -51,7 +50,6 @@ from braindecode.models._hub import (  # noqa: F401
     _local_weights_path,
     _pretrained_summary,
     _validate_weights_filename,
-    validate_training_data,
 )
 from braindecode.models.util import (
     _EEG_PARAMS,
@@ -208,8 +206,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     @property
     def training_data(self) -> Optional[TrainingDataBlock]:
         """Structured training-data block from :attr:`card_data`, or ``None``."""
-        if self.card_data is None:
-            return None
         return TrainingDataBlock.from_card_data(self.card_data)
 
     #: Template for model-specific Hub integration notes appended by
@@ -1286,9 +1282,18 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             )
             noun = "entry" if len(td.entries) == 1 else "entries"
             td_line = f"Training data block: {len(td.entries)} {noun}{status}\n"
+        datasets_str = (
+            ", ".join(data["datasets"])
+            if data["datasets"]
+            else (
+                "private or excluded only (see block below)"
+                if td is not None
+                else "not listed"
+            )
+        )
         return (
             f"{table}\nPretrained weights: {repo}\n"
-            f"Trained on (model card): {', '.join(data['datasets']) or 'not listed'}\n"
+            f"Trained on (model card): {datasets_str}\n"
             f"{td_line}"
             f"Loaded from the listed checkpoint(s): {data['loaded']:,} of {data['total']:,} "
             f"{scope} ({data['percent']:.1f}% of materialised parameters){new}\n"
