@@ -83,6 +83,7 @@ if TYPE_CHECKING:
     from .msvtnet import MSVTNet
     from .mtrenirs import MtReNIRS
     from .mvpformer import MVPFormer
+    from .neural2speech2 import Neural2Speech2
     from .neuropose import NeuroPose
     from .neurorvq import NeuroRVQ, NeuroRVQTokenizer
     from .nice import NICE
