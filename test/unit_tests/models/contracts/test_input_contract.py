@@ -866,25 +866,14 @@ def test_adapt_input_layers_stay_out_of_the_sequential_children():
     assert list(dict(adapted.named_children())) == list(dict(model.named_children()))
     with torch.no_grad():
         want = adapted(x)
-        torch.testing.assert_close(adapted(input=x), want)  # keyword call
+        torch.testing.assert_close(adapted(x=x), want)  # keyword call
 
 
-def test_adapt_input_layers_are_not_the_classifier_of_a_maxnorm_callback():
-    from types import SimpleNamespace
-
-    from braindecode.training.callbacks import MaxNormConstraintCallback
-
+def test_adapt_input_layers_are_not_top_level_named_children():
     model, adapted, _ = _adapted_eegnet()
-    with torch.no_grad():
-        for p in model.parameters():
-            p.mul_(10)  # row norms above both max norms
-    adapted.load_state_dict(model.state_dict())
-    with pytest.warns(FutureWarning):
-        callback = MaxNormConstraintCallback()
-    for net in (model, adapted):
-        callback.on_batch_end(SimpleNamespace(module_=net), training=True)
-    for key, value in model.state_dict().items():
-        torch.testing.assert_close(adapted.state_dict()[key], value)
+    assert [name for name, _ in adapted.named_children()] == [
+        name for name, _ in model.named_children()
+    ]
 
 
 def test_adapt_input_resamples_the_time_axis_of_4d_inputs():
@@ -996,8 +985,7 @@ class _Lazy4d(base_mod.EEGModuleMixin, nn.Module):
 class _Lazy4dChannelsOnAxis2(_Lazy4d):
     """The (batch, 1, n_chans, n_times) layout of SleepStagerChambon2018."""
 
-    def _input_chans_and_times(self, x):
-        return x.shape[2], x.shape[3], True
+    _four_d_layout = "b1ct"
 
 
 @pytest.mark.parametrize(

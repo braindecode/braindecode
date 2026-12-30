@@ -529,12 +529,6 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
             x = F.log_softmax(x, dim=-1)
         return x
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head for a new number of outputs."""
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
-
     def compute_output_lengths(self, input_lengths: torch.Tensor) -> torch.Tensor:
         """Compute the valid emission length for each input sequence.
 

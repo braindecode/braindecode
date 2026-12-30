@@ -3,13 +3,9 @@
 # License: BSD-3
 
 
-import ast
-import inspect
 import json
-import pickle  # nosec B403 - the test reloads models it just pickled
 import subprocess
 import sys
-import warnings
 import weakref
 from operator import attrgetter
 from pathlib import Path
@@ -120,9 +116,7 @@ class DummyModuleWithExtraIgnoredProperty(DummyModule):
         raise ValueError("runtime_only must not be inspected while scripting")
 
 
-class DummyModuleWithInheritedExtraIgnoredProperty(
-    DummyModuleWithExtraIgnoredProperty
-):
+class DummyModuleWithInheritedExtraIgnoredProperty(DummyModuleWithExtraIgnoredProperty):
     """Leaf extension inheriting the custom ignored property."""
 
 
@@ -261,9 +255,13 @@ def test_all_params(
     assert module.n_times == 200
     assert module.input_window_seconds == 2.0
     assert module.sfreq == 100.0
-    assert {"n_chans", "n_times", "input_shape", "input_window_seconds", "sfreq"} <= set(
-        dir(module)
-    )
+    assert {
+        "n_chans",
+        "n_times",
+        "input_shape",
+        "input_window_seconds",
+        "sfreq",
+    } <= set(dir(module))
 
 
 def test_dir_hides_undefined_signal_parameters():
@@ -399,9 +397,7 @@ def test_get_torchinfo_statistics():
         sfreq=100.0,
     )
     with patch("torchinfo.ModelStatistics") as patch_stats:
-        with patch(
-            "torchinfo.summary", return_value=patch_stats
-        ) as patch_summary:
+        with patch("torchinfo.summary", return_value=patch_stats) as patch_summary:
             result = model.get_torchinfo_statistics()
     patch_summary.assert_called_once_with(
         model,
@@ -591,18 +587,25 @@ def test_declared_subclass_checks_min_n_times_and_fixed_n_times():
             super().__init__(**kwargs)
             self._min_n_times = 201
 
-    free_mod = DeclaredFree(n_outputs=2, n_chans=1, n_times=200)
     with pytest.raises(
         ValueError,
-        match=r"DeclaredFree needs at least 201 time samples and got 200",
+        match=r"DeclaredFree needs at least 201 time samples and got n_times=200",
     ):
-        free_mod.get_output_shape()
+        DeclaredFree(n_outputs=2, n_chans=1, n_times=200)
+
+    free_mod = DeclaredFree(n_outputs=2, n_chans=1, n_times=250)
     with pytest.raises(
         ValueError,
         match=r"DeclaredFree needs at least 201 time samples and got 50",
     ):
         free_mod(torch.randn(2, 1, 50))
     assert free_mod(torch.randn(2, 1, 250)).shape == (2, 1, 250)
+    free_mod._min_n_times = 251
+    with pytest.raises(
+        ValueError,
+        match=r"DeclaredFree needs at least 251 time samples and got 250",
+    ):
+        free_mod.get_output_shape()
 
     class DeclaredFixed(DummyModule):
         _time_axis = "fixed"
@@ -616,13 +619,16 @@ def test_declared_subclass_checks_min_n_times_and_fixed_n_times():
         fixed_mod(torch.randn(2, 1, 250))
 
 
-@pytest.mark.parametrize("name", ["CTNet", "SleepStagerChambon2018", "SignalJEPA_PreLocal"])
+@pytest.mark.parametrize(
+    "name", ["CTNet", "SleepStagerChambon2018", "SignalJEPA_PreLocal"]
+)
 def test_window_shorter_than_the_layers_raises_value_error(name):
     from braindecode.models.util import models_dict
 
     model = models_dict[name](n_chans=2, n_outputs=2, n_times=3000, sfreq=100.0)
     with pytest.raises(
-        ValueError, match=r"needs at least \d+ time samples and got 50 \(input shape \(2, 2, 50\)\)"
+        ValueError,
+        match=r"needs at least \d+ time samples and got 50 \(input shape \(2, 2, 50\)\)",
     ):
         model(torch.randn(2, 2, 50))
 
@@ -659,9 +665,9 @@ def test_window_shorter_than_the_layers_raises_value_error_at_init(
     "n_times, input_window_seconds, sfreq",
     [
         (1001, 4.004, 250.0),  # Issue example: 4.004 * 250.0 = 1001.0
-        (751, 3.004, 250.0),   # 3.004 * 250.0 = 751.0
-        (501, 2.004, 250.0),   # 2.004 * 250.0 = 501.0
-        (101, 0.404, 250.0),   # 0.404 * 250.0 = 101.0
+        (751, 3.004, 250.0),  # 3.004 * 250.0 = 751.0
+        (501, 2.004, 250.0),  # 2.004 * 250.0 = 501.0
+        (101, 0.404, 250.0),  # 0.404 * 250.0 = 101.0
     ],
 )
 def test_fractional_input_window_seconds_consistency(
@@ -688,8 +694,8 @@ def test_fractional_input_window_seconds_consistency(
 @pytest.mark.parametrize(
     "n_times, input_window_seconds, sfreq",
     [
-        (1001, None, 250.0),   # Infer input_window_seconds
-        (751, None, 250.0),    # Infer input_window_seconds
+        (1001, None, 250.0),  # Infer input_window_seconds
+        (751, None, 250.0),  # Infer input_window_seconds
         (None, 4.004, 250.0),  # Infer n_times
         (None, 3.004, 250.0),  # Infer n_times
     ],
@@ -864,7 +870,12 @@ def test_get_output_shape_leaves_batchnorm_stats_and_modes_unchanged():
 
 def test_probing_a_lazy_model_leaves_it_unbuilt():
     model = GCNsNet(
-        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+        n_chans=4,
+        n_outputs=2,
+        n_times=50,
+        n_features=(4,),
+        cheb_orders=(2,),
+        pool_sizes=(2,),
     )
     model.dropout.eval()
     modes = [m.training for m in model.modules()]
@@ -891,7 +902,12 @@ def test_probing_a_lazy_model_preserves_rng():
     # Same seed, one run probed by printing first, one not.
     torch.manual_seed(42)
     probed_model = GCNsNet(
-        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+        n_chans=4,
+        n_outputs=2,
+        n_times=50,
+        n_features=(4,),
+        cheb_orders=(2,),
+        pool_sizes=(2,),
     )
     str(probed_model)
     probed_model.get_output_shape()
@@ -900,7 +916,12 @@ def test_probing_a_lazy_model_preserves_rng():
 
     torch.manual_seed(42)
     plain_model = GCNsNet(
-        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+        n_chans=4,
+        n_outputs=2,
+        n_times=50,
+        n_features=(4,),
+        cheb_orders=(2,),
+        pool_sizes=(2,),
     )
     plain_model(torch.zeros(1, 4, 50))
     plain = [p.detach().clone() for p in plain_model.parameters()]
@@ -908,8 +929,12 @@ def test_probing_a_lazy_model_preserves_rng():
     assert all(torch.equal(a, b) for a, b in zip(probed, plain))
 
 
-@pytest.mark.parametrize("route", ["from_config", "from_pretrained", "pydantic", "coder"])
-@pytest.mark.parametrize("value", ["builtins.dict", "hub_test_untrusted.Layer", "torch.nn.functional.relu"])
+@pytest.mark.parametrize(
+    "route", ["from_config", "from_pretrained", "pydantic", "coder"]
+)
+@pytest.mark.parametrize(
+    "value", ["builtins.dict", "hub_test_untrusted.Layer", "torch.nn.functional.relu"]
+)
 def test_serialized_types_rejected_before_import(tmp_path, monkeypatch, route, value):
     """All config decoding routes reject unknown paths before import or call."""
     import importlib.abc
@@ -941,13 +966,26 @@ def test_serialized_types_rejected_before_import(tmp_path, monkeypatch, route, v
     assert attempted == []
 
 
-@pytest.mark.parametrize("path", ["torch.nn.ELU", "torch.nn.modules.activation.ELU", "braindecode.modules.Square", "braindecode.modules.activation.Square", "braindecode.modules.activation.SafeLog", "braindecode.modules.activation.LogActivation", "braindecode.modules.activation.SmoothMaximumUnit"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "torch.nn.ELU",
+        "torch.nn.modules.activation.ELU",
+        "braindecode.modules.Square",
+        "braindecode.modules.activation.Square",
+        "braindecode.modules.activation.SafeLog",
+        "braindecode.modules.activation.LogActivation",
+        "braindecode.modules.activation.SmoothMaximumUnit",
+    ],
+)
 def test_supported_serialized_types_roundtrip(tmp_path, path):
     pytest.importorskip("huggingface_hub")
     from braindecode import modules
     from braindecode.models.config import make_model_config
 
-    expected = nn.ELU if path.endswith("ELU") else getattr(modules, path.rsplit(".", 1)[-1])
+    expected = (
+        nn.ELU if path.endswith("ELU") else getattr(modules, path.rsplit(".", 1)[-1])
+    )
     config = dict(n_chans=2, n_times=8, n_outputs=2, activation=path)
     model = DummyModuleConfigRoundTrip.from_config(config).eval()
     assert model.activation is expected
@@ -961,29 +999,45 @@ def test_supported_serialized_types_roundtrip(tmp_path, path):
     assert restored.activation is expected
 
 
-@pytest.mark.parametrize("annotation,optional_annotation", [(type[nn.Module], type[nn.Module] | None), ("type[nn.Module]", "type[nn.Module] | None")])
-def test_optional_and_required_type_annotations_are_resolved(annotation, optional_annotation):
+@pytest.mark.parametrize(
+    "annotation,optional_annotation",
+    [
+        (type[nn.Module], type[nn.Module] | None),
+        ("type[nn.Module]", "type[nn.Module] | None"),
+    ],
+)
+def test_optional_and_required_type_annotations_are_resolved(
+    annotation, optional_annotation
+):
     """Type args without class defaults must not miss the shared resolver."""
     from braindecode.models.util import resolve_type_kwargs
 
     class Config:
         def __init__(
-            self, required: annotation, optional: optional_annotation = None,
+            self,
+            required: annotation,
+            optional: optional_annotation = None,
             metadata: "RuntimeOnlyMetadata | None" = None,
         ):
             pass
 
     kwargs = dict(required="torch.nn.ELU", optional="torch.nn.Identity")
-    assert resolve_type_kwargs(Config, kwargs) == dict(required=nn.ELU, optional=nn.Identity)
+    assert resolve_type_kwargs(Config, kwargs) == dict(
+        required=nn.ELU, optional=nn.Identity
+    )
     with pytest.raises(ValueError, match="Unsupported serialized module type"):
         resolve_type_kwargs(Config, dict(optional="builtins.dict"))
 
 
 @pytest.mark.parametrize("route", ["from_config", "from_pretrained"])
-@pytest.mark.parametrize("activation", [nn.Identity, "torch.nn.Identity", "builtins.dict"])
+@pytest.mark.parametrize(
+    "activation", [nn.Identity, "torch.nn.Identity", "builtins.dict"]
+)
 def test_unrelated_type_annotations_do_not_block_loading(tmp_path, route, activation):
     class AnnotationModel(EEGModuleMixin, nn.Sequential):
-        def __init__(self, activation=nn.Identity, metadata: "RuntimeOnlyMetadata | None" = None):
+        def __init__(
+            self, activation=nn.Identity, metadata: "RuntimeOnlyMetadata | None" = None
+        ):
             super().__init__(n_chans=2, n_times=8, n_outputs=2)
             self.activation = activation
             self.metadata = metadata
@@ -1010,7 +1064,9 @@ def test_unrelated_type_annotations_do_not_block_loading(tmp_path, route, activa
         assert restored.metadata is None
 
 
-@pytest.mark.parametrize("annotation", [type, type[nn.Module], type | None, "type[nn.Module] | None"])
+@pytest.mark.parametrize(
+    "annotation", [type, type[nn.Module], type | None, "type[nn.Module] | None"]
+)
 def test_trusted_type_override_discards_unsupported_saved_type(tmp_path, annotation):
     pytest.importorskip("huggingface_hub")
 
@@ -1039,8 +1095,12 @@ def test_trusted_type_override_discards_unsupported_saved_type(tmp_path, annotat
 
 
 @pytest.mark.parametrize("explicit_override", [False, True])
-@pytest.mark.parametrize("annotation_kind", ["plain", "optional", "callable", "callable_type"])
-def test_application_registered_type_coder_roundtrip(tmp_path, explicit_override, annotation_kind):
+@pytest.mark.parametrize(
+    "annotation_kind", ["plain", "optional", "callable", "callable_type"]
+)
+def test_application_registered_type_coder_roundtrip(
+    tmp_path, explicit_override, annotation_kind
+):
     from collections.abc import Callable
 
     pytest.importorskip("huggingface_hub")
@@ -1054,10 +1114,17 @@ def test_application_registered_type_coder_roundtrip(tmp_path, explicit_override
         decoded.append(value)
         return {"identity-v1": nn.Identity}[value]
 
-    annotation = {"plain": type, "optional": type | None, "callable": Callable, "callable_type": type}[annotation_kind]
+    annotation = {
+        "plain": type,
+        "optional": type | None,
+        "callable": Callable,
+        "callable_type": type,
+    }[annotation_kind]
     coder_type = Callable if annotation_kind.startswith("callable") else type
 
-    class AliasCodedModel(EEGModuleMixin, nn.Sequential, coders={coder_type: (encode, decode)}):
+    class AliasCodedModel(
+        EEGModuleMixin, nn.Sequential, coders={coder_type: (encode, decode)}
+    ):
         def __init__(self, activation: type = nn.Identity):
             super().__init__(n_chans=2, n_times=8, n_outputs=2)
             self.activation = activation
@@ -1129,31 +1196,67 @@ _V2_MODELS = {
     "BrainBERT": BrainBERT.from_config,
     "MAPA": MAPA.from_config,
     "EEGNet": lambda _: EEGNet(
-        n_chans=3, n_outputs=2, n_times=64, F1=2, D=2, kernel_length=8,
+        n_chans=3,
+        n_outputs=2,
+        n_times=64,
+        F1=2,
+        D=2,
+        kernel_length=8,
         depthwise_kernel_length=4,
     ),
     "CBraMod": lambda _: CBraMod(
-        n_chans=3, n_outputs=2, n_times=32, patch_size=16, embed_dim=16, n_heads=2,
-        n_layer=1, dim_feedforward=16,
+        n_chans=3,
+        n_outputs=2,
+        n_times=32,
+        patch_size=16,
+        embed_dim=16,
+        n_heads=2,
+        n_layer=1,
+        dim_feedforward=16,
         channels_kernel_stride_padding_norm=(
-            (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
+            (4, 9, 4, 4, (2, 4)),
+            (4, 3, 1, 1, (2, 4)),
+            (4, 3, 1, 1, (2, 4)),
         ),
     ),
     "EEGCLIP": lambda _: EEGCLIP(
-        n_chans=3, n_outputs=2, n_times=700, text_embedding_dim=8, eeg_embedding_dim=4,
+        n_chans=3,
+        n_outputs=2,
+        n_times=700,
+        text_embedding_dim=8,
+        eeg_embedding_dim=4,
         projection_layers=1,
         eeg_encoder=Deep4Net(
-            n_chans=3, n_times=700, n_outputs=4, final_conv_length=2,
-            stride_before_pool=True, n_filters_time=2, n_filters_spat=2,
-            n_filters_2=2, n_filters_3=2, n_filters_4=2,
+            n_chans=3,
+            n_times=700,
+            n_outputs=4,
+            final_conv_length=2,
+            stride_before_pool=True,
+            n_filters_time=2,
+            n_filters_spat=2,
+            n_filters_2=2,
+            n_filters_3=2,
+            n_filters_4=2,
         ),
     ),
     "LUNA": lambda _: LUNA(
-        n_chans=3, n_times=40, n_outputs=2, patch_size=20, num_queries=1,
-        embed_dim=16, depth=1, num_heads=1, mlp_ratio=1.0,
+        n_chans=3,
+        n_times=40,
+        n_outputs=2,
+        patch_size=20,
+        num_queries=1,
+        embed_dim=16,
+        depth=1,
+        num_heads=1,
+        mlp_ratio=1.0,
     ),
     "PBT": lambda _: PBT(
-        n_chans=3, n_times=32, n_outputs=2, d_input=8, embed_dim=16, num_heads=2,
+        n_chans=3,
+        n_times=32,
+        n_outputs=2,
+        d_input=8,
+        embed_dim=16,
+        num_heads=2,
         n_layers=1,
     ),
 }
@@ -1213,8 +1316,14 @@ def _small_attn_sleep():
     # PReLU has weights, so they are among those of the layers that braindecode
     # 2.0.0 registered twice, as ``features.<index>``.
     return AttnSleep(
-        sfreq=100, n_outputs=2, input_window_seconds=30, n_tce=1, d_ff=8,
-        after_reduced_cnn_size=16, n_attn_heads=1, activation=nn.PReLU,
+        sfreq=100,
+        n_outputs=2,
+        input_window_seconds=30,
+        n_tce=1,
+        d_ff=8,
+        after_reduced_cnn_size=16,
+        n_attn_heads=1,
+        activation=nn.PReLU,
     )
 
 
@@ -1251,263 +1360,26 @@ def test_attn_sleep_loads_a_v2_safetensors_file(tmp_path):
     AttnSleep.from_pretrained(tmp_path, strict=True)
 
 
-# Old forward arguments of v2.0.0 keep working until their removal release
-# (deprecated_forward_kwargs); forward itself only takes the new names.
-def _aliases(cls):
-    return (cls._forward_deprecation or (None, {}, None))[1]
-
-
-_V2_FORWARD = [
-    (name, set(args))
-    for name, *args in (
-        line.split()
-        for line in (_V2_DATA / "v2_forward_arguments.txt").read_text().splitlines()
+def test_legacy_config_kwargs_load_in_from_config_and_from_pretrained(tmp_path):
+    """Saved Hub configs with pre-2.1 parameter names still load cleanly."""
+    model = PBT(
+        n_chans=3,
+        n_outputs=2,
+        n_times=64,
+        d_input=16,
+        embed_dim=16,
+        num_heads=2,
+        n_layers=1,
     )
-]
-
-
-@pytest.mark.parametrize("name,v2_args", _V2_FORWARD)
-def test_v2_forward_arguments_are_still_accepted(name, v2_args):
-    cls = models_dict[name]
-    accepted = set(inspect.signature(cls.forward).parameters) | set(_aliases(cls))
-    assert v2_args <= accepted
-
-
-@pytest.mark.parametrize(
-    "name",
-    sorted(n for n, c in models_dict.items() if "_deprecated_kwargs" in vars(c.forward)),
-)
-def test_deprecated_forward_keywords_rename_to_forward_parameters(name):
-    params = inspect.signature(models_dict[name].forward).parameters
-    for old, new in _aliases(models_dict[name]).items():
-        new = new[0] if isinstance(new, tuple) else new
-        assert new in params and old not in params
-
-
-def test_old_forward_keyword_warns_and_matches_the_new_one():
-    model = EEGNet(n_chans=3, n_outputs=2, n_times=128).eval()
-
-    class Wrapped(EEGNet):  # overrides forward without the decorator
-        def forward(self, x):
-            return super().forward(x)
-
-    class Old(EEGNet):  # a 2.0 subclass whose forward still says input
-        def forward(self, input):
-            return super().forward(input)
-
-    wrapped = Wrapped(n_chans=3, n_outputs=2, n_times=128).eval()
-    wrapped.load_state_dict(model.state_dict())
-    old = Old(n_chans=3, n_outputs=2, n_times=128).eval()
-    old.load_state_dict(model.state_dict())
-    x = torch.randn(2, 3, 128)
-    with torch.no_grad():
-        expected = model(x)
-        with pytest.warns(FutureWarning, match="Calling EEGNet with input="):
-            assert torch.equal(model(input=x), expected)
-        with pytest.warns(FutureWarning, match="Calling Wrapped with input="):
-            assert torch.equal(wrapped(input=x), expected)
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", FutureWarning)
-            assert torch.equal(old(input=x), expected)
-        with pytest.raises(TypeError, match="got both 'input'"):
-            model(input=x, x=x)
-    assert "input" not in str(torch.jit.script(model).forward.schema)
-
-
-def test_old_forward_arguments_compile_with_fullgraph():
-    # __call__ reads a plain class attribute, so torch.compile traces it whole.
-    model = EEGNet(n_chans=3, n_outputs=2, n_times=128).eval()
-    x = torch.randn(2, 3, 128)
-    compiled = torch.compile(model, fullgraph=True, backend="eager")
-    with torch.no_grad():
-        assert torch.equal(compiled(input=x), model(x))
-
-
-def test_old_sleepfm_channel_mask_is_the_inverse_of_ch_mask():
-    required, signal_params = next(
-        (r, s) for n, r, s in models_mandatory_parameters if n == "SleepFM"
-    )
-    signal = _get_signal_params(signal_params)
-    model = models_dict["SleepFM"](**_get_signal_params(signal_params, required))
-    model.eval()
-    x = torch.randn(2, len(signal["chs_info"]), signal["n_times"])
-    missing = torch.zeros(2, x.shape[1], dtype=torch.bool)
-    missing[:, -1] = True  # the 2.0 channel_mask is True for missing channels
-    with torch.no_grad():
-        expected = model(x, ch_mask=~missing)
-        assert not torch.equal(expected, model(x))
-        with pytest.warns(FutureWarning, match="channel_mask"):
-            assert torch.equal(model(x, channel_mask=missing), expected)
-        with pytest.warns(FutureWarning, match="channel_mask"):
-            assert torch.equal(model(x, missing), expected)  # 2.0 positional order
-        with pytest.warns(FutureWarning, match="channel_mask"):
-            assert torch.equal(model(x, channel_mask=None), model(x))
-        with pytest.raises(TypeError, match="multiple values for argument"):
-            model(x, missing, channel_mask=missing)
-        with pytest.raises(TypeError, match="at most 3 positional"):
-            model(x, missing, False, None)
-        with pytest.warns(FutureWarning, match="second positional argument is ch_mask"):
-            old = model.encode(x, missing)[0]
-        assert torch.equal(old, model.encode(x, ch_mask=~missing)[0])
-
-
-# Constructor feature flags of v2.0.0 keep their 2.0 output until 2.3
-# (deprecated_init_flags). Shapes recorded with v2.0.0 for the test fixtures.
-_V2_FLAG_OUTPUTS = [
-    (name, flag, ast.literal_eval(output))
-    for name, flag, output in (
-        line.split(" ", 2)
-        for line in (_V2_DATA / "v2_flag_outputs.txt").read_text().splitlines()
-    )
-]
-
-
-def _structure(out):
-    if torch.is_tensor(out):
-        return tuple(out.shape)
-    if isinstance(out, dict):
-        return {k: _structure(v) for k, v in out.items()}
-    if isinstance(out, tuple):
-        return [_structure(v) for v in out]
-    return out
-
-
-def test_every_deprecated_flag_has_its_v2_output_recorded():
-    decorated = {
-        (name, flag)
-        for name, cls in models_dict.items()
-        for flag in vars(cls).get("_deprecated_init_flags", (None, {}))[1]
-    }
-    assert decorated == {(name, flag) for name, flag, _ in _V2_FLAG_OUTPUTS}
-
-
-@pytest.mark.parametrize("name,flag,v2_output", _V2_FLAG_OUTPUTS)
-def test_deprecated_constructor_flag_keeps_its_v2_output(name, flag, v2_output):
-    required, signal_params = next(
-        (r, s) for n, r, s in models_mandatory_parameters if n == name
-    )
-    signal = _get_signal_params(signal_params)
-    kwargs = {**_get_signal_params(signal_params, required), flag: True}
-    with pytest.warns(FutureWarning, match=rf"{flag}=\.\.\.\) is deprecated"):
-        model = models_dict[name](**kwargs).eval()
-    x = torch.randn(2, len(signal["chs_info"]), signal["n_times"])
-    with torch.no_grad():
-        assert _structure(model(x)) == v2_output
-        # 2.0: an explicit return_features=False kept the flag's output.
-        assert _structure(model(x, return_features=False)) == v2_output
-
-
-def test_deprecated_constructor_flag_config_and_torchscript():
-    kwargs = dict(sfreq=100, n_outputs=2, input_window_seconds=30)
-    with pytest.warns(FutureWarning):  # False is passed, so it warns too
-        plain = AttnSleep(**kwargs, return_feats=False).eval()
-    with pytest.warns(FutureWarning):
-        legacy = AttnSleep(**kwargs, return_feats=True).eval()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        AttnSleep.from_config(plain.get_config())  # a false flag loads silently
-    with pytest.warns(FutureWarning):
-        reloaded = AttnSleep.from_config(legacy.get_config()).eval()
-    x = torch.randn(2, 1, 3000)
-    with torch.no_grad():
-        assert plain(x).shape == (2, 2)
-        assert reloaded(x).shape == legacy(x).shape == (2, 2400)
-    with pytest.raises(RuntimeError, match="deprecated constructor feature flag"):
-        torch.jit.script(legacy)
-    # As in 2.0: no head weights with the flag, and asking for a head clears it.
-    assert not any(k.startswith("final_layer.") for k in legacy.state_dict())
-    legacy.reset_head(3)
-    with torch.no_grad():
-        assert legacy(x).shape == (2, 3)
-    assert legacy.get_config()["return_feats"] is False
-
-
-def _flag_model(name, **flags):
-    required, signal_params = next(
-        (r, s) for n, r, s in models_mandatory_parameters if n == name
-    )
-    signal = _get_signal_params(signal_params)
-    model = models_dict[name](**_get_signal_params(signal_params, required), **flags)
-    return model.eval(), torch.randn(2, len(signal["chs_info"]), signal["n_times"])
-
-
-@pytest.mark.filterwarnings("ignore::FutureWarning")
-def test_deprecated_flags_follow_their_2_0_rules():
-    # Both EEG-DINO flags: return_features decides; a new head clears only the other.
-    model, x = _flag_model("EEGDINO", return_features=True, return_encoder_output=True)
-    model = pickle.loads(pickle.dumps(model))  # nosec B301 - pickled just above
-    model.reset_head(3)
-    with torch.no_grad():
-        assert set(model(x)) == {"features", "cls_token"}
-    # EEGPT refused a custom head with the encoder output in 2.0.
-    with pytest.raises(ValueError, match="not compatible with providing a final_layer"):
-        _flag_model("EEGPT", return_encoder_output=True, final_layer=nn.Identity())
-    # A traced model keeps the flag's output, as in 2.0 (FBMSNet's own exception
-    # is in its decorator).
-    model, x = _flag_model("AttnSleep", return_feats=True)
-    with torch.no_grad():
-        assert torch.jit.trace(model, x)(x).shape == model(x).shape == (2, 2400)
-
-
-_DEPRECATED_INIT_KWARG_VALUES = {"n_layers": 1, "n_heads": 4, "embed_dim": 32}
-_DEPRECATED_INIT_KWARGS = [
-    (name, old, new)
-    for name, cls in sorted(models_dict.items())
-    for old, new in vars(cls).get("_deprecated_init_kwargs", (None, {}))[1].items()
-]
-
-
-@pytest.mark.parametrize("name,old,new", _DEPRECATED_INIT_KWARGS)
-def test_deprecated_init_kwargs_contract(name, old, new):
-    cls, val = models_dict[name], _DEPRECATED_INIT_KWARG_VALUES[new]
-    req, sig = next((r, s) for n, r, s in models_mandatory_parameters if n == name)
-    base_cfg = {k: v for k, v in _get_signal_params(sig, req).items() if k != new}
-    assert inspect.signature(cls.__init__).parameters[new].default != val
-    msg = rf"{name}\({old}=\.\.\.\) is deprecated and will be removed in braindecode 3\.0; pass {new}=\.\.\. instead"
-    with torch.device("meta"):
-        with pytest.warns(FutureWarning, match=msg) as rec:
-            cfg = cls(**base_cfg, **{old: val}).get_config()
-        assert rec[0].filename == __file__ and cfg[new] == val and old not in cfg
-        with pytest.raises(TypeError, match="got both"):
-            cls(**base_cfg, **{old: val, new: val})
-        with pytest.raises(ValueError, match=rf"\b{old}\b"):
-            cls(**base_cfg, **{old: -1})
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", FutureWarning)
-            rcfg = cls.from_config({**base_cfg, old: val}).get_config()
-        assert rcfg[new] == val and old not in rcfg
-
-
-def test_deprecated_init_kwargs_skorch_and_from_pretrained(tmp_path):
-    from braindecode.classifier import EEGClassifier
-
-    X = np.random.default_rng(0).standard_normal((4, 3, 64)).astype(np.float32)
-    clf = EEGClassifier(
-        PBT,
-        module__d_input=16,
-        module__embed_dim=16,
-        module__num_heads=2,
-        module__num_layers=1,
-        train_split=None,
-        max_epochs=1,
-        batch_size=2,
-    )
-    with pytest.warns(FutureWarning, match=r"PBT\(num_layers=\.\.\.\) is deprecated"):
-        clf.fit(X, np.array([0, 1, 0, 1]))
-    assert clf.module_.n_layers == clf.module_.num_layers == 1
-    assert "num_layers" not in clf.module_.get_config()
-    pytest.importorskip("huggingface_hub")
-    clf.module_.save_pretrained(tmp_path)
+    model.save_pretrained(tmp_path)
     legacy = json.loads((tmp_path / "config.json").read_text())
     legacy["num_layers"] = legacy.pop("n_layers")
+    legacy["return_feats"] = False
+    assert PBT.from_config(legacy).n_layers == 1
     (tmp_path / "config.json").write_text(json.dumps(legacy))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        reloaded = PBT.from_pretrained(tmp_path, local_files_only=True, strict=True)
-    assert reloaded.get_config()["n_layers"] == 1 and "num_layers" not in reloaded.get_config()
-    with pytest.warns(FutureWarning, match=r"PBT\(num_layers=\.\.\.\) is deprecated"):
-        over = PBT.from_pretrained(tmp_path, local_files_only=True, strict=False, num_layers=2)
-    assert over.get_config()["n_layers"] == 2
+    reloaded = PBT.from_pretrained(tmp_path, local_files_only=True, strict=True)
+    assert reloaded.n_layers == 1
+    assert "num_layers" not in reloaded.get_config()
 
 
 def test_model_built_without_chs_info_traces():
@@ -1532,3 +1404,44 @@ def test_reset_head_preserves_dtype_and_eval_mode():
     assert model.n_outputs == 5
     assert model.final_layer.weight.dtype == torch.float64
     assert not model.final_layer.training
+
+
+def test_fast_call_shape_steady_state_and_invalidation():
+    chs = _get_signal_params({"n_chans": 3})["chs_info"]
+    model = CBraMod(
+        chs_info=chs,
+        n_outputs=2,
+        n_times=200,
+        sfreq=200.0,
+        n_layer=1,
+    ).eval()
+    assert model._fast_call_shape is None
+
+    x = torch.randn(2, 3, 200)
+    with torch.no_grad():
+        out1 = model(x)
+        assert model._fast_call_shape == (3, 200)
+        out2 = model(x)
+        torch.testing.assert_close(out1, out2)
+        with pytest.raises(ValueError, match="built for n_chans=3 and got 4"):
+            model(torch.randn(2, 4, 200))
+        with pytest.raises(ValueError, match="built for n_times=200 and got 400"):
+            model(torch.randn(2, 3, 400))
+
+    model.reset_head(4)
+    assert model._fast_call_shape is None
+    with torch.no_grad():
+        assert model(x).shape == (2, 4)
+        assert model._fast_call_shape == (3, 200)
+
+    model.adapt_input(chs_info=chs[::-1])
+    assert model._fast_call_shape is None
+
+    dense = ShallowFBCSPNet(
+        n_chans=3, n_outputs=2, n_times=200, final_conv_length=2
+    ).eval()
+    with torch.no_grad():
+        dense(torch.randn(2, 3, 200))
+        assert dense._fast_call_shape == (3, 200)
+    dense.to_dense_prediction_model()
+    assert dense._fast_call_shape is None

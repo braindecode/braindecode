@@ -655,7 +655,6 @@ models with multiple outputs and wrappers for models with intermediate outputs.
     :template: class_in_subdir
 
     Expression
-    IntermediateOutputWrapper
 
 ************
  Functional

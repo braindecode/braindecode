@@ -5,16 +5,12 @@
 from __future__ import annotations
 
 import logging
-import os.path
 import re
 import warnings
-from glob import glob
 
 import h5py
 import mne
 import numpy as np
-
-from braindecode.util import _warn_orphaned_api
 
 log = logging.getLogger(__name__)
 
@@ -651,43 +647,3 @@ def _check_class_names(all_class_names, event_times_in_ms, event_classes):
     else:
         # remove this whole if else stuffs?
         log.warning("Unknown class names {}".format(all_class_names))
-
-
-def load_bbci_sets_from_folder(
-    folder: str, runs: list[int] | str = "all"
-) -> list[mne.io.RawArray]:
-    """
-    Load bbci datasets from files in given folder.
-
-    .. deprecated:: 2.1
-        It has no user in braindecode and will be removed in 2.2.
-
-    Parameters
-    ----------
-    folder : str
-        Folder with .BBCI.mat files inside
-    runs : list of int
-        If you only want to load specific runs.
-        Assumes filenames with such kind of part: S001R02 for Run 2.
-        Tries to match this regex: ``'S[0-9]{3,3}R[0-9]{2,2}_'``.
-
-    Returns
-    -------
-    """
-    _warn_orphaned_api("load_bbci_sets_from_folder")
-    bbci_mat_files = sorted(glob(os.path.join(folder, "*.BBCI.mat")))
-    if runs != "all":
-        assert isinstance(runs, list), "runs should be list[int] or 'all'"
-        matches = [re.search("S[0-9]{3,3}R[0-9]{2,2}_", f) for f in bbci_mat_files]
-        file_run_numbers = [int(m.group()[5:7]) for m in matches if m is not None]
-        assert len(file_run_numbers) == len(bbci_mat_files), "Some files don't match"
-        indices = [file_run_numbers.index(num) for num in runs]
-
-        wanted_files = np.array(bbci_mat_files)[indices]
-    else:
-        wanted_files = bbci_mat_files
-    cnts = []
-    for f in wanted_files:
-        log.info("Loading {:s}".format(f))
-        cnts.append(BBCIDataset(f).load())
-    return cnts

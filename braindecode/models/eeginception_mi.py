@@ -9,7 +9,7 @@ from pydantic import PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import fft_conv1d, prefer_fft_conv
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.modules import Ensure4d
 
 
@@ -189,7 +189,6 @@ class EEGInceptionMI(EEGModuleMixin, nn.Module):
         self.final_layer = module
         self._min_n_times = 1
 
-    @deprecated_forward_kwargs(X="x")
     def forward(
         self,
         x: torch.Tensor,

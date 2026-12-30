@@ -19,7 +19,6 @@ from collections.abc import Mapping
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     ClassVar,
     Dict,
     Iterable,
@@ -28,20 +27,19 @@ from typing import (
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from docstring_inheritance import NumpyDocstringInheritanceInitMeta
 from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
 
-from braindecode.models._deprecations import (  # noqa: F401
-    _forward_deprecation,
-    _legacy_call,
-    _map_deprecated_args,
-    _true_legacy_flag,
-    _warn_deprecated_argument,
-    deprecated_forward_kwargs,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
+from braindecode.models._adapt import (
+    _adapted_forward,
+    _first_input,
+    _forward_param_names,
+    _prepare_inputs,
+    _record_materialized_axes,
+    adapt_model_input,
+    attach_init_channel_layer,
+    build_init_channel_layer,
 )
 from braindecode.models._hub import (  # noqa: F401
     _RECORD_LOADED_KEYS,
@@ -68,17 +66,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-@functools.lru_cache(maxsize=None)
-def _forward_param_names(cls: type) -> tuple[str, ...]:
-    """Ordered input parameter names of ``cls.forward`` (excluding ``self``)."""
-    params = list(inspect.signature(cls.forward).parameters.values())
-    return tuple(
-        p.name
-        for p in params[1:]
-        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
-    )
-
-
 if TYPE_CHECKING:
     _DocstringMetaBase = type
 else:
@@ -101,8 +88,6 @@ class _BraindecodeDocstringMeta(_DocstringMetaBase):
         # overwrite _braindecode_init_kwargs captured by the subclass.
         if any(isinstance(b, _BraindecodeDocstringMeta) for b in class_bases):
             track_model_init_kwargs(cls)
-        # Once per class: __call__ only reads a plain attribute (torch.compile).
-        cls._forward_deprecation = _forward_deprecation(cls)
 
 
 def _new_head_follows_model(reset_head):
@@ -144,10 +129,7 @@ def _new_head_follows_model(reset_head):
                 if head is not None:  # refused: the model stays headless
                     self._head_spec, self.final_layer = head, torch.nn.Identity()
         self._update_init_kwargs(n_outputs=n_outputs_int)
-        flag = self.__dict__.pop("_legacy_head_flag", None)
-        if flag is not None:  # as in 2.0, a new head clears that flag (not a refusal)
-            self._update_init_kwargs(**{flag: False})
-            self._legacy_flag = _true_legacy_flag(self)
+        self._fast_call_shape = None
         if ref is not None:
             for module in self.modules():
                 tensors = [*module.parameters(), *module.buffers()]
@@ -327,6 +309,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         "_native_features",
         "_head_spec",
         "_time_inputs",
+        "_four_d_layout",
+        "_feature_axes_flexible",
+        "_dynamic_chan_kwarg",
+        "_input_patch_sizes",
+        "_expected_input_ndim",
+        "_expected_freq_bins",
+        "_fast_call_shape",
         "_min_n_times",
         "_n_times_step",
         "_n_times_offset",
@@ -423,8 +412,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             )
         layer = None
         if channel_strategy != "native":
-            from braindecode.models._adapt import build_init_channel_layer
-
             layer, chs_info, n_chans = build_init_channel_layer(
                 self, channel_strategy, channel_strategy_kwargs, chs_info, n_chans
             )
@@ -467,6 +454,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         self._has_ensure4d: bool | None = None
         self._materialized_n_chans: int | None = None
         self._materialized_n_times: int | None = None
+        self._fast_call_shape: tuple[int, int] | None = None
         self._on_non_divisible_explicit: bool = "on_non_divisible" in getattr(
             self, "_braindecode_explicit_init_keys", ()
         )
@@ -475,8 +463,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
 
         super().__init__()
         if layer is not None:
-            from braindecode.models._adapt import attach_init_channel_layer
-
             attach_init_channel_layer(self, layer)
 
     def _apply(self, fn, recurse=True):
@@ -524,8 +510,6 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             The added layers are not submodules: ``.modules()`` and ``.apply()``
             do not see them.
         """
-        from braindecode.models._adapt import adapt_model_input
-
         return adapt_model_input(
             self,
             chs_info=chs_info,
@@ -637,21 +621,12 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             hidden.add("input_shape")
         return [n for n in super().__dir__() if n not in hidden]
 
-    #: The true deprecated constructor flag that decides the output (deprecated_init_flags).
-    _legacy_flag = None
-
     def __prepare_scriptable__(self) -> torch.nn.Module:
         # Called by torch.jit.script before compiling the model.
         if self._adapt_config is not None:
             raise NotImplementedError(
                 f"TorchScript does not compile {type(self).__name__}.adapt_input: "
                 "use torch.export or torch.jit.trace on the adapted model."
-            )
-        if self._legacy_flag is not None:
-            raise RuntimeError(
-                f"{type(self).__name__} was built with a deprecated constructor "
-                "feature flag, whose 2.0 output TorchScript does not reproduce; "
-                "build it without the flag and call forward(x, return_features=True)."
             )
         from braindecode.modules.parametrization import make_parametrizations_scriptable
 
@@ -661,183 +636,64 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         """Return signal parameter ``name`` or ``None`` if unset and not inferable."""
         if name not in _EEG_PARAMS:
             raise KeyError(f"Unknown signal parameter {name!r}.")
-        val = getattr(self, f"_{name}", None)
-        if val is not None or name in ("n_outputs", "chs_info"):
+        val = self.__dict__.get(f"_{name}")
+        if val is not None:
             return val
         if name == "n_chans":
-            chs = getattr(self, "_chs_info", None)
+            chs = self.__dict__.get("_chs_info")
             return (
                 len(chs)
                 if chs is not None
-                else getattr(self, "_materialized_n_chans", None)
+                else self.__dict__.get("_materialized_n_chans")
             )
-        win = getattr(self, "_input_window_seconds", None)
-        sfreq = getattr(self, "_sfreq", None)
-        n_times = getattr(self, "_n_times", None)
+        win = self.__dict__.get("_input_window_seconds")
+        sfreq = self.__dict__.get("_sfreq")
+        raw_times = self.__dict__.get("_n_times")
         if name == "n_times":
             return (
                 int(round(win * sfreq))
                 if win is not None and sfreq is not None and math.isfinite(win * sfreq)
-                else getattr(self, "_materialized_n_times", None)
+                else self.__dict__.get("_materialized_n_times")
             )
-        if name == "input_window_seconds":
-            return float(n_times / sfreq) if n_times is not None and sfreq else None
-        return float(n_times / win) if win and n_times is not None else None
-
-    def _call_arg(self, args: tuple, kwargs: dict, name: str, default=None) -> Any:
-        """Value of the ``forward`` argument ``name`` in this call (a keyword the
-        signature lacks, such as ``return_features`` that ``__call__`` serves,
-        is read from ``kwargs``)."""
-        names = _forward_param_names(type(self))
-        i = names.index(name) if name in names else len(args)
-        return args[i] if len(args) > i else kwargs.get(name, default)
-
-    def _first_input(self, args: tuple, kwargs: dict) -> torch.Tensor | None:
-        """The primary signal tensor of this call, passed by position or keyword."""
-        names = _forward_param_names(type(self))
-        first = args[0] if args else (kwargs.get(names[0]) if names else None)
-        return first if isinstance(first, torch.Tensor) else None
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        """Whether this call accepts an input channel count other than ``n_chans``."""
-        return getattr(self, "channel_layer", None) is not None
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        """Whether this call accepts a window length other than ``n_times``."""
-        return False
-
-    def _grid(self) -> tuple[int, int]:
-        """First patch length and step of the length grid."""
-        step = getattr(self, "_n_times_step", 1)
-        offset = getattr(self, "_n_times_offset", 0)
-        return (offset, step) if offset > 0 else (step, 0)
-
-    def _snap_grid_tensor(self, name: str, x: torch.Tensor) -> torch.Tensor:
-        from braindecode.functional.patches import pad_or_crop_to_patches
-
-        patch, step = self._grid()
-        on_non_divisible = getattr(self, "on_non_divisible", "crop")
-        return pad_or_crop_to_patches(x, patch, on_non_divisible, step=step)
-
-    def _input_chans_and_times(self, x: torch.Tensor) -> tuple[int, int | None, bool]:
-        if x.ndim < 3:
-            return x.shape[1], None, False
-        if x.ndim == 4 and x.shape[3] == 1:
-            from braindecode.models._adapt import _uses_ensure4d
-
-            if _uses_ensure4d(self):
-                return x.shape[1], x.shape[2], False
-        return x.shape[1], x.shape[-1], True
-
-    def _check_declared_n_times(self) -> None:
-        """Raise at construction if the declared ``n_times`` is below ``_min_n_times``."""
-        declared = self._signal_param("n_times")
-        if (
-            declared is not None
-            and self._min_n_times is not None
-            and declared < self._min_n_times
-        ):
-            raise ValueError(
-                f"{type(self).__name__} needs at least {self._min_n_times} time "
-                f"samples and got n_times={declared}."
-            )
-
-    def _check_input_shape(
-        self, x: torch.Tensor, args: tuple, kwargs: dict
-    ) -> str | None:
-        """Validate ``x`` against declared channel/time contracts.
-
-        Returns ``"fixed_snap"`` or ``"grid_snap"`` when trailing samples
-        should be snapped in :meth:`_prepare_inputs`, or ``None`` when no
-        snapping is needed.
-        """
-        time_axis = getattr(self, "_time_axis", None)
-        channel_axis = getattr(self, "_channel_axis", None)
-        if (time_axis is None and channel_axis is None) or x.ndim < 2:
-            return None
-        name = type(self).__name__
-        got_chans, got_times, can_snap_last_dim = self._input_chans_and_times(x)
-
-        if channel_axis == "fixed" and not self._accepts_any_n_chans(args, kwargs):
-            n_chans = self._signal_param("n_chans")
-            if n_chans is not None and got_chans != n_chans:
-                raise ValueError(
-                    f"{name} was built for n_chans={n_chans} and got {got_chans} "
-                    f"channels (input shape {tuple(x.shape)}). Rebuild it with "
-                    f"n_chans={got_chans}, or map the montage with "
-                    "model.adapt_input(chs_info=...)."
-                )
-
-        if got_times is None:
-            return None
-
-        min_n_times = getattr(self, "_min_n_times", None)
-        if min_n_times is not None and got_times < min_n_times:
-            raise ValueError(
-                f"{name} needs at least {min_n_times} time samples and got "
-                f"{got_times} (input shape {tuple(x.shape)})."
-            )
-
-        on_non_divisible = getattr(self, "on_non_divisible", "crop")
-        step = getattr(self, "_n_times_step", 1)
-        offset = getattr(self, "_n_times_offset", 0)
-
-        if time_axis == "fixed" and not self._accepts_any_n_times(args, kwargs):
-            n_times = self._signal_param("n_times")
-            if n_times is not None and got_times != n_times:
-                diff = abs(got_times - n_times)
-                if (
-                    on_non_divisible != "error"
-                    and diff <= max(1, n_times // 100)
-                    and diff <= max(1, step)
-                    and can_snap_last_dim
-                ):
-                    return "fixed_snap"
-                resampled = (
-                    f" after resampling from {self._input_sfreq:g} Hz"
-                    if self._input_sfreq is not None
-                    else ""
-                )
-                raise ValueError(
-                    f"{name} was built for n_times={n_times} and got {got_times} "
-                    f"samples{resampled} (input shape {tuple(x.shape)}). Rebuild it "
-                    f"with n_times={got_times}, cut the signal into windows of "
-                    f"{n_times} samples, or call model.adapt_input(sfreq=...)."
-                )
-            return None
-
-        if step > 1 and can_snap_last_dim:
-            rem = (got_times - offset) % step if got_times >= offset else -1
-            if rem != 0:
-                if on_non_divisible == "error":
-                    patch = offset if offset > 0 else step
-                    raise ValueError(
-                        f"Time dimension ({got_times}) is not divisible by "
-                        f"patch_size ({patch})"
-                        + ("." if step == patch else f" with patch step {step}.")
-                    )
-                return "grid_snap"
+        if name == "input_window_seconds" and raw_times is not None and sfreq:
+            return float(raw_times / sfreq)
+        if name == "sfreq" and raw_times is not None and win:
+            return float(raw_times / win)
         return None
 
+    def _flexible_axes(
+        self, x: torch.Tensor, call_kwargs: dict[str, Any]
+    ) -> tuple[bool, bool]:
+        """Return ``(any_n_chans, any_n_times)`` overrides for this forward call."""
+        return False, False
+
+    _adapted_forward = _adapted_forward
+
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        spec = type(self)._forward_deprecation
-        if spec is not None:
-            args, kwargs = _map_deprecated_args(
-                type(self).__name__, args, kwargs, *spec
-            )
-        # 2.0: an explicit return_features=False or None kept the flag's output.
-        if self._legacy_flag is not None and not kwargs.get("return_features"):
-            return _legacy_call(self, args, kwargs)
-        if self._head_spec is not None and not self._call_arg(
-            args, kwargs, "return_features", False
+        fast_shape = self._fast_call_shape
+        if (
+            fast_shape is not None
+            and not kwargs
+            and len(args) == 1
+            and type(args[0]) is torch.Tensor
+            and args[0].ndim == 3
+            and not torch.jit.is_tracing()
+            and not torch.compiler.is_compiling()
+            and (args[0].shape[1], args[0].shape[2]) == fast_shape
         ):
-            raise ValueError(
-                f"{type(self).__name__} was built with n_outputs=None (headless); "
-                "call model(x, return_features=True) or attach a head with "
-                "model.reset_head(n_outputs)."
-            )
+            return super().__call__(args[0])
+
+        if self._head_spec is not None:
+            call_kw = dict(zip(_forward_param_names(type(self)), args)) | kwargs
+            if not call_kw.get("return_features", False):
+                raise ValueError(
+                    f"{type(self).__name__} was built with n_outputs=None (headless); "
+                    "call model(x, return_features=True) or attach a head with "
+                    "model.reset_head(n_outputs)."
+                )
+        snapped = False
         if self._input_sfreq is None:  # else forward checks after resampling
-            args, kwargs = _prepare_inputs(self, args, kwargs)
+            args, kwargs, snapped = _prepare_inputs(self, args, kwargs)
         need_chans = (
             getattr(self, "_channel_axis", None) == "fixed"
             and self._signal_param("n_chans") is None
@@ -874,7 +730,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                         "for this model."
                     )
                 feat = captured[0]
-                x = self._first_input(args, kwargs)
+                x = _first_input(self, args, kwargs)
                 if (
                     not isinstance(feat, torch.Tensor)
                     or feat.ndim < 2
@@ -899,6 +755,20 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 out["features"], torch.Tensor
             ):
                 out["embedding"] = _pool_embedding(self, out["features"])
+        elif (
+            not snapped
+            and not kwargs
+            and len(args) == 1
+            and type(args[0]) is torch.Tensor
+            and args[0].ndim == 3
+            and self._head_spec is None
+            and self._input_sfreq is None
+            and getattr(self, "channel_layer", None) is None
+            and not (need_chans or need_times)
+            and not torch.jit.is_tracing()
+            and not torch.compiler.is_compiling()
+        ):
+            self._fast_call_shape = (int(args[0].shape[1]), int(args[0].shape[2]))
         return out
 
     def get_output_shape(self) -> tuple[int, ...]:
@@ -920,7 +790,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 probe = torch.zeros(
                     self.input_shape, dtype=ref.dtype, device=ref.device
                 )
-                (probe,), _ = _prepare_inputs(model, (probe,), {})
+                (probe,), _, _ = _prepare_inputs(model, (probe,), {})
                 return tuple(
                     type(self)
                     .forward(  # the backbone, on its own channels
@@ -1020,13 +890,18 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         constructor feature flags (``return_feats`` and the like) that are false,
         the default, so that loading them does not warn, and those removed since.
         """
-        for old, new in getattr(cls, "_deprecated_init_kwargs", (None, {}))[1].items():
-            if old in kwargs:
+        params = inspect.signature(cls.__init__).parameters
+        takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
+        for old, new in (
+            ("num_layers", "n_layers"),
+            ("emb_dim", "embed_dim"),
+            ("emb_size", "embed_dim"),
+            ("nhead", "n_heads"),
+        ):
+            if old in kwargs and old not in params and (takes_any or new in params):
                 val = kwargs.pop(old)
                 if val is not None and new not in kwargs:
                     kwargs[new] = val
-        params = inspect.signature(cls.__init__).parameters
-        takes_any = any(p.kind is p.VAR_KEYWORD for p in params.values())
         for flag in (
             "return_feats",
             "return_feature",
@@ -1095,6 +970,16 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         layers are built and by :meth:`reset_parameters`. The default keeps the
         layers' PyTorch initialization."""
 
+    def _init_head(self, head: torch.nn.Module) -> None:
+        """Model-specific initialization of a newly attached output layer.
+
+        Called by the default :meth:`reset_head` on the replacement head module
+        after matching the existing head's device and dtype. Subclasses whose
+        constructor uses a personalized head distribution (for example
+        ``trunc_normal_``, ``xavier_uniform_``, or Keras Glorot normal)
+        override ``_init_head`` instead of duplicating :meth:`reset_head`.
+        """
+
     @_new_head_follows_model
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head for a new number of outputs.
@@ -1103,7 +988,8 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         user passes an ``n_outputs`` that differs from the saved config, and
         attaches a head to a model built with ``n_outputs=None``. The default
         replaces the last linear or convolutional layer of ``final_layer`` by
-        a new one with ``n_outputs`` outputs, and raises
+        a new one with ``n_outputs`` outputs (initialized via
+        :meth:`_init_head`), and raises
         :class:`NotImplementedError` when that layer is constrained, when
         ``final_layer`` holds more than one such layer, or when it does not end
         with one. Override in subclasses that need
@@ -1141,7 +1027,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         if isinstance(old, torch.nn.LazyLinear):  # not sized yet (GCNsNet)
             new = torch.nn.LazyLinear(n_outputs, bias=bias)
         elif isinstance(old, torch.nn.Linear):
-            new = torch.nn.Linear(old.in_features, n_outputs, bias=bias)
+            new = torch.nn.Linear(
+                old.in_features,
+                n_outputs,
+                bias=bias,
+                device=old.weight.device,
+                dtype=old.weight.dtype,
+            )
         else:
             conv = (
                 torch.nn.Conv1d if isinstance(old, torch.nn.Conv1d) else torch.nn.Conv2d
@@ -1154,7 +1046,11 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 padding=old.padding,
                 dilation=old.dilation,
                 bias=bias,
+                device=old.weight.device,
+                dtype=old.weight.dtype,
             )
+        if not isinstance(new, torch.nn.LazyLinear):
+            self._init_head(new)
         if name:
             parent, _, child = name.rpartition(".")
             setattr(self.final_layer.get_submodule(parent), child, new)
@@ -1168,6 +1064,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     _time_axis: str | None = None
     _channel_axis: str | None = None
     _time_inputs: ClassVar[tuple[str, ...]] = ("x",)
+    _four_d_layout: str | None = None
+    _feature_axes_flexible: tuple[bool, bool] = (False, False)
+    _dynamic_chan_kwarg: str | None = None
+    _input_patch_sizes: dict[str, int] | None = None
+    _expected_input_ndim: int | None = None
+    _expected_freq_bins: int | None = None
+    _fast_call_shape: tuple[int, int] | None = None
     #: Whether :meth:`to_dense_prediction_model` can convert this model.
     _dense_conversion: ClassVar[bool] = False
     # Set by adapt_input; class defaults also serve unpickled v2.0.0 models.
@@ -1274,6 +1177,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
                 for ax in axis:  # type: ignore[union-attr]
                     new_stride[ax] = 1
                 module.stride = tuple(new_stride)
+        self._fast_call_shape = None
 
     def get_torchinfo_statistics(
         self,
@@ -1400,100 +1304,6 @@ def _can_reset_head(model: EEGModuleMixin) -> bool:
     )
 
 
-def _snap_grid_target(model: EEGModuleMixin, got_times: int) -> int:
-    from braindecode.functional.patches import patch_count
-
-    patch, step = model._grid()
-    on_non_divisible = getattr(model, "on_non_divisible", "crop")
-    n_patches = patch_count(got_times, patch, on_non_divisible, step=step)
-    return patch + (n_patches - 1) * (step or patch)
-
-
-def _replace_time_inputs(
-    model: EEGModuleMixin,
-    args: tuple,
-    kwargs: dict,
-    fn: Callable[[str, torch.Tensor], torch.Tensor],
-) -> tuple[tuple, dict]:
-    names = _forward_param_names(type(model))
-    # One time input: the first forward argument, whatever its name (X, eeg...).
-    time_inputs = model._time_inputs if len(model._time_inputs) > 1 else names[:1]
-    args = (
-        tuple(
-            fn(n, a) if n in time_inputs and isinstance(a, torch.Tensor) else a
-            for n, a in zip(names, args)
-        )
-        + args[len(names) :]
-    )
-    return args, {
-        k: fn(k, v) if k in time_inputs and isinstance(v, torch.Tensor) else v
-        for k, v in kwargs.items()
-    }
-
-
-def _prepare_inputs(
-    model: EEGModuleMixin, args: tuple, kwargs: dict
-) -> tuple[tuple, dict]:
-    """Validate input axes and apply configured length snapping before forward."""
-    x = model._first_input(args, kwargs)
-    if x is None:
-        return args, kwargs
-    action = model._check_input_shape(x, args, kwargs)
-    if action is None:
-        return args, kwargs
-    name = type(model).__name__
-    got_times = x.shape[-1]
-    explicit_policy = getattr(model, "_on_non_divisible_explicit", False)
-    if action == "fixed_snap":
-        n_times = model._signal_param("n_times")
-        assert n_times is not None
-        args, kwargs = _replace_time_inputs(
-            model,
-            args,
-            kwargs,
-            lambda _name, t: F.pad(
-                t[..., :n_times], (0, max(0, n_times - t.shape[-1]))
-            ),
-        )
-        if not explicit_policy and not getattr(model, "_warned_length_snap", False):
-            model._warned_length_snap = True
-            warnings.warn(
-                f"{name} snapped input length {got_times} to n_times={n_times}.",
-                UserWarning,
-                stacklevel=3,
-            )
-        return args, kwargs
-
-    nominal = model._signal_param("n_times")
-    on_non_divisible = getattr(model, "on_non_divisible", "crop")
-    snapped_len = _snap_grid_target(model, got_times)
-    snap_mode = getattr(model, "_snaps_in_prepare_inputs", True)
-    snap_here = snap_mode is True or (
-        snap_mode == "pad_only" and on_non_divisible == "pad"
-    )
-    snapped_anywhere = snap_here or snap_mode is False
-    if snap_here:
-        args, kwargs = _replace_time_inputs(
-            model, args, kwargs, model._snap_grid_tensor
-        )
-    if (
-        snapped_anywhere
-        and not explicit_policy
-        and got_times != nominal
-        and snapped_len != got_times
-        and not getattr(model, "_warned_length_snap", False)
-    ):
-        model._warned_length_snap = True
-        warnings.warn(
-            f"{name} snapped input length {got_times} to {snapped_len} "
-            f"(step={getattr(model, '_n_times_step', 1)}, "
-            f"on_non_divisible={on_non_divisible!r}).",
-            UserWarning,
-            stacklevel=3,
-        )
-    return args, kwargs
-
-
 def _pool_embedding(model: EEGModuleMixin, features: torch.Tensor) -> torch.Tensor:
     """Mean-pool ``features`` to a 2-D ``(batch, dim)`` embedding."""
     if features.ndim == 2:
@@ -1502,33 +1312,6 @@ def _pool_embedding(model: EEGModuleMixin, features: torch.Tensor) -> torch.Tens
     if axis != features.ndim - 1:
         features = features.movedim(axis, -1)
     return features.mean(dim=tuple(range(1, features.ndim - 1)))
-
-
-def _record_materialized_axes(
-    model: EEGModuleMixin,
-    args: tuple,
-    kwargs: dict,
-    had_lazy: bool,
-    need_chans: bool,
-    need_times: bool,
-) -> None:
-    if not had_lazy or any(
-        isinstance(p, UninitializedParameter) for p in model.parameters()
-    ):
-        return
-    x = model._first_input(args, kwargs)
-    if x is None or x.ndim < 3:
-        return
-    n_chans, n_times, _ = model._input_chans_and_times(x)
-    if need_chans and not model._accepts_any_n_chans(args, kwargs):
-        model._materialized_n_chans = n_chans
-    if need_times and not model._accepts_any_n_times(args, kwargs):
-        if model._input_sfreq is not None:  # the length at model.sfreq
-            n_times = -(
-                -n_times * int(model._signal_param("sfreq")) // int(model._input_sfreq)
-            )
-        # the length the weights saw: on the model's length grid
-        model._materialized_n_times = _snap_grid_target(model, n_times)
 
 
 @contextlib.contextmanager
