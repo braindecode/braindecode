@@ -14,7 +14,7 @@ from pydantic import PositiveInt
 from torch import nn
 
 from braindecode.models.base import EEGModuleMixin
-from braindecode.models.util import check_bounds
+from braindecode.models.util import check_bounds, check_divisible
 from braindecode.modules import (
     FilterBankLayer,
     LogVarLayer,
@@ -87,6 +87,7 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
         Additional parameters for the FilterBankLayer.
     heads : int, default=8
         Number of attention heads in the multi-head attention mechanism.
+        Must divide ``n_filters_spat``.
     weight_softmax : bool, default=True
         If True, applies softmax to the attention weights.
     bias : bool, default=False
@@ -137,6 +138,8 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
             sfreq=sfreq,
         )
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
+        # otherwise the attention view mixes the filters of neighbouring windows
+        check_divisible(n_filters_spat=n_filters_spat, heads=heads)
 
         # Parameters
         self.n_bands = n_bands

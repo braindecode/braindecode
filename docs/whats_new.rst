@@ -1285,6 +1285,9 @@ Code health
 Bugs
 ====
 
+- :class:`braindecode.models.FBLightConvNet` raises a ``ValueError`` when ``heads`` does not divide ``n_filters_spat``. The
+  prediction for a window then depended on its place in the batch (by `Axel Coiffard-Donaty`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 

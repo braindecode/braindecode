@@ -3031,6 +3031,15 @@ def test_fblightconvnet_window_shorter_than_win_len(n_times):
         FBLightConvNet(n_chans=8, n_outputs=3, n_times=n_times, sfreq=250)
 
 
+def test_fblightconvnet_heads_must_divide_n_filters_spat():
+    # the attention view then mixed the filters of neighbouring windows, so a
+    # prediction depended on the place of the window in the batch
+    with pytest.raises(ValueError, match=r"n_filters_spat \(36\).*heads \(8\)"):
+        FBLightConvNet(
+            n_chans=4, n_outputs=2, n_times=1000, sfreq=250, n_filters_spat=36
+        )
+
+
 def test_initialize_weights_linear():
     linear = nn.Linear(10, 5)
     IFNet._initialize_weights(linear)
