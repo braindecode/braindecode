@@ -176,7 +176,13 @@ def _small_case(name):
     if name == "EEGNet":
         return _build_case(name, ["n_outputs", "n_times", "chs_info"], None)
     if name == "Labram":
-        params = dict(chs_info=util._get_labram_chs_info(), n_times=200, n_layers=1)
+        from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
+
+        params = dict(
+            chs_info=util._canonical_example_channels(LABRAM_TARGET_CHS_INFO),
+            n_times=200,
+            n_layers=1,
+        )
         return _build_case(name, ["n_outputs"], params)
     if name == "GCNsNet":
         model = models.GCNsNet(n_chans=3, n_times=32, n_outputs=2)

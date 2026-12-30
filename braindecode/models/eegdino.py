@@ -14,19 +14,11 @@ from torch import nn
 from braindecode.functional import spectral_input
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability, check_bounds, warn_if_sfreq_differs
 from braindecode.modules import PatchTokenizer, PreNormBlock, TimmAttention
 
 
-@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads")
-@deprecated_init_flags(
-    identity_head=("return_encoder_output",),
-    return_encoder_output=lambda out: out["features"].mean(dim=1),
-    return_features={"features": "features", "cls_token": "cls_token"},
-)
 class EEGDINO(EEGModuleMixin, nn.Module):
     r"""EEG-DINO from Wang et al. (2025) [eegdino]_.
 
@@ -153,15 +145,6 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         ``nn.GELU`` to match the released pretrained weights.
     drop_prob : float, default=0.1
         Dropout / stochastic-depth probability in the encoder.
-    return_features : bool, default=False
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If True, ``forward`` returns ``{"features", "cls_token"}``.
-    return_encoder_output : bool, default=False
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If True, ``final_layer`` is :class:`~torch.nn.Identity` and ``forward``
-        returns the pooled encoder representation (linear probing).
-    nhead : int, optional
-        Deprecated, removed in 3.0: pass ``n_heads`` instead.
 
     References
     ----------
@@ -203,12 +186,8 @@ class EEGDINO(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.GELU,
         patch_activation: type[nn.Module] = nn.GELU,
         drop_prob: Probability = 0.1,
-        return_features: bool = False,
-        return_encoder_output: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        nhead: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -279,8 +258,6 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace ``final_layer`` with a fresh classification head for ``n_outputs``."""
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = self._make_head()
 
     def forward(
