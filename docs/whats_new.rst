@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NeuroShieldFM`, a dual-stage ALiBi temporal and
+  3D coordinate-aware channel EEG foundation model from Fallahi et al. (2026) (:gh:`1085`).
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.

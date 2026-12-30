@@ -85,6 +85,7 @@ if TYPE_CHECKING:
     from .mvpformer import MVPFormer
     from .neuropose import NeuroPose
     from .neurorvq import NeuroRVQ, NeuroRVQTokenizer
+    from .neuroshield_fm import NeuroShieldFM
     from .nice import NICE
     from .patchedtransformer import PBT
     from .popt import PopulationTransformer

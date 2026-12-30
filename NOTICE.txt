@@ -77,6 +77,8 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+- `braindecode/models/neuroshield_fm.py`
+- `docs/_static/model/neuroshield_fm_arch.png` (kit-ps/NeuroShield-FM@a179a0ef `figures/brainwave_auth.png`)
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
@@ -132,6 +134,10 @@ The `linear_attention.py` module is the part of
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
+The `neuroshield_fm.py` file and `docs/_static/model/neuroshield_fm_arch.png`
+are adapted from `kit-ps/NeuroShield-FM` (commit `a179a0ef`, MIT License,
+Copyright (c) 2026 Karlsruhe Institute of Technology (KIT), Matin Fallahi,
+Patricia Arias-Cabarcos, and Thorsten Strufe).
 
 ### Apache-2.0 Licensed Files
 

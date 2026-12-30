@@ -421,6 +421,13 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_outputs": 4,
         "n_times": 256,
     },
+    "NeuroShieldFM": {
+        "n_chans": 19,
+        "chs_info": ("_chs", "eeg", 19),
+        "n_outputs": 4,
+        "n_times": 500,
+        "sfreq": 500.0,
+    },
 }
 
 

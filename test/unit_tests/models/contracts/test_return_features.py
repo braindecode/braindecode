@@ -40,6 +40,7 @@ _HAS_CLS_TOKEN = {
     "FNIRST",
     "Labram",
     "MSVTNet",
+    "NeuroShieldFM",
     "PopulationTransformer",
     "STEEGFormer",
 }

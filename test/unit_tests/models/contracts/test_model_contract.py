@@ -620,6 +620,12 @@ _CH_MASK_EXTRAS = {
         lambda i, n: 0.1
         * torch.rand((n, 3), generator=torch.Generator().manual_seed(i)),
     ),
+    "NeuroShieldFM": (
+        "pos",
+        lambda i, n: (
+            0.1 * torch.rand((n, 3), generator=torch.Generator().manual_seed(i))
+        ),
+    ),
     "MAPA": (
         "sensor_indices",
         lambda i, n: MAPA.sensor_indices(
