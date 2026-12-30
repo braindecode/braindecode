@@ -177,7 +177,6 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
         # Three pools must leave at least one full frame after both symmetric crops.
         stride = pool_size**3
         self._min_n_times = stride * (2 * (conv_crop + lstm_crop) + 1)
-        self._check_declared_n_times()
         self.on_non_divisible = "error"
         if self.n_times % stride:
             raise ValueError(f"n_times={self.n_times} must be divisible by {stride}.")

@@ -4,7 +4,6 @@
 # License: BSD-3
 
 import os
-import tempfile
 import warnings
 from unittest import mock
 
@@ -13,25 +12,15 @@ import mne
 import numpy as np
 import pytest
 import torch
-from numpy.testing import assert_allclose, assert_array_equal
-from sklearn.utils import check_random_state
+from numpy.testing import assert_array_equal
 
 from braindecode.util import (
     channel_type_of,
-    corr,
-    cov,
     create_mne_dummy_raw,
-    get_balanced_batches,
     np_to_th,
-    read_all_file_names,
     resolve_montage_name,
     set_random_seeds,
     th_to_np,
-)
-
-# the functions deprecated in #1734 warn on each call; test_orphan_deprecations checks it
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:.*will be removed in braindecode 2.2:FutureWarning"
 )
 
 
@@ -111,23 +100,6 @@ def test_th_to_np_on_cpu():
     assert_array_equal(np_array, cpu_tensor.numpy())
 
 
-def test_cov_basic():
-    # Create two simple identical arrays
-    a = np.array([[1, 2, 3], [4, 5, 6]])
-    b = np.array([[1, 2, 3], [4, 5, 6]])
-    expected_cov = np.array([[1, 1], [1, 1]])  # Calculated expected covariance
-    computed_cov = cov(a, b)
-    assert_allclose(computed_cov, expected_cov, rtol=1e-5)
-
-
-def test_cov_dimension_mismatch():
-    # Arrays with mismatched sample size should raise an error
-    a = np.array([[1, 2], [3, 4]])
-    b = np.array([[1, 2, 3]])
-    with pytest.raises(ValueError):
-        cov(a, b)
-
-
 def test_np_to_th_basic_conversion():
     # Convert a simple list to tensor
     data = [1, 2, 3]
@@ -187,159 +159,6 @@ def test_np_to_th_single_number_conversion():
     tensor = np_to_th(data)
     assert torch.is_tensor(tensor)
     assert tensor.item() == 42  # Check if the value is correct
-
-
-def test_corr_unbiased():
-    a = np.array([[1, 2, 3, 4], [2, 3, 4, 5]])
-    b = np.array([[1, 3, 5, 7], [5, 6, 7, 8]])
-    demeaned_a = a - np.mean(a, axis=1, keepdims=True)
-    demeaned_b = b - np.mean(b, axis=1, keepdims=True)
-    this_cov = np.dot(demeaned_a, demeaned_b.T) / (b.shape[1] - 1)
-    expected_divisor = np.outer(
-        np.sqrt(np.var(a, axis=1, ddof=1)), np.sqrt(np.var(b, axis=1, ddof=1))
-    )
-    expected_corr = this_cov / expected_divisor
-    calculated_corr = corr(a, b)
-    assert_allclose(calculated_corr, expected_corr, rtol=1e-5)
-
-
-def test_balanced_batches_basic():
-    n_trials = 100
-    seed = 42
-    rng = check_random_state(seed)
-    n_batches = 10
-    batches = get_balanced_batches(n_trials, rng, shuffle=False,
-                                   n_batches=n_batches)
-
-    # Check correct number of batches
-    assert len(batches) == n_batches
-
-    # Check balanced batch sizes
-    all_batch_sizes = [len(batch) for batch in batches]
-    max_size = max(all_batch_sizes)
-    min_size = min(all_batch_sizes)
-    assert max_size - min_size <= 1
-
-    # Check if all indices are unique and accounted for
-    all_indices = np.concatenate(batches)
-    assert np.array_equal(np.sort(all_indices), np.arange(n_trials))
-
-
-def test_balanced_batches_with_batch_size():
-    n_trials = 105
-    seed = 42
-    rng = check_random_state(seed)
-    batch_size = 20
-    batches = get_balanced_batches(n_trials, rng, shuffle=False,
-                                   batch_size=batch_size)
-
-    # Check the modified batch size condition
-    expected_n_batches = int(np.round(n_trials / float(batch_size)))
-    assert len(batches) == expected_n_batches
-
-    # Checking the total number of indices
-    all_indices = np.concatenate(batches)
-    assert len(all_indices) == n_trials
-
-
-def test_balanced_batches_shuffle():
-    n_trials = 50
-    seed = 42
-    rng = check_random_state(seed)
-    batches_no_shuffle = get_balanced_batches(n_trials, rng, shuffle=False,
-                                              batch_size=10)
-    rng = check_random_state(seed)
-    batches_with_shuffle = get_balanced_batches(n_trials, rng, shuffle=True,
-                                                batch_size=10)
-
-    # Check that shuffling changes the order of indices
-    assert not np.array_equal(np.concatenate(batches_no_shuffle),
-                              np.concatenate(batches_with_shuffle))
-
-
-def test_corr_correlation_computation():
-    # Create two 2D arrays with known correlation
-    a = np.array([[1, 2, 3], [4, 5, 6]])
-    b = np.array([[1, 2, 3], [4, 5, 6]])
-
-    # Call the corr function
-    corr_result = corr(a, b)
-
-    # Compute the known correlation
-    known_corr = np.array([np.corrcoef(a[i], b[i]) for i in range(a.shape[0])])
-
-    # Assert that the computed correlation matches the known correlation
-    assert np.allclose(corr_result, known_corr)
-
-
-def test_get_balanced_batches_zero_batches():
-    # Create a scenario where n_batches is 0
-    n_trials = 10
-    rng = check_random_state(0)
-    shuffle = False
-    n_batches = 0
-    batch_size = None
-
-    # Call the get_balanced_batches function
-    batches = get_balanced_batches(n_trials, rng, shuffle, n_batches, batch_size)
-
-    # Check if the function returns a single batch with all trials
-    assert len(batches) == 1
-    assert len(batches[0]) == n_trials
-
-
-def test_get_balanced_batches_i_batch_less_than_n_batches_with_extra_trial():
-    # Create a scenario where i_batch < n_batches_with_extra_trial
-    n_trials = 10
-    rng = check_random_state(0)
-    shuffle = False
-    n_batches = 6
-    batch_size = None
-
-    # Call the get_balanced_batches function
-    batches = get_balanced_batches(n_trials, rng, shuffle, n_batches, batch_size)
-
-    # Check if the first batch has one more trial than the last batch
-    assert len(batches[0]) > len(batches[-1])
-
-
-def test_read_all_file_names():
-    # Create a temporary directory
-    with tempfile.TemporaryDirectory() as tmpdir:
-        temp_files = []
-        try:
-            # Create some temporary files with .txt extension
-            for i in range(5):
-                temp_file = os.path.join(tmpdir, f'temp{i}.txt')
-                with open(temp_file, 'w') as f:
-                    f.write('This is a temporary file.')
-                temp_files.append(temp_file)
-
-            # Call the read_all_file_names function
-            file_paths = read_all_file_names(tmpdir, '.txt')
-
-            # Check if the function found all the temporary files
-            assert len(file_paths) == 5
-
-            # Check if the paths returned by the function are correct
-            for i in range(5):
-                assert os.path.join(tmpdir, f'temp{i}.txt') in file_paths
-        finally:
-            # Delete the temporary files
-            for temp_file in temp_files:
-                os.remove(temp_file)
-
-
-def test_read_all_file_names_error():
-    with pytest.raises(AssertionError):
-        # Call the read_all_file_names function with a non-existent directory
-        read_all_file_names('non_existent_dir', '.txt')
-
-
-def test_read_all_files_not_extension():
-    with pytest.raises(AssertionError):
-        # Call the read_all_file_names function with a non-existent directory
-        read_all_file_names('non_existent_dir', 'txt')
 
 
 class _FakeNet:

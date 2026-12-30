@@ -14,11 +14,8 @@ from typing import Any
 
 import numpy as np
 import torch
-from mne import pick_types
-from mne.channels import make_standard_montage
 
 from braindecode.functional.channels import channel_electrodes
-from braindecode.util import resolve_montage_name
 
 from .base import Transform, _SignalTransform
 from .functional import (
@@ -123,6 +120,8 @@ class FTSurrogate(_SignalTransform):
     """
 
     operation = staticmethod(ft_surrogate)  # type: ignore[assignment]
+    _param_attrs = ("phase_noise_magnitude", "channel_indep")
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -143,32 +142,6 @@ class FTSurrogate(_SignalTransform):
         )
         self.phase_noise_magnitude = phase_noise_magnitude
         self.channel_indep = channel_indep
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters.
-
-        Parameters
-        ----------
-        X : tensor.Tensor
-            The data.
-        y : tensor.Tensor
-            The labels.
-
-        Returns
-        -------
-        params : dict
-            Contains:
-
-            * phase_noise_magnitude : float
-                The magnitude of the transformation.
-            * random_state : numpy.random.Generator
-                The generator to use.
-        """
-        return {
-            "phase_noise_magnitude": self.phase_noise_magnitude,
-            "channel_indep": self.channel_indep,
-            "random_state": self.rng,
-        }
 
 
 class ChannelsDropout(_SignalTransform):
@@ -196,6 +169,8 @@ class ChannelsDropout(_SignalTransform):
     """
 
     operation = staticmethod(channels_dropout)  # type: ignore[assignment]
+    _param_attrs = ("p_drop",)
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -205,32 +180,6 @@ class ChannelsDropout(_SignalTransform):
     ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         self.p_drop = p_drop
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters.
-
-        Parameters
-        ----------
-        X : tensor.Tensor
-            The data.
-        y : tensor.Tensor
-            The labels.
-
-        Returns
-        -------
-        params : dict
-            Contains
-
-            * p_drop : float
-                Float between 0 and 1 setting the probability of dropping each
-                channel.
-            * random_state : numpy.random.Generator
-                The generator to use.
-        """
-        return {
-            "p_drop": self.p_drop,
-            "random_state": self.rng,
-        }
 
 
 class ChannelsShuffle(_SignalTransform):
@@ -259,6 +208,8 @@ class ChannelsShuffle(_SignalTransform):
     """
 
     operation = staticmethod(channels_shuffle)  # type: ignore[assignment]
+    _param_attrs = ("p_shuffle",)
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -268,32 +219,6 @@ class ChannelsShuffle(_SignalTransform):
     ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         self.p_shuffle = p_shuffle
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters.
-
-        Parameters
-        ----------
-        X : tensor.Tensor
-            The data.
-        y : tensor.Tensor
-            The labels.
-
-        Returns
-        -------
-        params : dict
-            Contains
-
-            * p_shuffle : float
-                Float between 0 and 1 setting the probability of including the
-                channel in the set of permuted channels.
-            * random_state : numpy.random.Generator
-                The generator to use.
-        """
-        return {
-            "p_shuffle": self.p_shuffle,
-            "random_state": self.rng,
-        }
 
 
 class GaussianNoise(_SignalTransform):
@@ -326,6 +251,8 @@ class GaussianNoise(_SignalTransform):
     """
 
     operation = staticmethod(gaussian_noise)  # type: ignore[assignment]
+    _param_attrs = ("std",)
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -338,31 +265,6 @@ class GaussianNoise(_SignalTransform):
             random_state=random_state,
         )
         self.std = std
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters.
-
-        Parameters
-        ----------
-        X : tensor.Tensor
-            The data.
-        y : tensor.Tensor
-            The labels.
-
-        Returns
-        -------
-        params : dict
-            Contains
-
-            * std : float
-                Standard deviation to use for the additive noise.
-            * random_state : numpy.random.Generator
-                The generator to use.
-        """
-        return {
-            "std": self.std,
-            "random_state": self.rng,
-        }
 
 
 def _mirror_electrode(electrode: str) -> str:
@@ -416,6 +318,7 @@ class ChannelsSymmetry(_SignalTransform):
     """
 
     operation = staticmethod(_channels_mirror)  # type: ignore[assignment]
+    _param_attrs = ("permutation", "sign")
 
     def __init__(
         self,
@@ -453,28 +356,6 @@ class ChannelsSymmetry(_SignalTransform):
                 f"ChannelsSymmetry keeps these channels in place, as ordered_ch_names "
                 f"has no mirror for them: {unmatched}"
             )
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters.
-
-        Parameters
-        ----------
-        X : tensor.Tensor
-            The data.
-        y : tensor.Tensor
-            The labels.
-
-        Returns
-        -------
-        params : dict
-            Contains
-
-            * permutation : float
-                List of integers defining the new channels order.
-            * sign : list of float
-                1 for each channel, or -1 when its mirror is stored reversed.
-        """
-        return {"permutation": self.permutation, "sign": self.sign}
 
 
 class SmoothTimeMask(_SignalTransform):
@@ -786,6 +667,11 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         matrices that will be fed to `SensorsRotation` transform. By
         default None.
     """
+    from mne import pick_types
+    from mne.channels import make_standard_montage
+
+    from braindecode.util import resolve_montage_name
+
     assert raw_or_epoch is not None or ordered_ch_names is not None, (
         "At least one of raw_or_epoch and ordered_ch_names is needed."
     )
@@ -949,7 +835,30 @@ class SensorsRotation(_SignalTransform):
         }
 
 
-class SensorsZRotation(SensorsRotation):
+class _AxisSensorsRotation(SensorsRotation):
+    _axis: str
+
+    def __init__(
+        self,
+        probability: float,
+        ordered_ch_names: Sequence[str],
+        max_degrees: float = 15,
+        spherical_splines: bool = True,
+        random_state: np.random.RandomState | int | None = None,
+    ) -> None:
+        super().__init__(
+            probability=probability,
+            sensors_positions_matrix=torch.as_tensor(
+                _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
+            ),
+            axis=self._axis,
+            max_degrees=max_degrees,
+            spherical_splines=spherical_splines,
+            random_state=random_state,
+        )
+
+
+class SensorsZRotation(_AxisSensorsRotation):
     """Interpolates EEG signals over sensors rotated around the Z axis.
 
     with an angle sampled uniformly between ``-max_degrees`` and ``max_degrees``.
@@ -987,28 +896,10 @@ class SensorsZRotation(SensorsRotation):
        (EMBC) (pp. 471-474).
     """
 
-    def __init__(
-        self,
-        probability: float,
-        ordered_ch_names: Sequence[str],
-        max_degrees: float = 15,
-        spherical_splines: bool = True,
-        random_state: np.random.RandomState | int | None = None,
-    ) -> None:
-        sensors_positions_matrix = torch.as_tensor(
-            _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
-        )
-        super().__init__(
-            probability=probability,
-            sensors_positions_matrix=sensors_positions_matrix,
-            axis="z",
-            max_degrees=max_degrees,
-            spherical_splines=spherical_splines,
-            random_state=random_state,
-        )
+    _axis = "z"
 
 
-class SensorsYRotation(SensorsRotation):
+class SensorsYRotation(_AxisSensorsRotation):
     """Interpolates EEG signals over sensors rotated around the Y axis.
 
     with an angle sampled uniformly between ``-max_degrees`` and ``max_degrees``.
@@ -1046,28 +937,10 @@ class SensorsYRotation(SensorsRotation):
        (EMBC) (pp. 471-474).
     """
 
-    def __init__(
-        self,
-        probability: float,
-        ordered_ch_names: Sequence[str],
-        max_degrees: float = 15,
-        spherical_splines: bool = True,
-        random_state: np.random.RandomState | int | None = None,
-    ) -> None:
-        sensors_positions_matrix = torch.as_tensor(
-            _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
-        )
-        super().__init__(
-            probability=probability,
-            sensors_positions_matrix=sensors_positions_matrix,
-            axis="y",
-            max_degrees=max_degrees,
-            spherical_splines=spherical_splines,
-            random_state=random_state,
-        )
+    _axis = "y"
 
 
-class SensorsXRotation(SensorsRotation):
+class SensorsXRotation(_AxisSensorsRotation):
     """Interpolates EEG signals over sensors rotated around the X axis.
 
     with an angle sampled uniformly between ``-max_degrees`` and ``max_degrees``.
@@ -1105,25 +978,7 @@ class SensorsXRotation(SensorsRotation):
        (EMBC) (pp. 471-474).
     """
 
-    def __init__(
-        self,
-        probability: float,
-        ordered_ch_names: Sequence[str],
-        max_degrees: float = 15,
-        spherical_splines: bool = True,
-        random_state: np.random.RandomState | int | None = None,
-    ) -> None:
-        sensors_positions_matrix = torch.as_tensor(
-            _get_standard_10_20_positions(ordered_ch_names=ordered_ch_names)
-        )
-        super().__init__(
-            probability=probability,
-            sensors_positions_matrix=sensors_positions_matrix,
-            axis="x",
-            max_degrees=max_degrees,
-            spherical_splines=spherical_splines,
-            random_state=random_state,
-        )
+    _axis = "x"
 
 
 class Mixup(Transform):
@@ -1309,6 +1164,7 @@ class LabelSmoothing(Transform):
     """
 
     operation = staticmethod(label_smoothing)  # type: ignore[assignment]
+    _param_attrs = ("epsilon", "num_classes")
 
     def __init__(
         self,
@@ -1334,31 +1190,6 @@ class LabelSmoothing(Transform):
             )
         self.epsilon = epsilon
         self.num_classes = num_classes
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters.
-
-        Parameters
-        ----------
-        X : tensor.Tensor
-            The data.
-        y : tensor.Tensor
-            The labels.
-
-        Returns
-        -------
-        params : dict
-            Contains
-
-            * epsilon : float
-                Smoothing parameter between 0 and 1.
-            * num_classes : int | None
-                The number of classes.
-        """
-        return {
-            "epsilon": self.epsilon,
-            "num_classes": self.num_classes,
-        }
 
 
 class SegmentationReconstruction(Transform):
@@ -1580,6 +1411,7 @@ class ChannelsReref(_SignalTransform):
     """
 
     operation = staticmethod(channels_rereference)  # type: ignore[assignment]
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -1587,12 +1419,6 @@ class ChannelsReref(_SignalTransform):
         random_state: np.random.RandomState | int | None = None,
     ) -> None:
         super().__init__(probability=probability, random_state=random_state)
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters."""
-        return {
-            "random_state": self.rng,
-        }
 
 
 class AmplitudeScale(_SignalTransform):
@@ -1621,6 +1447,8 @@ class AmplitudeScale(_SignalTransform):
     """
 
     operation = staticmethod(amplitude_scale)  # type: ignore[assignment]
+    _param_attrs = ("scale",)
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -1630,10 +1458,6 @@ class AmplitudeScale(_SignalTransform):
     ) -> None:
         super().__init__(probability=probability, random_state=random_state)
         self.scale = interval
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        """Return transform parameters."""
-        return {"random_state": self.rng, "scale": self.scale}
 
 
 class BandRotation(_SignalTransform):
@@ -1682,6 +1506,14 @@ class BandRotation(_SignalTransform):
     """
 
     operation = staticmethod(band_rotation)  # type: ignore[assignment]
+    _param_attrs = (
+        "num_bands",
+        "electrodes_per_band",
+        "band_offsets",
+        "max_temporal_jitter",
+        "circular_jitter",
+    )
+    _pass_random_state = True
 
     def __init__(
         self,
@@ -1720,16 +1552,6 @@ class BandRotation(_SignalTransform):
         self.band_offsets = band_offsets
         self.max_temporal_jitter = max_temporal_jitter
         self.circular_jitter = circular_jitter
-
-    def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        return {
-            "num_bands": self.num_bands,
-            "electrodes_per_band": self.electrodes_per_band,
-            "band_offsets": self.band_offsets,
-            "max_temporal_jitter": self.max_temporal_jitter,
-            "circular_jitter": self.circular_jitter,
-            "random_state": self.rng,
-        }
 
 
 class TrivialAugment(_SignalTransform):
