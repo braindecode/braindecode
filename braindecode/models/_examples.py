@@ -447,6 +447,12 @@ models_mandatory_parameters: list[
         {"n_times": 125, "sfreq": 250.0},
     ),
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
+    (
+        "LEAD",
+        ["n_chans", "n_outputs"],
+        # 2 s at the released 200 Hz (8 patches of 50 samples across 19 channels)
+        {"n_chans": 19, "n_times": 400, "sfreq": 200.0},
+    ),
     ("LISA", ["chs_info", "n_outputs"], None),
     (
         "MEGXL",

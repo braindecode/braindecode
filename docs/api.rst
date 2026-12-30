@@ -104,6 +104,8 @@ interface for all EEG models and can derive variable names when needed.
       masking-geometry study
     - :class:`JungMAE` - Masked autoencoder for fNIRS with pre-trained weights
     - :class:`Labram` - Large Brain Model with pre-trained weights
+    - :class:`LEAD` - Gated temporal-spatial EEG foundation model for Alzheimer's
+      disease detection, compatible with released weights
     - :class:`LUNA` - Universal EEG embedding model with pre-trained weights
     - :class:`MAPA` - Masked autoencoder for intracranial EEG with anatomical priors
     - :class:`MEGGPT` - Source-space causal MEG foundation model with pre-trained
@@ -249,6 +251,7 @@ interface for all EEG models and can derive variable names when needed.
      IFNet
      JungMAE
      Labram
+     LEAD
      LISA
      LUNA
      MAPA
