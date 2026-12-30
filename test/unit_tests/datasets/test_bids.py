@@ -2,7 +2,7 @@
 #
 # License: BSD (3-clause)
 
-import subprocess
+import subprocess  # nosec B404
 import sys
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -389,4 +389,4 @@ def test_bids_iterable_dataset_rejects_nonpositive_pool(pool_size):
 )
 def test_bids_can_be_the_first_import(statement):
     """In a fresh interpreter: this process has already imported datasets.base."""
-    subprocess.run([sys.executable, "-c", statement], check=True)
+    subprocess.run([sys.executable, "-c", statement], check=True)  # nosec B603: constant code
