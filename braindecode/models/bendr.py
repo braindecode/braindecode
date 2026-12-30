@@ -73,6 +73,12 @@ class BENDR(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Example: ``BENDR(n_chans=22, n_outputs=4, n_times=1000)``
+
     .. figure:: https://www.frontiersin.org/files/Articles/653659/fnhum-15-653659-HTML/image_m/fnhum-15-653659-g001.jpg
         :align: center
         :alt: BENDR Architecture

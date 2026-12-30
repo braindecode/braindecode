@@ -25,6 +25,12 @@ class GCNsNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-dark-line:`Channel`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 160 Hz
+    :Example: ``GCNsNet(n_chans=64, n_outputs=4, n_times=640)``
+
     .. figure:: ../_static/model/gcnsnet_arch.png
         :align: center
         :alt: GCNs-Net Architecture

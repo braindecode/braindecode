@@ -1,5 +1,5 @@
 name: summary-csv
-# Regenerates braindecode/models/summary.csv on same-repository pull requests that
+# Regenerates the model catalogue on same-repository pull requests that
 # touch models and pushes it to the branch. Fork PRs are skipped: their token cannot
 # push, and test_summary_csv_matches_generator reports a stale CSV there.
 concurrency:
@@ -34,12 +34,13 @@ jobs:
           UV_TORCH_BACKEND: cpu
         run: |
           uv pip install --system -e .
-          python -m braindecode.models._summary
+          python -m scripts.generate_model_catalog
 
       - name: Push summary.csv if it changed
         run: |
-          git diff --quiet -- braindecode/models/summary.csv && exit 0
+          files=(braindecode/models/{summary.csv,__init__.py} docs/{api,whats_new}.rst)
+          git diff --quiet -- "${files[@]}" && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: regenerate summary.csv" -- braindecode/models/summary.csv
+          git commit -m "chore: regenerate model catalogue" -- "${files[@]}"
           git push

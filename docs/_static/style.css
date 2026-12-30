@@ -15,7 +15,10 @@
   --pst-font-family-base: "Geist", "Inter", var(--pst-font-family-base-system);
   --pst-font-family-heading: "Geist", "Inter", var(--pst-font-family-base-system);
   --pst-font-family-monospace: "Geist Mono", "Source Code Pro", var(--pst-font-family-monospace-system);
-  --pst-header-height: 4.25rem;
+  --bd-header-width: min(100% - 2rem, 80rem);
+  --bd-nav-height: 4.25rem;
+  --bd-cite-height: 3.25rem;
+  --pst-header-height: calc(var(--bd-cite-height) + var(--bd-nav-height));
   --bd-ctrl-border: rgba(18, 33, 51, 0.18);
   --bd-ctrl-bg: #fff;
 }
@@ -395,9 +398,63 @@ img.heading-icon {
   transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
 }
 
-.sphx-glr-thumbcontainer[tooltip]:hover::before,
-.sphx-glr-thumbcontainer[tooltip]:hover::after {
-  display: none;
+/* Make the real link the title instead of hiding it under a duplicate. */
+.bd-article-container .sphx-glr-thumbnails {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1.25rem;
+}
+
+.bd-article-container .sphx-glr-thumbcontainer {
+  padding: 1rem;
+  align-items: stretch;
+  gap: .625rem;
+  overflow-wrap: anywhere;
+
+  img {
+    width: 100%;
+    max-width: 100%;
+    height: 10rem;
+    max-height: none;
+    object-fit: contain;
+    background: white;
+    border-radius: .25rem;
+  }
+
+  .sphx-glr-thumbnail-title,
+  &[tooltip]::before,
+  &[tooltip]:hover::after { display: none; }
+
+  .tutorial-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    color: var(--pst-color-text-muted);
+    font: 400 .875rem/1.5 var(--pst-font-family-base);
+  }
+
+  p, p a.internal {
+    position: static;
+    margin: 0;
+    padding: 0;
+    height: auto;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  p a span { display: inline; }
+
+  p a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--pst-color-primary);
+    outline-offset: 2px;
+  }
 }
 
 a[class^="sphx-glr-backref-module"] {
@@ -407,16 +464,6 @@ a[class^="sphx-glr-backref-module"] {
 a[class^="sphx-glr-backref-module-braindecode"] {
   font-weight: 600;
   color: var(--pst-color-link);
-}
-
-.braindecode-announcement-secondary a {
-  font-family: var(--pst-font-family-monospace);
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: #0b2948 !important;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1.5px;
 }
 
 p.btn a {
@@ -433,10 +480,6 @@ ul.quicklinks {
 
 ul.quicklinks a:hover {
   text-decoration: none;
-}
-
-html[data-theme="dark"] .braindecode-announcement-secondary a {
-  color: #fff !important;
 }
 
 #navbar-icon-links i.fa-github-square::before {
@@ -482,6 +525,15 @@ html[data-theme="dark"] .braindecode-announcement-secondary a {
   border-left: 1px solid var(--pst-color-border);
 }
 
+/* Give the focusable summary the same box as its absolutely positioned arrow. */
+.bd-sidebar-primary li.has-children > a + details > summary {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 30px;
+  height: 30px;
+}
+
 .bd-sidebar .sidebar-title,
 .bd-sidebar .caption-text {
   margin: 0.35rem 0 0.3rem;
@@ -521,144 +573,129 @@ html[data-theme="dark"] .braindecode-announcement-secondary a {
 }
 
 /* -------------------------------------------------------------------------
-   4. High-Attention Zenodo Citation Banner + Quick Export Pills (All Pages)
+   4. Citation and one-click exports
    ------------------------------------------------------------------------- */
 .bd-header-announcement {
-  background: linear-gradient(90deg, #dff0fc 0%, #e7f3fc 50%, #dff0fc 100%) !important;
-  color: #0b2948 !important;
-  border-left: 0 !important;
-  border-bottom: 1px solid rgba(22, 51, 80, 0.16) !important;
-  padding: 0 !important;
-  min-height: 44px !important;
-}
-
-html[data-theme="dark"] .bd-header-announcement {
-  background: linear-gradient(90deg, #132f4c 0%, #193d63 50%, #132f4c 100%) !important;
-  color: #eef5fc !important;
-  border-bottom: 1px solid rgba(125, 180, 230, 0.26) !important;
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  min-height: var(--bd-cite-height);
+  padding: 0;
+  background: #163350;
+  color: #fff;
 }
 
 .bd-header-announcement__content {
-  width: min(100% - 56px, 1280px);
-  margin: 0 auto;
-  min-height: 44px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
-  gap: 0.45rem 0.7rem;
-  padding: 6px 0 !important;
-  font-family: var(--pst-font-family-base);
-  font-size: 0.92rem;
-  font-weight: 400;
-  letter-spacing: -0.008em;
-  line-height: 1.3;
+  width: var(--bd-header-width);
+  gap: 1rem;
+  font: 500 1.0625rem/1.25 var(--pst-font-family-base);
+  white-space: nowrap;
 }
 
-.bd-announcement-lead {
-  font-weight: 700;
-  color: #0b2948;
-  letter-spacing: -0.012em;
+.bd-header-announcement a { color: inherit; }
+
+.bd-header-announcement :focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
 }
 
-html[data-theme="dark"] .bd-announcement-lead {
-  color: #f4f8fd;
-}
-
-.bd-header-announcement__content a.braindecode-announcement-cta {
+.bd-header-announcement a.braindecode-announcement-cta,
+.bd-cite-quick-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: #1b5e91 !important;
-  color: #fff !important;
-  text-decoration: none !important;
-  padding: 4px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(11, 41, 72, 0.22);
+  min-height: 2.125rem;
+  padding: 0 .75rem;
+  border-radius: .45rem;
+  text-decoration: none;
   font-weight: 600;
-  font-size: 0.875rem;
-  line-height: 1.25;
-  box-shadow: 0 2px 6px rgba(22, 51, 80, 0.16);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
-.bd-header-announcement__content a.braindecode-announcement-cta:hover {
-  background-color: #163350 !important;
-  border-color: #0b2948;
-  color: #fff !important;
+.bd-header-announcement a.braindecode-announcement-cta {
+  gap: .5rem;
+  background: #ffcb85;
+  color: #0b2948;
+  font-weight: 700;
 }
 
-html[data-theme="dark"] .bd-header-announcement__content a.braindecode-announcement-cta {
-  background-color: #246da6 !important;
-  border-color: rgba(184, 220, 250, 0.34);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
-}
-
-html[data-theme="dark"] .bd-header-announcement__content a.braindecode-announcement-cta:hover {
-  background-color: #2f80bf !important;
-  border-color: rgba(255, 255, 255, 0.5);
-}
+.bd-header-announcement a.braindecode-announcement-cta:hover { background: #ffdeb1; }
 
 .braindecode-announcement-secondary {
-  font-weight: 500;
-  font-size: 0.875rem;
-  color: #163350;
-}
-
-html[data-theme="dark"] .braindecode-announcement-secondary {
+  margin-left: auto;
+  font-size: .875rem;
   color: #d6e8fa;
 }
 
+.braindecode-announcement-secondary a { text-underline-offset: .2em; }
+
 .bd-announcement-exports {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  display: flex;
+  gap: .375rem;
 }
 
 .bd-cite-quick-btn {
-  appearance: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-family: var(--pst-font-family-monospace);
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1;
-  text-decoration: none !important;
-  background-color: rgba(255, 255, 255, 0.84);
-  color: #163350 !important;
-  border: 1px solid rgba(22, 51, 80, 0.24);
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #86a2be;
+  font-size: .9375rem;
 }
 
-.bd-cite-quick-btn:hover {
-  background-color: #fff;
-  border-color: #163350;
-  color: #0b2948 !important;
+.bd-header-announcement .bd-cite-quick-btn:hover {
+  background: #305477;
+  color: white;
 }
 
-html[data-theme="dark"] .bd-cite-quick-btn {
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #eef5fc !important;
-  border-color: rgba(184, 220, 250, 0.32);
+@media (width >= 78rem) {
+  :root { --bd-header-width: min(100% - 5rem, 80rem); }
 }
 
-html[data-theme="dark"] .bd-cite-quick-btn:hover {
-  background-color: rgba(255, 255, 255, 0.18);
-  border-color: #89c4f4;
-  color: #fff !important;
+@media (width < 48rem), (68rem <= width < 82rem) {
+  .braindecode-announcement-secondary { display: none; }
+  .bd-announcement-exports { margin-left: auto; }
+}
+
+@media (width < 68rem) {
+  .bd-announcement-lead { display: none; }
+  .bd-header-announcement__content { gap: .25rem; }
+}
+
+@media (width < 32rem) {
+  .bd-header-announcement__content {
+    width: calc(100% - 1rem);
+    font-size: .8125rem;
+  }
+  .bd-announcement-exports { gap: .25rem; }
+
+  .bd-header-announcement a.braindecode-announcement-cta,
+  .bd-cite-quick-btn {
+    padding: 0 .375rem;
+    font-size: inherit;
+  }
+}
+
+@media (width < 24rem) {
+  .braindecode-announcement-cta .fa-quote-left { display: none; }
+}
+
+@media (width < 23rem) {
+  .bd-header-announcement__content {
+    width: calc(100% - .5rem);
+    font-size: .75rem;
+  }
+
+  .bd-header-announcement a.braindecode-announcement-cta,
+  .bd-cite-quick-btn { padding: 0 .1875rem; }
 }
 
 /* -------------------------------------------------------------------------
-   5. Unified Top Navbar Across Landing & Every Sub-Page (Zero Drift)
+   5. Shared navigation
    ------------------------------------------------------------------------- */
 .bd-header {
+  --pst-header-height: var(--bd-nav-height);
+
+  top: var(--bd-cite-height);
   background-color: rgba(247, 248, 250, 0.92) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -1046,6 +1083,40 @@ html:not(:has(.bd-landing)) .bd-page-width {
   max-width: 88rem;
 }
 
+html:not(:has(.bd-landing)) {
+  --bd-nav-height: 3.75rem;
+
+  .bd-header .version-switcher__button { font-family: inherit !important; }
+
+  @media (width >= 960px) {
+    .bd-header .bd-header__inner {
+      display: flex !important;
+      width: var(--bd-header-width) !important;
+      column-gap: .5rem !important;
+    }
+    .navbar-header-items__center { flex: 1; }
+    .bd-header .navbar-brand img { height: 2rem !important; }
+  }
+
+  @media (width >= 1200px) {
+    .bd-header .navbar-nav > .nav-item > .nav-link,
+    .bd-header .navbar-nav .dropdown-toggle { font-size: 1.0625rem; }
+
+    .bd-header .search-button-field,
+    .bd-header .version-switcher__button { font-size: .9375rem !important; }
+  }
+
+  @media (width < 1200px) {
+    .bd-header .navbar-brand img { height: 1.625rem !important; }
+    .bd-header .primary-toggle, .bd-header .secondary-toggle { margin-inline: 0; }
+    .bd-header .search-button-field .search-button__kbd-shortcut { display: none !important; }
+  }
+
+  @media (width < 1040px) {
+    .bd-header .search-button-field .search-button__default-text { display: none; }
+  }
+}
+
 html:not(:has(.bd-landing)) .bd-main .bd-content {
   min-width: 0;
 }
@@ -1054,6 +1125,41 @@ html:not(:has(.bd-landing)) .bd-main .bd-content .bd-article-container {
   background-color: transparent;
   padding-top: 1.75rem;
   min-width: 0;
+  overflow-wrap: anywhere;
+
+  code.literal, a.reference { overflow-wrap: anywhere; }
+  span.pre { white-space: normal; }
+
+  .sig-param {
+    display: inline-block;
+    max-width: 100%;
+  }
+  dl.simple > dt { display: block; }
+  dl.field-list { grid-template-columns: auto minmax(0, 1fr); }
+  .sphx-glr-download a { max-width: 100%; }
+
+  /* Let wide tables scroll independently when Sphinx's scripts are disabled. */
+  section > table.dataframe.sortable {
+    display: block !important;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  @media (width < 48rem) {
+    dl.field-list { display: block; }
+    dl.field-list > dd { padding-left: 0; }
+    .genindextable { table-layout: fixed; }
+
+    .genindextable td {
+      display: block;
+      width: 100% !important;
+    }
+
+    table.docutils {
+      display: block;
+      overflow-x: auto;
+    }
+  }
 }
 
 html:not(:has(.bd-landing)) .bd-article-container h1 {

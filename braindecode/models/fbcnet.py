@@ -22,6 +22,11 @@ class FBCNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-primary:`Filterbank`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``FBCNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     .. figure:: https://raw.githubusercontent.com/ravikiran-mane/FBCNet/refs/heads/master/FBCNet-V2.png
         :align: center
         :alt: FBCNet Architecture
