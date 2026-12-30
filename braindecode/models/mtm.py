@@ -30,6 +30,13 @@ class MtM(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    :Application: Neural population dynamics (spikes)
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Inputs: n_chans, n_outputs, n_times
+    :Sampling rate: 50 Hz
+    :Example: ``MtM(n_chans=274, n_outputs=2, n_times=100, sfreq=50)``
+
     .. figure:: ../_static/model/mtm_arch.png
        :align: center
        :alt: MtM architecture and masking schemes

@@ -31,6 +31,12 @@ class CodeBrain(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Example: ``CodeBrain(n_chans=19, n_outputs=2, n_times=6000)``
+
     .. figure:: https://raw.githubusercontent.com/jingyingma01/CodeBrain/refs/heads/main/assets/intro.png
         :align: center
         :alt: CodeBrain pre-training overview

@@ -26,6 +26,13 @@ class STNDT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer`
 
+    :Application: Neural population dynamics (spikes)
+    :Modality: iEEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Sampling rate: 200 Hz
+    :Example: ``STNDT(n_chans=182, n_outputs=182, n_times=180, sfreq=200)``
+
     .. figure:: ../_static/model/stndt_arch.png
        :align: center
        :alt: STNDT architecture
