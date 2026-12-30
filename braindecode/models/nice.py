@@ -195,10 +195,6 @@ class NICE(EEGModuleMixin, nn.Module, license="mit"):
         # (batch, embed_dim) -> (batch, n_outputs)
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head; the encoder is kept."""
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-
     def forward(
         self,
         x: Tensor,

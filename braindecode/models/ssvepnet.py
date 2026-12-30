@@ -146,7 +146,11 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
         spatial, temporal = (self.n_chans * m for m in filter_multipliers)
         min_steps = -(-(dense_divisors[0] * dense_divisors[1]) // (2 * temporal))
         self._min_n_times = kernel_size + (min_steps - 1) * stride
-        self._check_declared_n_times()
+        if self.n_times < self._min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {self._min_n_times} time "
+                f"samples and got n_times={self.n_times}."
+            )
         # One step per valid temporal kernel, two hidden vectors per step.
         steps = (self.n_times - kernel_size) // stride + 1
         width = 2 * temporal * steps
