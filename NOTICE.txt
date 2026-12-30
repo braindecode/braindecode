@@ -12,6 +12,11 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+The EEG2Rep downstream architecture in `braindecode/models/eeg2rep.py` is an
+independent implementation of Mohammadi Foumani et al. (ACM SIGKDD 2024,
+doi:10.1145/3637528.3671600, CC BY 4.0; reference repository
+`Navidfoumani/EEG2Rep` at `8a72c39`).
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:
@@ -166,6 +171,7 @@ cites the paper):
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
+- `docs/_static/model/eeg2rep_arch.png` (Mohammadi Foumani et al., ACM SIGKDD 2024, doi:10.1145/3637528.3671600, Fig. 2)
 
 ### USC Academic License Files
 

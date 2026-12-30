@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from .dgcnn import DGCNN
     from .diver1 import DIVER1
     from .duin import DuIN
+    from .eeg2rep import EEG2Rep
     from .eeg_clip import EEGCLIP
     from .eegconformer import EEGConformer
     from .eegdino import EEGDINO

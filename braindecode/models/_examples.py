@@ -460,6 +460,11 @@ models_mandatory_parameters: list[
     ),
     ("EEGDINO", ["n_chans", "n_outputs", "n_times"], None),
     (
+        "EEG2Rep",
+        ["n_chans", "n_outputs"],
+        {"n_chans": 14, "n_times": 256, "sfreq": 128.0},
+    ),
+    (
         "NeuroRVQ",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {
