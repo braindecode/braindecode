@@ -250,6 +250,7 @@ interface for all EEG models and can derive variable names when needed.
      JungMAE
      Labram
      LISA
+     LMDANet
      LUNA
      MAPA
      MEDFormer

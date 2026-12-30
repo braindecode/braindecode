@@ -72,6 +72,7 @@ if TYPE_CHECKING:
     from .jung_mae import JungMAE
     from .labram import Labram
     from .lisa import LISA
+    from .lmdanet import LMDANet
     from .luna import LUNA
     from .mapa import MAPA
     from .medformer import MEDFormer
