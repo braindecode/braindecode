@@ -93,6 +93,7 @@ if TYPE_CHECKING:
     from .reve import REVE
     from .samba import SAMBA
     from .sccnet import SCCNet
+    from .seegnificant import SEEGNificant
     from .seizure_transformer import SeizureTransformer
     from .sensingdynamics import SensingDynamics
     from .shallow_fbcsp import ShallowFBCSPNet

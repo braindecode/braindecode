@@ -449,6 +449,11 @@ models_mandatory_parameters: list[
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
     ("LISA", ["chs_info", "n_outputs"], None),
     (
+        "SEEGNificant",
+        ["chs_info", "n_outputs", "n_times"],
+        {"n_times": 200, "sfreq": 400.0},
+    ),
+    (
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         {"sfreq": 50.0, "n_times": 500, "n_layers": 2},
