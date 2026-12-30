@@ -284,15 +284,15 @@ function applyDownloads(fields, stats) {
   }
 }
 
-async function initDownloads(root) {
-  try {
-    const response = await fetch("/metrics/downloads.json", { priority: "low" });
-    if (response.ok) {
-      applyDownloads([...root.querySelectorAll("[data-downloads]")], await response.json());
-    }
-  } catch {
-    // Offline previews use the bundled totals.
-  }
+function initDownloads(root) {
+  fetch("/metrics/downloads.json", { priority: "low" })
+    .then((response) => response.ok ? response.json() : null)
+    .then((stats) => {
+      if (stats) {
+        applyDownloads([...root.querySelectorAll("[data-downloads]")], stats);
+      }
+    })
+    .catch(() => null); // Offline previews use the bundled totals.
 }
 
 function placeApiPop(pop, anchor) {
