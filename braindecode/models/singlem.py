@@ -131,6 +131,8 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
     _time_axis = "fixed"
     _channel_axis = "fixed"
 
+    _feature_axes_flexible = (True, True)
+
     def __init__(
         self,
         n_outputs: PositiveInt | None = None,
@@ -231,14 +233,6 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
                 init_weights_, weights={(nn.Linear, nn.Conv1d): nn.init.xavier_uniform_}
             )
         )
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return super()._accepts_any_n_chans(args, kwargs) or self._accepts_any_n_times(
-            args, kwargs
-        )
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
 
     def forward(
         self, x: torch.Tensor, return_features: bool = False
