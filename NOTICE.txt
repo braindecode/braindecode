@@ -12,6 +12,11 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+The PHASE architecture in `braindecode/models/phase.py` is a clean-room
+implementation of Zhang et al. (2026), arXiv:2609.36087, licensed under
+BSD-3-Clause. `docs/_static/model/phase_arch.png` is an original Braindecode
+architecture diagram of this implementation, licensed under BSD-3-Clause.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:

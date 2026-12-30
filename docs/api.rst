@@ -120,6 +120,8 @@ interface for all EEG models and can derive variable names when needed.
     - :class:`NeuroRVQTokenizer` - Residual vector quantization EEG tokenizer
     - :class:`NICE` - Contrastive EEG/MEG image-decoding encoder compatible with
       released weights
+    - :class:`PHASE` - Physiology-guided hierarchical temporal and spatiotemporal
+      intracranial EEG foundation model
     - :class:`PopulationTransformer` - Self-supervised intracranial population
       transformer (PopT) with pre-trained weights
     - :class:`Pratibha2` - Dense-attention EEG foundation model with pre-trained weights
@@ -266,6 +268,7 @@ interface for all EEG models and can derive variable names when needed.
      NeuroRVQTokenizer
      NICE
      PBT
+     PHASE
     PopulationTransformer
      Pratibha2
      ResBiLSTM

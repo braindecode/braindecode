@@ -117,6 +117,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("patchedtransformer", "_FeedForward"),
     ("patchedtransformer", "_TransformerEncoderLayer"),
     ("patchedtransformer", "_TransformerEncoder"),
+    ("phase", "_PhaseAttention"),  # shifted-window RoPE attention, bias-free proj
     ("popt", "_PopTSpatialPositionalEncoding"),
     ("pratibha2", "_Pratibha2PositionalEncoding"),
     ("resbilstm", "_ResidualBlock"),  # paper-faithful 1D residual block
