@@ -147,6 +147,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.CAT`, used by :class:`braindecode.models.AttentionBaseNet`, takes the spatial maximum over the
+  channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
+  (:gh:`2074` by `Sinhal Joshi`_).
+
 - The model browser and API descriptions distinguish precomputed features from sampling rates.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).

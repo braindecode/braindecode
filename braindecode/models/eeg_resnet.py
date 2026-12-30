@@ -168,7 +168,6 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
             activation,
         )
         self._min_n_times = pool_size
-        self._check_declared_n_times()
         self.init_std = init_std
         dim = widths[-1]
         self.temporal_attn = TimmAttention(dim, num_heads, exact=True)
@@ -335,7 +334,6 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
             activation,
         )
         self._min_n_times = pool_size
-        self._check_declared_n_times()
         self.init_std = init_std
         dim = widths[-1]
         check_bounds(min_last_width=2, widths_end=dim)
