@@ -460,6 +460,18 @@ models_mandatory_parameters: list[
     ),
     ("EEGDINO", ["n_chans", "n_outputs", "n_times"], None),
     (
+        "NeuroLM",
+        ["n_chans", "n_outputs"],
+        {
+            "n_times": 400,
+            "sfreq": 200.0,
+            # 2 of the 12 released blocks; 4 heads also divide the
+            # embed_dim=128 of test_if_models_with_embedding_parameter.
+            "n_layers": 2,
+            "n_heads": 4,
+        },
+    ),
+    (
         "NeuroRVQ",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {
