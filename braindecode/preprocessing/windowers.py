@@ -180,6 +180,11 @@ class _FixedLengthWindowFunctions:
 
 
 def _get_use_mne_epochs(use_mne_epochs, reject, picks, flat, drop_bad_windows):
+    if drop_bad_windows is not None:
+        warnings.warn(
+            "Drop bad windows only has an effect if mne epochs are created, "
+            "and this argument may be removed in the future."
+        )
     should_use_mne_epochs = (
         (reject is not None)
         or (picks is not None)
@@ -193,12 +198,14 @@ def _get_use_mne_epochs(use_mne_epochs, reject, picks, flat, drop_bad_windows):
                 "mne Epochs are created, "
                 "which will be substantially slower and may be deprecated in the future."
             )
-        return should_use_mne_epochs
-    if not use_mne_epochs and should_use_mne_epochs:
+        use_mne_epochs = should_use_mne_epochs
+    elif not use_mne_epochs and should_use_mne_epochs:
         raise ValueError(
             "Cannot set use_mne_epochs=False when using reject, picks, flat, or dropping bad windows."
         )
-    return use_mne_epochs
+    if use_mne_epochs and drop_bad_windows is None:
+        drop_bad_windows = True
+    return use_mne_epochs, drop_bad_windows
 
 
 _LastWindowStrategy = Literal["overlap", "drop"]
@@ -434,20 +441,15 @@ def create_windows_from_events(
     # and map them to increasing integers starting from 0
     infer_mapping = mapping is None
     if infer_mapping:
-        mapping = _infer_mapping(concat_ds)
+        mapping = {}
+        for ds in concat_ds.datasets:
+            for event_name in _event_names(ds.raw.annotations):
+                mapping.setdefault(event_name, len(mapping))
     infer_window_size_stride = window_size_samples is None
 
-    if drop_bad_windows is not None:
-        warnings.warn(
-            "Drop bad windows only has an effect if mne epochs are created, "
-            "and this argument may be removed in the future."
-        )
-
-    use_mne_epochs = _get_use_mne_epochs(
+    use_mne_epochs, drop_bad_windows = _get_use_mne_epochs(
         use_mne_epochs, reject, picks, flat, drop_bad_windows
     )
-    if use_mne_epochs and drop_bad_windows is None:
-        drop_bad_windows = True
 
     list_of_windows_ds = Parallel(n_jobs=n_jobs)(
         delayed(_create_windows_from_events)(
@@ -597,17 +599,9 @@ def create_fixed_length_windows(
         None if on_last_window is None else on_last_window == "drop"
     )
 
-    if drop_bad_windows is not None:
-        warnings.warn(
-            "Drop bad windows only has an effect if mne epochs are created, "
-            "and this argument may be removed in the future."
-        )
-
-    use_mne_epochs = _get_use_mne_epochs(
+    use_mne_epochs, drop_bad_windows = _get_use_mne_epochs(
         use_mne_epochs, reject, picks, flat, drop_bad_windows
     )
-    if use_mne_epochs and drop_bad_windows is None:
-        drop_bad_windows = True
     if use_mne_epochs and lazy_metadata:
         raise ValueError("Cannot use lazy_metadata=True with use_mne_epochs=True.")
 
@@ -653,16 +647,6 @@ def _event_names(annotations):
     ``EDGE`` annotations."""
     names = np.unique(annotations.description)
     return [n for n in names if not n.upper().startswith(("BAD", "EDGE"))]
-
-
-def _infer_mapping(concat_ds):
-    # built once here so parallel workers do not each start counting from 0
-    mapping: dict[str, int] = dict()
-    for ds in concat_ds.datasets:
-        for event_name in _event_names(ds.raw.annotations):
-            if event_name not in mapping:
-                mapping[event_name] = len(mapping)
-    return mapping
 
 
 def _create_windows_from_events(
@@ -715,16 +699,8 @@ def _create_windows_from_events(
         ),
     ]
     if infer_mapping:
-        unique_events = _event_names(ds.raw.annotations)
-        new_unique_events = [x for x in unique_events if x not in mapping]
-        # mapping event descriptions to integers from 0 on
-        max_id_existing_mapping = len(mapping)
-        mapping.update(
-            {
-                event_name: i_event_type + max_id_existing_mapping
-                for i_event_type, event_name in enumerate(new_unique_events)
-            }
-        )
+        for event_name in _event_names(ds.raw.annotations):
+            mapping.setdefault(event_name, len(mapping))
 
     # MNE requires unique event IDs even when annotations share a training target.
     event_mapping = mapping
@@ -1131,12 +1107,6 @@ def _create_fixed_length_windows(
             ]
         )
         events_id = {"window": 1}
-    window_kwargs.append(
-        (
-            (WindowsDataset if use_mne_epochs else EEGWindowsDataset).__name__,
-            {"targets_from": targets_from, "last_target_only": last_target_only},
-        )
-    )
     return _build_windows_dataset(
         ds,
         metadata,
@@ -1154,6 +1124,7 @@ def _create_fixed_length_windows(
         verbose=verbose,
         targets_from=targets_from,
         last_target_only=last_target_only,
+        record_dataset_kwargs=True,
     )
 
 
@@ -1260,19 +1231,13 @@ def _create_windows_from_target_channels(
         }
     )
 
-    targets_from = "channels"
-    window_kwargs.append(
-        (
-            EEGWindowsDataset.__name__,
-            {"targets_from": targets_from, "last_target_only": last_target_only},
-        )
-    )
     return _build_windows_dataset(
         ds,
         metadata,
         window_kwargs,
-        targets_from=targets_from,
+        targets_from="channels",
         last_target_only=last_target_only,
+        record_dataset_kwargs=True,
     )
 
 
@@ -1294,8 +1259,16 @@ def _build_windows_dataset(
     verbose="error",
     targets_from="metadata",
     last_target_only=True,
+    record_dataset_kwargs=False,
 ):
     """Wrap windowed metadata in WindowsDataset or EEGWindowsDataset and attach kwargs."""
+    if record_dataset_kwargs:
+        window_kwargs.append(
+            (
+                (WindowsDataset if use_mne_epochs else EEGWindowsDataset).__name__,
+                {"targets_from": targets_from, "last_target_only": last_target_only},
+            )
+        )
     if use_mne_epochs:
         # window size - 1, since tmax is inclusive
         mne_epochs = mne.Epochs(

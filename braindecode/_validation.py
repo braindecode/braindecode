@@ -138,3 +138,18 @@ def check_bounds(*, strict: bool = False, **pair: float) -> None:
     if (low >= high) if strict else (low > high):
         op = "<" if strict else "<="
         raise ValueError(f"{low_name} ({low}) must be {op} {high_name} ({high}).")
+
+
+def check_random_state(
+    seed: int | np.integer | np.random.RandomState | None,
+) -> np.random.RandomState:
+    """Turn *seed* into a ``np.random.RandomState`` without importing ``sklearn``."""
+    if seed is None or seed is np.random:
+        return np.random.mtrand._rand  # type: ignore[attr-defined]
+    if isinstance(seed, (int, np.integer)) and not isinstance(seed, bool):
+        return np.random.RandomState(seed)
+    if isinstance(seed, np.random.RandomState):
+        return seed
+    raise ValueError(
+        f"{seed!r} cannot be used to seed a numpy.random.RandomState instance"
+    )
