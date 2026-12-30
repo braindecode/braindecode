@@ -393,6 +393,35 @@ models_mandatory_parameters: list[
     ),
     ("SAMBA", ["chs_info", "n_outputs"], {"n_times": 128, "sfreq": 128.0}),
     ("MEDFormer", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "MtM",
+        ["n_chans", "n_outputs", "n_times"],
+        # a narrow model: the default one has 13M parameters
+        {
+            "n_chans": 20,
+            "n_outputs": 2,
+            "n_times": 30,
+            "sfreq": 50.0,
+            "embed_dim": 32,
+            "n_layers": 2,
+            "n_heads": 4,
+            "read_in_dim": 24,
+        },
+    ),
+    (
+        "NEDS",
+        ["n_chans", "n_outputs", "n_times"],
+        # a narrow model: the default one has 3M parameters
+        {
+            "n_chans": 20,
+            "n_outputs": 2,
+            "n_times": 30,
+            "sfreq": 50.0,
+            "embed_dim": 32,
+            "n_layers": 2,
+            "n_heads": 4,
+        },
+    ),
     ("MEGGPT", ["n_chans", "n_outputs"], None),
     ("MIRepNet", ["n_chans", "n_outputs"], None),
     (
@@ -401,6 +430,11 @@ models_mandatory_parameters: list[
         {"sfreq": 200.0, "n_times": 1000},
     ),
     ("STEEGFormer", ["n_chans", "n_outputs", "n_times"], None),
+    (
+        "STNDT",
+        ["n_chans", "n_outputs", "n_times"],
+        {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 200.0},
+    ),
     (
         "CORTEG",
         ["chs_info", "n_outputs", "n_times"],

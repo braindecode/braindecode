@@ -2825,3 +2825,21 @@ def test_iir_filter_bank_built_on_meta_device_runs_after_to_empty():
         layer = FilterBankLayer(**kwargs)
     layer.to_empty(device="cpu")
     torch.testing.assert_close(layer(x), FilterBankLayer(**kwargs)(x))
+
+
+def test_session_layers():
+    from braindecode.modules import SessionLayers
+
+    layers = [nn.Linear(4, 2) for _ in range(3)]
+    module, x = SessionLayers(layers), torch.randn(4, 5, 4)
+    ids = torch.tensor([2, 0, 2, 0])
+    out = module(x, ids)
+    for i, session in enumerate(ids.tolist()):
+        torch.testing.assert_close(out[i], layers[session](x[i]))
+    torch.testing.assert_close(module(x), layers[0](x))
+    out.sum().backward()
+    # no gradient at all, so weight decay leaves the absent session alone
+    assert [layer.weight.grad is None for layer in layers] == [False, True, False]
+    for wrong in (-1, 3):
+        with pytest.raises(ValueError, match=r"\[0, 3\)"):
+            module(x, torch.tensor([0, wrong, 1, 2]))

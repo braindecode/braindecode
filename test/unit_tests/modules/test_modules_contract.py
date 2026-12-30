@@ -29,7 +29,13 @@ _CORNER_POS = (
 _SCALAR_LOSS_AT_LEAST_FP32 = {"ResidualVectorQuantizer", "VectorQuantizer"}
 
 # First-batch K-means checks bool(self.inited.item()), which meta tensors cannot answer.
-_DATA_DEPENDENT_META = {"EMACodebook", "ResidualVectorQuantizer", "VectorQuantizer"}
+# SessionLayers splits the batch by the values of session_ids.
+_DATA_DEPENDENT_META = {
+    "EMACodebook",
+    "ResidualVectorQuantizer",
+    "SessionLayers",
+    "VectorQuantizer",
+}
 
 # Discrete nearest-code buffer lookup with no straight-through estimator or trainable weights.
 _NON_DIFFERENTIABLE_MODULES = {"EMACodebook"}
@@ -329,6 +335,10 @@ _MODULE_CASES = {
     ),
     "StatLayer": lambda: (M.StatLayer(stat_fn=torch.mean, dim=-1), _x3()),
     "StdLayer": lambda: (M.StdLayer(dim=-1), _x3()),
+    "SessionLayers": lambda: (
+        M.SessionLayers([nn.Linear(16, 4) for _ in range(2)]),
+        (_x_seq(), torch.tensor([1, 0])),
+    ),
     "SubjectLayers": lambda: (
         M.SubjectLayers(in_channels=4, out_channels=4, n_subjects=3),
         (_x3(), torch.tensor([0, 2])),

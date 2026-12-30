@@ -76,6 +76,9 @@ The following components are licensed under the MIT License:
 - `docs/_static/model/fnirst.png` (wzhlearning/fNIRS-Transformer `fig/model.png`)
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
+- `braindecode/models/mtm.py`
+- `braindecode/models/neds.py`
+- `braindecode/models/stndt.py`
 - `docs/_static/model/tccnet.png`
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
@@ -116,6 +119,8 @@ SOFTWARE.
 
 `docs/_static/model/universal_brain.svg` is an original Braindecode illustration
 of this implementation with synthetic traces, licensed under BSD-3-Clause.
+`docs/_static/model/stndt_arch.png` is an original Braindecode illustration,
+licensed under BSD-3-Clause.
 
 The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
 conversion follow the MIT-licensed NeuralTrain reference in
@@ -132,6 +137,12 @@ The `linear_attention.py` module is the part of
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
+The `mtm.py` file is a derivative of `colehurwitz/IBL_MtM_model` (MIT,
+Copyright (c) 2024 Cole Hurwitz).
+The `neds.py` file is a derivative of `yzhang511/NEDS` (MIT,
+Copyright (c) 2024 Yizi Zhang).
+The `stndt.py` file is a derivative of `trungle93/STNDT` (MIT, Copyright (c)
+2022-2023 University of Washington. Developed in UW NeuroAI Lab by Trung Le).
 
 ### Apache-2.0 Licensed Files
 
@@ -166,6 +177,8 @@ cites the paper):
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
+- `docs/_static/model/mtm_arch.png` (Zhang et al., arXiv:2407.14668, Fig. 1, resized)
+- `docs/_static/model/neds_arch.png` (Zhang et al., arXiv:2504.08201, Fig. 1, resized)
 
 ### USC Academic License Files
 

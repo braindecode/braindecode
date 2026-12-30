@@ -259,8 +259,10 @@ interface for all EEG models and can derive variable names when needed.
      MIRepNet
      MSCFormer
      MSVTNet
+     MtM
      MtReNIRS
      MVPFormer
+     NEDS
      NeuroPose
      NeuroRVQ
      NeuroRVQTokenizer
@@ -287,6 +289,7 @@ interface for all EEG models and can derive variable names when needed.
      SPARCNet
      SSTDPN
      STEEGFormer
+     STNDT
      SyncNet
      TCCNet
      TFMTokenizer
@@ -520,6 +523,7 @@ input shapes and dimensions.
     Ensure4d
     FourierEmb
     SqueezeFinalOutput
+    SessionLayers
     SubjectLayers
     TimeDistributed
 

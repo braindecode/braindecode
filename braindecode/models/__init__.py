@@ -81,8 +81,10 @@ if TYPE_CHECKING:
     from .mirepnet import MIRepNet
     from .mscformer import MSCFormer
     from .msvtnet import MSVTNet
+    from .mtm import MtM
     from .mtrenirs import MtReNIRS
     from .mvpformer import MVPFormer
+    from .neds import NEDS
     from .neuropose import NeuroPose
     from .neurorvq import NeuroRVQ, NeuroRVQTokenizer
     from .nice import NICE
@@ -109,6 +111,7 @@ if TYPE_CHECKING:
     from .sparcnet import SPARCNet
     from .sstdpn import SSTDPN
     from .steegformer import STEEGFormer
+    from .stndt import STNDT
     from .syncnet import SyncNet
     from .tccnet import TCCNet
     from .tcformer import TCFormer
