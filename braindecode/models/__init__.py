@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from .cbramod import CBraMod
     from .codebrain import CodeBrain
     from .contrawr import ContraWR
+    from .convdip import ConvDip
     from .corteg import CORTEG
     from .csbrain import CSBrain
     from .ctnet import CTNet
