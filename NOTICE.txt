@@ -12,6 +12,13 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+The ADFCNN architecture in `braindecode/models/adfcnn.py` is an independent
+implementation from Tao et al. (IEEE TNSRE 2024, CC BY 4.0,
+doi:10.1109/TNSRE.2023.3342331), verified against the reference code in
+[UM-Tao/ADFCNN-MI](https://github.com/UM-Tao/ADFCNN-MI/tree/b4796ca) (no
+repository license file). `docs/_static/model/adfcnn_arch.png` is an original
+Braindecode architecture diagram licensed under BSD-3-Clause.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:

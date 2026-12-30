@@ -188,6 +188,7 @@ interface for all EEG models and can derive variable names when needed.
 .. autosummary::
     :toctree: generated/
 
+     ADFCNN
      ATCNet
      ATMS
      AXON
