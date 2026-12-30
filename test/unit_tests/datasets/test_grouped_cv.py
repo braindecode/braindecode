@@ -1,0 +1,400 @@
+# Authors: The braindecode developers
+#
+# License: BSD (3-clause)
+
+import mne
+import numpy as np
+import pandas as pd
+import pytest
+
+import braindecode.datasets as bd_datasets
+from braindecode.datasets import (
+    BaseConcatDataset,
+    RawDataset,
+    create_grouped_folds,
+    validate_group_disjointness,
+)
+from braindecode.preprocessing import create_fixed_length_windows
+
+
+def _make_raw_concat(
+    rows: list[dict],
+    *,
+    n_times: int = 200,
+    target_name: str | None = None,
+    target_transform=None,
+) -> BaseConcatDataset:
+    info = mne.create_info(ch_names=["C3", "C4"], sfreq=100.0, ch_types="eeg")
+    datasets = []
+    for idx, desc in enumerate(rows):
+        data = np.full((2, n_times), float(idx), dtype=np.float64)
+        raw = mne.io.RawArray(data, info, verbose=False)
+        datasets.append(RawDataset(raw, pd.Series(desc), target_name=target_name))
+    return BaseConcatDataset(datasets, target_transform=target_transform)
+
+
+def _make_subject_dataset(
+    n_subjects: int = 6,
+    recordings_per_subject: int = 2,
+    *,
+    target_name: str | None = None,
+    target_transform=None,
+) -> BaseConcatDataset:
+    rows = [
+        {
+            "subject": f"sub-{sub:02d}",
+            "session": f"ses-{rec:02d}",
+            "rec_id": sub * recordings_per_subject + rec,
+            "label": sub % 2,
+        }
+        for sub in range(n_subjects)
+        for rec in range(recordings_per_subject)
+    ]
+    return _make_raw_concat(
+        rows, target_name=target_name, target_transform=target_transform
+    )
+
+
+def test_create_grouped_folds_disjoint_and_complete_coverage():
+    dataset = _make_subject_dataset(n_subjects=6, recordings_per_subject=2)
+    folds = create_grouped_folds(dataset, group_by="subject", n_splits=3)
+
+    assert len(folds) == 3
+    all_test_rec_ids = []
+    test_partitions = []
+    for fold in folds:
+        assert set(fold.keys()) == {"train", "test"}
+        train_ds = fold["train"]
+        test_ds = fold["test"]
+        assert isinstance(train_ds, BaseConcatDataset)
+        assert isinstance(test_ds, BaseConcatDataset)
+        assert len(train_ds.datasets) + len(test_ds.datasets) == len(dataset.datasets)
+
+        train_subjects = set(train_ds.description["subject"])
+        test_subjects = set(test_ds.description["subject"])
+        assert train_subjects.isdisjoint(test_subjects)
+        assert train_subjects | test_subjects == set(dataset.description["subject"])
+        validate_group_disjointness(fold, group_by="subject")
+
+        all_test_rec_ids.extend(test_ds.description["rec_id"].tolist())
+        test_partitions.append(test_ds)
+
+    # Every recording appears in test exactly once across all folds.
+    assert sorted(all_test_rec_ids) == dataset.description["rec_id"].tolist()
+    validate_group_disjointness(test_partitions, group_by="subject")
+
+
+def test_create_grouped_folds_shuffle_and_reproducibility():
+    dataset = _make_subject_dataset(n_subjects=8, recordings_per_subject=2)
+
+    folds_a = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=42
+    )
+    folds_b = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=42
+    )
+    folds_other_seed = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=True, random_state=7
+    )
+    folds_unshuffled = create_grouped_folds(
+        dataset, group_by="subject", n_splits=4, shuffle=False
+    )
+
+    test_groups_a = [set(f["test"].description["subject"]) for f in folds_a]
+    test_groups_b = [set(f["test"].description["subject"]) for f in folds_b]
+    test_groups_other = [
+        set(f["test"].description["subject"]) for f in folds_other_seed
+    ]
+    test_groups_unshuffled = [
+        set(f["test"].description["subject"]) for f in folds_unshuffled
+    ]
+
+    assert test_groups_a == test_groups_b
+    assert test_groups_a != test_groups_other
+    assert test_groups_a != test_groups_unshuffled
+
+
+def test_create_grouped_folds_composite_groups():
+    rows = [
+        {"subject": f"sub-{sub}", "session": f"ses-{ses}", "run": run}
+        for sub in range(3)
+        for ses in range(2)
+        for run in range(2)
+    ]
+    dataset = _make_raw_concat(rows)
+
+    # 3 subjects x 2 sessions = 6 composite groups, so n_splits=6 is valid for
+    # composite groups but invalid for subject alone.
+    with pytest.raises(ValueError, match="n_splits.*unique groups"):
+        create_grouped_folds(dataset, group_by="subject", n_splits=6)
+
+    folds = create_grouped_folds(dataset, group_by=["subject", "session"], n_splits=6)
+    assert len(folds) == 6
+    saw_same_subject_across_train_and_test = False
+    for fold in folds:
+        validate_group_disjointness(fold, group_by=["subject", "session"])
+        assert len(fold["test"].datasets) == 2
+        assert len(fold["train"].datasets) == 10
+        train_pairs = set(
+            zip(
+                fold["train"].description["subject"],
+                fold["train"].description["session"],
+            )
+        )
+        test_pairs = set(
+            zip(
+                fold["test"].description["subject"], fold["test"].description["session"]
+            )
+        )
+        assert train_pairs.isdisjoint(test_pairs)
+        if set(fold["train"].description["subject"]) & set(
+            fold["test"].description["subject"]
+        ):
+            saw_same_subject_across_train_and_test = True
+
+    assert saw_same_subject_across_train_and_test
+
+
+@pytest.mark.parametrize(
+    "label_map",
+    [{0: 0, 1: 1}, {0: "healthy", 1: "patient"}],
+    ids=["int_labels", "str_labels"],
+)
+def test_create_grouped_folds_stratified(label_map):
+    rows = [
+        {
+            "subject": f"sub-{sub:02d}",
+            "rec": rec,
+            "diagnosis": label_map[sub % 2],
+        }
+        for sub in range(8)
+        for rec in range(2)
+    ]
+    dataset = _make_raw_concat(rows)
+
+    folds = create_grouped_folds(
+        dataset,
+        group_by="subject",
+        n_splits=4,
+        shuffle=True,
+        random_state=0,
+        stratify_by="diagnosis",
+    )
+    assert len(folds) == 4
+    expected_classes = set(label_map.values())
+    for fold in folds:
+        validate_group_disjointness(fold, group_by="subject")
+        test_counts = fold["test"].description["diagnosis"].value_counts().to_dict()
+        assert set(test_counts.keys()) == expected_classes
+        assert set(test_counts.values()) == {2}
+
+
+def _shift_target(y):
+    return y + 100
+
+
+def test_create_grouped_folds_preserves_target_transform():
+    dataset = _make_subject_dataset(
+        n_subjects=4,
+        recordings_per_subject=2,
+        target_name="label",
+        target_transform=_shift_target,
+    )
+    folds = create_grouped_folds(dataset, group_by="subject", n_splits=2)
+
+    for fold in folds:
+        for split_name in ("train", "test"):
+            part = fold[split_name]
+            assert part.target_transform is _shift_target
+            raw_label = part.description["label"].iloc[0]
+            _, transformed_y = part[0]
+            assert transformed_y == raw_label + 100
+
+
+def test_create_grouped_folds_windowed_datasets():
+    raw_ds = _make_subject_dataset(n_subjects=6, recordings_per_subject=2)
+    eeg_windows_ds = create_fixed_length_windows(
+        raw_ds,
+        window_size_samples=50,
+        window_stride_samples=50,
+        on_last_window="drop",
+        preload=True,
+    )
+    epochs_windows_ds = eeg_windows_ds.to_epochs_dataset()
+
+    for windowed_ds in (eeg_windows_ds, epochs_windows_ds):
+        folds = create_grouped_folds(windowed_ds, group_by="subject", n_splits=3)
+        assert len(folds) == 3
+        total_test_windows = 0
+        for fold in folds:
+            validate_group_disjointness(fold, group_by="subject")
+            train_meta = fold["train"].get_metadata()
+            test_meta = fold["test"].get_metadata()
+            assert set(train_meta["subject"]).isdisjoint(set(test_meta["subject"]))
+            assert len(fold["train"]) + len(fold["test"]) == len(windowed_ds)
+            total_test_windows += len(fold["test"])
+        assert total_test_windows == len(windowed_ds)
+
+
+def test_validate_group_disjointness_accepts_disjoint_and_detects_leakage():
+    ds_a = _make_raw_concat(
+        [
+            {"subject": "sub-01", "session": "ses-01"},
+            {"subject": "sub-01", "session": "ses-02"},
+        ]
+    )
+    ds_b = _make_raw_concat(
+        [
+            {"subject": "sub-02", "session": "ses-01"},
+            {"subject": "sub-02", "session": "ses-02"},
+        ]
+    )
+    ds_c = _make_raw_concat([{"subject": "sub-03", "session": "ses-01"}])
+
+    # Disjoint mapping and sequence (2 and 3 partitions), including repeated
+    # recordings of the same subject within one partition.
+    validate_group_disjointness({"train": ds_a, "test": ds_b}, group_by="subject")
+    validate_group_disjointness(
+        {"train": ds_a, "val": ds_b, "test": ds_c}, group_by="subject"
+    )
+    validate_group_disjointness([ds_a, ds_b, ds_c], group_by="subject")
+
+    # Single-column leakage via mapping.
+    leaked_b = _make_raw_concat(
+        [
+            {"subject": "sub-02", "session": "ses-01"},
+            {"subject": "sub-01", "session": "ses-03"},
+        ]
+    )
+    with pytest.raises(ValueError, match=r"sub-01.*train.*test"):
+        validate_group_disjointness(
+            {"train": ds_a, "test": leaked_b}, group_by="subject"
+        )
+
+    # Single-column leakage via sequence (naming partition indices).
+    with pytest.raises(ValueError, match=r"sub-01.*'0'.*'2'"):
+        validate_group_disjointness([ds_a, ds_b, leaked_b], group_by="subject")
+
+    # Composite-column: same subject in different sessions is disjoint,
+    # whereas same (subject, session) pair raises leakage error.
+    validate_group_disjointness(
+        {"train": ds_a, "test": leaked_b}, group_by=["subject", "session"]
+    )
+    leaked_pair = _make_raw_concat([{"subject": "sub-01", "session": "ses-02"}])
+    with pytest.raises(ValueError, match=r"\('sub-01', 'ses-02'\).*train.*val"):
+        validate_group_disjointness(
+            {"train": ds_a, "val": leaked_pair}, group_by=["subject", "session"]
+        )
+
+
+def test_create_grouped_folds_invalid_inputs():
+    dataset = _make_subject_dataset(n_subjects=4, recordings_per_subject=2)
+
+    with pytest.raises(TypeError, match="BaseConcatDataset"):
+        create_grouped_folds(dataset.datasets, group_by="subject", n_splits=2)
+
+    for bad_splits in (1, 0, -2):
+        with pytest.raises(ValueError, match="n_splits must be at least 2"):
+            create_grouped_folds(dataset, group_by="subject", n_splits=bad_splits)
+
+    for bad_splits_type in (True, 2.5, "2"):
+        with pytest.raises(TypeError, match="n_splits must be an integer"):
+            create_grouped_folds(dataset, group_by="subject", n_splits=bad_splits_type)
+
+    with pytest.raises(ValueError, match="n_splits.*unique groups"):
+        create_grouped_folds(dataset, group_by="subject", n_splits=5)
+
+    with pytest.raises(ValueError, match="random_state"):
+        create_grouped_folds(
+            dataset, group_by="subject", n_splits=2, shuffle=False, random_state=42
+        )
+
+    with pytest.raises(TypeError, match="shuffle must be a bool"):
+        create_grouped_folds(dataset, group_by="subject", n_splits=2, shuffle=1)
+
+    with pytest.raises(KeyError, match="missing_col"):
+        create_grouped_folds(dataset, group_by="missing_col", n_splits=2)
+
+    with pytest.raises(KeyError, match="missing_label"):
+        create_grouped_folds(
+            dataset, group_by="subject", n_splits=2, stratify_by="missing_label"
+        )
+
+    for bad_group_by in ("", [], [""], ["subject", "subject"]):
+        with pytest.raises(ValueError, match="group_by"):
+            create_grouped_folds(dataset, group_by=bad_group_by, n_splits=2)
+
+    for bad_group_by_type in (123, [123], b"subject"):
+        with pytest.raises(TypeError, match="group_by"):
+            create_grouped_folds(dataset, group_by=bad_group_by_type, n_splits=2)
+
+    with pytest.raises(ValueError, match="stratify_by"):
+        create_grouped_folds(dataset, group_by="subject", n_splits=2, stratify_by="")
+
+    with pytest.raises(TypeError, match="stratify_by"):
+        create_grouped_folds(dataset, group_by="subject", n_splits=2, stratify_by=123)
+
+    # Missing/NaN in group_by column.
+    ds_nan_group = _make_raw_concat(
+        [
+            {"subject": "sub-01", "label": 0},
+            {"subject": np.nan, "label": 1},
+            {"subject": "sub-02", "label": 0},
+            {"subject": "sub-03", "label": 1},
+        ]
+    )
+    with pytest.raises(ValueError, match=r"Missing values.*subject.*\[1\]"):
+        create_grouped_folds(ds_nan_group, group_by="subject", n_splits=2)
+
+    # Missing/NaN in stratify_by column.
+    ds_nan_strat = _make_raw_concat(
+        [
+            {"subject": "sub-01", "label": 0},
+            {"subject": "sub-02", "label": None},
+            {"subject": "sub-03", "label": 0},
+            {"subject": "sub-04", "label": 1},
+        ]
+    )
+    with pytest.raises(ValueError, match=r"Missing values.*label.*\[1\]"):
+        create_grouped_folds(
+            ds_nan_strat, group_by="subject", n_splits=2, stratify_by="label"
+        )
+
+    # Empty dataset (mutated after construction).
+    empty_ds = _make_subject_dataset(n_subjects=2, recordings_per_subject=1)
+    empty_ds.datasets = []
+    with pytest.raises(ValueError, match="at least one subdataset"):
+        create_grouped_folds(empty_ds, group_by="subject", n_splits=2)
+
+
+def test_validate_group_disjointness_invalid_inputs():
+    ds_a = _make_raw_concat([{"subject": "sub-01"}])
+    ds_b = _make_raw_concat([{"subject": "sub-02"}])
+
+    for too_few in ({}, {"train": ds_a}, [], [ds_a]):
+        with pytest.raises(ValueError, match="at least 2 partitions"):
+            validate_group_disjointness(too_few, group_by="subject")
+
+    for bad_container in ("train", ds_a, 123):
+        with pytest.raises(TypeError, match="mapping or sequence"):
+            validate_group_disjointness(bad_container, group_by="subject")
+
+    with pytest.raises(TypeError, match="BaseConcatDataset"):
+        validate_group_disjointness({"train": ds_a, "test": [ds_b]}, group_by="subject")
+
+    with pytest.raises(ValueError, match="group_by"):
+        validate_group_disjointness({"train": ds_a, "test": ds_b}, group_by=[])
+
+    with pytest.raises(KeyError, match="session"):
+        validate_group_disjointness({"train": ds_a, "test": ds_b}, group_by="session")
+
+    ds_nan = _make_raw_concat([{"subject": None}])
+    with pytest.raises(ValueError, match=r"Missing values.*subject.*\[0\]"):
+        validate_group_disjointness({"train": ds_a, "test": ds_nan}, group_by="subject")
+
+
+def test_public_exports_in_datasets_namespace():
+    assert "create_grouped_folds" in bd_datasets.__all__
+    assert "validate_group_disjointness" in bd_datasets.__all__
+    assert bd_datasets.create_grouped_folds is create_grouped_folds
+    assert bd_datasets.validate_group_disjointness is validate_group_disjointness
