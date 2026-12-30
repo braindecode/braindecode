@@ -56,6 +56,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/tfm_tokenizer.py`
 - `braindecode/models/brainomni.py`
 - `braindecode/models/bbl.py`
+- `braindecode/models/bidann.py`
 - `braindecode/modules/quantization.py`
 - `braindecode/modules/seanet.py`
 - `braindecode/modules/linear_attention.py`
@@ -132,6 +133,10 @@ The `linear_attention.py` module is the part of
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
+The `bidann.py` file adapts the downstream `BiDANN` extractor and classifier from
+`XJTU-EEG/LibEER` (MIT) and raw-EEG hemisphere/segment utilities from
+`OrangeP0P/eeg-arena` (MIT); `docs/_static/model/bidann_arch.png` is an original
+Braindecode illustration licensed under BSD-3-Clause.
 
 ### Apache-2.0 Licensed Files
 

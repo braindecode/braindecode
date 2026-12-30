@@ -190,7 +190,7 @@ def test_reset_head_keeps_materialized_geometry():
 
 @pytest.mark.parametrize(
     "model_name",
-    ["DeepSOZ", "EEGX", "Guetschel2026", "SAMBA", "STEEGFormer", "TinyMyo"],
+    ["BiDANN", "DeepSOZ", "EEGX", "Guetschel2026", "SAMBA", "STEEGFormer", "TinyMyo"],
 )
 def test_scripted_model_rejects_wrong_channel_count(model_name):
     # TorchScript never reaches EEGModuleMixin.__call__, so these models
@@ -1072,6 +1072,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "AXON": "Constraints violated (time)",
     "BBL": "Constraints violated (time)",
     "BENDR": "Constraints violated (time)",
+    "BiDANN": "Constraints violated (time)",
     "BIOT": "Constraints violated (time)",
     "BrainBERT": "Constraints violated (time)",
     "BrainOmni": "Cannot create Dim with inconsistent min and max",

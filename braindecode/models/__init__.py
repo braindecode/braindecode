@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .base import EEGModuleMixin
     from .bbl import BBL
     from .bendr import BENDR
+    from .bidann import BiDANN
     from .biot import BIOT
     from .brainbert import BrainBERT
     from .brainmodule import BrainModule
