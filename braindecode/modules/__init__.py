@@ -84,7 +84,7 @@ if TYPE_CHECKING:
         VarLayer,
     )
     from .util import aggregate_probas
-    from .wrapper import Expression, IntermediateOutputWrapper
+    from .wrapper import Expression
 else:  # hidden from checkers so misspelled names stay errors
     from braindecode._lazy import lazy_getattr, type_checking_imports
 
