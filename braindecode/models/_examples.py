@@ -573,4 +573,9 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "ERPXTTN",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        {"n_chans": 3, "n_times": 206, "sfreq": 256.0},
+    ),
 ]
