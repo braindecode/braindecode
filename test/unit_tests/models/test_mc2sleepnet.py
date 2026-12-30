@@ -144,9 +144,7 @@ def test_mc2sleepnet_spectrogram_of_a_sine():
     assert (spec.argmax(dim=1) == 64).all()
     hamming = 0.54 - 0.46 * torch.cos(2 * torch.pi * torch.arange(200) / 199)
     expected = 20 * torch.log10(15.0 * hamming.sum())
-    torch.testing.assert_close(
-        spec[0, 64], expected.expand(29), atol=1e-2, rtol=0
-    )
+    torch.testing.assert_close(spec[0, 64], expected.expand(29), atol=1e-2, rtol=0)
     # silence stays finite at the floor of 1e-6, then mean and std apply
     spectrogram.mean.fill_(-100.0)
     spectrogram.std.fill_(4.0)
