@@ -573,4 +573,9 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "ATDGNN",
+        ["n_chans", "n_outputs", "n_times", "sfreq"],
+        {"sfreq": 200.0, "n_times": 800},
+    ),
 ]
