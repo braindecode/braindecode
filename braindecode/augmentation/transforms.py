@@ -14,11 +14,8 @@ from typing import Any
 
 import numpy as np
 import torch
-from mne import pick_types
-from mne.channels import make_standard_montage
 
 from braindecode.functional.channels import channel_electrodes
-from braindecode.util import resolve_montage_name
 
 from .base import Transform, _SignalTransform
 from .functional import (
@@ -786,6 +783,11 @@ def _get_standard_10_20_positions(raw_or_epoch=None, ordered_ch_names=None):
         matrices that will be fed to `SensorsRotation` transform. By
         default None.
     """
+    from mne import pick_types
+    from mne.channels import make_standard_montage
+
+    from braindecode.util import resolve_montage_name
+
     assert raw_or_epoch is not None or ordered_ch_names is not None, (
         "At least one of raw_or_epoch and ordered_ch_names is needed."
     )

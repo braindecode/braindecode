@@ -138,3 +138,12 @@ def check_bounds(*, strict: bool = False, **pair: float) -> None:
     if (low >= high) if strict else (low > high):
         op = "<" if strict else "<="
         raise ValueError(f"{low_name} ({low}) must be {op} {high_name} ({high}).")
+
+
+def check_random_state(
+    seed: int | np.integer | np.random.RandomState | None,
+) -> np.random.RandomState:
+    """Defer importing scikit-learn until a random state is needed."""
+    from sklearn.utils import check_random_state as resolve
+
+    return resolve(seed)

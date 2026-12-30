@@ -28,6 +28,7 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Importing augmentation transforms or samplers no longer loads scikit-learn or MNE until they are needed.
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.

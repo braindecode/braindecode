@@ -12,12 +12,11 @@ from typing import TYPE_CHECKING, Any, Callable, TypeGuard, Union
 
 import numpy as np
 import torch
-from sklearn.utils import check_random_state
 from torch import Tensor, nn
 from torch.utils.data import DataLoader, Dataset, get_worker_info
 from torch.utils.data._utils.collate import default_collate
 
-from braindecode._validation import validate_ranges
+from braindecode._validation import check_random_state, validate_ranges
 
 from .functional import identity
 
