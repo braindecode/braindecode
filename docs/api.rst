@@ -298,6 +298,7 @@ interface for all EEG models and can derive variable names when needed.
      TSception
      USleep
      VEMG2Pose
+     ViTHGR
      ZUNA
 
 .. _onnx_export:

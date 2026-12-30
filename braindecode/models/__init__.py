@@ -128,6 +128,7 @@ if TYPE_CHECKING:
         positions_from_chs_info,
     )
     from .vemg2pose import VEMG2Pose
+    from .vithgr import ViTHGR
     from .zuna import ZUNA
 else:  # hidden from checkers so misspelled names stay errors
 
