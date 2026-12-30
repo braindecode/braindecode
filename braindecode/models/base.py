@@ -31,6 +31,7 @@ from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch.nn.parameter import UninitializedBuffer, UninitializedParameter
 
 from braindecode.models._adapt import (
+    _adapted_forward,
     _first_input,
     _forward_param_names,
     _prepare_inputs,
@@ -639,18 +640,42 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         """Return signal parameter ``name`` or ``None`` if unset and not inferable."""
         if name not in _EEG_PARAMS:
             raise KeyError(f"Unknown signal parameter {name!r}.")
-        if name in ("n_outputs", "chs_info"):
-            return getattr(self, f"_{name}", None)
-        try:
-            return getattr(self, name)
-        except (ValueError, AttributeError):
-            return None
+        val = self.__dict__.get(f"_{name}")
+        if val is not None:
+            return val
+        if name == "n_chans":
+            chs = self.__dict__.get("_chs_info")
+            return (
+                len(chs)
+                if chs is not None
+                else self.__dict__.get("_materialized_n_chans")
+            )
+        win = self.__dict__.get("_input_window_seconds")
+        sfreq = self.__dict__.get("_sfreq")
+        raw_times = self.__dict__.get("_n_times")
+        if name == "n_times":
+            return (
+                int(round(win * sfreq))
+                if win is not None and sfreq is not None
+                else self.__dict__.get("_materialized_n_times")
+            )
+        if (
+            name == "input_window_seconds"
+            and raw_times is not None
+            and sfreq is not None
+        ):
+            return float(raw_times / sfreq)
+        if name == "sfreq" and raw_times is not None and win is not None:
+            return float(raw_times / win)
+        return None
 
     def _flexible_axes(
         self, x: torch.Tensor, call_kwargs: dict[str, Any]
     ) -> tuple[bool, bool]:
         """Return ``(any_n_chans, any_n_times)`` overrides for this forward call."""
         return False, False
+
+    _adapted_forward = _adapted_forward
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         fast_shape = self._fast_call_shape

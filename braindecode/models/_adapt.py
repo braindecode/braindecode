@@ -94,6 +94,8 @@ def _input_chans_and_times(
         layout = getattr(model, "_four_d_layout", None)
         if layout == "b1ct" and x.shape[1] == 1:
             return x.shape[2], x.shape[3], True
+        if layout == "bect":
+            return x.shape[2], x.shape[3], True
         if layout == "bsct":
             return x.shape[2], x.shape[1] * x.shape[3], False
         if x.shape[3] == 1 and _uses_ensure4d(model):
@@ -428,7 +430,7 @@ def attach_init_channel_layer(model: EEGModuleMixin, layer) -> None:
     """Register ``layer`` as a submodule and wrap ``model.forward``."""
     if layer is not None:
         model.channel_layer = layer
-        setattr(model, "forward", functools.partial(_adapted_forward, model))
+        setattr(model, "forward", model._adapted_forward)
 
 
 def adapt_model_input(
