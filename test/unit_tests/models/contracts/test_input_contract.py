@@ -190,7 +190,7 @@ def test_reset_head_keeps_materialized_geometry():
 
 @pytest.mark.parametrize(
     "model_name",
-    ["DeepSOZ", "EEGX", "Guetschel2026", "SAMBA", "STEEGFormer", "TinyMyo"],
+    ["DARNet", "DeepSOZ", "EEGX", "Guetschel2026", "SAMBA", "STEEGFormer", "TinyMyo"],
 )
 def test_scripted_model_rejects_wrong_channel_count(model_name):
     # TorchScript never reaches EEGModuleMixin.__call__, so these models
@@ -1080,6 +1080,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "ContraWR": "Constraints violated (time)",
     "CORTEG": "Constraints violated (time)",
     "DANCE": "Constraints violated (time)",
+    "DARNet": "Constraints violated (time)",
     "DeepSOZ": "Constraints violated (time)",
     "EEGDINO": "Constraints violated (time)",
     "EEGInceptionMI": "Constraints violated (time)",

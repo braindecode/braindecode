@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from .csbrain import CSBrain
     from .ctnet import CTNet
     from .dance import DANCE
+    from .darnet import DARNet
     from .deep4 import Deep4Net
     from .deepsleepnet import DeepSleepNet
     from .deepsoz import DeepSOZ
