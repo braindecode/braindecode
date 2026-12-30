@@ -249,6 +249,7 @@ interface for all EEG models and can derive variable names when needed.
      IFNet
      JungMAE
      Labram
+     LGGNet
      LISA
      LUNA
      MAPA
