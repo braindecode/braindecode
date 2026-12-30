@@ -284,6 +284,7 @@ interface for all EEG models and can derive variable names when needed.
      SleepFMStager
      SleepStagerBlanco2020
      SleepStagerChambon2018
+     SlimSeiz
      SPARCNet
      SSTDPN
      STEEGFormer

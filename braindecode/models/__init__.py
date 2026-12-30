@@ -106,6 +106,7 @@ if TYPE_CHECKING:
     from .sleep_stager_blanco_2020 import SleepStagerBlanco2020
     from .sleep_stager_chambon_2018 import SleepStagerChambon2018
     from .sleepfm import SleepFM, SleepFMStager
+    from .slimseiz import SlimSeiz
     from .sparcnet import SPARCNet
     from .sstdpn import SSTDPN
     from .steegformer import STEEGFormer
