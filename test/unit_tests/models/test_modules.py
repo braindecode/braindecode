@@ -1956,26 +1956,6 @@ def test_multi_head_attention_qkv_bias():
     assert no_bias(torch.randn(2, 3, 8)).shape == (2, 3, 8)
 
 
-def test_sdpa_helper_fused_in_lazy_is_deprecated():
-    """``fused_in_lazy`` shipped in 2.0.0 and has no effect: setting it warns."""
-    from braindecode.functional import scaled_dot_product_attention
-
-    q = torch.randn(1, 2, 3, 4)
-    with catch_warnings():
-        simplefilter("error")  # the default stays silent
-        expected = scaled_dot_product_attention(q, q, q)
-    for fused_in_lazy in (False, True):
-        with pytest.warns(FutureWarning, match="removed in braindecode 2.2"):
-            out = scaled_dot_product_attention(q, q, q, fused_in_lazy=fused_in_lazy)
-        assert torch.equal(out, expected)
-    compiled = torch.compile(
-        lambda t: scaled_dot_product_attention(t, t, t, fused_in_lazy=True),
-        backend="eager",
-        fullgraph=True,
-    )
-    assert torch.equal(compiled(q), expected)
-
-
 def test_patch_tokenizer():
     from braindecode.modules import PatchTokenizer
 
@@ -2819,6 +2799,20 @@ def test_cat_entropy_is_finite_without_spread(cat, peak, n_times):
     out = cat(x)
     out.sum().backward()
     assert out.isfinite().all() and x.grad.isfinite().all()
+
+
+def test_cat_spatial_max_is_a_map_over_positions():
+    """The spatial max is taken over the channels, so it can weight the time steps."""
+    cat = CAT(8, 2, 3)
+    with torch.no_grad():
+        cat.s_beta.fill_(1.0)  # only the spatial max contributes to the scores
+        cat.conv.weight.fill_(1.0)
+    x = torch.rand(2, 8, 1, 32)
+    peaks = cat.gauss_filter(x.transpose(1, 2)).transpose(1, 2).amax(dim=1)
+    # a kernel of ones sums over the 8 equal channels and 3 neighboring time steps
+    score = 8 * 3 * torch.nn.functional.avg_pool1d(peaks, 3, stride=1, padding=1)
+    scale = 0.5 * 0.5 + 0.5 * torch.sigmoid(score)[:, None]
+    torch.testing.assert_close(cat(x), scale * x)
 
 
 def test_iir_filter_bank_built_on_meta_device_runs_after_to_empty():

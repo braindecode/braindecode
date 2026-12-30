@@ -140,7 +140,7 @@ class HubDatasetMixin:
     >>> dataset = BaseConcatDataset.pull_from_hub("username/nmt-dataset")
     """
 
-    datasets: List[base.BaseDataset]  # Attribute provided by inheriting class
+    datasets: List[base.RecordDataset]  # Attribute provided by inheriting class
 
     def push_to_hub(
         self,
