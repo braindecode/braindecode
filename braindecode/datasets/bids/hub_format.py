@@ -149,13 +149,6 @@ def _raw_from_info(
     return raw
 
 
-def _read_tsv(writer, *args, convert_fmt=None) -> pd.DataFrame:
-    with TemporaryDirectory() as tmpdir, mne.utils.use_log_level("WARNING"):
-        tsv_path = Path(tmpdir) / "sidecar.tsv"
-        writer(*args, fname=tsv_path, convert_fmt=convert_fmt, overwrite=True)
-        return pd.read_csv(tsv_path, sep="\t")
-
-
 def description_to_bids_path(
     description: pd.Series,
     root: Union[str, Path],
@@ -515,7 +508,10 @@ def create_channels_tsv(
 
     from mne_bids.write import _channels_tsv
 
-    return _read_tsv(_channels_tsv, raw, convert_fmt=convert_fmt)
+    with TemporaryDirectory() as tmpdir, mne.utils.use_log_level("WARNING"):
+        tsv_path = Path(tmpdir) / "sidecar.tsv"
+        _channels_tsv(raw, fname=tsv_path, convert_fmt=convert_fmt, overwrite=True)
+        return pd.read_csv(tsv_path, sep="\t")
 
 
 def create_eeg_json_sidecar(
