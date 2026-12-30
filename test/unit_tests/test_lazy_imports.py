@@ -27,6 +27,10 @@ assert not {
 }.intersection(sys.modules)
 from braindecode.models import export_onnx
 assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
+from braindecode.augmentation import AugmentedDataLoader, TimeReverse
+assert not {"sklearn", "mne", "scipy", "pandas"}.intersection(sys.modules)
+from braindecode.samplers import RecordingSampler
+assert not {"sklearn", "mne", "scipy"}.intersection(sys.modules)
 """
 
 # Every subpackage stays reachable as an attribute after a bare ``import braindecode``.
