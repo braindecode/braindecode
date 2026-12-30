@@ -74,36 +74,6 @@ def setup_concat_windows_mne_dataset(setup_concat_raw_dataset):
     )
 
 
-def test_outdated_save_concat_raw_dataset(setup_concat_raw_dataset, tmpdir):
-    concat_raw_dataset = setup_concat_raw_dataset
-    n_raw_datasets = len(concat_raw_dataset.datasets)
-    with pytest.warns(
-        UserWarning,
-        match="This function only exists for "
-        "backwards compatibility purposes. DO NOT USE!",
-    ):
-        concat_raw_dataset._outdated_save(path=tmpdir, overwrite=False)
-    assert os.path.exists(tmpdir.join("description.json"))
-    for raw_i in range(n_raw_datasets):
-        assert os.path.exists(tmpdir.join(f"{raw_i}-raw.fif"))
-    assert not os.path.exists(tmpdir.join(f"{n_raw_datasets}-raw.fif"))
-
-
-def test_outdated_save_concat_windows_dataset(setup_concat_windows_mne_dataset, tmpdir):
-    concat_windows_dataset = setup_concat_windows_mne_dataset
-    n_windows_datasets = len(concat_windows_dataset.datasets)
-    with pytest.warns(
-        UserWarning,
-        match="This function only exists for "
-        "backwards compatibility purposes. DO NOT USE!",
-    ):
-        concat_windows_dataset._outdated_save(path=tmpdir, overwrite=False)
-    assert os.path.exists(tmpdir.join("description.json"))
-    for windows_i in range(n_windows_datasets):
-        assert os.path.exists(tmpdir.join(f"{windows_i}-epo.fif"))
-    assert not os.path.exists(tmpdir.join(f"{n_windows_datasets}-epo.fif"))
-
-
 def test_load_concat_raw_dataset(setup_concat_raw_dataset, tmpdir):
     concat_raw_dataset = setup_concat_raw_dataset
     n_raw_datasets = len(concat_raw_dataset.datasets)
@@ -122,15 +92,6 @@ def test_load_concat_raw_dataset(setup_concat_raw_dataset, tmpdir):
         concat_raw_dataset.description.astype(str),
         loaded_concat_raw_dataset.description.astype(str),
     )
-
-
-def test_fail_outdated_save_on_new_window_dataset(setup_concat_windows_dataset, tmpdir):
-    concat_windows_dataset = setup_concat_windows_dataset
-    with pytest.raises(
-        NotImplementedError,
-        match="Outdated save not implemented for new window datasets.",
-    ):
-        concat_windows_dataset._outdated_save(path=tmpdir, overwrite=False)
 
 
 def test_load_concat_windows_dataset(setup_concat_windows_dataset, tmpdir):

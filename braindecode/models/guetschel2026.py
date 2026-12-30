@@ -268,6 +268,7 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
     _channel_axis = "fixed"  # fixed: final_layer.1.weight
+    _feature_axes_flexible = (False, True)
 
     def __init__(
         self,
@@ -487,7 +488,6 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
         n_outputs : int
             New number of outputs.
         """
-        self._set_n_outputs(n_outputs)
         old = self.final_layer[-1]
         self.final_layer[-1] = nn.Linear(
             old.in_features, n_outputs, device=old.weight.device, dtype=old.weight.dtype
@@ -543,9 +543,6 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
             x = x / (median + 1e-6)
             x = x.clamp(-self.clip_sigma, self.clip_sigma)
         return x.to(dtype)
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
 
     def forward(
         self, x: torch.Tensor, return_features: bool = False

@@ -11,7 +11,7 @@ from torch import nn
 from torch.nn.utils.parametrize import is_parametrized, register_parametrization
 
 from braindecode.functional import scaled_dot_product_attention
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 from braindecode.modules import (
     CausalConv1d,
@@ -434,7 +434,6 @@ class ATCNet(EEGModuleMixin, nn.Module):
             self.n_windows * self.conv_block_pool_size_1 * self.conv_block_pool_size_2
         )
 
-    @deprecated_forward_kwargs(X="x")
     def forward(
         self, x: torch.Tensor, return_features: bool = False
     ) -> torch.Tensor | dict[str, torch.Tensor | None]:
@@ -497,7 +496,6 @@ class ATCNet(EEGModuleMixin, nn.Module):
         return self.out_fun(sw_concat_agg)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         self.final_layer = nn.ModuleList(
             MaxNormLinear(
                 layer.in_features, n_outputs, max_norm_val=self.max_norm_const

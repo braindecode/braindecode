@@ -17,7 +17,7 @@ from pydantic import Field, NonNegativeInt, PositiveInt
 from torch.nn import RMSNorm
 
 from braindecode.functional import check_n_chans, init_weights_
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
     Fraction,
     Probability,
@@ -36,7 +36,6 @@ from braindecode.modules.quantization import ResidualVectorQuantizer
 from braindecode.modules.spatial_temporal import _SELU, _attend
 
 
-@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")
 class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
     r"""BrainTokenizer from Xiao et al. (2025) [brainomni]_.
 
@@ -144,8 +143,6 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         geometry of ``chs_info`` (the weights do not depend on it).
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
-    emb_dim : int, optional
-        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -183,7 +180,6 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: Probability = 0.0,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        emb_dim: PositiveInt | None = None,
     ) -> None:
         _check_channel_strategy(self, chs_info, channel_strategy)
         super().__init__(
@@ -310,7 +306,6 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
         return feat.flatten(2, 3), indices.flatten(2, 3)
 
 
-@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")
 class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
     r"""BrainOmni from Xiao et al. (2025) [brainomni]_.
 
@@ -426,8 +421,6 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         geometry of ``chs_info`` (the weights do not depend on it).
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
-    emb_dim : int, optional
-        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -470,7 +463,6 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
         activation: type[nn.Module] = nn.SELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        emb_dim: PositiveInt | None = None,
     ) -> None:
         _check_channel_strategy(self, chs_info, channel_strategy)
         super().__init__(
@@ -537,7 +529,6 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
 
     def reset_head(self, n_outputs: int) -> None:
         """Replace the classification head for ``n_outputs`` classes."""
-        self._set_n_outputs(n_outputs)
         reference = next(self.parameters())
         self.final_layer = self._make_head(n_outputs)
         self.final_layer.to(device=reference.device, dtype=reference.dtype)

@@ -354,18 +354,13 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
         for register in (self.patch_register, self.chan_register, self.global_register):
             nn.init.normal_(register, std=0.02)
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        meta = self._call_arg(args, kwargs, "chan_metadata")
-        ret_feat = self._call_arg(args, kwargs, "return_features", False)
-        return meta is not None and (self.pooling == "mean" or bool(ret_feat))
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
+        any_chans = call_kwargs.get("chan_metadata") is not None and (
+            self.pooling == "mean" or bool(call_kwargs.get("return_features", False))
+        )
+        return any_chans, False
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear classification head for a new ``n_outputs``."""
-        self._n_outputs = n_outputs
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-        self._update_init_kwargs(n_outputs=n_outputs)
+    _allows_zero_n_outputs = True
 
     def forward(
         self,

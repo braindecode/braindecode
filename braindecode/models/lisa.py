@@ -328,7 +328,6 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         self._time_axis = time_axes[output_mode]
         sequence = output_mode == "sequence"
         self._min_n_times = sequence_head_kernel_size if sequence else 1
-        self._check_declared_n_times()
         self.final_layer = self._make_head(self.n_outputs)
         self._init_parameters()
 
@@ -390,7 +389,6 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         n_outputs : int
             Number of outputs of the new head.
         """
-        self._set_n_outputs(n_outputs)
         self.final_layer = self._make_head(self.n_outputs)
 
     def forward(

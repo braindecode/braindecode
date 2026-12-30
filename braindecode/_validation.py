@@ -28,7 +28,27 @@ OddInt = Annotated[pydantic.PositiveInt, pydantic.AfterValidator(_check_odd)]
 # One size per stage: a non-empty sequence of positive integers.
 Sizes = Annotated[Sequence[pydantic.PositiveInt], pydantic.Field(min_length=1)]
 
+_ADAPTER_CONFIG = pydantic.ConfigDict(arbitrary_types_allowed=True)
+_ADAPTER_CACHE: dict[Any, pydantic.TypeAdapter] = {}
 _RANGE_VALIDATORS: dict[Callable, dict[str, pydantic.TypeAdapter]] = {}
+
+
+def _get_adapter(annotation: Any) -> pydantic.TypeAdapter:
+    try:
+        adapter = _ADAPTER_CACHE.get(annotation)
+    except TypeError:
+        return pydantic.TypeAdapter(annotation, config=_ADAPTER_CONFIG)
+    if adapter is None:
+        adapter = _ADAPTER_CACHE[annotation] = pydantic.TypeAdapter(
+            annotation, config=_ADAPTER_CONFIG
+        )
+    return adapter
+
+
+def _has_range(annotation: Any) -> bool:
+    return get_origin(annotation) in (Annotated, Literal) or any(
+        _has_range(arg) for arg in get_args(annotation)
+    )
 
 
 def check_ranges(
@@ -46,17 +66,11 @@ def check_ranges(
         except (NameError, AttributeError):
             # A user subclass may import annotations for type checkers only.
             parameters = {}
-        config = pydantic.ConfigDict(arbitrary_types_allowed=True)
-
-        def has_range(annotation: Any) -> bool:
-            return get_origin(annotation) in (Annotated, Literal) or any(
-                has_range(arg) for arg in get_args(annotation)
-            )
 
         validators = _RANGE_VALIDATORS[init] = {
-            name: pydantic.TypeAdapter(param.annotation, config=config)
+            name: _get_adapter(param.annotation)
             for name, param in parameters.items()
-            if has_range(param.annotation)
+            if _has_range(param.annotation)
         }
 
     for name, validator in validators.items():
@@ -124,3 +138,18 @@ def check_bounds(*, strict: bool = False, **pair: float) -> None:
     if (low >= high) if strict else (low > high):
         op = "<" if strict else "<="
         raise ValueError(f"{low_name} ({low}) must be {op} {high_name} ({high}).")
+
+
+def check_random_state(
+    seed: int | np.integer | np.random.RandomState | None,
+) -> np.random.RandomState:
+    """Turn *seed* into a ``np.random.RandomState`` without importing ``sklearn``."""
+    if seed is None or seed is np.random:
+        return np.random.mtrand._rand  # type: ignore[attr-defined]
+    if isinstance(seed, (int, np.integer)) and not isinstance(seed, bool):
+        return np.random.RandomState(seed)
+    if isinstance(seed, np.random.RandomState):
+        return seed
+    raise ValueError(
+        f"{seed!r} cannot be used to seed a numpy.random.RandomState instance"
+    )

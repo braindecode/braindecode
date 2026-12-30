@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
+  stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
@@ -144,6 +146,10 @@ Requirements
 Bug fixes
 ==========
 
+- :class:`braindecode.modules.CAT`, used by :class:`braindecode.models.AttentionBaseNet`, takes the spatial maximum over the
+  channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
+  (:gh:`2074` by `Sinhal Joshi`_).
+
 - The model browser and API descriptions distinguish precomputed features from sampling rates.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
@@ -169,6 +175,9 @@ Bug fixes
 - :class:`braindecode.datasets.BaseConcatDataset` now handles recordings without a description
   alongside described recordings; accessing ``description`` or ``repr`` no longer raises ``TypeError``
   (:gh:`TBD` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
+- :func:`braindecode.preprocessing.create_windows_from_events` with per-event-type parameters keeps the windows of each
+  trial together, as with integers. It mixed the windows of overlapping trials without an error; such calls now raise, or
+  return the new order if ``on_overlapping_events`` is ``"warn"`` or ``"ignore"`` (:gh:`2034` by `Muhammad Hassaan`_).
 - :class:`braindecode.EEGClassifier` now returns transformed labels from non-cropped
   ``predict_trials`` datasets, including ``Subset`` inputs that lack metadata
   (:gh:`1929` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
@@ -4147,3 +4156,4 @@ Authors
 .. _Wang Chenzhang: https://github.com/heitiane-wcz
 .. _Ranjan Sharma: https://github.com/Konseptt
 .. _Sinhal Joshi: https://github.com/Zephyr4772
+.. _Muhammad Hassaan: https://github.com/hassaanch23

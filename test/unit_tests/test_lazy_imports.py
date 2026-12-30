@@ -19,8 +19,18 @@ assert Labram.__module__ == "braindecode.models.labram"
 assert "braindecode.models.labram" in sys.modules
 assert "braindecode.models.eegnet" not in sys.modules
 assert "sklearn" not in sys.modules and "pandas" not in sys.modules
+assert not {
+    "huggingface_hub",
+    "scipy",
+    "torchaudio",
+    "braindecode.modules.channels",
+}.intersection(sys.modules)
 from braindecode.models import export_onnx
 assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
+from braindecode.augmentation import AugmentedDataLoader, TimeReverse
+assert not {"sklearn", "mne", "scipy", "pandas"}.intersection(sys.modules)
+from braindecode.samplers import RecordingSampler
+assert not {"sklearn", "mne", "scipy"}.intersection(sys.modules)
 """
 
 # Every subpackage stays reachable as an attribute after a bare ``import braindecode``.
@@ -116,6 +126,60 @@ assert "wfdb" not in sys.modules
 
 def test_import_datasets_does_not_load_wfdb():
     _run(WFDB_CODE)
+
+
+ALL_SUBPACKAGES_LAZY_CODE = """
+import importlib, sys
+for subpkg in (
+    "augmentation",
+    "datasets",
+    "datautil",
+    "functional",
+    "models",
+    "modules",
+    "preprocessing",
+    "samplers",
+    "training",
+    "visualization",
+):
+    importlib.import_module(f"braindecode.{subpkg}")
+heavy = {
+    "torch",
+    "scipy",
+    "sklearn",
+    "pandas",
+    "mne",
+    "mne_bids",
+    "matplotlib",
+    "skorch",
+    "h5py",
+    "huggingface_hub",
+}
+loaded = heavy.intersection(sys.modules)
+assert not loaded, f"Eager heavy imports on subpackage import: {sorted(loaded)}"
+"""
+
+
+def test_subpackage_imports_are_lazy():
+    _run(ALL_SUBPACKAGES_LAZY_CODE)
+
+
+def test_lazy_export_not_shadowed_by_same_name_submodule():
+    _run(
+        "from braindecode.preprocessing import Preprocessor; "
+        "from braindecode.preprocessing import preprocess; "
+        "assert callable(preprocess)"
+    )
+
+
+def test_model_config_and_string_lookup_import_only_requested_model():
+    _run(
+        "import sys; "
+        "from braindecode.models.config import EEGNetConfig; "
+        "assert 'braindecode.models.eegnet' in sys.modules; "
+        "assert 'braindecode.models.labram' not in sys.modules; "
+        "assert 'braindecode.models.atcnet' not in sys.modules"
+    )
 
 
 def test_public_type_hints_resolve_classes():

@@ -20,14 +20,11 @@ from pydantic import NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import spectral_input
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, Sizes
 from braindecode.modules import TDSConvEncoder
 
 
-@deprecated_init_flags(
-    return_feature=("logits", "features"),
-)
 class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
     r"""Decoder mapping surface electromyography (sEMG) to keystrokes
     (emg2qwerty) [emg2qwerty2024]_.
@@ -193,17 +190,6 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
     spec_augment_prob : float
         Probability of running SpecAugment on a given training batch
         (Bernoulli gate before sampling mask counts). Defaults to ``1.0``.
-    return_feature : bool
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If ``True``, ``forward`` returns a tuple
-        ``(emissions, features)`` instead of just ``emissions`` —
-        :class:`braindecode.models.BIOT`-style legacy feature path. Lets
-        configuration-driven downstream wrappers (e.g. neuroai's
-        ``DownstreamWrapperModel`` with ``model_output_key=1``) pick up
-        the encoder representation without passing a runtime kwarg.
-        Defaults to ``False``. Mutually compatible with the runtime
-        ``return_features`` (plural) flag, which still wins when set
-        to ``True``.
 
     Examples
     --------
@@ -286,7 +272,6 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
         freq_mask_param: NonNegativeInt | None = 4,
         spec_augment_prob: Probability | None = 1.0,
         # Standard braindecode args
-        return_feature: bool = False,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
         chs_info: list | None = None,
@@ -432,21 +417,6 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
                 "logits": emissions,
             }
         return emissions
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head for a new vocabulary size.
-
-        The replacement :class:`~torch.nn.Linear` inherits the existing
-        head's dtype and device so a subsequent ``forward()`` does not
-        crash after ``model.double()`` or ``model.to(device)``. The
-        captured init config (``get_config()``) is also kept in sync so
-        save/load round-trips rebuild the new head.
-        """
-        self._set_n_outputs(n_outputs)
-        old_head = self.final_layer
-        self.final_layer = nn.Linear(old_head.in_features, n_outputs).to(
-            device=old_head.weight.device, dtype=old_head.weight.dtype
-        )
 
     def compute_output_lengths(self, input_lengths: torch.Tensor) -> torch.Tensor:
         """Map per-sample input lengths to CTC emission lengths.

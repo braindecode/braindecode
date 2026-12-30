@@ -7,31 +7,29 @@
 from __future__ import annotations
 
 import contextvars
+import functools
 import json
 import logging
+import sys
 import warnings
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any, Optional, Self, Union
+from typing import TYPE_CHECKING, Annotated, Any, Optional, Self, Union
 
 import numpy as np
 import torch
-from mne.utils import _soft_import
 from torch.nn.parameter import UninitializedParameter
 
 from braindecode.models.util import (
-    _numpy_scalars_to_python,
     build_model_config,
-    pop_deprecated_init_kwargs,
     resolve_config_type,
     resolve_type_kwargs,
 )
 from braindecode.version import __version__
 
-huggingface_hub = _soft_import(
-    "huggingface_hub", "Hugging Face Hub integration", strict=False
-)
+if TYPE_CHECKING:
+    import huggingface_hub
 
-HAS_HF_HUB = huggingface_hub is not False
+
 log = logging.getLogger(__name__)
 
 # Set while from_pretrained runs: load_state_dict then records on the model
@@ -48,10 +46,33 @@ _GEOMETRY_KWARGS = (
     "sfreq",
 )
 
-_HF_INSTALL_HINT = (
-    "requires the `huggingface_hub` package. "
-    "Install with: pip install 'braindecode[hub]'"
-)
+
+class _LazyHubBase:
+    """Placeholder base swapped to ``PyTorchModelHubMixin`` on first Hub call."""
+
+
+def _init_hub_subclass(hf_hub, cls: type) -> None:
+    """Initialize ``PyTorchModelHubMixin`` metadata on ``cls`` and its subclasses."""
+    if "_hub_mixin_meta" in cls.__dict__ and "_hub_mixin_info" not in cls.__dict__:
+        hf_hub.PyTorchModelHubMixin.__init_subclass__.__func__(
+            cls, **dict(cls._hub_mixin_meta)
+        )
+    for sub in cls.__subclasses__():
+        _init_hub_subclass(hf_hub, sub)
+
+
+def _ensure_hub(cls: type):
+    """Lazily attach ``PyTorchModelHubMixin`` on first Hub use (0 ms cold import)."""
+    if _BraindecodeHubMixin.__bases__ != (_LazyHubBase,):
+        hf_hub = sys.modules["huggingface_hub"]
+        if "_hub_mixin_info" not in cls.__dict__:
+            _init_hub_subclass(hf_hub, cls)
+        return hf_hub
+    import huggingface_hub as hf_hub
+
+    _BraindecodeHubMixin.__bases__ = (hf_hub.PyTorchModelHubMixin,)
+    _init_hub_subclass(hf_hub, _BraindecodeHubMixin)
+    return hf_hub
 
 
 def _validate_weights_filename(filename):
@@ -79,13 +100,15 @@ def _load_card_data(pretrained_model_name_or_path, **kwargs):
     ``HF_HUB_OFFLINE`` is set. When the card is not there, the result is None and
     the weights load as usual.
     """
+    import huggingface_hub as hf_hub
+
     local_dir = Path(pretrained_model_name_or_path)
     if local_dir.is_dir():
         card = local_dir / "README.md"
         if not card.is_file():
             return None
     else:
-        cached = huggingface_hub.try_to_load_from_cache(
+        cached = hf_hub.try_to_load_from_cache(
             str(pretrained_model_name_or_path),
             "README.md",
             cache_dir=kwargs.get("cache_dir"),
@@ -98,7 +121,7 @@ def _load_card_data(pretrained_model_name_or_path, **kwargs):
     import yaml
 
     try:
-        return huggingface_hub.ModelCard.load(card, ignore_metadata_errors=True).data
+        return hf_hub.ModelCard.load(card, ignore_metadata_errors=True).data
     except yaml.YAMLError:  # an unparsable YAML header must not block the weights
         return None
 
@@ -111,13 +134,15 @@ def _checkpoint_source(pretrained_model_name_or_path, **kwargs):
     source = str(pretrained_model_name_or_path)
     if Path(source).is_dir():
         return {"repo_id": source, "local": True}
+    import huggingface_hub as hf_hub
+
     info = {"repo_id": source, "revision": kwargs.get("revision")}
     for filename in (
         kwargs.get("filename") or "model.safetensors",
         "pytorch_model.bin",
         "config.json",
     ):
-        cached = huggingface_hub.try_to_load_from_cache(
+        cached = hf_hub.try_to_load_from_cache(
             source,
             filename,
             cache_dir=kwargs.get("cache_dir"),
@@ -140,111 +165,195 @@ def _local_weights_path(model_id, filename):
     return path
 
 
-class _BaseHubMixinStub:
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__()
-
-    @classmethod
-    def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
-        raise ImportError(f"{cls.__name__}.from_pretrained() {_HF_INSTALL_HINT}")
-
-    def push_to_hub(self, *args: Any, **kwargs: Any) -> str:
-        raise ImportError(f"{type(self).__name__}.push_to_hub() {_HF_INSTALL_HINT}")
-
-
-if TYPE_CHECKING:
-    _BaseHubMixin = _BaseHubMixinStub
-else:
-    _BaseHubMixin = (
-        huggingface_hub.PyTorchModelHubMixin if HAS_HF_HUB else _BaseHubMixinStub
+def _pretrained_summary(model) -> dict[str, Any]:
+    """Display data shared by the text and notebook representations."""
+    provenance = model.__dict__.get("_pretrained_provenance", {})
+    loaded = provenance.get("loaded", set())
+    # Tied parameters may be saved under only one of their names.
+    loaded_ids = {
+        id(p) for n, p in model.named_parameters(remove_duplicate=False) if n in loaded
+    }
+    unbuilt = [
+        n for n, p in model.named_parameters() if isinstance(p, UninitializedParameter)
+    ]
+    rows, seen = [], set()
+    for name, module in model.named_modules():
+        params = [
+            (n, p)
+            for n, p in module.named_parameters(recurse=False)
+            if id(p) not in seen and not isinstance(p, UninitializedParameter)
+        ]
+        seen.update(id(p) for _, p in params)
+        if params:
+            total = sum(p.numel() for _, p in params)
+            count = sum(p.numel() for _, p in params if id(p) in loaded_ids)
+            rows.append(
+                (name or type(model).__name__, type(module).__name__, total, count)
+            )
+    total = sum(row[2] for row in rows)
+    count = sum(row[3] for row in rows)
+    datasets = getattr(model.card_data, "datasets", None) or []
+    if isinstance(datasets, str):
+        datasets = [datasets]
+    geometry = {}
+    for attr in ("n_chans", "n_times", "sfreq", "n_outputs"):
+        val = model._signal_param(attr)
+        if val is not None:
+            geometry[attr] = val
+    if hasattr(model, "channel_layer"):
+        channels = model.channel_layer.chs_info
+        geometry["n_chans"] = (
+            len(channels) if channels is not None else "set at forward"
+        )
+    return dict(
+        source=provenance,
+        datasets=datasets,
+        rows=rows,
+        unbuilt=unbuilt,
+        geometry=geometry,
+        total=total,
+        loaded=count,
+        percent=100.0 if count == total else min(99.9, 100 * count / max(total, 1)),
+        new=[name for name, _, n, k in rows if k < n],
     )
 
 
-class _BraindecodeHubMixin(_BaseHubMixin):
-    """Hub serialization, safetensors, and ``chs_info`` JSON helpers for EEGModuleMixin."""
+def _to_ndarray(val: Any) -> Any:
+    return (
+        np.asarray(val) if val is not None and not isinstance(val, np.ndarray) else val
+    )
 
-    @staticmethod
-    def _serialize_chs_info(chs_info):
-        """Serialize MNE channel info (``info["chs"]``) to JSON-compatible dicts."""
-        if chs_info is None:
-            return None
-        _INT_FIELDS = ("kind", "coil_type", "unit", "coord_frame")
-        _FLOAT_FIELDS = ("cal", "range")
-        serialized = []
-        for ch in chs_info:
-            ch_dict = {"ch_name": ch.get("ch_name", "")}
-            if ch.get("ch_type") is not None:
-                ch_dict["ch_type"] = ch["ch_type"]
-            for key in _INT_FIELDS:
-                val = ch.get(key)
-                if val is not None:
-                    ch_dict[key] = val if isinstance(val, str) else int(val)
-            for key in _FLOAT_FIELDS:
-                val = ch.get(key)
-                if val is not None:
-                    ch_dict[key] = float(val)
-            if "loc" in ch and ch["loc"] is not None:
-                ch_dict["loc"] = (
-                    ch["loc"].tolist()
-                    if hasattr(ch["loc"], "tolist")
-                    else list(ch["loc"])
-                )
-            serialized.append(ch_dict)
-        return serialized
 
-    @staticmethod
-    def _deserialize_chs_info(chs_info_dict):
-        """Deserialize JSON channel dicts back to MNE-compatible format."""
-        if chs_info_dict is None:
-            return None
-        deserialized = []
-        for ch_dict in chs_info_dict:
-            ch = ch_dict.copy()
-            if "loc" in ch and ch["loc"] is not None:
-                ch["loc"] = np.array(ch["loc"])
-            deserialized.append(ch)
-        return deserialized
+@functools.lru_cache(maxsize=1)
+def _chs_info_adapter():
+    import pydantic
+
+    loc_field = Optional[
+        Annotated[
+            np.ndarray,
+            pydantic.BeforeValidator(_to_ndarray),
+            pydantic.PlainSerializer(
+                lambda v: v.tolist(), return_type=list[float], when_used="json"
+            ),
+        ]
+    ]
+    item_model = pydantic.create_model(
+        "_ChsInfoItem",
+        __config__=pydantic.ConfigDict(arbitrary_types_allowed=True, extra="ignore"),
+        ch_name=(str, ""),
+        ch_type=(Optional[str], None),
+        kind=(Optional[Union[str, int]], None),
+        coil_type=(Optional[Union[str, int]], None),
+        unit=(Optional[Union[str, int]], None),
+        coord_frame=(Optional[Union[str, int]], None),
+        cal=(Optional[float], None),
+        range=(Optional[float], None),
+        loc=(loc_field, None),
+    )
+    return pydantic.TypeAdapter(list[item_model])
+
+
+def _serialize_chs_info(chs_info):
+    """Serialize MNE channel info (``info["chs"]``) to JSON-compatible dicts."""
+    if chs_info is None:
+        return None
+    adapter = _chs_info_adapter()
+    return adapter.dump_python(
+        adapter.validate_python(chs_info), mode="json", exclude_none=True
+    )
+
+
+def _deserialize_chs_info(chs_info_dict):
+    """Deserialize JSON channel dicts back to MNE-compatible format."""
+    if chs_info_dict is None:
+        return None
+    adapter = _chs_info_adapter()
+    return adapter.dump_python(
+        adapter.validate_python(chs_info_dict), mode="python", exclude_none=True
+    )
+
+
+def _warn_if_unloaded(cls, model, provenance):
+    params = list(model.named_parameters(remove_duplicate=False))
+    loaded = provenance.get("loaded") or set()
+    # Tied parameters may be saved under only one of their names.
+    loaded_ids = {id(p) for n, p in params if n in loaded}
+    # A new head is initialised here: only the rest must load.
+    body = [n for n, _ in params if not n.startswith("final_layer.")]
+    unloaded = [
+        n
+        for n, p in params
+        if id(p) not in loaded_ids and not n.startswith("final_layer.")
+    ]
+    # Most of the body unloaded: the checkpoint is in another format.
+    # A few fresh layers (Labram's fc_norm, CORTEG's channel_adapter)
+    # are by design and stay silent.
+    if 2 * len(unloaded) > len(body):
+        more = ", ..." if len(unloaded) > 10 else ""
+        warnings.warn(
+            f"{len(unloaded)} of {len(params)} parameters of "
+            f"{cls.__name__} were not loaded from "
+            f"{provenance['repo_id']} (the checkpoint keys do not "
+            f"match the model): {', '.join(unloaded[:10])}{more}",
+            UserWarning,
+            stacklevel=2,
+        )
+
+
+class _BraindecodeHubMixin(_LazyHubBase):
+    """Lazy Hugging Face Hub serialization and safetensors mixin."""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        license = kwargs.pop("license", "bsd-3-clause")
+        base_tags = ["braindecode", cls.__name__]
+        tags = list(kwargs.pop("tags", None) or [])
+        for tag in base_tags:
+            if tag not in tags:
+                tags.append(tag)
+        coders = dict(kwargs.pop("coders", None) or {})
+        coders.setdefault(
+            type,
+            (
+                lambda t: f"{t.__module__}.{t.__qualname__}",
+                resolve_config_type,
+            ),
+        )
+        meta = dict(
+            tags=tags,
+            docs_url=kwargs.pop(
+                "docs_url",
+                f"https://braindecode.org/stable/generated/braindecode.models.{cls.__name__}.html",
+            ),
+            repo_url=kwargs.pop("repo_url", "https://braindecode.org"),
+            library_name=kwargs.pop("library_name", "braindecode"),
+            license=license,
+            coders=coders,
+            **kwargs,
+        )
+        cls._hub_mixin_meta = meta
+        cls._hub_mixin_coders = coders
+        bound = _BraindecodeHubMixin.__bases__ != (_LazyHubBase,)
+        super().__init_subclass__(**(meta if bound else {}))
+
+    def save_pretrained(self, *args: Any, **kwargs: Any) -> Optional[str]:
+        _ensure_hub(type(self))
+        return super().save_pretrained(*args, **kwargs)
+
+    def push_to_hub(self, *args: Any, **kwargs: Any) -> str:
+        _ensure_hub(type(self))
+        return super().push_to_hub(*args, **kwargs)
 
     def _save_pretrained(self, save_directory):
-        """
-        Save model configuration and weights to the Hub.
-
-        This method is called by PyTorchModelHubMixin.push_to_hub() to save
-        model-specific configuration alongside the model weights.
-
-        Parameters
-        ----------
-        save_directory : str or Path
-            Directory where the configuration should be saved.
-        """
-        if not HAS_HF_HUB:
-            return
-
+        """Save ``config.json`` and ``model.safetensors`` (falling back to ``pytorch_model.bin`` only for partial shared views)."""
+        _ensure_hub(type(self))
         save_directory = Path(save_directory)
 
         config = build_model_config(self)
         config["braindecode_version"] = __version__
-
-        # Save to config.json
-        config_path = save_directory / "config.json"
-        with open(config_path, "w") as f:
+        with open(save_directory / "config.json", "w") as f:
             json.dump(config, f, indent=2)
 
-        # Save model weights with standard Hub filename
-        weights_path = save_directory / "pytorch_model.bin"
-        torch.save(self.state_dict(), weights_path)
-
-        # Also save in safetensors format using parent's implementation
-        try:
-            from safetensors.torch import _find_shared_tensors, _is_complete
-        except ImportError as e:
-            (save_directory / "model.safetensors").unlink(missing_ok=True)
-            warnings.warn(
-                f"Could not save model in safetensors format: {e}. "
-                "Model weights saved in pytorch_model.bin instead.",
-                stacklevel=2,
-            )
-            return
+        from safetensors.torch import _find_shared_tensors, _is_complete
 
         state_dict = self.state_dict()
         incomplete = next(
@@ -259,6 +368,7 @@ class _BraindecodeHubMixin(_BaseHubMixin):
             # Fall back to pytorch_model.bin, and drop the model.safetensors of a
             # previous save, which would be loaded in its place.
             (save_directory / "model.safetensors").unlink(missing_ok=True)
+            torch.save(state_dict, save_directory / "pytorch_model.bin")
             warnings.warn(
                 "Could not save model in safetensors format: "
                 "found shared tensors with no complete storage amongst "
@@ -268,347 +378,315 @@ class _BraindecodeHubMixin(_BaseHubMixin):
             )
             return
 
+        (save_directory / "pytorch_model.bin").unlink(missing_ok=True)
         super()._save_pretrained(save_directory)
 
-    if HAS_HF_HUB:
-        # The Hub config keeps only JSON values: NumPy scalars become Python ones.
-        @classmethod
-        def _is_jsonable(cls, value):
-            return super()._is_jsonable(_numpy_scalars_to_python(value))
+    @classmethod
+    def _decode_arg(cls, expected_type, value):
+        # Hub eagerly decodes plain/optional type fields before overrides.
+        # Defer only our default decoder to the effective-kwargs resolver;
+        # explicitly registered application coders retain Hub's behavior.
+        if (
+            expected_type in (type, Optional[type])
+            and next(
+                decoder
+                for coder_type, (_, decoder) in cls._hub_mixin_coders.items()
+                if issubclass(type, coder_type)
+            )
+            is resolve_config_type
+        ):
+            return value
+        _ensure_hub(cls)
+        return super()._decode_arg(expected_type, value)
 
-        @classmethod
-        def _encode_arg(cls, arg):
-            return super()._encode_arg(_numpy_scalars_to_python(arg))
-
-        @classmethod
-        def _decode_arg(cls, expected_type, value):
-            # Hub eagerly decodes plain/optional type fields before overrides.
-            # Defer only our default decoder to the effective-kwargs resolver;
-            # explicitly registered application coders retain Hub's behavior.
-            if (
-                expected_type in (type, Optional[type])
-                and next(
-                    decoder
-                    for coder_type, (_, decoder) in cls._hub_mixin_coders.items()
-                    if issubclass(type, coder_type)
+    @classmethod
+    def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
+        _ensure_hub(cls)
+        if kwargs.get("filename") is not None:
+            _validate_weights_filename(kwargs["filename"])
+        # The Hub mixin fills only the __init__ args whose keys are absent,
+        # so drop explicit Nones (e.g. forwarded by a wrapper) to let the
+        # saved values fill them. Then pin the derived geometry arg so it
+        # cannot clash with the caller's one (e.g. caller chs_info vs saved
+        # n_chans) in __init__'s checks.
+        for key in _GEOMETRY_KWARGS:
+            if key in kwargs and kwargs[key] is None:
+                del kwargs[key]
+        if "chs_info" in kwargs:
+            kwargs.setdefault("n_chans", len(kwargs["chs_info"]))
+        elif "n_chans" in kwargs:
+            kwargs.setdefault("chs_info", None)
+        if "input_window_seconds" in kwargs:
+            # Keep a new duration from clashing with the saved n_times (or the
+            # saved sfreq, when the caller gives n_times); _from_pretrained
+            # completes the window from what the save holds.
+            kwargs.setdefault("sfreq" if "n_times" in kwargs else "n_times", None)
+        elif "n_times" in kwargs or "sfreq" in kwargs:
+            kwargs.setdefault("input_window_seconds", None)
+        token = _RECORD_LOADED_KEYS.set(True)
+        try:
+            model = super().from_pretrained(*args, **kwargs)
+        finally:
+            _RECORD_LOADED_KEYS.reset(token)
+        if isinstance(model, torch.nn.Module):
+            provenance = model.__dict__.setdefault("_pretrained_provenance", {})
+            provenance.update(_checkpoint_source(*args, **kwargs))
+            if not model.__dict__.get("_missing_encoder_keys"):
+                _warn_if_unloaded(cls, model, provenance)
+        card_data = _load_card_data(*args, **kwargs)
+        if card_data is not None:
+            model.card_data = card_data
+            if card_data.datasets:
+                log.info(
+                    "%s weights were trained on (model card): %s",
+                    cls.__name__,
+                    card_data.datasets,
                 )
-                is resolve_config_type
+        return model
+
+    @classmethod
+    def _load_supplementary_safetensors(
+        cls,
+        model,
+        source,
+        keys,
+        *,
+        revision=None,
+        cache_dir=None,
+        local_files_only=False,
+        token=None,
+    ):
+        hf_hub = _ensure_hub(cls)
+        from safetensors.torch import load_file
+
+        source = str(source)
+        if Path(source).is_dir():
+            path = _local_weights_path(source, "model.safetensors")
+        else:
+            path = hf_hub.hf_hub_download(
+                source,
+                "model.safetensors",
+                revision=revision,
+                cache_dir=cache_dir,
+                local_files_only=local_files_only,
+                token=token,
+            )
+        state_dict = load_file(path)
+        to_load = {k: state_dict[k] for k in keys if k in state_dict}
+        rec_token = _RECORD_LOADED_KEYS.set(True)
+        try:
+            model.load_state_dict(to_load, strict=False)
+        finally:
+            _RECORD_LOADED_KEYS.reset(rec_token)
+        provenance = model.__dict__.setdefault("_pretrained_provenance", {})
+        supplementary = {
+            **_checkpoint_source(source, revision=revision, cache_dir=cache_dir),
+            "loaded": set(to_load),
+        }
+        snapshot = Path(path).parent
+        if not supplementary.get("local") and snapshot.parent.name == "snapshots":
+            supplementary["commit"] = snapshot.name
+        provenance["supplementary"] = supplementary
+        _warn_if_unloaded(cls, model, provenance)
+        return model
+
+    def generate_model_card(
+        self, *args: Any, **kwargs: Any
+    ) -> huggingface_hub.ModelCard:
+        _ensure_hub(type(self))
+        # ``model_card_kwargs`` only fill the card's Jinja template; also
+        # write these two to its YAML header so the Hub indexes them.
+        card = super().generate_model_card(*args, **kwargs)
+        for key in ("datasets", "base_model"):
+            if key in kwargs:
+                setattr(card.data, key, kwargs[key])
+        return card
+
+    @classmethod
+    def _load_as_safetensor(cls, model, model_file, map_location, strict):
+        _ensure_hub(cls)
+        if not any(isinstance(p, UninitializedParameter) for p in model.parameters()):
+            return super()._load_as_safetensor(model, model_file, map_location, strict)
+        # safetensors' load_model reads the storage of every parameter, and a
+        # lazy one (a LazyLinear head, GCNsNet's graph layers) has none until
+        # its first forward; load_state_dict gives it the checkpoint's shape.
+        from safetensors.torch import load_file
+
+        state_dict = load_file(model_file, device=map_location)
+        model.load_state_dict(state_dict, strict=False)
+        if strict:
+            if any(isinstance(p, UninitializedParameter) for p in model.parameters()):
+                model.load_state_dict(state_dict, strict=True)
+            else:
+                return super()._load_as_safetensor(
+                    model, model_file, map_location, strict
+                )
+        return model
+
+    @classmethod
+    def _from_pretrained(
+        cls,
+        *,
+        model_id: str,
+        revision: Optional[str],
+        cache_dir: Optional[Union[str, Path]],
+        force_download: bool,
+        local_files_only: bool,
+        token: Union[str, bool, None],
+        map_location: str = "cpu",
+        strict: bool = False,
+        config: Optional[dict] = None,
+        **model_kwargs,
+    ):
+        hf_hub = _ensure_hub(cls)
+        if (
+            config is not None
+            and "config" in cls._hub_mixin_init_parameters
+            and "config" not in model_kwargs
+        ):
+            model_kwargs["config"] = config
+        model_kwargs.pop("braindecode_version", None)
+        adaptation = model_kwargs.pop("input_adaptation", None)
+        filename = model_kwargs.pop("filename", None)
+        if filename is None and config is not None:
+            filename = config.get("filename")
+        if filename is not None:
+            _validate_weights_filename(filename)
+        # The Hub mixin passes only the keys of config.json (plus the
+        # caller's), so a missing key means a pre-on_non_divisible save.
+        if config is not None:
+            cls._fill_legacy_defaults(config)
+            for key, val in config.items():
+                if key in cls._hub_mixin_init_parameters and key not in model_kwargs:
+                    model_kwargs[key] = val
+        cls._fill_legacy_defaults(model_kwargs)
+        resolve_type_kwargs(cls, model_kwargs)
+
+        # The Hub mixin read config.json (local or Hub) and passed it as
+        # ``config``: it gives n_outputs (to detect a head swap) and the
+        # saved time geometry.
+        is_local = Path(model_id).is_dir()
+        saved_config = config or {}
+        adaptation = adaptation or saved_config.get("input_adaptation")
+
+        # A save spells its window with any two of these three quantities.
+        # When only one is known, complete the pair from the save, preferring
+        # its sample count.
+        time_keys = ("n_times", "sfreq", "input_window_seconds")
+        if sum(model_kwargs.get(k) is not None for k in time_keys) == 1:
+            samples, rate, duration = (saved_config.get(k) for k in time_keys)
+            if duration:
+                if samples is None and rate is not None:
+                    samples = round(duration * rate)
+                elif rate is None and samples is not None:
+                    rate = samples / duration
+            for key, value in zip(time_keys, (samples, rate, duration)):
+                if model_kwargs.get(key) is None and value is not None:
+                    model_kwargs[key] = value
+                    break
+
+        saved_n_outputs = saved_config.get("n_outputs")
+        requested_n_outputs = model_kwargs.get("n_outputs")
+
+        # If the user requests different n_outputs, load with the
+        # saved value first (so weights match), then swap the head.
+        if (
+            saved_n_outputs is not None
+            and requested_n_outputs is not None
+            and requested_n_outputs != saved_n_outputs
+        ):
+            model_kwargs["n_outputs"] = saved_n_outputs
+
+        # The parent loads only model.safetensors from a local directory; use
+        # the pytorch_model.bin that save_pretrained writes when there is none.
+        if filename is None and is_local:
+            preferred = _local_weights_path(model_id, "model.safetensors")
+            if (
+                not preferred.exists()
+                and (Path(model_id) / "pytorch_model.bin").is_file()
             ):
-                return value
-            return super()._decode_arg(expected_type, value)
+                filename = "pytorch_model.bin"
 
-        @classmethod
-        def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
-            if kwargs.get("filename") is not None:
-                _validate_weights_filename(kwargs["filename"])
-            pop_deprecated_init_kwargs(cls, kwargs)
-            # The Hub mixin fills only the __init__ args whose keys are absent,
-            # so drop explicit Nones (e.g. forwarded by a wrapper) to let the
-            # saved values fill them. Then pin the derived geometry arg so it
-            # cannot clash with the caller's one (e.g. caller chs_info vs saved
-            # n_chans) in __init__'s checks.
-            for key in _GEOMETRY_KWARGS:
-                if key in kwargs and kwargs[key] is None:
-                    del kwargs[key]
-            if "chs_info" in kwargs:
-                kwargs.setdefault("n_chans", len(kwargs["chs_info"]))
-            elif "n_chans" in kwargs:
-                kwargs.setdefault("chs_info", None)
-            if "input_window_seconds" in kwargs:
-                # Keep a new duration from clashing with the saved n_times (or the
-                # saved sfreq, when the caller gives n_times); _from_pretrained
-                # completes the window from what the save holds.
-                kwargs.setdefault("sfreq" if "n_times" in kwargs else "n_times", None)
-            elif "n_times" in kwargs or "sfreq" in kwargs:
-                kwargs.setdefault("input_window_seconds", None)
-            token = _RECORD_LOADED_KEYS.set(True)
+        # Bring the model card next to the weights. A repo without README.md
+        # matches no file: nothing is downloaded and nothing is raised. The card
+        # is metadata only, so a failed download (network down, rate limit)
+        # warns and the weights load anyway; a missing repo or revision is
+        # raised again by the weight download right below.
+        if (
+            not is_local
+            and not local_files_only
+            and not hf_hub.constants.HF_HUB_OFFLINE
+        ):
             try:
-                model = super().from_pretrained(*args, **kwargs)
-            finally:
-                _RECORD_LOADED_KEYS.reset(token)
-            if isinstance(model, torch.nn.Module):
-                provenance = model.__dict__.setdefault("_pretrained_provenance", {})
-                provenance.update(_checkpoint_source(*args, **kwargs))
-                if not model.__dict__.get("_missing_encoder_keys"):
-                    cls._warn_if_unloaded(model, provenance)
-            card_data = _load_card_data(*args, **kwargs)
-            if card_data is not None:
-                model.card_data = card_data
-                if card_data.datasets:
-                    log.info(
-                        "%s weights were trained on (model card): %s",
-                        cls.__name__,
-                        card_data.datasets,
-                    )
-            return model
-
-        @classmethod
-        def _warn_if_unloaded(cls, model, provenance):
-            params = list(model.named_parameters(remove_duplicate=False))
-            loaded = provenance.get("loaded") or set()
-            # Tied parameters may be saved under only one of their names.
-            loaded_ids = {id(p) for n, p in params if n in loaded}
-            # A new head is initialised here: only the rest must load.
-            body = [n for n, _ in params if not n.startswith("final_layer.")]
-            unloaded = [
-                n
-                for n, p in params
-                if id(p) not in loaded_ids and not n.startswith("final_layer.")
-            ]
-            # Most of the body unloaded: the checkpoint is in another format.
-            # A few fresh layers (Labram's fc_norm, CORTEG's channel_adapter)
-            # are by design and stay silent.
-            if 2 * len(unloaded) > len(body):
-                more = ", ..." if len(unloaded) > 10 else ""
+                hf_hub.snapshot_download(
+                    model_id,
+                    allow_patterns=["README.md"],
+                    revision=revision,
+                    cache_dir=cache_dir,
+                    token=token,
+                    force_download=force_download,
+                )
+            except OSError as exc:
                 warnings.warn(
-                    f"{len(unloaded)} of {len(params)} parameters of "
-                    f"{cls.__name__} were not loaded from "
-                    f"{provenance['repo_id']} (the checkpoint keys do not "
-                    f"match the model): {', '.join(unloaded[:10])}{more}",
+                    f"Could not download the model card of {model_id} "
+                    f"({exc}); loading the weights without it, so "
+                    "model.card_data stays None.",
                     UserWarning,
                     stacklevel=2,
                 )
 
-        @classmethod
-        def _load_supplementary_safetensors(
-            cls,
-            model,
-            source,
-            keys,
-            *,
-            revision=None,
-            cache_dir=None,
-            local_files_only=False,
-            token=None,
-        ):
-            from safetensors.torch import load_file
-
-            source = str(source)
-            if Path(source).is_dir():
-                path = _local_weights_path(source, "model.safetensors")
-            else:
-                path = huggingface_hub.hf_hub_download(
-                    source,
-                    "model.safetensors",
-                    revision=revision,
-                    cache_dir=cache_dir,
-                    local_files_only=local_files_only,
-                    token=token,
-                )
-            state_dict = load_file(path)
-            to_load = {k: state_dict[k] for k in keys if k in state_dict}
-            rec_token = _RECORD_LOADED_KEYS.set(True)
-            try:
-                model.load_state_dict(to_load, strict=False)
-            finally:
-                _RECORD_LOADED_KEYS.reset(rec_token)
-            provenance = model.__dict__.setdefault("_pretrained_provenance", {})
-            supplementary = {
-                **_checkpoint_source(source, revision=revision, cache_dir=cache_dir),
-                "loaded": set(to_load),
+        if filename is None:
+            model = super()._from_pretrained(  # type: ignore
+                model_id=model_id,
+                revision=revision,
+                cache_dir=cache_dir,
+                force_download=force_download,
+                local_files_only=local_files_only,
+                token=token,
+                map_location=map_location,
+                strict=strict,
+                **model_kwargs,
+            )
+        else:
+            # Hub <1.0 forwards these download options to _from_pretrained.
+            # They are not constructor kwargs; only pass them to versions
+            # of hf_hub_download that supplied them in the first place.
+            download_kwargs = {
+                key: model_kwargs.pop(key)
+                for key in ("proxies", "resume_download")
+                if key in model_kwargs
             }
-            snapshot = Path(path).parent
-            if not supplementary.get("local") and snapshot.parent.name == "snapshots":
-                supplementary["commit"] = snapshot.name
-            provenance["supplementary"] = supplementary
-            cls._warn_if_unloaded(model, provenance)
-            return model
-
-        def generate_model_card(
-            self, *args: Any, **kwargs: Any
-        ) -> huggingface_hub.ModelCard:
-            # ``model_card_kwargs`` only fill the card's Jinja template; also
-            # write these two to its YAML header so the Hub indexes them.
-            card = super().generate_model_card(*args, **kwargs)
-            for key in ("datasets", "base_model"):
-                if key in kwargs:
-                    setattr(card.data, key, kwargs[key])
-            return card
-
-        @classmethod
-        def _load_as_safetensor(cls, model, model_file, map_location, strict):
-            if not any(
-                isinstance(p, UninitializedParameter) for p in model.parameters()
-            ):
-                return super()._load_as_safetensor(
-                    model, model_file, map_location, strict
-                )
-            # safetensors' load_model reads the storage of every parameter, and a
-            # lazy one (a LazyLinear head, GCNsNet's graph layers) has none until
-            # its first forward; load_state_dict gives it the checkpoint's shape.
-            from safetensors.torch import load_file
-
-            state_dict = load_file(model_file, device=map_location)
-            model.load_state_dict(state_dict, strict=False)
-            if strict:
-                if any(
-                    isinstance(p, UninitializedParameter) for p in model.parameters()
-                ):
-                    model.load_state_dict(state_dict, strict=True)
-                else:
-                    return super()._load_as_safetensor(
-                        model, model_file, map_location, strict
-                    )
-            return model
-
-        @classmethod
-        def _from_pretrained(
-            cls,
-            *,
-            model_id: str,
-            revision: Optional[str],
-            cache_dir: Optional[Union[str, Path]],
-            force_download: bool,
-            local_files_only: bool,
-            token: Union[str, bool, None],
-            map_location: str = "cpu",
-            strict: bool = False,
-            config: Optional[dict] = None,
-            **model_kwargs,
-        ):
-            if (
-                config is not None
-                and "config" in cls._hub_mixin_init_parameters
-                and "config" not in model_kwargs
-            ):
-                model_kwargs["config"] = config
-            model_kwargs.pop("braindecode_version", None)
-            adaptation = model_kwargs.pop("input_adaptation", None)
-            filename = model_kwargs.pop("filename", None)
-            if filename is not None:
-                _validate_weights_filename(filename)
-            # The Hub mixin passes only the keys of config.json (plus the
-            # caller's), so a missing key means a pre-on_non_divisible save.
-            if config is not None:
-                cls._fill_legacy_defaults(config)
-            cls._fill_legacy_defaults(model_kwargs)
-            resolve_type_kwargs(cls, model_kwargs)
-
-            # The Hub mixin read config.json (local or Hub) and passed it as
-            # ``config``: it gives n_outputs (to detect a head swap) and the
-            # saved time geometry.
-            is_local = Path(model_id).is_dir()
-            saved_config = config or {}
-            adaptation = adaptation or saved_config.get("input_adaptation")
-
-            # A save spells its window with any two of these three quantities.
-            # When only one is known, complete the pair from the save, preferring
-            # its sample count.
-            time_keys = ("n_times", "sfreq", "input_window_seconds")
-            if sum(model_kwargs.get(k) is not None for k in time_keys) == 1:
-                samples, rate, duration = (saved_config.get(k) for k in time_keys)
-                if duration:
-                    if samples is None and rate is not None:
-                        samples = round(duration * rate)
-                    elif rate is None and samples is not None:
-                        rate = samples / duration
-                for key, value in zip(time_keys, (samples, rate, duration)):
-                    if model_kwargs.get(key) is None and value is not None:
-                        model_kwargs[key] = value
-                        break
-
-            saved_n_outputs = saved_config.get("n_outputs")
-            requested_n_outputs = model_kwargs.get("n_outputs")
-
-            # If the user requests different n_outputs, load with the
-            # saved value first (so weights match), then swap the head.
-            if (
-                saved_n_outputs is not None
-                and requested_n_outputs is not None
-                and requested_n_outputs != saved_n_outputs
-            ):
-                model_kwargs["n_outputs"] = saved_n_outputs
-
-            # The parent loads only model.safetensors from a local directory; use
-            # the pytorch_model.bin that save_pretrained writes when there is none.
-            if filename is None and is_local:
-                preferred = _local_weights_path(model_id, "model.safetensors")
-                if (
-                    not preferred.exists()
-                    and (Path(model_id) / "pytorch_model.bin").is_file()
-                ):
-                    filename = "pytorch_model.bin"
-
-            # Bring the model card next to the weights. A repo without README.md
-            # matches no file: nothing is downloaded and nothing is raised. The card
-            # is metadata only, so a failed download (network down, rate limit)
-            # warns and the weights load anyway; a missing repo or revision is
-            # raised again by the weight download right below.
-            if (
-                not is_local
-                and not local_files_only
-                and not huggingface_hub.constants.HF_HUB_OFFLINE
-            ):
-                try:
-                    huggingface_hub.snapshot_download(
-                        model_id,
-                        allow_patterns=["README.md"],
-                        revision=revision,
-                        cache_dir=cache_dir,
-                        token=token,
-                        force_download=force_download,
-                    )
-                except OSError as exc:
-                    warnings.warn(
-                        f"Could not download the model card of {model_id} "
-                        f"({exc}); loading the weights without it, so "
-                        "model.card_data stays None.",
-                        UserWarning,
-                        stacklevel=2,
-                    )
-
-            if filename is None:
-                model = super()._from_pretrained(  # type: ignore
-                    model_id=model_id,
+            if is_local:
+                model_file = str(_local_weights_path(model_id, filename))
+            else:
+                model_file = hf_hub.hf_hub_download(
+                    repo_id=model_id,
+                    filename=filename,
                     revision=revision,
                     cache_dir=cache_dir,
                     force_download=force_download,
-                    local_files_only=local_files_only,
                     token=token,
-                    map_location=map_location,
-                    strict=strict,
-                    **model_kwargs,
+                    local_files_only=local_files_only,
+                    **download_kwargs,
                 )
-            else:
-                # Hub <1.0 forwards these download options to _from_pretrained.
-                # They are not constructor kwargs; only pass them to versions
-                # of hf_hub_download that supplied them in the first place.
-                download_kwargs = {
-                    key: model_kwargs.pop(key)
-                    for key in ("proxies", "resume_download")
-                    if key in model_kwargs
-                }
-                if is_local:
-                    model_file = str(_local_weights_path(model_id, filename))
-                else:
-                    model_file = huggingface_hub.hf_hub_download(
-                        repo_id=model_id,
-                        filename=filename,
-                        revision=revision,
-                        cache_dir=cache_dir,
-                        force_download=force_download,
-                        token=token,
-                        local_files_only=local_files_only,
-                        **download_kwargs,
-                    )
-                # save_pretrained falls back to a pickle when safetensors fails.
-                is_pickle = is_local and filename == "pytorch_model.bin"
-                load = cls._load_as_pickle if is_pickle else cls._load_as_safetensor
-                model = load(cls(**model_kwargs), model_file, map_location, strict)
+            # save_pretrained falls back to a pickle when safetensors fails.
+            is_pickle = is_local and filename == "pytorch_model.bin"
+            load = cls._load_as_pickle if is_pickle else cls._load_as_safetensor
+            model = load(cls(**model_kwargs), model_file, map_location, strict)
 
-            if (
-                saved_n_outputs is not None
-                and requested_n_outputs is not None
-                and requested_n_outputs != saved_n_outputs
-            ):
-                try:
-                    model.reset_head(requested_n_outputs)
-                except NotImplementedError:
-                    raise ValueError(
-                        f"{type(model).__name__} does not support changing "
-                        f"n_outputs after loading. Saved model has "
-                        f"n_outputs={saved_n_outputs}, but "
-                        f"n_outputs={requested_n_outputs} was requested."
-                    ) from None
+        if (
+            saved_n_outputs is not None
+            and requested_n_outputs is not None
+            and requested_n_outputs != saved_n_outputs
+        ):
+            try:
+                model.reset_head(requested_n_outputs)
+            except NotImplementedError:
+                raise ValueError(
+                    f"{type(model).__name__} does not support changing "
+                    f"n_outputs after loading. Saved model has "
+                    f"n_outputs={saved_n_outputs}, but "
+                    f"n_outputs={requested_n_outputs} was requested."
+                ) from None
 
-            return model.adapt_input(**adaptation) if adaptation else model
+        return model.adapt_input(**adaptation) if adaptation else model

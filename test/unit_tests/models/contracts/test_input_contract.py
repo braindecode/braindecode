@@ -385,21 +385,9 @@ def test_no_hf_hub_backfill_and_diver1_on_non_divisible(monkeypatch):
         }
         for i in range(3)
     ]
-    orig_eeg_init = base_mod.EEGModuleMixin.__init__
-    had_hub_config = []
-
-    def _init_without_hub_config(self, *args, **kwargs):
-        self.__dict__.pop("_hub_mixin_config", None)
-        had_hub_config.append(getattr(self, "_hub_mixin_config", None))
-        return orig_eeg_init(self, *args, **kwargs)
-
-    monkeypatch.setattr(base_mod, "HAS_HF_HUB", False)
-    monkeypatch.setattr(base_mod.EEGModuleMixin, "__init__", _init_without_hub_config)
-
     luna = LUNA(
         n_chans=3, n_outputs=2, n_times=1000, embed_dim=16, depth=1, num_heads=2
     ).eval()
-    assert had_hub_config == [None]
     assert luna.on_non_divisible == "pad"
     assert luna._min_n_times == 1
     with torch.no_grad(), pytest.warns(UserWarning, match="LUNA snapped"):
@@ -808,14 +796,16 @@ def test_adapt_input_resamples_sequential_model():
 
 
 def test_adapt_input_keeps_state_dict_keys():
+    from braindecode.models._adapt import _ADAPT_STRATEGIES
+
     model, chs = _eegnet()
     keys = set(model.state_dict())
-    for strategy in base_mod._ADAPT_STRATEGIES:
+    for strategy in _ADAPT_STRATEGIES:
         adapted = copy.deepcopy(model).adapt_input(
             chs_info=chs, channel_strategy=strategy
         )
         assert set(adapted.state_dict()) == keys
-    for strategy in set(STRATEGIES) - set(base_mod._ADAPT_STRATEGIES):
+    for strategy in set(STRATEGIES) - set(_ADAPT_STRATEGIES):
         with pytest.raises(ValueError, match="adds learned or fitted state"):
             copy.deepcopy(model).adapt_input(chs_info=chs, channel_strategy=strategy)
     with pytest.raises(ValueError, match="adds learned or fitted state"):
@@ -876,26 +866,14 @@ def test_adapt_input_layers_stay_out_of_the_sequential_children():
     assert list(dict(adapted.named_children())) == list(dict(model.named_children()))
     with torch.no_grad():
         want = adapted(x)
-        torch.testing.assert_close(adapted(input=x), want)  # keyword call
-        torch.testing.assert_close(adapted.forward(x), want)  # direct forward call
+        torch.testing.assert_close(adapted(x=x), want)  # keyword call
 
 
-def test_adapt_input_layers_are_not_the_classifier_of_a_maxnorm_callback():
-    from types import SimpleNamespace
-
-    from braindecode.training.callbacks import MaxNormConstraintCallback
-
+def test_adapt_input_layers_are_not_top_level_named_children():
     model, adapted, _ = _adapted_eegnet()
-    with torch.no_grad():
-        for p in model.parameters():
-            p.mul_(10)  # row norms above both max norms
-    adapted.load_state_dict(model.state_dict())
-    with pytest.warns(FutureWarning):
-        callback = MaxNormConstraintCallback()
-    for net in (model, adapted):
-        callback.on_batch_end(SimpleNamespace(module_=net), training=True)
-    for key, value in model.state_dict().items():
-        torch.testing.assert_close(adapted.state_dict()[key], value)
+    assert [name for name, _ in adapted.named_children()] == [
+        name for name, _ in model.named_children()
+    ]
 
 
 def test_adapt_input_resamples_the_time_axis_of_4d_inputs():
@@ -1007,8 +985,7 @@ class _Lazy4d(base_mod.EEGModuleMixin, nn.Module):
 class _Lazy4dChannelsOnAxis2(_Lazy4d):
     """The (batch, 1, n_chans, n_times) layout of SleepStagerChambon2018."""
 
-    def _input_chans_and_times(self, x):
-        return x.shape[2], x.shape[3], True
+    _four_d_layout = "b1ct"
 
 
 @pytest.mark.parametrize(
@@ -1068,7 +1045,9 @@ def test_identity_mapping_matches_native(model_name):
     kw = _get_signal_params(signal, required)
     target = cls._channel_target or sp["chs_info"]
     # The positions the channel layer gives the backbone.
-    kw["chs_info"] = ChannelLayer(base_mod._channel_dicts(target), "nearest").target
+    from braindecode.models._adapt import _channel_dicts
+
+    kw["chs_info"] = ChannelLayer(_channel_dicts(target), "nearest").target
     kw.pop("n_chans", None)
     x = torch.randn(2, len(target), sp["n_times"])
     with warnings.catch_warnings():

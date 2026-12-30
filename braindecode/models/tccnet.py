@@ -235,24 +235,22 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
         self._min_n_times = 1
         self._init_parameters()
 
+    def _init_head(self, head: nn.Module) -> None:
+        _keras_glorot_normal_(head.weight)
+        if head.bias is not None:
+            nn.init.zeros_(head.bias)
+
     def _init_parameters(self) -> None:
         """Keras 2.2.4 initialisation of the reference: truncated Glorot normal
         kernels and zero biases (the attention has its own, in ``reset_parameters``)."""
         for module in self.modules():
-            if isinstance(module, (CausalConv1d, nn.Linear)):
-                _keras_glorot_normal_(module.weight)
-            if isinstance(module, (_MaskedCausalConv1d, nn.Linear)):
-                nn.init.zeros_(module.bias)
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Swap the classifier for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        old = self.final_layer
-        self.final_layer = nn.Linear(old.in_features, n_outputs).to(
-            device=old.weight.device, dtype=old.weight.dtype
-        )
-        _keras_glorot_normal_(self.final_layer.weight)
-        nn.init.zeros_(self.final_layer.bias)
+            if isinstance(module, nn.Linear):
+                self._init_head(module)
+            else:
+                if isinstance(module, CausalConv1d):
+                    _keras_glorot_normal_(module.weight)
+                if isinstance(module, _MaskedCausalConv1d):
+                    nn.init.zeros_(module.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return logits for a batch of sEMG gestures.

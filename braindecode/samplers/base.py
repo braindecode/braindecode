@@ -20,13 +20,12 @@ from typing import Any, TypeVar
 import numpy as np
 import pandas as pd
 from pydantic import NonNegativeInt, PositiveInt
-from sklearn.utils import check_random_state
 from torch import Tensor
 from torch.utils.data import BatchSampler
 from torch.utils.data.distributed import DistributedSampler
 from torch.utils.data.sampler import Sampler
 
-from braindecode._validation import validate_ranges
+from braindecode._validation import check_random_state, validate_ranges
 
 _Group = TypeVar("_Group", bound=Hashable)
 

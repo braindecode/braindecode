@@ -285,7 +285,6 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
             d_fused, n_groups + 1, self.n_outputs, classifier_max_norm
         )
         self._min_n_times = max(1, pool_length_1 * pool_length_2)
-        self._check_declared_n_times()
         self._init_parameters()
 
     def _init_parameters(self) -> None:
@@ -310,7 +309,6 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
         return self.final_layer(last_step)  # (batch, n_outputs)
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         head = self.final_layer
         self.final_layer = _ClassificationHead(
             head.conv.in_channels, head.n_groups, n_outputs, self.classifier_max_norm

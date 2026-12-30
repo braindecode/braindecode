@@ -350,10 +350,8 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
         # Linear classifier: (batch, n_outputs)
         return self.final_layer(x)
 
-    def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.final_layer.in_features, n_outputs)
-        _init_weights(self.final_layer)
+    def _init_head(self, head: nn.Module) -> None:
+        _init_weights(head)
 
 
 # Xavier-uniform Linear weights and zero biases, the initialization of the

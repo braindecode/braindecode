@@ -19,8 +19,6 @@ from braindecode.functional import (
 )
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_forward_kwargs,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability, check_bounds, check_divisible
 
@@ -40,7 +38,6 @@ _init_encoder_weights = partial(
 )
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class PBT(EEGModuleMixin, nn.Module):
     r"""Patched Brain Transformer (PBT) model from Klein et al (2025) [pbt]_.
 
@@ -194,8 +191,6 @@ class PBT(EEGModuleMixin, nn.Module):
         :class:`~braindecode.models.base.EEGModuleMixin`.
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -240,8 +235,6 @@ class PBT(EEGModuleMixin, nn.Module):
         activation: type[nn.Module] = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -259,7 +252,6 @@ class PBT(EEGModuleMixin, nn.Module):
         self.d_input = d_input
         self.embed_dim = embed_dim
         self.n_layers = n_layers
-        self.num_layers = n_layers
         self.num_heads = num_heads
         self.drop_prob = drop_prob
 
@@ -328,7 +320,6 @@ class PBT(EEGModuleMixin, nn.Module):
         if isinstance(self.cls_token, nn.Parameter):
             nn.init.normal_(self.cls_token, std=0.002)
 
-    @deprecated_forward_kwargs(X="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Classify a window from the transformer output of its class token.
 

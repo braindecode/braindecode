@@ -20,7 +20,7 @@ import torch
 from torch import nn
 
 from braindecode.models import EEGNet
-from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin
+from braindecode.models._hub import _deserialize_chs_info, _serialize_chs_info
 
 # importing some fixtures/utilities to help with testing
 from braindecode.models.util import models_dict, models_mandatory_parameters
@@ -36,12 +36,6 @@ all_models_dict = dict(models_dict)
 _HF_DENSE_POSE_MODELS = {"NeuroPose", "SensingDynamics", "VEMG2Pose"}
 _HF_UNSUPPORTED_NON_CLASSIFICATION_MODELS = set(non_classification_models).difference(
     _HF_DENSE_POSE_MODELS | {"DeepSOZ"}  # DeepSOZ: per-second logits, also a tensor
-)
-
-# Skip all tests in this file if huggingface_hub is not installed
-pytestmark = pytest.mark.skipif(
-    not HAS_HF_HUB,
-    reason="huggingface_hub not installed. Install with: pip install 'braindecode[hub]'"
 )
 
 @pytest.fixture(scope="module", params=models_mandatory_parameters, ids=lambda p: p[0])
@@ -72,30 +66,18 @@ def sample_chs_info():
     ]
 
 
-def test_models_work_without_hf_hub():
-    """Ensure soft dependencies do not break model usage."""
-    model = EEGNet(n_chans=22, n_outputs=4, n_times=1000)
-    assert model is not None
-    assert isinstance(model, EEGModuleMixin)
-
-
-def test_has_hf_hub_flag_enabled():
-    """Verify the HAS_HF_HUB flag matches the skip condition."""
-    assert HAS_HF_HUB is True
-
-
 def test_serialize_none_returns_none():
-    result = EEGModuleMixin._serialize_chs_info(None)
+    result = _serialize_chs_info(None)
     assert result is None
 
 
 def test_deserialize_none_returns_none():
-    result = EEGModuleMixin._deserialize_chs_info(None)
+    result = _deserialize_chs_info(None)
     assert result is None
 
 
 def test_serialize_chs_info(sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
+    serialized = _serialize_chs_info(sample_chs_info)
 
     assert serialized is not None
     assert len(serialized) == len(sample_chs_info)
@@ -113,8 +95,8 @@ def test_serialize_chs_info(sample_chs_info):
 
 
 def test_deserialize_chs_info(sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
-    deserialized = EEGModuleMixin._deserialize_chs_info(serialized)
+    serialized = _serialize_chs_info(sample_chs_info)
+    deserialized = _deserialize_chs_info(serialized)
 
     assert deserialized is not None
     assert len(deserialized) == len(sample_chs_info)
@@ -122,8 +104,8 @@ def test_deserialize_chs_info(sample_chs_info):
 
 
 def test_roundtrip_serialization(sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
-    deserialized = EEGModuleMixin._deserialize_chs_info(serialized)
+    serialized = _serialize_chs_info(sample_chs_info)
+    deserialized = _deserialize_chs_info(serialized)
 
     for orig, deser in zip(sample_chs_info, deserialized):
         assert orig['ch_name'] == deser['ch_name']
@@ -134,7 +116,7 @@ def test_roundtrip_serialization(sample_chs_info):
 
 
 def test_json_serialization(tmp_path, sample_chs_info):
-    serialized = EEGModuleMixin._serialize_chs_info(sample_chs_info)
+    serialized = _serialize_chs_info(sample_chs_info)
 
     temp_path = tmp_path / 'chs_info.json'
     with open(temp_path, 'w') as tmp_file:
@@ -312,7 +294,7 @@ def test_serialize_chs_info_with_string_kind():
             'loc': np.array([0.0] * 12),
         }
     ]
-    serialized = EEGModuleMixin._serialize_chs_info(chs_info)
+    serialized = _serialize_chs_info(chs_info)
     assert serialized[0]['kind'] == 'eeg'
 
 
@@ -324,7 +306,7 @@ def test_serialize_chs_info_without_optional_fields():
             # Missing coil_type, unit, cal, range, loc, kind
         }
     ]
-    serialized = EEGModuleMixin._serialize_chs_info(chs_info)
+    serialized = _serialize_chs_info(chs_info)
     assert serialized[0]['ch_name'] == 'EEG 001'
     # Optional fields should not be in the serialized output
     assert 'coil_type' not in serialized[0] or serialized[0].get('coil_type') is None
@@ -365,36 +347,6 @@ def test_init_with_already_deserialized_chs_info():
     # Model should handle this without error
     model = EEGNet(n_chans=1, n_outputs=2, n_times=100, chs_info=deserialized_chs_info)
     assert isinstance(model.chs_info[0]['loc'], np.ndarray)
-
-
-def test_save_pretrained_without_hf_hub():
-    """Test that _save_pretrained returns early when HF Hub is not available."""
-    from braindecode.models import base
-    original_has_hf_hub = base.HAS_HF_HUB
-    try:
-        # Temporarily set HAS_HF_HUB to False
-        base.HAS_HF_HUB = False
-        model = EEGNet(n_chans=22, n_outputs=4, n_times=1000)
-        # Should return early without error
-        import tempfile
-        with tempfile.TemporaryDirectory() as tmpdir:
-            model._save_pretrained(tmpdir)
-    finally:
-        base.HAS_HF_HUB = original_has_hf_hub
-
-def test_init_subclass_without_hf_hub():
-    """Test that __init_subclass__ works when HF Hub is not available."""
-    from braindecode.models import base
-    original_has_hf_hub = base.HAS_HF_HUB
-    try:
-        base.HAS_HF_HUB = False
-        # Creating a subclass should work without HF Hub
-        class TestModel(base.EEGModuleMixin):
-            pass
-        # Should complete without error
-        assert TestModel is not None
-    finally:
-        base.HAS_HF_HUB = original_has_hf_hub
 
 
 @pytest.mark.parametrize("filename", ["", "../outside.safetensors", "/outside.safetensors", "C:/outside.safetensors", "C:outside.safetensors", "..\\outside.safetensors", "a/../outside.safetensors", "a//b", "a/./b", "a/", "bad\x00name", 42])
@@ -535,9 +487,10 @@ def test_local_weights_selected_symlinks_and_native_modes(tmp_path, filename):
 
     model = DummyModuleConfigRoundTrip(n_chans=2, n_times=8, n_outputs=2)
     model.save_pretrained(tmp_path)
-    # An unused legacy artifact, even a dangling external link, is not selected.
+    # save_pretrained writes only model.safetensors unless safetensors fails.
     legacy = tmp_path / "pytorch_model.bin"
-    legacy.unlink()
+    assert not legacy.exists()
+    # An unused legacy artifact, even a dangling external link, is not selected.
     legacy.symlink_to(tmp_path.parent / "unused.bin")
     target = tmp_path / "weights.safetensors"
     (tmp_path / "model.safetensors").rename(target)
@@ -1007,12 +960,14 @@ def test_model_card_scalar_and_escaped_html(tmp_path):
 
 
 def test_model_html_uses_input_montage():
+    from braindecode.models._hub import _pretrained_summary
+
     model = EEGNet(n_chans=4, n_times=128, n_outputs=2)
     model.channel_layer = nn.Identity()
     model.channel_layer.chs_info = [{"ch_name": "Cz"}, {"ch_name": "Pz"}]
-    assert model._pretrained_summary()["geometry"]["n_chans"] == 2
+    assert _pretrained_summary(model)["geometry"]["n_chans"] == 2
     model.channel_layer.chs_info = None
-    assert model._pretrained_summary()["geometry"]["n_chans"] == "set at forward"
+    assert _pretrained_summary(model)["geometry"]["n_chans"] == "set at forward"
 
 
 @pytest.mark.parametrize("head_hidden_dim", [0, 8])

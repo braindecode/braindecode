@@ -10,34 +10,25 @@ import logging
 from functools import partial
 from typing import Dict, Optional, Sequence, Union
 
-import torch
 from pydantic import NonNegativeInt, PositiveInt
 from torch import Tensor, nn
 
 from braindecode.functional import (
     check_ch_mask,
     init_weights_,
-    masked_group_norm,
     patch_count,
-    spectral_input,
 )
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability
 from braindecode.modules import CrissCrossTransformerEncoderLayer
 from braindecode.modules.blocks import PatchTokenizer
+from braindecode.modules.blocks import _SpectralPatchEmbedding as _PatchEmbedding
 
 logger = logging.getLogger(__name__)
 
 
-@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads", emb_dim="embed_dim")
-@deprecated_init_flags(
-    identity_head=("return_encoder_output",),
-    return_encoder_output="features",
-)
 class CBraMod(EEGModuleMixin, nn.Module):
     r"""
     **C**\ riss-\ **C**\ ross **Bra**\ in **Mod**\ el for EEG Decoding from Wang et al. (2025) [cbramod]_.
@@ -164,15 +155,6 @@ class CBraMod(EEGModuleMixin, nn.Module):
         ``(num_groups, num_channels)`` pair of the ``GroupNorm`` that follows it.
     drop_prob : float, default=0.1
         Dropout probability.
-    return_encoder_output : bool, default=False
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If false (default), the features are flattened and passed through a final linear layer
-        to produce class logits of size ``n_outputs``.
-        If True, the model returns the encoder output features.
-    nhead : int, optional
-        Deprecated, removed in 3.0: pass ``n_heads`` instead.
-    emb_dim : int, optional
-        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -186,6 +168,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
     _channel_axis = "fixed"  # fixed: final_layer.1.weight
+    _feature_axes_flexible = (True, True)
 
     def __init__(
         self,
@@ -209,13 +192,9 @@ class CBraMod(EEGModuleMixin, nn.Module):
             (25, 3, 1, 1, (5, 25)),
         ),
         drop_prob: Probability = 0.1,
-        return_encoder_output: bool = False,
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        nhead: PositiveInt | None = None,
-        emb_dim: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -272,16 +251,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
         self._n_times_step = patch_size
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return super()._accepts_any_n_chans(args, kwargs) or self._accepts_any_n_times(
-            args, kwargs
-        )
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
-
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         if self._knows_geometry():
             n_patch = self._n_patch()
             # proj_out reads the encoder output, whose size is d_model.
@@ -356,123 +326,6 @@ class CBraMod(EEGModuleMixin, nn.Module):
             }
             return features
         return self.final_layer(out)
-
-
-class _PatchEmbedding(nn.Module):
-    def __init__(
-        self,
-        patch_size,
-        channels_kernel_stride_padding_norm,
-        drop_prob=0.1,
-    ):
-        super().__init__()
-        self.patch_size = patch_size
-        self.channels_kernel_stride_padding_norm = channels_kernel_stride_padding_norm
-        self.positional_encoding = nn.Sequential(
-            nn.Conv2d(
-                in_channels=self.d_model,
-                out_channels=self.d_model,
-                kernel_size=(19, 7),
-                stride=(1, 1),
-                padding=(9, 3),
-                groups=self.d_model,
-            ),
-        )
-        self.mask_encoding = nn.Parameter(torch.zeros(patch_size), requires_grad=False)
-
-        last_channels = 1
-        proj_in_layers = []
-        for (
-            channels,
-            kernel,
-            stride,
-            padding,
-            norm,
-        ) in channels_kernel_stride_padding_norm:
-            proj_in_layers.extend(
-                [
-                    nn.Conv2d(
-                        in_channels=last_channels,
-                        out_channels=channels,
-                        kernel_size=(1, kernel),
-                        stride=(1, stride),
-                        padding=(0, padding),
-                    ),
-                    nn.GroupNorm(*norm),
-                    nn.GELU(),
-                ]
-            )
-            last_channels = channels
-        self.proj_in = nn.Sequential(*proj_in_layers)
-        self.spectral_proj = nn.Sequential(
-            nn.Linear(patch_size // 2 + 1, self.d_model),
-            nn.Dropout(drop_prob),
-        )
-
-    @property
-    def d_model(self):
-        last_channels = self.channels_kernel_stride_padding_norm[-1][0]
-        patch_size = self.patch_size
-        for _, kernel, stride, padding, _ in self.channels_kernel_stride_padding_norm:
-            patch_size = int((patch_size + 2 * padding - kernel) / stride + 1)
-        return last_channels * patch_size
-
-    def forward(
-        self,
-        x: Tensor,
-        mask: Optional[Tensor] = None,
-        ch_mask: Optional[Tensor] = None,
-    ) -> Tensor:
-        bz, ch_num, patch_num, patch_size = x.shape
-        if mask is None:
-            mask_x = x
-        else:
-            mask_x = x.clone()
-            mask_x[mask == 1] = self.mask_encoding
-
-        mask_x = mask_x.reshape(bz, 1, ch_num * patch_num, patch_size)
-        if ch_mask is None:
-            patch_emb = self.proj_in(mask_x)  # (b, d, c * n, p2)
-        else:
-            # GroupNorm statistics over real rows only; rows are (c n).
-            row_mask = ch_mask.repeat_interleave(patch_num, dim=1)
-            patch_emb = mask_x
-            for layer in self.proj_in:
-                # Not isinstance: TorchScript misses renamed (mangled) module types.
-                if hasattr(layer, "num_groups"):
-                    patch_emb = masked_group_norm(
-                        patch_emb,
-                        layer.num_groups,
-                        row_mask,
-                        layer.weight,
-                        layer.bias,
-                        layer.eps,
-                    )
-                else:
-                    patch_emb = layer(patch_emb)
-        d, p2 = patch_emb.shape[1], patch_emb.shape[3]
-        patch_emb = (
-            patch_emb.reshape(bz, d, ch_num, patch_num, p2)
-            .permute(0, 2, 3, 1, 4)
-            .reshape(bz, ch_num, patch_num, d * p2)
-        )
-
-        mask_x = mask_x.reshape(-1, patch_size)
-        spectral = torch.fft.rfft(spectral_input(mask_x), dim=-1, norm="forward")
-        spectral = torch.abs(spectral).to(mask_x).reshape(bz, ch_num, patch_num, -1)
-        spectral_emb = self.spectral_proj(spectral)
-
-        patch_emb = patch_emb + spectral_emb
-        if ch_mask is not None:
-            # Zero rows, as the convolution's own padding past the last channel.
-            patch_emb = patch_emb.masked_fill(~ch_mask[:, :, None, None], 0.0)
-
-        positional_embedding = self.positional_encoding(patch_emb.permute(0, 3, 1, 2))
-        positional_embedding = positional_embedding.permute(0, 2, 3, 1)
-
-        patch_emb = patch_emb + positional_embedding
-
-        return patch_emb
 
 
 class _TransformerEncoder(nn.Module):

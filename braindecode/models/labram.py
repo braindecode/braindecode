@@ -24,13 +24,12 @@ from braindecode.functional import (
     masked_mean,
     rescale_parameter,
 )
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, check_bounds, check_divisible
 from braindecode.modules import MLP, DropPath
 from braindecode.modules.blocks import PatchTokenizer
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class Labram(EEGModuleMixin, nn.Module):
     r"""Labram from Jiang, W B et al (2024) [Jiang2024]_.
 
@@ -179,8 +178,6 @@ class Labram(EEGModuleMixin, nn.Module):
     activation : nn.Module, default=nn.GELU
         Activation function class to apply. Should be a PyTorch activation
         module class like ``nn.ReLU`` or ``nn.ELU``. Default is ``nn.GELU``.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -239,8 +236,6 @@ class Labram(EEGModuleMixin, nn.Module):
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -441,19 +436,10 @@ class Labram(EEGModuleMixin, nn.Module):
 
         self._init_parameters()
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
         if not self.neural_tokenizer:
-            return True
-        ch_names = self._call_arg(args, kwargs, "ch_names")
-        return ch_names is not None
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        if not self.neural_tokenizer:
-            return True
-        x = self._first_input(args, kwargs)
-        return x is not None and x.ndim == 4
+            return True, True
+        return call_kwargs.get("ch_names") is not None, x.ndim == 4
 
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
@@ -766,9 +752,9 @@ class Labram(EEGModuleMixin, nn.Module):
                 {"final_layer.weight", "final_layer.bias"}
             )
 
+    _allows_zero_n_outputs = True
+
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.reset_classifier(n_outputs)
 
     def _adj_temporal_embedding(self, num_ch: int, batch_size: int, n_patches: int):

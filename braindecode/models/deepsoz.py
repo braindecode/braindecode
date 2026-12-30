@@ -267,14 +267,6 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
         self._n_times_step = patch_size
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the detection head for a new number of outputs."""
-        self._set_n_outputs(n_outputs)
-        old_head = self.final_layer
-        self.final_layer = nn.Linear(old_head.in_features, n_outputs).to(
-            old_head.weight
-        )
-
     def forward(
         self, x: torch.Tensor, return_soz: bool = False
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:

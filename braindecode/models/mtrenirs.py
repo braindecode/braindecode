@@ -389,14 +389,12 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         if self.pool == "flatten":
             self._time_axis = "fixed"
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        ret_feat = self._call_arg(args, kwargs, "return_features", False)
-        coords = self._call_arg(args, kwargs, "coordinates")
-        return coords is not None and (
-            self.pool == "channel_temporal_mean" or bool(ret_feat)
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
+        any_chans = call_kwargs.get("coordinates") is not None and (
+            self.pool == "channel_temporal_mean"
+            or bool(call_kwargs.get("return_features", False))
         )
+        return any_chans, False
 
     def encode(
         self,
@@ -540,11 +538,6 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
         # -> (batch, n_windows, n_chans, embed_dim)
         x = x.unflatten(1, [n_windows, n_chans])
         return {"foundation": x, "valid": valid}
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head with a new one of ``n_outputs``."""
-        self._set_n_outputs(n_outputs)
-        self.final_layer = nn.Linear(self.feature_dim, n_outputs)
 
     def forward(
         self,

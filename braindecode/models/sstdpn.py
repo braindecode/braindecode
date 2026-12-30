@@ -11,12 +11,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 from pydantic import NonNegativeFloat, PositiveInt
 
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import EEGModuleMixin
 
 
-@deprecated_init_flags(
-    return_features=("features", "logits"),
-)
 class SSTDPN(EEGModuleMixin, nn.Module):
     r"""SSTDPN from Can Han et al (2025) [Han2025]_.
 
@@ -176,10 +173,6 @@ class SSTDPN(EEGModuleMixin, nn.Module):
     mvp_kernel_sizes : list[int], optional
         Kernel sizes for Multi-scale Variance Pooling (MVP) module.
         Larger kernels capture long-term temporal dependencies .
-    return_features : bool, optional
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If True, the forward pass returns (features, logits). If False, returns only logits.
-        Default is False.
 
     proto_sep_maxnorm : float, optional
         Maximum L2 norm constraint for Inter-class Separation Prototypes during forward pass.
@@ -241,7 +234,6 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         n_fused_filters: PositiveInt = 48,
         temporal_conv_kernel_size: PositiveInt = 75,
         mvp_kernel_sizes: list[PositiveInt] | None = None,
-        return_features: bool = False,
         proto_sep_maxnorm: NonNegativeFloat = 1.0,
         proto_cpt_std: NonNegativeFloat = 1.0,
         spt_attn_global_context_kernel: PositiveInt = 250,
@@ -360,7 +352,6 @@ class SSTDPN(EEGModuleMixin, nn.Module):
         return logits
 
     def reset_head(self, n_outputs: int) -> None:
-        self._set_n_outputs(n_outputs)
         shape = (n_outputs, self.proto_sep.shape[1])
         self.proto_sep = nn.Parameter(self.proto_sep.new_empty(shape))
         self.proto_cpt = nn.Parameter(self.proto_cpt.new_empty(shape))

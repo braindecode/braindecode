@@ -38,7 +38,7 @@ from braindecode.models import (
     EEGNeX,
     GCNsNet,
 )
-from braindecode.models.base import HAS_HF_HUB
+from braindecode.models.base import _can_reset_head
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import (
     _summary_table,
@@ -813,7 +813,7 @@ def test_reset_head_on_every_model(model_name, required_params, signal_params):
         pytest.skip("tokenizer")
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
-    if not model._can_reset_head():
+    if not _can_reset_head(model):
         keys = {k: v.shape for k, v in model.state_dict().items()}
         with pytest.raises(NotImplementedError, match="needs its own reset_head"):
             model.reset_head(3)
@@ -847,7 +847,7 @@ def test_headless_build_and_reset_head(model_name, required_params, signal_param
         return
     with pytest.raises(ValueError, match="headless"):
         model(x)
-    if not model._can_reset_head():
+    if not _can_reset_head(model):
         with pytest.raises(NotImplementedError, match="needs its own reset_head"):
             model.reset_head(4)
         with pytest.raises(ValueError, match="headless"):
@@ -928,7 +928,36 @@ def test_headless_override_that_calls_super_attaches_a_head():
         assert model(torch.randn(2, 3, 1000)).shape == (2, 4)
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
+@pytest.mark.parametrize(
+    "cls, kwargs, expect_bias",
+    [
+        (models_dict["STEEGFormer"], {"n_chans": 3, "n_times": 64}, True),
+        (models_dict["TCCNet"], {"n_chans": 4, "n_times": 64, "sfreq": 100.0}, True),
+        (
+            models_dict["MVPFormer"],
+            {"n_chans": 3, "n_times": 2000, "sfreq": 100.0, "n_layers": 1},
+            False,
+        ),
+        (models_dict["EpiNT"], {"n_chans": 2, "n_times": 3072, "n_layers": 1}, True),
+    ],
+)
+def test_personalized_init_head_runs_on_reset_head(cls, kwargs, expect_bias):
+    model = cls(n_outputs=None, **kwargs).double().eval()
+    model.reset_head(5)
+    head = (
+        model.final_layer[-1]
+        if isinstance(model.final_layer, torch.nn.Sequential)
+        else model.final_layer
+    )
+    assert head.out_features == 5
+    assert head.weight.dtype == torch.float64
+    if expect_bias:
+        assert head.bias is not None
+        assert torch.count_nonzero(head.bias) == 0
+    else:
+        assert head.bias is None
+
+
 def test_from_pretrained_refused_head_change_is_a_value_error(tmp_path):
     EEGNeX(n_chans=3, n_times=256, n_outputs=2).save_pretrained(tmp_path)
     with pytest.raises(ValueError, match="does not support changing n_outputs"):

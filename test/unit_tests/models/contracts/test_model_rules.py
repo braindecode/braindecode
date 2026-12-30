@@ -20,7 +20,18 @@ import braindecode.models
 from braindecode.models.util import _summary_table
 
 _INFRA_STEMS = frozenset(
-    {"__init__", "_deprecations", "_hub", "_onnx", "_summary", "base", "config", "util"}
+    {
+        "__init__",
+        "_adapt",
+        "_channels",
+        "_examples",
+        "_hub",
+        "_onnx",
+        "_summary",
+        "base",
+        "config",
+        "util",
+    }
 )
 _SHORT_TUPLE = 8
 _MATH_ATOMS = frozenset({"pi", "e", "tau", "inf", "nan"})
@@ -83,16 +94,7 @@ _KNOWN_VENDOR_REFERENCES: set[tuple[str, str]] = {
 }
 
 # C7: private cross-model imports from non-infra model modules.
-_KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = {
-    ("csbrain", "cbramod._PatchEmbedding"),
-    ("neurorvq", "labram._Attention"),
-    ("neurorvq_tokenizer", "neurorvq._MultiScaleTemporalConv"),
-    ("neurorvq_tokenizer", "neurorvq._block"),
-    ("neurorvq_tokenizer", "neurorvq._channel_slots"),
-    ("neurorvq_tokenizer", "neurorvq._check_channel_strategy"),
-    ("neurorvq_tokenizer", "neurorvq._modality"),
-    ("neurorvq_tokenizer", "neurorvq._stack_scales"),
-}
+_KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = set()
 
 # C11: module-level numeric/short-tuple constants and private-block __init__ numeric defaults.
 _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
@@ -173,7 +175,6 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("brainmodule", "_ConvSequence.glu_context"),
     ("brainmodule", "_ConvSequence.kernel_size"),
     ("brainmodule", "_ScaledEmbedding.scale"),
-    ("cbramod", "_PatchEmbedding.drop_prob"),
     ("codebrain", "_Conv.dilation"),
     ("codebrain", "_Conv.kernel_size"),
     ("codebrain", "_GConv.channels"),
@@ -380,14 +381,6 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("popt", "_PopTSpatialPositionalEncoding.max_len"),
     ("sensingdynamics", "_ConvBlock.dilation"),
     ("sensingdynamics", "_ConvBlock.stride"),
-    ("signal_jepa", "_BaseSignalJEPA.drop_prob"),
-    ("signal_jepa", "_BaseSignalJEPA.pos_encoder__sfreq_features"),
-    ("signal_jepa", "_BaseSignalJEPA.pos_encoder__spat_dim"),
-    ("signal_jepa", "_BaseSignalJEPA.pos_encoder__time_dim"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__d_model"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__nhead"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__num_decoder_layers"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__num_encoder_layers"),
     ("signal_jepa", "_ConvFeatureEncoder.drop_prob"),
     ("signal_jepa", "_PosEncoder.max_seconds"),
     ("sinc_shallow", "_SincFilter.bandwidth"),
@@ -449,16 +442,13 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("usleep", "_EncoderBlock.in_channels"),
     ("usleep", "_EncoderBlock.kernel_size"),
     ("usleep", "_EncoderBlock.out_channels"),
-    ("util", "_ASEG_SLOT_PERMUTATION"),  # FreeSurfer slot permutation table
+    ("_examples", "_ASEG_SLOT_PERMUTATION"),  # FreeSurfer slot permutation table
     ("zuna", "_Attention.norm_eps"),
     ("zuna", "_FeedForward.multiple_of"),
     ("zuna", "_TransformerBlock.multiple_of"),
 }
 
-_KNOWN_HELPER_BEFORE_PUBLIC = {
-    (braindecode.models._LAZY[n], n)
-    for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
-}
+_KNOWN_HELPER_BEFORE_PUBLIC: set[tuple[str, str]] = set()
 
 
 def _model_sources() -> dict[str, str]:
@@ -840,29 +830,6 @@ _NON_CANONICAL_PARAMS = {
 }
 
 
-def _valid_deprecated_kwonly_aliases(
-    cls: ast.ClassDef, fn: ast.FunctionDef, all_args: set[str]
-) -> set[str]:
-    kw_none = {
-        a.arg
-        for a, d in zip(fn.args.kwonlyargs, fn.args.kw_defaults)
-        if isinstance(d, ast.Constant) and d.value is None
-    }
-    return {
-        kw.arg
-        for dec in cls.decorator_list
-        if isinstance(dec, ast.Call)
-        and (getattr(dec.func, "attr", None) or getattr(dec.func, "id", None))
-        == "deprecated_init_kwargs"
-        for kw in dec.keywords
-        if kw.arg
-        and kw.arg != "removed_in"
-        and isinstance(kw.value, ast.Constant)
-        and kw.arg in kw_none
-        and kw.value.value in (all_args - _NON_CANONICAL_PARAMS)
-    }
-
-
 def _scan_style(sources: dict[str, str], reg: set[str]):
     c12: set[tuple[str, str]] = set()
     c14: set[tuple[str, str]] = set()
@@ -904,8 +871,7 @@ def _scan_style(sources: dict[str, str], reg: set[str]):
             if fn is None:
                 continue
             all_args = {a.arg for a in (*fn.args.args, *fn.args.kwonlyargs)}
-            valid_deprecated = _valid_deprecated_kwonly_aliases(cls, fn, all_args)
-            if (all_args - valid_deprecated) & bad_params:
+            if all_args & bad_params:
                 c16.add((stem, cls.name))
             if any(
                 isinstance(n, ast.Call)
@@ -1199,12 +1165,11 @@ def test_c12_c14_b4_style_rules() -> None:
     assert _scan_style({"m": bad_v22}, {"M"})[5] == {("m", "M")}
     assert _scan_style({"m": good}, {"M"}) == (set(), set(), set(), set(), set(), set())
     hdr = 'class M:\n    """M.\n\n    .. versionadded:: 2.0\n    """\n'
-    dec = '@deprecated_init_kwargs(removed_in="3.0", emb_dim="embed_dim")\n'
     for snippet, exp in (
-        (f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=None): pass\n", set()),
-        (f"{dec}{hdr}    def __init__(self, embed_dim=8, *, emb_dim=8): pass\n", {("m", "M")}),
-        (f"{dec}{hdr}    def __init__(self, embed_dim=8, emb_dim=None): pass\n", {("m", "M")}),
-        (f"{hdr}    def __init__(self, hop_length=100): torch.stft(x, 200, hop_length)\n", set()),
+        (
+            f"{hdr}    def __init__(self, hop_length=100): torch.stft(x, 200, hop_length)\n",
+            set(),
+        ),
         (f"{hdr}    def __init__(self, hop_length=100): pass\n", {("m", "M")}),
     ):
         assert _scan_style({"m": snippet}, {"M"})[3] == exp
@@ -1242,7 +1207,7 @@ _CANONICAL_SHARED_MODULES = frozenset(
 def test_no_duplicate_shared_building_blocks() -> None:
     found: set[tuple[str, str]] = set()
     for stem, src in _model_sources().items():
-        if stem in {"__init__", "base", "config", "util", "_summary"}:
+        if stem in {"__init__", "_examples", "base", "config", "util", "_summary"}:
             continue
         for node in ast.parse(src).body:
             if (
