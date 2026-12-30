@@ -645,8 +645,17 @@ model.
 Wrappers
 ========
 
-These modules implement wrappers for various types of models, including wrappers for
-models with multiple outputs and wrappers for models with intermediate outputs.
+Use :class:`Expression` to apply a callable during the forward pass.
+
+.. raw:: html
+
+    <span id="braindecode.modules.IntermediateOutputWrapper"></span>
+    <span id="braindecode.modules.IntermediateOutputWrapper.forward"></span>
+
+Braindecode 2.2 removed ``IntermediateOutputWrapper``. To inspect intermediate
+activations, attach a :meth:`~torch.nn.Module.register_forward_hook` to the layer of
+interest. For older code, see the `2.1 wrapper documentation
+<https://braindecode.org/2.1/generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html>`__.
 
 :py:mod:`braindecode.modules.wrapper`:
 

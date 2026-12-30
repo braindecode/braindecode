@@ -541,6 +541,9 @@ html_context["sitemap_excludes"] = sitemap_excludes = [
 ]
 
 html_redirects = {
+    "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html": (
+        "../../api.html#wrappers"
+    ),
     "auto_examples/datasets_io/plot_hub_integration.html": "hub_integration.html",
     "user_guide/channel_strategies.html": "../models/channel_strategies.html",
     "auto_examples/applied_examples/bcic_iv_4_ecog_trial.html": (

@@ -150,7 +150,8 @@ Bug fixes
   (:gh:`2074` by `Sinhal Joshi`_).
 
 - Restore API reference links, use API summaries in search descriptions and
-  keep utility pages out of search results.
+  exclude utility pages from indexing. The old ``IntermediateOutputWrapper`` link
+  now points to migration guidance.
 - The model browser and API descriptions distinguish precomputed features from sampling rates.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
