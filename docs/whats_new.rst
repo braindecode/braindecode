@@ -29,11 +29,11 @@ Enhancements
 ============
 
 - Add :class:`braindecode.models.MtM` (Zhang et al., NeurIPS 2024), the NDT1-stitch and NDT2 transformers over binned spike
-  counts with multi-task-masking: neurons, time and brain regions (by `Julien Gadonneix`_).
+  counts with multi-task-masking: neurons, time and brain regions (:gh:`2112` by `Julien Gadonneix`_).
 - Add :class:`braindecode.models.NEDS` (Zhang et al., ICML 2025), a masked transformer over spikes and behavior that predicts
-  each from the other (by `Julien Gadonneix`_).
+  each from the other (:gh:`2112` by `Julien Gadonneix`_).
 - Add :class:`braindecode.models.STNDT` (Le and Shlizerman, NeurIPS 2022): firing rates from binned spike counts, with
-  attention over time bins and over neurons (by `Julien Gadonneix`_).
+  attention over time bins and over neurons (:gh:`2112` by `Julien Gadonneix`_).
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.
