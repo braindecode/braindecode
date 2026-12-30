@@ -14,7 +14,7 @@ from einops.layers.torch import Rearrange
 from pydantic import PositiveInt
 
 from braindecode.functional import sinusoidal_positional_encoding
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
     Probability,
     Sizes,
@@ -24,7 +24,6 @@ from braindecode.models.util import (
 )
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
     r"""SeizureTransformer from Wu et al. (2025) [Wu2025]_.
 
@@ -168,8 +167,6 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         Non-linearity after the encoder and decoder convolutions.
     activation_res : type[nn.Module], default=nn.ReLU
         Non-linearity inside the residual blocks.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -215,7 +212,6 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.ELU,
         activation_res: type[nn.Module] = nn.ReLU,
-        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -289,14 +285,6 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
             n_filters[0], self.n_outputs, final_kernel_size, padding="same"
         )
         self._min_n_times = 1
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the output convolution for a new number of outputs."""
-        old_head = self.final_layer
-        head = nn.Conv1d(
-            old_head.in_channels, n_outputs, old_head.kernel_size[0], padding="same"
-        )
-        self.final_layer = head.to(old_head.weight)
 
     def _positional_encoding(self, steps: torch.Tensor) -> torch.Tensor:
         if steps.shape[1] <= self.positional_encoding.shape[0]:
