@@ -149,6 +149,8 @@ Bug fixes
   channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
   (:gh:`2074` by `Sinhal Joshi`_).
 
+- Restore API reference links, use API summaries in search descriptions and
+  keep utility pages out of search results.
 - The model browser and API descriptions distinguish precomputed features from sampling rates.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).

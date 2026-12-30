@@ -7,9 +7,13 @@ import html
 import importlib.util
 import json
 import re
+from fnmatch import fnmatch
 from pathlib import Path
+from textwrap import shorten
 from typing import Any
 
+from docutils import nodes
+from sphinx import addnodes
 from sphinx.util import logging
 
 logger = logging.getLogger(__name__)
@@ -457,9 +461,13 @@ def inject_model_seo(app, pagename: str, templatename: str, context: dict, doctr
 
     metatags = context.get("metatags") or ""
     is_stable_build = bool(context.get("is_stable_build", False))
+    excluded = any(
+        fnmatch(f"{pagename}.html", pattern)
+        for pattern in context.get("sitemap_excludes", ())
+    )
     robots_content = (
         "index, follow, max-image-preview:large, max-snippet:-1"
-        if is_stable_build
+        if is_stable_build and not excluded
         else "noindex, follow"
     )
     metatags = upsert_meta_tag(metatags, "name", "robots", robots_content)
@@ -507,31 +515,35 @@ def inject_model_seo(app, pagename: str, templatename: str, context: dict, doctr
                 release=release,
             )
             metatags += _serialize_jsonld(jsonld)
-    elif pagename != "index" and _is_gallery_tutorial(pagename):
-        existing_desc = _extract_meta_content(
-            metatags, "name", "description"
-        ) or _extract_meta_content(metatags, "property", "og:description")
-        if existing_desc and not _extract_meta_content(
-            metatags, "property", "og:description"
-        ):
-            metatags = upsert_meta_tag(
-                metatags, "property", "og:description", existing_desc
-            )
+
+    description = _extract_meta_content(metatags, "name", "description")
+    # OpenGraph skips API definitions and can pick up only the example links.
+    if (
+        pagename.startswith("generated/")
+        and doctree is not None
+        and (not description or description.startswith("Examples using "))
+    ):
+        definition = next(doctree.findall(addnodes.desc_content), None)
+        if definition is not None:
+            paragraph = next(definition.findall(nodes.paragraph), None)
+            if paragraph is not None:
+                description = shorten(paragraph.astext(), width=200, placeholder="…")
+                metatags = upsert_meta_tag(metatags, "name", "description", description)
+                metatags = upsert_meta_tag(
+                    metatags, "property", "og:description", description
+                )
+
+    og_description = _extract_meta_content(metatags, "property", "og:description")
+    if description and not og_description:
+        metatags = upsert_meta_tag(metatags, "property", "og:description", description)
+    if _is_gallery_tutorial(pagename):
         jsonld = _build_tutorial_jsonld(
             pagename=pagename,
             title=str(context.get("title") or ""),
-            description=existing_desc or "",
+            description=description or og_description or "",
             canonical_base=canonical_base,
         )
         metatags += _serialize_jsonld(jsonld)
-    else:
-        existing_desc = _extract_meta_content(metatags, "name", "description")
-        if existing_desc and not _extract_meta_content(
-            metatags, "property", "og:description"
-        ):
-            metatags = upsert_meta_tag(
-                metatags, "property", "og:description", existing_desc
-            )
 
     context["metatags"] = metatags
 

@@ -532,7 +532,7 @@ html_context["is_stable_build"] = _deploy_url == _canonical_base
 sitemap_filename = "sitemap.xml"
 # Flat URLs (no /en/{version}/) — same pattern as MOABB.
 sitemap_url_scheme = "{link}"
-sitemap_excludes = [
+html_context["sitemap_excludes"] = sitemap_excludes = [
     "search.html",
     "genindex.html",
     "py-modindex.html",
