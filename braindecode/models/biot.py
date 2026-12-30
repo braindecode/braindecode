@@ -8,8 +8,6 @@ from pydantic import NonNegativeInt, PositiveInt
 from braindecode.functional import check_ch_mask, masked_mean, spectral_input
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability, warn_if_sfreq_differs
 from braindecode.modules import SinusoidalPositionalEncoding
@@ -45,10 +43,6 @@ BIOT_CHANNEL_ORDER = [
 ]
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
-@deprecated_init_flags(
-    return_feature=("logits", "features"),
-)
 class BIOT(EEGModuleMixin, nn.Module):
     r"""BIOT from Yang et al (2023) [Yang2023]_
 
@@ -136,17 +130,10 @@ class BIOT(EEGModuleMixin, nn.Module):
     hop_length : int, optional
         The hop length for the torch.stft transformation in the
         encoder. The default is 100.
-    return_feature : bool, optional
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        Changing the output for the neural network. Default is single tensor
-        when return_feature is True, return embedding space too.
-        Default is False.
     sfreq : int, optional
         The sfreq parameter for the encoder. The default is 200, unless
         ``n_times`` and ``input_window_seconds`` are both given, in which
         case it is inferred from them.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -170,7 +157,6 @@ class BIOT(EEGModuleMixin, nn.Module):
         n_layers: NonNegativeInt = 4,
         sfreq: float | None = None,
         hop_length: PositiveInt = 100,
-        return_feature: bool = False,
         n_outputs: int | None = None,
         n_chans: int | None = None,
         chs_info: list[dict] | None = None,
@@ -184,8 +170,6 @@ class BIOT(EEGModuleMixin, nn.Module):
         att_layer_drop_prob: Probability = 0.2,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         if sfreq is None and (n_times is None or input_window_seconds is None):
             sfreq = 200
@@ -204,7 +188,6 @@ class BIOT(EEGModuleMixin, nn.Module):
         self.hop_length = hop_length
         self.num_heads = num_heads
         self.n_layers = n_layers
-        self.num_layers = n_layers
         warn_if_sfreq_differs("BIOT", self.sfreq, 200)
         if self.n_chans > embed_dim:
             warn(
@@ -256,15 +239,10 @@ class BIOT(EEGModuleMixin, nn.Module):
         )
         self._min_n_times = max(1, self.n_fft)
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        x = self._first_input(args, kwargs)
-        return x is not None and x.ndim >= 2 and 1 <= x.shape[1] <= self.n_chans
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
+        return x.ndim >= 2 and 1 <= x.shape[1] <= self.n_chans, False
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _ClassificationHead(
             emb_size=self.embed_dim,
             n_outputs=n_outputs,

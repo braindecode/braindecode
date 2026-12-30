@@ -159,7 +159,9 @@ def test_ndt2_pretrained_matches_the_release():
     (context_general_bci at 0b3acbc) with their Indy checkpoint (W&B run uych1wae)."""
     pytest.importorskip("huggingface_hub")
     model = NDT2.from_pretrained(
-        "braindecode/ndt2-indy-pretrained", revision="fad7ba594e8df0a09f811bd7e2359c01b816fbab", n_outputs=2
+        "braindecode/ndt2-indy-pretrained",
+        revision="fad7ba594e8df0a09f811bd7e2359c01b816fbab",
+        n_outputs=2,
     ).eval()
     # 3 windows of 96 electrodes and 50 bins, counts 0 to 6; every other patch hidden
     x = (torch.arange(3 * 96 * 50) * 7919 % 101 % 7).reshape(3, 96, 50).float()

@@ -385,21 +385,12 @@ class STEEGFormer(EEGModuleMixin, nn.Module):
         # (the channel embedding keeps its zero init from _ChannelPositionalEmbed).
         self._init_parameters()
 
+    _init_head = staticmethod(_init_weights)
+
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
         self.apply(_init_weights)
         nn.init.normal_(self.cls_token, std=0.02)
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear classification head for a new ``n_outputs``.
-
-        Called by :meth:`from_pretrained` when the requested number of outputs
-        differs from the pre-trained checkpoint (whose head is discarded).
-        """
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        _init_weights(self.final_layer)  # match the constructor's head init
 
     def _chan_pos_idx_from_chs_info(self) -> torch.Tensor:
         """Resolve montage-vocabulary slots from the ``chs_info`` electrode names.
