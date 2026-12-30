@@ -12,7 +12,6 @@ import braindecode
 _ALLOWED_EXCEPT = {
     ("braindecode/models/config.py", "ImportError"),
     ("braindecode/functional/_lfilter.py", "ImportError"),
-    ("braindecode/models/_hub.py", "ImportError"),
     # The model card is metadata only: a broken YAML header must not block the weights.
     ("braindecode/models/_hub.py", "yaml.YAMLError"),
     # Same for the card download: a network failure warns, the weights still load.

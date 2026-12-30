@@ -16,9 +16,7 @@ import operator
 import os
 import warnings
 from abc import abstractmethod
-from collections import Counter
 from collections.abc import Callable, Hashable, Sequence
-from operator import attrgetter
 from typing import Any, Generic, Iterable, no_type_check
 
 import mne
@@ -26,7 +24,6 @@ import mne.io
 import numpy as np
 import pandas as pd
 from mne.io.constants import FIFF
-from mne.utils.docs import deprecated
 from numpy.typing import NDArray
 from torch.utils.data import ConcatDataset, Dataset, IterableDataset
 from typing_extensions import TypeVar
@@ -42,6 +39,8 @@ from ._io import (  # noqa: F401
 )
 from ._notebook_viewer import plot as _viewer_plot
 from ._repr import (  # noqa: F401
+    _build_concat_repr,
+    _build_raw_repr,
     _build_windowed_repr,
     _concat_metadata_summary,
     _metadata_summary,
@@ -61,17 +60,6 @@ def _create_description(description) -> pd.Series:
         if isinstance(description, dict):
             description = pd.Series(description)
     return description
-
-
-def _channel_info(mne_obj):
-    """Extract (n_ch, type_str, sfreq) from an mne object or mne.Info."""
-    info = mne_obj if isinstance(mne_obj, mne.Info) else mne_obj.info
-    n_ch = info["nchan"]
-    sfreq = info["sfreq"]
-    ch_types = info.get_channel_types()
-    type_counts = Counter(ch_types)
-    type_str = ", ".join(f"{cnt} {t.upper()}" for t, cnt in sorted(type_counts.items()))
-    return n_ch, type_str, sfreq
 
 
 def _misc_mask(info):
@@ -111,16 +99,6 @@ def _split_channel_targets(X, info, last_target_only):
     return X[~misc_mask], y
 
 
-def _check_window_targets(targets_from, info):
-    if targets_from not in ("metadata", "channels"):
-        raise ValueError("Wrong value for parameter `targets_from`.")
-    if targets_from == "channels" and not _misc_mask(info).any():
-        raise ValueError(
-            "targets_from='channels' requires a misc channel in the selected channels."
-        )
-    return targets_from
-
-
 def _compute_ch_pos(info, targets_from):
     """Return ``(n_ch, 3)`` float32 electrode positions aligned to ``X``'s rows.
 
@@ -144,24 +122,6 @@ def _compute_ch_pos(info, targets_from):
             UserWarning,
         )
     return pos
-
-
-_TAG_ROW = attrgetter("kind", "type", "size", "next", "pos")
-
-
-def _window_info(crop_inds, sfreq):
-    """Extract window size from crop indices.
-
-    Returns (win_samples, win_secs) or None if crop_inds is empty.
-    """
-    if len(crop_inds) == 0:
-        return None
-    # np.asarray: with lazy_metadata=True, a row of crop_inds is a pd.Series
-    # labelled by column name, so first[2] would look up a label, not a position
-    first = np.asarray(crop_inds[0])
-    win_samples = int(first[2] - first[1])
-    win_secs = win_samples / sfreq
-    return win_samples, win_secs
 
 
 def _metadata_frame(metadata):
@@ -355,67 +315,104 @@ class RawDataset(_ZarrMixin, RecordDataset):
         return self._zarr_data.shape[1]
 
     def _build_repr(self):
-        b = _ReprBuilder(type(self).__name__)
-        if self._raw is not None:
-            n_ch, type_str, sfreq = _channel_info(self._raw)
-            n_times = len(self._raw.times)
-        else:
-            n_ch, type_str, sfreq = _channel_info(self._make_mne_info())
-            n_times = self._zarr_data.shape[1]
-        duration = n_times / sfreq if sfreq > 0 else 0
-        b.add_header(f"{n_ch} ch ({type_str})", "Channels", f"{n_ch} ({type_str})")
-        b.add_header(f"{sfreq:.1f} Hz", "Sfreq", f"{sfreq:.1f} Hz")
-        b.add_header(
-            f"{n_times} samples ({duration:.1f} s)",
-            "Samples",
-            f"{n_times} ({duration:.1f} s)",
-        )
-        if self.description is not None:
-            desc_items = ", ".join(f"{k}={v}" for k, v in self.description.items())
-            b.add_row("description", desc_items)
-        if self._zarr_data is not None:
-            b.add_footnote("Data loaded lazily from Zarr")
-        return b
+        return _build_raw_repr(self)
 
     def _target_name(self, target_name):
         if target_name is not None and not isinstance(target_name, (str, tuple, list)):
             raise ValueError("target_name has to be None, str, tuple or list")
         if target_name is None:
             return target_name
-        else:
-            # convert tuple of names or single name to list
-            if isinstance(target_name, tuple):
-                target_name = [name for name in target_name]
-            elif not isinstance(target_name, list):
-                assert isinstance(target_name, str)
-                target_name = [target_name]
-            assert isinstance(target_name, list)
-            # check if target name(s) can be read from description
-            for name in target_name:
-                if self.description is None or name not in self.description:
-                    warnings.warn(
-                        f"'{name}' not in description. '__getitem__'"
-                        f"will fail unless an appropriate target is"
-                        f" added to description.",
-                        UserWarning,
-                    )
-        # return a list of str if there are multiple targets and a str otherwise
+        # convert tuple of names or single name to list
+        if isinstance(target_name, tuple):
+            target_name = list(target_name)
+        elif not isinstance(target_name, list):
+            assert isinstance(target_name, str)
+            target_name = [target_name]
+        for name in target_name:
+            if self.description is None or name not in self.description:
+                warnings.warn(
+                    f"'{name}' not in description. '__getitem__'"
+                    f"will fail unless an appropriate target is"
+                    f" added to description.",
+                    UserWarning,
+                )
         return target_name if len(target_name) > 1 else target_name[0]
 
 
-@deprecated(
-    "The BaseDataset class is deprecated. "
-    "If you want to instantiate a dataset containing raws, use RawDataset instead. "
-    "If you want to type a Braindecode dataset (i.e. RawDataset|EEGWindowsDataset|WindowsDataset), "
-    "use the RecordDataset class instead."
-)
-@register_dataset
-class BaseDataset(RawDataset):
-    pass
+class _BaseWindowsDataset(_ZarrMixin, RecordDataset):
+    """Shared metadata, target extraction, channel positions, and repr for windowed datasets."""
+
+    _mne_attr: str = "_raw"
+
+    def _window_mne_info(self):
+        mne_obj = getattr(self, self._mne_attr)
+        return mne_obj.info if mne_obj is not None else self._info_dict
+
+    def _init_window_metadata(
+        self, metadata, info, targets_from, last_target_only, *, validate: bool = True
+    ):
+        if validate:
+            if targets_from not in ("metadata", "channels"):
+                raise ValueError("Wrong value for parameter `targets_from`.")
+            if targets_from == "channels" and not _misc_mask(info).any():
+                raise ValueError(
+                    "targets_from='channels' requires a misc channel in the selected channels."
+                )
+        self.metadata = metadata
+        self.last_target_only = last_target_only
+        self.targets_from = targets_from
+        self.crop_inds = metadata.loc[
+            :, ["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]
+        ].to_numpy()
+        if self.targets_from == "metadata":
+            self.y = metadata.loc[:, "target"].to_list()
+
+    @property
+    def ch_pos(self) -> NDArray[np.float32]:
+        """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
+
+        Cached MNE head-frame coordinates in meters. Rows match the channels
+        returned by :meth:`__getitem__` (misc target channels excluded when
+        ``targets_from="channels"``). All-zero/NaN when no montage is set.
+        """
+        if self._ch_pos is None:
+            self._ch_pos = _compute_ch_pos(self._window_mne_info(), self.targets_from)
+        return self._ch_pos
+
+    def _finish_window(self, index, crop_inds, X):
+        """Item ``index`` from its raw samples ``X``, copied before the transform."""
+        X = np.array(X, dtype="float32")
+        if self.transform is not None:
+            X = self.transform(X)
+        if self.targets_from == "metadata":
+            y = self.y[index]
+        else:
+            X, y = _split_channel_targets(
+                X, self._window_mne_info(), self.last_target_only
+            )
+        if self.return_ch_pos:
+            return X, y, crop_inds, self.ch_pos
+        return X, y, crop_inds
+
+    def _build_repr(self):
+        mne_obj = getattr(self, self._mne_attr)
+        md = (
+            mne_obj.metadata
+            if self._mne_attr == "_windows" and mne_obj is not None
+            else self.metadata
+        )
+        return _build_windowed_repr(
+            type(self).__name__,
+            len(self),
+            mne_obj if mne_obj is not None else self._make_mne_info(),
+            self.crop_inds,
+            self.description,
+            md,
+        )
 
 
 @register_dataset
-class EEGWindowsDataset(_ZarrMixin, RecordDataset):
+class EEGWindowsDataset(_BaseWindowsDataset):
     """Returns windows from an mne.Raw object, its window indices, along with a target.
 
     Dataset which serves windows from an mne.Epochs object along with their
@@ -449,6 +446,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
     """
 
     _raw = None
+    _mne_attr = "_raw"
 
     def __init__(
         self,
@@ -461,15 +459,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
     ) -> None:
         super().__init__(description, transform)
         self.raw = raw
-        self.metadata = metadata
-
-        self.last_target_only = last_target_only
-        self.targets_from = _check_window_targets(targets_from, raw.info)
-        self.crop_inds = metadata.loc[
-            :, ["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]
-        ].to_numpy()
-        if self.targets_from == "metadata":
-            self.y = metadata.loc[:, "target"].to_list()
+        self._init_window_metadata(metadata, raw.info, targets_from, last_target_only)
         self.raw_preproc_kwargs: list[dict[str, Any]] = []
 
     @classmethod
@@ -489,14 +479,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         obj = cls._init_zarr_base(
             zarr_path, group_name, description, info_dict, transform, mne_state
         )
-        obj.metadata = metadata
-        obj.last_target_only = last_target_only
-        obj.targets_from = _check_window_targets(targets_from, info_dict)
-        obj.crop_inds = metadata.loc[
-            :, ["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]
-        ].to_numpy()
-        if obj.targets_from == "metadata":
-            obj.y = metadata.loc[:, "target"].to_list()
+        obj._init_window_metadata(metadata, info_dict, targets_from, last_target_only)
         obj.raw_preproc_kwargs = []
         obj._open_zarr()
         return obj
@@ -514,19 +497,6 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         self._raw = value
         self._zarr_data = None
         self._ch_pos = None  # invalidate cached positions
-
-    @property
-    def ch_pos(self) -> NDArray[np.float32]:
-        """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
-
-        Cached MNE head-frame coordinates in meters. Rows match the channels
-        returned by :meth:`__getitem__` (misc target channels excluded when
-        ``targets_from="channels"``). All-zero/NaN when no montage is set.
-        """
-        if self._ch_pos is None:
-            info = self._raw.info if self._raw is not None else self._info_dict
-            self._ch_pos = _compute_ch_pos(info, self.targets_from)
-        return self._ch_pos
 
     def __getitem__(self, index: int) -> tuple:
         """Get a window and its target.
@@ -550,48 +520,26 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
         # otherwise get single 2d-tensor...
         crop_inds = self.crop_inds[index].tolist()
 
-        i_window_in_trial, i_start, i_stop = crop_inds
+        _, i_start, i_stop = crop_inds
         if self._zarr_data is not None:
             X = self._zarr_data[:, i_start:i_stop]
-        elif isinstance(self.raw, mne.io.BaseRaw) and self.raw.preload:
-            # what raw._getitem returns, without parsing the picks on every call
-            # (an Epochs' 3-D _data must not be sliced as channels x times)
-            X = self.raw._data[:, i_start:i_stop]
         else:
-            X = _read_fif_window(self.raw, i_start, i_stop)
-            if X is None:
-                X = self.raw._getitem(
-                    (slice(None), slice(i_start, i_stop)), return_times=False
-                )
+            raw = self._raw
+            if raw is not None and raw.preload and isinstance(raw, mne.io.BaseRaw):
+                # what raw._getitem returns, without parsing the picks on every call
+                # (an Epochs' 3-D _data must not be sliced as channels x times)
+                X = raw._data[:, i_start:i_stop]
+            else:
+                raw = self.raw
+                X = _read_fif_window(raw, i_start, i_stop)
+                if X is None:
+                    X = raw._getitem(
+                        (slice(None), slice(i_start, i_stop)), return_times=False
+                    )
         return self._finish_window(index, crop_inds, X)
-
-    def _finish_window(self, index, crop_inds, X):
-        """Item ``index`` from its raw samples ``X``, copied before the transform."""
-        X = np.array(X, dtype="float32")
-        if self.transform is not None:
-            X = self.transform(X)
-        if self.targets_from == "metadata":
-            y = self.y[index]
-        else:
-            info = self._raw.info if self._raw is not None else self._info_dict
-            X, y = _split_channel_targets(X, info, self.last_target_only)
-        if self.return_ch_pos:
-            return X, y, crop_inds, self.ch_pos
-        return X, y, crop_inds
 
     def __len__(self) -> int:
         return len(self.crop_inds)
-
-    def _build_repr(self):
-        mne_obj = self._raw if self._raw is not None else self._make_mne_info()
-        return _build_windowed_repr(
-            type(self).__name__,
-            len(self),
-            mne_obj,
-            self.crop_inds,
-            self.description,
-            self.metadata,
-        )
 
     def to_epochs_dataset(self) -> WindowsDataset:
         """Converts this :class:`EEGWindowsDataset` to :class:`WindowsDataset` with ``mne.Epochs``.
@@ -679,7 +627,7 @@ class EEGWindowsDataset(_ZarrMixin, RecordDataset):
 
 
 @register_dataset
-class WindowsDataset(_ZarrMixin, RecordDataset):
+class WindowsDataset(_BaseWindowsDataset):
     """Returns windows from an mne.Epochs object along with a target.
 
     Dataset which serves windows from an mne.Epochs object along with their
@@ -707,6 +655,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
     """
 
     _windows = None
+    _mne_attr = "_windows"
 
     def __init__(
         self,
@@ -728,25 +677,25 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
             )
         self.windows = windows
         self.last_target_only = last_target_only
-        self.targets_from = _check_window_targets(targets_from, windows.info)
-
-        self._sync_with_windows()
+        self.targets_from = targets_from
+        self._sync_with_windows(validate=True)
         self.raw_preproc_kwargs: list[dict[str, Any]] = []
         self.window_preproc_kwargs: list[dict[str, Any]] = []
 
-    def _sync_with_windows(self):
+    def _sync_with_windows(self, *, validate: bool = False):
         """Re-derive ``metadata``, ``crop_inds`` and ``y`` from ``self.windows``."""
         metadata = self.windows.metadata
         assert metadata is not None, "WindowsDataset requires windows with metadata."
         # A later drop can flip _bad_dropped, which gates the fast path.
         self._fast_disk = self._can_use_fast_get_epoch_from_raw(self.windows)
         self._synced_once = True
-        self.metadata = metadata
-        self.crop_inds = metadata.loc[
-            :, ["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]
-        ].to_numpy()
-        if self.targets_from == "metadata":
-            self.y = metadata.loc[:, "target"].to_list()
+        self._init_window_metadata(
+            metadata,
+            self.windows.info,
+            self.targets_from,
+            self.last_target_only,
+            validate=validate,
+        )
 
     @classmethod
     def _from_zarr(
@@ -768,14 +717,7 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         )
         obj.target_name = target_name
         obj._fast_disk = False
-        obj.last_target_only = last_target_only
-        obj.targets_from = _check_window_targets(targets_from, info_dict)
-        obj.metadata = metadata
-        obj.crop_inds = metadata.loc[
-            :, ["i_window_in_trial", "i_start_in_trial", "i_stop_in_trial"]
-        ].to_numpy()
-        if obj.targets_from == "metadata":
-            obj.y = metadata.loc[:, "target"].to_list()
+        obj._init_window_metadata(metadata, info_dict, targets_from, last_target_only)
         obj.raw_preproc_kwargs = []
         obj.window_preproc_kwargs = []
         obj._open_zarr()
@@ -801,19 +743,6 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
         # cached metadata, crop_inds and y pointing at the old epochs.
         if getattr(self, "_synced_once", False):
             self._sync_with_windows()
-
-    @property
-    def ch_pos(self) -> NDArray[np.float32]:
-        """Electrode positions ``(n_ch, 3)`` (x, y, z) aligned to ``X``'s channels.
-
-        Cached MNE head-frame coordinates in meters. Rows match the channels
-        returned by :meth:`__getitem__` (misc target channels excluded when
-        ``targets_from="channels"``). All-zero/NaN when no montage is set.
-        """
-        if self._ch_pos is None:
-            info = self._windows.info if self._windows is not None else self._info_dict
-            self._ch_pos = _compute_ch_pos(info, self.targets_from)
-        return self._ch_pos
 
     @staticmethod
     def _can_use_fast_get_epoch_from_raw(epochs: mne.BaseEpochs) -> bool:
@@ -847,41 +776,19 @@ class WindowsDataset(_ZarrMixin, RecordDataset):
             Crop indices.
         """
         if self._zarr_data is not None:
-            X = self._zarr_data[index].astype("float32")
+            X = self._zarr_data[index]
         elif self._fast_disk:
-            X = self.windows._get_epoch_from_raw(index).astype("float32")
+            X = self.windows._get_epoch_from_raw(index)
         else:
-            X = self.windows.get_data(item=index)[0].astype("float32")
-        if self.transform is not None:
-            X = self.transform(X)
-        if self.targets_from == "metadata":
-            y = self.y[index]
-        else:
-            info = self._windows.info if self._windows is not None else self._info_dict
-            X, y = _split_channel_targets(X, info, self.last_target_only)
+            X = self.windows.get_data(item=index)[0]
         # necessary to cast as list to get list of three tensors from batch,
         # otherwise get single 2d-tensor...
-        crop_inds = self.crop_inds[index].tolist()
-        if self.return_ch_pos:
-            return X, y, crop_inds, self.ch_pos
-        return X, y, crop_inds
+        return self._finish_window(index, self.crop_inds[index].tolist(), X)
 
     def __len__(self) -> int:
         if self._windows is not None:
             return len(self._windows.events)
         return len(self.crop_inds)
-
-    def _build_repr(self):
-        mne_obj = self._windows if self._windows is not None else self._make_mne_info()
-        md = self._windows.metadata if self._windows is not None else self.metadata
-        return _build_windowed_repr(
-            type(self).__name__,
-            len(self),
-            mne_obj,
-            self.crop_inds,
-            self.description,
-            md,
-        )
 
 
 @register_dataset
@@ -970,7 +877,9 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         When the dataset is created with ``lazy=True``, the cumulative sizes
         are computed on first access and then cached.
         """
-        return self._ensure_cumulative_sizes()
+        if self._cumulative_sizes is None:
+            self._cumulative_sizes = ConcatDataset.cumsum(self.datasets)
+        return self._cumulative_sizes
 
     @cumulative_sizes.setter
     def cumulative_sizes(self, value: list[int] | None) -> None:
@@ -978,15 +887,11 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         # to ``self.cumulative_sizes`` in its __init__.
         self._cumulative_sizes = value
 
-    def _ensure_cumulative_sizes(self) -> list[int]:
-        if self._cumulative_sizes is None:
-            self._cumulative_sizes = ConcatDataset.cumsum(self.datasets)
-        return self._cumulative_sizes
-
     def _get_sequence(self, indices):
         X, y = list(), list()
         for ind in indices:
-            out_i = self._get_single_item(ind)
+            ds, i = self._locate(ind)
+            out_i = ds[i]
             X.append(out_i[0])
             y.append(out_i[1])
 
@@ -996,7 +901,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         return X, y
 
     def __len__(self) -> int:
-        return self._ensure_cumulative_sizes()[-1]
+        return self.cumulative_sizes[-1]
 
     def _locate(self, idx: int):
         """The dataset that holds item ``idx`` and the item's index in it."""
@@ -1007,17 +912,13 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                 )
             idx = len(self) + idx
 
-        cumulative_sizes = self._ensure_cumulative_sizes()
+        cumulative_sizes = self.cumulative_sizes
         dataset_idx = bisect.bisect_right(cumulative_sizes, idx)
         if dataset_idx == 0:
             sample_idx = idx
         else:
             sample_idx = idx - cumulative_sizes[dataset_idx - 1]
         return self.datasets[dataset_idx], sample_idx
-
-    def _get_single_item(self, idx: int):
-        ds, i = self._locate(idx)
-        return ds[i]
 
     def __getitems__(self, indices: Sequence[int]) -> list:
         """Items ``indices``, as ``[self[i] for i in indices]``.
@@ -1033,17 +934,31 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             coalesced = self._get_coalesced_items(indices)
             if coalesced is not None:
                 return coalesced
+        # Locate scalar indices once so posix_fadvise and item fetches do not bisect twice.
+        located = [
+            self._locate(int(idx))
+            if isinstance(idx, (int, np.integer)) and not isinstance(idx, bool)
+            else None
+            for idx in indices
+        ]
         # ponytail: advises the whole batch at once; chunk it if a batch's
         # windows ever outgrow the page cache
         if hasattr(os, "posix_fadvise"):
-            for idx in indices:
-                if not isinstance(idx, (int, np.integer)):
-                    continue  # e.g. a SequenceSampler tuple: read, not advised
-                ds, i = self._locate(idx)
+            for loc in located:
+                if loc is None:
+                    continue
+                ds, i = loc
                 if isinstance(ds, EEGWindowsDataset) and ds._zarr_data is None:
                     _, start, stop = ds.crop_inds[i].tolist()
                     _read_fif_window(ds.raw, start, stop, willneed=True)
-        return [self[idx] for idx in indices]
+        tt = self.target_transform
+        items = []
+        for idx, loc in zip(indices, located):
+            item = loc[0][loc[1]] if loc is not None else self[idx]
+            if tt is not None and loc is not None:
+                item = item[:1] + (tt(item[1]),) + item[2:]
+            items.append(item)
+        return items
 
     def _get_coalesced_items(self, indices):
         """The items cut from one read of their union, or None if not eligible."""
@@ -1056,7 +971,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             or indices != list(range(indices[0], indices[0] + n))
         ):
             return None
-        sizes = self._ensure_cumulative_sizes()
+        sizes = self.cumulative_sizes
         k = bisect.bisect_right(sizes, indices[0])
         if k == len(sizes) or indices[-1] >= sizes[k]:
             return None  # past the end, or across recordings
@@ -1104,21 +1019,18 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         if isinstance(idx, Iterable) and getattr(idx, "ndim", None) != 0:
             item = self._get_sequence(idx)
         else:  # 0-d tensors and arrays are scalars, e.g. from Subset(ds, randperm)
-            item = self._get_single_item(operator.index(idx))
+            ds, i = self._locate(operator.index(idx))
+            item = ds[i]
         if self.target_transform is not None:
             item = item[:1] + (self.target_transform(item[1]),) + item[2:]
         return item
 
-    @no_type_check  # TODO, it's a mess
+    @no_type_check
     def split(
         self,
-        by: str | list[int] | list[list[int]] | dict[str, list[int]] | None = None,
-        property: str | None = None,
-        split_ids: list[int] | list[list[int]] | dict[str, list[int]] | None = None,
+        by: str | list[int] | list[list[int]] | dict[str, list[int]],
     ) -> dict[str, BaseConcatDataset]:
-        """Split the dataset based on information listed in its description.
-
-        The format could be based on a DataFrame or based on indices.
+        """Split the dataset based on information listed in its description or by indices.
 
         Parameters
         ----------
@@ -1130,15 +1042,6 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             and the integers to the datapoints of that split.
             If a dict then each key will be used in the returned
             splits dict and each value should be a list of int.
-        property : str
-            :bdg-warning:`Deprecated`
-
-            Some property which is listed in the info DataFrame.
-        split_ids : list | dict
-            :bdg-warning:`Deprecated`
-
-            List of indices to be combined in a subset.
-            It can be a list of int or a list of list of int.
 
         Returns
         -------
@@ -1146,19 +1049,8 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
             A dictionary with the name of the split (a string) as key and the
             dataset as value.
         """
-
-        args_not_none = [by is not None, property is not None, split_ids is not None]
-        if sum(args_not_none) != 1:
-            raise ValueError("Splitting requires exactly one argument.")
-
-        if property is not None or split_ids is not None:
-            warnings.warn(
-                "Keyword arguments `property` and `split_ids` "
-                "are deprecated and will be removed in the future. "
-                "Use `by` instead.",
-                DeprecationWarning,
-            )
-            by = property if property is not None else split_ids
+        if by is None:
+            raise ValueError("Splitting requires a non-None `by` argument.")
         if isinstance(by, str):
             # groupby drops the rows whose key is missing: these recordings
             # would silently end up in no split at all.
@@ -1176,10 +1068,8 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         elif isinstance(by, dict):
             split_ids = by
         else:
-            # assume list(int)
             if isinstance(by[0], (int, np.integer)):
                 by = [by]
-            # assume list(list(int))
             split_ids = {split_i: split for split_i, split in enumerate(by)}
 
         return {
@@ -1322,11 +1212,10 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
         windows_to_update = []
         raw_to_update = []
         for i, ds in enumerate(self.datasets):
+            desc = ds.description if isinstance(ds.description, pd.Series) else None
+            desc_keys = list(desc.index) if desc is not None else []
             if isinstance(ds, (WindowsDataset, EEGWindowsDataset)):
                 if not isinstance(ds.metadata, pd.DataFrame):
-                    # _LazyDataFrame (lazy_metadata=True) does not implement
-                    # .copy()/__setitem__, so the in-place write below would
-                    # raise AttributeError. Surface the precondition cleanly.
                     raise TypeError(
                         "set_target requires a materialized metadata "
                         f"DataFrame; datasets[{i}].metadata is "
@@ -1334,34 +1223,19 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                         "lazy_metadata=False to use set_target."
                     )
                 if getattr(ds, "targets_from", "metadata") != "metadata":
-                    # __getitem__ would read y from misc channels; writing
-                    # metadata['target']/ds.y would be a silent no-op.
                     raise ValueError(
-                        f"datasets[{i}] has targets_from="
-                        f"{ds.targets_from!r}; set_target only applies when "
-                        "targets_from='metadata' (otherwise __getitem__ "
-                        "derives y from misc channels and would ignore the "
-                        "rewritten target column)."
+                        f"datasets[{i}] has targets_from={ds.targets_from!r}; "
+                        "set_target only applies when targets_from='metadata'."
                     )
-                n = len(ds)
-                md = ds.metadata
+                n, md = len(ds), ds.metadata
                 if column in md.columns:
                     values = md[column].iloc[:n].to_list()
-                elif (
-                    isinstance(ds.description, pd.Series)
-                    and column in ds.description.index
-                ):
-                    values = [ds.description[column]] * n
+                elif desc is not None and column in desc.index:
+                    values = [desc[column]] * n
                 else:
-                    desc_keys = (
-                        list(ds.description.index)
-                        if isinstance(ds.description, pd.Series)
-                        else []
-                    )
                     raise ValueError(
                         f"Column {column!r} not found on datasets[{i}]: "
-                        f"metadata cols={list(md.columns)}, "
-                        f"description keys={desc_keys}."
+                        f"metadata cols={list(md.columns)}, description keys={desc_keys}."
                     )
                 frames = [md]
                 epochs = getattr(ds, "_windows", None)
@@ -1373,15 +1247,7 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                     )
                 windows_to_update.append((ds, frames, values))
             elif isinstance(ds, RawDataset):
-                if (
-                    not isinstance(ds.description, pd.Series)
-                    or column not in ds.description.index
-                ):
-                    desc_keys = (
-                        list(ds.description.index)
-                        if isinstance(ds.description, pd.Series)
-                        else []
-                    )
+                if desc is None or column not in desc.index:
                     raise ValueError(
                         f"Column {column!r} not found on datasets[{i}] "
                         f"description (keys={desc_keys})."
@@ -1392,7 +1258,6 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                     "set_target requires WindowsDataset, EEGWindowsDataset, "
                     f"or RawDataset; datasets[{i}] is {type(ds).__name__}."
                 )
-        # Preserve shared DataFrame objects while changing all recordings together.
         for ds, frames, values in windows_to_update:
             for frame in frames:
                 frame["target"] = values
@@ -1444,12 +1309,6 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
                 "WindowsDataset)."
             )
         return first.ch_pos
-
-    def _outdated_save(self, path, overwrite=False):
-        """Legacy saving function kept only for backwards-compatibility tests."""
-        from braindecode.datautil.serialization import _outdated_save_concat_dataset
-
-        _outdated_save_concat_dataset(self, path=path, overwrite=overwrite)
 
     @property
     def description(self) -> pd.DataFrame:
@@ -1563,98 +1422,8 @@ class BaseConcatDataset(ConcatDataset, HubDatasetMixin, Generic[T]):
 
         getattr(ds, raw_or_windows).save(fif_file_path)
 
-    @staticmethod
-    def _signal_summary(ds):
-        """Return channel info and whether the dataset contains windows."""
-        if getattr(ds, "_zarr_data", None) is not None:
-            info = ds._make_mne_info()
-        elif hasattr(ds, "windows"):
-            info = ds.windows.info
-        elif hasattr(ds, "raw"):
-            info = ds.raw.info
-        else:
-            return None, False
-        return info, hasattr(ds, "crop_inds")
-
     def _build_repr(self):
-        n_ds = len(self.datasets)
-        b = _ReprBuilder("BaseConcatDataset")
-        if n_ds == 0:
-            b.add_header("0 datasets", "Recordings", 0)
-            return b
-
-        n_total = len(self)
-        ds_type = type(self.datasets[0]).__name__
-        first_ds = self.datasets[0]
-        info, is_windowed = self._signal_summary(first_ds)
-
-        b._type_display = f"BaseConcatDataset of {ds_type}"
-        b.add_header(f"{n_ds} {ds_type}(s)", "Recordings", n_ds)
-        b.add_header(f"{n_total} total samples", "Total samples", n_total)
-
-        if info is not None:
-            n_ch, type_str, sfreq = _channel_info(info)
-            b.add_row("Sfreq*", f"{sfreq:.1f} Hz")
-            b.add_row("Channels*", f"{n_ch} ({type_str})")
-
-            ch_names = info["ch_names"]
-            if len(ch_names) <= 10:
-                ch_str = ", ".join(ch_names)
-            else:
-                ch_str = (
-                    ", ".join(ch_names[:10]) + f", ... (+{len(ch_names) - 10} more)"
-                )
-            b.add_row("Ch. names*", ch_str)
-
-            montage = info.get_montage()
-            if montage is not None:
-                b.add_row("Montage*", montage.get_positions()["coord_frame"])
-
-            if not is_windowed:
-                n_times = len(first_ds)
-                duration = n_times / sfreq
-                b.add_row("Duration*", f"{duration:.1f} s")
-
-            b.add_footnote("* from first recording")
-
-        desc = self.description
-        if desc is not None and not desc.empty:
-            col_str = ", ".join(str(c) for c in desc.columns)
-            b.add_row(
-                "Description",
-                f"{desc.shape[0]} recordings × {desc.shape[1]} columns [{col_str}]",
-            )
-
-        if is_windowed:
-            try:
-                summary = _concat_metadata_summary(self.datasets)
-                if summary["window_info"] is not None and info is not None:
-                    wi = summary["window_info"]
-                    if wi["uniform"]:
-                        win_secs = wi["min"] / sfreq
-                        b.add_row(
-                            "Window",
-                            f"{wi['min']} samples ({win_secs:.3f} s)",
-                        )
-                    else:
-                        min_secs = wi["min"] / sfreq
-                        max_secs = wi["max"] / sfreq
-                        b.add_row(
-                            "Window",
-                            f"{wi['min']}-{wi['max']} samples"
-                            f" ({min_secs:.3f}-{max_secs:.3f} s)",
-                        )
-                if summary["target_info"]:
-                    b.add_row("Targets", summary["target_info"])
-                if summary["extra_columns"]:
-                    b.add_row(
-                        "Extra meta",
-                        ", ".join(summary["extra_columns"]),
-                    )
-            except (TypeError, AttributeError):
-                pass
-
-        return b
+        return _build_concat_repr(self)
 
     def __repr__(self) -> str:
         return self._build_repr().to_repr()
