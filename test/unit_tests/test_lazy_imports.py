@@ -27,6 +27,10 @@ assert not {
 }.intersection(sys.modules)
 from braindecode.models import export_onnx
 assert not {"onnx", "onnxscript", "onnxruntime"}.intersection(sys.modules)
+from braindecode.augmentation import AugmentedDataLoader, TimeReverse
+assert not {"sklearn", "mne", "scipy", "pandas"}.intersection(sys.modules)
+from braindecode.samplers import RecordingSampler
+assert not {"sklearn", "mne", "scipy"}.intersection(sys.modules)
 """
 
 # Every subpackage stays reachable as an attribute after a bare ``import braindecode``.
@@ -165,6 +169,16 @@ def test_lazy_export_not_shadowed_by_same_name_submodule():
         "from braindecode.preprocessing import Preprocessor; "
         "from braindecode.preprocessing import preprocess; "
         "assert callable(preprocess)"
+    )
+
+
+def test_model_config_and_string_lookup_import_only_requested_model():
+    _run(
+        "import sys; "
+        "from braindecode.models.config import EEGNetConfig; "
+        "assert 'braindecode.models.eegnet' in sys.modules; "
+        "assert 'braindecode.models.labram' not in sys.modules; "
+        "assert 'braindecode.models.atcnet' not in sys.modules"
     )
 
 
