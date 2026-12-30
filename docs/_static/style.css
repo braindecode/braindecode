@@ -441,8 +441,15 @@ img.heading-icon {
   }
 
   p a span { display: inline; }
-  p a::after { content: ""; position: absolute; inset: 0; }
-  &:focus-within { outline: 2px solid var(--pst-color-primary); outline-offset: 2px; }
+  p a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  &:focus-within {
+    outline: 2px solid var(--pst-color-primary);
+    outline-offset: 2px;
+  }
 }
 
 a[class^="sphx-glr-backref-module"] {
