@@ -164,7 +164,6 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
         # Invert the valid convolutions, then the stem and all scale strides.
         min_coarse = 1 + n_convs * (kernel_size - 1)
         self._min_n_times = min_coarse * downsample ** (n_scales + 1)
-        self._check_declared_n_times()
 
         decimators = [
             nn.Conv1d(
