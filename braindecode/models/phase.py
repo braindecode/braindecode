@@ -411,7 +411,6 @@ class PHASE(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                     hidden_features=fine_ffn_dim,
                     gated=True,
                     bias=False,
-                    output_drop_p=drop_prob,
                 ),
                 drop_prob,
                 eps=norm_eps,
@@ -450,7 +449,6 @@ class PHASE(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                     hidden_features=coarse_ffn_dim,
                     gated=True,
                     bias=False,
-                    output_drop_p=drop_prob,
                 ),
                 drop_prob,
                 eps=norm_eps,
@@ -488,7 +486,6 @@ class PHASE(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                     hidden_features=coarse_ffn_dim,
                     gated=True,
                     bias=False,
-                    output_drop_p=drop_prob,
                 ),
                 drop_prob,
                 eps=norm_eps,
@@ -769,6 +766,11 @@ class _PhaseAttention(nn.Module):
         dropout_p = self.attn_drop.p if self.training else 0.0
         window_size = self.window_size
         if window_size is not None and seq_len > window_size:
+            if attn_mask is not None:
+                raise ValueError(
+                    "attn_mask is not supported with windowed attention "
+                    f"(window_size={window_size})."
+                )
             # Shifted 1-D windows via left/right padding and key masking
             pad_left = self.shift_size
             n_windows = (pad_left + seq_len + window_size - 1) // window_size

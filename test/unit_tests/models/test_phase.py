@@ -131,7 +131,7 @@ def test_phase_permutation_equivariance_and_variable_geometry():
 
 
 def test_phase_shifted_window_and_skip_connection_behavior():
-    """Alternating window shift crosses local boundaries and skip_proj contributes to Z."""
+    """Alternating shifts cross boundaries in fine and refinement blocks; skip_proj contributes."""
     torch.manual_seed(2)
     model = PHASE(**_SMALL_KW, stage="temporal").eval()
     x = torch.randn(1, 1, 570)
@@ -139,8 +139,7 @@ def test_phase_shifted_window_and_skip_connection_behavior():
     # Perturb samples near token 10 (inside second unshifted window [8, 16)).
     x_perturbed[:, :, 320:384] += 10.0
 
-    # Check fine_blocks directly: alternating shift=4 propagates information from
-    # token 10 back to tokens in [4, 8) (first unshifted window).
+    # Check fine_blocks: alternating shift=4 propagates token 10 into [4, 8).
     with torch.no_grad():
         t0 = model.tokenizer(x.reshape(1, 1, 570))
         t1 = model.tokenizer(x_perturbed.reshape(1, 1, 570))
@@ -152,12 +151,65 @@ def test_phase_shifted_window_and_skip_connection_behavior():
             h1 = block(h1)
         assert not torch.allclose(h0[:, 5], h1[:, 5])
 
+        # Check refinement_blocks: alternating shift=4 also propagates token 10 into [4, 8).
+        r0 = torch.randn(1, 17, 64)
+        r1 = r0.clone()
+        r1[:, 10] += 10.0
+        for block in model.refinement_blocks:
+            r0 = block(r0)
+            r1 = block(r1)
+        assert not torch.allclose(r0[:, 5], r1[:, 5])
+
         # Verify skip_proj changes output (guards against dropping fine skip fusion).
         y_with_skip = model(x)
         model.skip_proj.weight.zero_()
         model.skip_proj.bias.zero_()
         y_no_skip = model(x)
         assert not torch.allclose(y_with_skip, y_no_skip)
+
+
+def test_phase_rotary_window_mask_and_single_ffn_dropout():
+    """RoPE is active, shifted-window padding is masked out, and FFN has no double dropout."""
+    torch.manual_seed(4)
+    model_default_rope = PHASE(**_SMALL_KW, stage="temporal", drop_prob=0.2).eval()
+    model_alt_rope = PHASE(
+        **_SMALL_KW, stage="temporal", drop_prob=0.2, rotary_base=100.0
+    ).eval()
+    model_alt_rope.load_state_dict(model_default_rope.state_dict(), strict=True)
+
+    # 1. Verify no back-to-back dropout on temporal FFN output (only 1 internal + 1 residual).
+    for stack in (
+        model_default_rope.fine_blocks,
+        model_default_rope.coarse_blocks,
+        model_default_rope.refinement_blocks,
+    ):
+        for block in stack:
+            active_ffn_dropouts = [
+                m
+                for m in block[1].modules()
+                if isinstance(m, torch.nn.Dropout) and m.p > 0.0
+            ]
+            assert len(active_ffn_dropouts) == 2
+
+    # 2. Verify RoPE is active: different rotary_base alters temporal outputs.
+    x = torch.randn(1, 2, 570)
+    with torch.no_grad():
+        assert not torch.allclose(model_default_rope(x), model_alt_rope(x))
+
+        # 3. Verify partial shifted window masks left-padded dummy keys:
+        # In fine_blocks[1] (window_size=8, shift_size=4), window 0 holds 4 masked
+        # pad positions + real tokens [0..3], so tokens [0..3] must match running
+        # the same block on the unpadded 4-token slice alone.
+        shifted_block = model_default_rope.fine_blocks[1]
+        tokens_17 = torch.randn(1, 17, 32)
+        out_17 = shifted_block(tokens_17)
+        out_4 = shifted_block(tokens_17[:, :4])
+        torch.testing.assert_close(out_17[:, :4], out_4)
+
+    # 4. Windowed attention rejects an explicit external attn_mask instead of ignoring it.
+    dummy_mask = torch.ones(1, 1, 1, 17, dtype=torch.bool)
+    with pytest.raises(ValueError, match="attn_mask"):
+        model_default_rope.fine_blocks[0].forward_masked(tokens_17, dummy_mask)
 
 
 @pytest.mark.parametrize("stage", ["temporal", "spatiotemporal"])
