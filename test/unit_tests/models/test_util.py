@@ -356,7 +356,9 @@ def test_import_does_not_load_the_fixture_montage():
     # checked in-process above, and an unrelated import-time warning of a
     # dependency must not fail this test.
     code = (
-        "import braindecode.models.util as u;"
+        "import sys, braindecode.models.util as u;"
+        "from braindecode.models import EEGNet;"
+        "assert 'braindecode.models._examples' not in sys.modules;"
         "assert u._fixture_montage_chs.cache_info().currsize == 0"
     )
     result = subprocess.run(  # nosec B603: constant code, sys.executable

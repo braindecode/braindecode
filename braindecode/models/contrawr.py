@@ -8,8 +8,6 @@ from pydantic import NonNegativeInt, PositiveInt
 from braindecode.functional import _real_dft, spectral_input
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_forward_kwargs,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import (
     Probability,
@@ -17,7 +15,6 @@ from braindecode.models.util import (
 )
 
 
-@deprecated_init_kwargs(removed_in="3.0", emb_size="embed_dim")
 class ContraWR(EEGModuleMixin, nn.Module):
     r"""Contrast with the World Representation ContraWR from Yang et al (2023) [Yang2021]_.
 
@@ -56,8 +53,6 @@ class ContraWR(EEGModuleMixin, nn.Module):
         Kernel size of the convolution in each residual block.
     padding_res : int, default=1
         Padding of the convolution in each residual block.
-    emb_size : int, optional
-        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     .. versionadded:: 0.9
 
@@ -97,8 +92,6 @@ class ContraWR(EEGModuleMixin, nn.Module):
         chs_info: list[dict] | None = None,
         n_times: int | None = None,
         input_window_seconds: float | None = None,
-        *,
-        emb_size: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -155,7 +148,6 @@ class ContraWR(EEGModuleMixin, nn.Module):
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
         self._min_n_times = self.n_fft // 2 + 1
 
-    @deprecated_forward_kwargs(X="x")
     @_disable_batch_norm_training_if_batch_size_one
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """

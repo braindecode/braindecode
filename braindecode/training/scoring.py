@@ -11,6 +11,7 @@
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
+from functools import partial
 from itertools import tee
 from operator import itemgetter
 from typing import Any, NamedTuple
@@ -57,6 +58,17 @@ def trial_preds_from_window_preds(
     return list(iter_trial_preds(preds, i_window_in_trials, i_stop_in_trials))
 
 
+def _cached_forward_iter(y_preds, default_device, *args, device=None, **kwargs):
+    target_device = default_device if device is None else device
+    for yp in y_preds:
+        yield yp.to(device=target_device)
+
+
+def _restore_training_modes(modes):
+    for child, training in modes:
+        child.training = training
+
+
 @contextmanager
 def _cache_net_forward_iter(net, use_caching, y_preds):
     """Caching context for ``skorch.NeuralNet`` instance.
@@ -67,14 +79,7 @@ def _cache_net_forward_iter(net, use_caching, y_preds):
     if not use_caching:
         yield net
         return
-    y_preds = iter(y_preds)
-
-    # pylint: disable=unused-argument
-    def cached_forward_iter(*args, device=net.device, **kwargs):
-        for yp in y_preds:
-            yield yp.to(device=device)
-
-    net.forward_iter = cached_forward_iter
+    net.forward_iter = partial(_cached_forward_iter, iter(y_preds), net.device)
     try:
         yield net
     finally:
@@ -531,13 +536,6 @@ def _iter_prediction_windows(module, loader, return_targets):
             shutdown()
 
 
-def _prepend_first(first, remaining):
-    """Prepend one row, releasing it before advancing the remaining source."""
-    yield first
-    del first
-    yield from remaining
-
-
 def iter_trial_predictions(
     module: nn.Module,
     dataset: Dataset,
@@ -721,11 +719,7 @@ def _iter_trial_outputs(
     modes = [(child, child.training) for child in module.modules()]
     # Callbacks run last-in first-out, each one even if an earlier one raises.
     with ExitStack() as cleanup:
-
-        @cleanup.callback
-        def restore_modes():
-            for child, training in modes:
-                child.training = training
+        cleanup.callback(_restore_training_modes, modes)
 
         rows = _iter_prediction_windows(module, loader, return_targets)
         cleanup.callback(rows.close)
@@ -752,6 +746,13 @@ def _iter_trial_outputs(
                 yield prediction
             # Release this output before computing the next one.
             del prediction, target
+
+
+def _prepend_first(first, remaining):
+    """Prepend one row, releasing it before advancing the remaining source."""
+    yield first
+    del first
+    yield from remaining
 
 
 def _iter_chunk_targets(rows, limit):

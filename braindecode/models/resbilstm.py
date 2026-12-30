@@ -176,7 +176,6 @@ class ResBiLSTM(EEGModuleMixin, nn.Module):
         )
 
         self._min_n_times = math.prod(self.block_strides)
-        self._check_declared_n_times()
 
     def forward(self, x: Tensor) -> Tensor:
         """Pass the input through the residual blocks, BiLSTM and classifier."""
