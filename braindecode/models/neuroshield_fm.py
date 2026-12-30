@@ -1,7 +1,7 @@
 # Authors: Matin Fallahi
 #          Patricia Arias-Cabarcos
 #          Thorsten Strufe
-#          Bruno Aristimunha <b.aristimunha@gmail.com>
+#          Molin Zhao
 #
 # License: MIT
 # Adapted from https://github.com/kit-ps/NeuroShield-FM (commit a179a0ef, MIT).
