@@ -237,3 +237,13 @@ def test_public_signatures_have_annotations():
                         (str(path.relative_to(root)), fn.lineno, fn.name, gaps)
                     )
     assert not missing, missing
+
+
+def test_bids_first_imports():
+    for statement in (
+        "from braindecode.datasets import BIDSDataset, BIDSEpochsDataset",
+        "import sys; from braindecode.datasets.bids.hub import HubDatasetMixin; "
+        "assert 'braindecode.datasets.base' not in sys.modules",
+        "from braindecode.datasets.bids import BIDSIterableDataset",
+    ):
+        _run(statement)

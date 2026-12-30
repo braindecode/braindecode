@@ -144,6 +144,7 @@ Requirements
 Bug fixes
 ==========
 
+- BIDS datasets and Hub utilities can be imported before other datasets without a circular import (reported by AxelNoun in :gh:`2113`).
 - :class:`braindecode.modules.CAT`, used by :class:`braindecode.models.AttentionBaseNet`, takes the spatial maximum over the
   channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
   (:gh:`2074` by `Sinhal Joshi`_).
