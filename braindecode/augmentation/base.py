@@ -12,12 +12,11 @@ from typing import TYPE_CHECKING, Any, Callable, TypeGuard, Union
 
 import numpy as np
 import torch
-from sklearn.utils import check_random_state
 from torch import Tensor, nn
 from torch.utils.data import DataLoader, Dataset, get_worker_info
 from torch.utils.data._utils.collate import default_collate
 
-from braindecode._validation import validate_ranges
+from braindecode._validation import check_random_state, validate_ranges
 
 from .functional import identity
 
@@ -66,6 +65,8 @@ class Transform(torch.nn.Module):
     else:
         operation: Operation
     signal_only = False
+    _param_attrs: tuple[str, ...] = ()
+    _pass_random_state: bool = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -91,7 +92,10 @@ class Transform(torch.nn.Module):
         self.rng = check_random_state(random_state)
 
     def get_augmentation_params(self, *batch: Any) -> dict[str, Any]:
-        return dict()
+        params = {name: getattr(self, name) for name in self._param_attrs}
+        if self._pass_random_state:
+            params["random_state"] = self.rng
+        return params
 
     def forward(
         self, X: Tensor, y: Union[Tensor, tuple[Tensor, ...], list[Tensor], None] = None
