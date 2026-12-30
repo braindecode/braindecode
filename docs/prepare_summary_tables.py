@@ -7,15 +7,20 @@ unchanged and do not require ``pandas`` or ``plotly`` at build time.
 
 from __future__ import annotations
 
+import ast
 import csv
 import html
 import json
+import math
+import re
 from argparse import ArgumentParser
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
 _DOCS_DIR = Path(__file__).resolve().parent
+_PAPERS = _DOCS_DIR / "sphinxext/model_citations.json"
+_HUBS = _DOCS_DIR / "sphinxext/model_hubs.json"
 _DEFAULT_OUT_HTML = "_static/model/models_analysis.html"
 _PLOTLY_CDN = "https://cdn.plot.ly/plotly-2.35.2.min.js"
 _FONT_FAMILY = (
@@ -294,78 +299,102 @@ def gen_models_visualization(
     return str(out_path)
 
 
-def _render_summary_table(rows: list[dict[str, str]]) -> str:
-    """Render a browsable catalogue even when scripts are disabled."""
-    columns = ("Model", "Application", "Modality", "Architecture", "Parameters")
-    filters = ("Application", "Modality", "Architecture", "Task")
-    controls = "".join(
-        f'<label>{field}<select name="{field}"><option value="">All</option></select></label>'
-        for field in filters
+def _render_summary_table(rows, sources):
+    """Read the cited year from the model introduction without importing torch."""
+    years = {}
+    for path in sources:
+        for node in ast.parse(path.read_bytes()).body:
+            if isinstance(node, ast.ClassDef):
+                intro = (ast.get_docstring(node) or "").partition("\n")[0]
+                if match := re.search(r"\(((?:19|20)\d{2})\)", intro):
+                    years[node.name] = match[1]
+
+    papers = json.loads(_PAPERS.read_text(encoding="utf8"))
+    hubs = json.loads(_HUBS.read_text(encoding="utf8"))
+    filters = "".join(
+        f'<select name="{key}" aria-label="{label}"><option value="">{label}</option></select>'
+        for key, label in zip(
+            ("app", "signal", "arch", "task"),
+            ("Application", "Modality", "Architecture", "Task"),
+        )
     )
-    headings = "".join(f'<th scope="col">{col}</th>' for col in columns)
     parts = [
         f"""
 <section id="model-catalog" aria-label="Model catalogue">
-  <form hidden>
-    <label class="mc-search">Search models<input type="search" name="model" placeholder="Name, task or keyword"></label>
-    <label>Sort by<select name="sort">
-      <option value="name">Name A–Z</option>
-      <option value="small">Fewest parameters</option>
-      <option value="large">Most parameters</option>
-      <option value="rate">Sampling rate</option>
-    </select></label>
-    <button type="button" class="mc-toggle" aria-expanded="false" aria-controls="mc-filters">Filters</button>
-    <div id="mc-filters">{controls}</div>
-    <div class="mc-status"><output aria-live="polite"></output><button type="button">Clear filters</button></div>
-  </form>
-  <p hidden>No models match. Try a different term or clear the filters.</p>
-  <table aria-label="Braindecode models">
-    <thead><tr>{headings}<th scope="col"><span class="visually-hidden">Details</span></th></tr></thead>
-"""
+<form hidden>
+  <input type="search" name="model" aria-label="Search models" placeholder="Search models, papers, tasks…">
+  <select name="sort" aria-label="Sort by">
+    <option value="name">Name A–Z</option><option value="year">Newest first</option>
+    <option value="cites">Most cited</option><option value="count">Smallest first</option>
+    <option value="large">Largest first</option><option value="rate">Sampling rate</option>
+  </select>
+  <output aria-live="polite"></output><button type="reset">Reset</button>
+  <div>{filters}<label><input type="checkbox" name="weights"> Pretrained</label></div>
+</form>
+<p hidden>No matches. Try another search or reset the filters.</p>
+<table aria-label="Braindecode models">
+<thead><tr><th>Model</th><th>Architecture</th><th>Year</th><th>Parameters <small>log scale</small></th><th>Citations</th><th aria-label="Details"></th></tr></thead>"""
     ]
-    details = {
-        "Task": "Type",
-        "Required inputs": "Hyperparameters",
-        "Output shape": "Output",
-        "Time axis": "Time axis",
-        "Channel axis": "Channel axis",
-        "Cropped decoding": "Cropped decoding",
-        "Adapt input": "adapt_input",
-        "Reset head": "reset_head",
-        "Return features": "return_features",
-    }
-    for index, row in enumerate(sorted(rows, key=lambda r: r["Model"].casefold())):
-        name = html.escape(row["Model"])
+    for row in sorted(rows, key=lambda r: r["Model"].casefold()):
+        name = row["Model"]
+        paper = papers.get(name, {})
+        cited = paper.get("citations")
+        source = "Semantic Scholar" if paper.get("source") == "s2" else "OpenAlex"
+        reference = (
+            f"{paper['paper']} · {source}, {paper['retrieved']}"
+            if paper
+            else "Citation data unavailable"
+        )
+        year = years.get(name, "")
         count = int(row["#Parameters"].replace(",", ""))
-        rate = html.escape(row["Sampling Frequency (Hz)"])
-        cells = []
-        for label, key in zip(
-            columns[1:4], ("Application", "Modality", "Categorization")
-        ):
-            values = " ".join(
-                f"<span>{html.escape(value.strip())}</span>"
-                for value in row[key].split(",")
-            )
-            cells.append(f'<td data-label="{label}">{values}</td>')
+        r = {k: html.escape(v) for k, v in row.items()}
+        model = r["Model"]
+        arch = (
+            r["Categorization"]
+            .replace("Attention/Transformer", "Attention")
+            .replace("Foundation Model", "Foundation")
+            .replace(",", " · ")
+        )
+        weights = (
+            f'<a href="https://huggingface.co/{html.escape(hubs[name])}">Weights ↗</a>'
+            if name in hubs
+            else ""
+        )
         fields = "".join(
-            f"<div><dt>{label}</dt><dd>{html.escape(row[key])}</dd></div>"
-            for label, key in details.items()
+            f"<div><dt>{label}</dt><dd>{r[key]}</dd></div>"
+            for label, key in (
+                ("Required inputs", "Hyperparameters"),
+                ("Output shape", "Output"),
+                ("Time axis", "Time axis"),
+                ("Channel axis", "Channel axis"),
+                ("Cropped decoding", "Cropped decoding"),
+            )
+        )
+        methods = ", ".join(
+            k for k in ("adapt_input", "reset_head", "return_features") if r[k] == "yes"
+        )
+        setup = (
+            "# Supply chs_info from your recording.\n"
+            if "chs_info=chs_info" in r["get_#Parameters"]
+            else ""
         )
         parts.append(f"""
-    <tbody data-count="{count}" data-rate="{rate}" data-task="{html.escape(row["Type"])}">
-      <tr>
-        <th scope="row"><a href="../generated/braindecode.models.{name}.html">{name}</a></th>
-        {"".join(cells)}
-        <td data-label="Parameters">{count:,}</td>
-        <td><button type="button" hidden aria-label="Details for {name}" aria-expanded="true" aria-controls="mc-{index}"></button></td>
-      </tr>
-      <tr id="mc-{index}"><td colspan="6">
-        <dl><div><dt>Sampling rate</dt><dd>{rate} Hz</dd></div>{fields}</dl>
-        <code>{html.escape(row["get_#Parameters"])}</code>
-      </td></tr>
-    </tbody>""")
-    parts.append("</table></section>")
-    return "".join(parts)
+<tbody data-count="{count}" data-rate="{r["Sampling Frequency (Hz)"]}" data-year="{year}" data-cites="{cited if cited is not None else ""}"
+ data-app="{r["Application"]}" data-signal="{r["Modality"]}" data-arch="{r["Categorization"]}" data-task="{r["Type"]}">
+<tr>
+<th scope="row"><a href="../generated/braindecode.models.{model}.html">{model}</a><small>{r["Modality"]} · {r["Application"]}</small></th>
+<td>{arch}</td><td>{year or "—"}</td>
+<td>{count:,}<i style="--x:{100 * (math.log10(count) - 2) / 7:.2f}%"></i></td>
+<td>{f"{cited:,}" if cited is not None else "—"}</td>
+<td><details><summary aria-label="Details for {model}" aria-controls="info-{model}"></summary></details></td>
+</tr><tr id="info-{model}"><td colspan="6">
+<small>{arch} · {f"{cited:,} citations" if cited is not None else "Citations unavailable"}</small><strong>{r["Type"]} · {r["Sampling Frequency (Hz)"]} Hz</strong> {weights}
+<dl>{fields}</dl>
+<pre><code>from braindecode.models import {model}
+{setup}model = {r["get_#Parameters"]}</code></pre>
+{html.escape(reference)}<small>{"Methods · " + methods if methods else ""}</small>
+</td></tr></tbody>""")
+    return "".join(parts) + "</table></section>"
 
 
 def main(
@@ -385,9 +414,10 @@ def main(
         _DOCS_DIR / out_html if out_html == _DEFAULT_OUT_HTML else Path(out_html)
     )
 
+    sources = list(Path(source_dir).glob("*.py"))
     if not force and table_path.is_file() and analysis_path.is_file():
         newest_input = max(
-            *(f.stat().st_mtime for f in csv_files),
+            *(f.stat().st_mtime for f in [*csv_files, *sources, _PAPERS, _HUBS]),
             Path(__file__).stat().st_mtime,
         )
         oldest_output = min(table_path.stat().st_mtime, analysis_path.stat().st_mtime)
@@ -407,7 +437,7 @@ def main(
                 for row in reader
             ]
         gen_models_visualization(rows, out_html=str(analysis_path))
-        table_path.write_text(_render_summary_table(rows), encoding="utf-8")
+        table_path.write_text(_render_summary_table(rows, sources), encoding="utf-8")
 
 
 if __name__ == "__main__":

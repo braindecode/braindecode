@@ -225,8 +225,13 @@ def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     table_html = table_file.read_text(encoding="utf-8")
     assert '<table aria-label="Braindecode models">' in table_html
     assert 'aria-label="Details for EEGNet"' in table_html
-    assert 'data-label="Architecture"' in table_html
-    assert '<dt>Required inputs</dt>' in table_html
+    assert (
+        'data-year="2018"'
+        in table_html.split('Details for EEGNet"')[0].split("<tbody")[-1]
+    )
+    assert "EEGNet: a compact convolutional neural network" in table_html
+    assert "https://huggingface.co/braindecode/eegpt-pretrained" in table_html
+    assert "<dt>Required inputs</dt>" in table_html
     assert "EEGNet(n_chans=22, n_outputs=4, n_times=512)" in table_html
     assert "../generated/braindecode.models.EEGNet.html" in table_html
     assert "Plotly.newPlot(" in out_html.read_text(encoding="utf-8")
