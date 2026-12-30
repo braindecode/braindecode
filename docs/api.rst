@@ -252,6 +252,7 @@ interface for all EEG models and can derive variable names when needed.
      LISA
      LUNA
      MAPA
+     MaskediEEGSSL
      MEDFormer
      MEGGPT
      MEGXL
