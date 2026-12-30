@@ -45,6 +45,12 @@ class AttnSleep(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_outputs, n_times, sfreq
+    :Example: ``AttnSleep(n_chans=1, n_outputs=5, n_times=3000, sfreq=100)``
+
     .. figure:: https://raw.githubusercontent.com/emadeldeen24/AttnSleep/refs/heads/main/imgs/AttnSleep.png
         :align: center
         :alt: AttnSleep Architecture

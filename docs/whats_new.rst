@@ -28,13 +28,20 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Search and filter the :doc:`model table <models/models_table>` by application, modality,
+  architecture or task. Expand a model to see its inputs and parameter count configuration.
+- Generate model exports, catalogue entries and API listings from model docstrings
+  with ``python -m scripts.generate_model_catalog``.
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.
+- Refresh the homepage's PyPI and Hugging Face download counts daily and show
+  the exact counts and snapshot date on hover.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
+- Browse tutorials by topic with linked titles, plot previews and short summaries.
 - Show how to augment EEG and per-sample event labels together while excluding padding
   from the loss in the :doc:`data augmentation tutorial <auto_examples/advanced_training/plot_data_augmentation>`
   (by `Bruno Aristimunha`_).
@@ -139,16 +146,27 @@ Requirements
 - :class:`braindecode.models.BENDR` classifies from the last position of the contextualizer, as the authors' code does, in place
   of the start token, whose output hardly depends on the input. Checkpoints load, but models fine-tuned with 2.0 predict
   differently (:gh:`1495` by `Bruno Aristimunha`_).
-- None yet
+- The optional ``moabb`` extra now requires MOABB 1.6.0 or later so that
+  :class:`braindecode.datasets.MOABBDataset` can preserve artifact annotations with ``keep_bad_annotations=True``.
 
 Bug fixes
 ==========
 
+- Keep citation tools visible above the navigation while scrolling, and wrap
+  long API names so narrow screens can show the full article (:gh:`2175`).
+- BIDS datasets and Hub utilities can be imported before other datasets without a circular import (reported by AxelNoun in :gh:`2113`).
 - :class:`braindecode.modules.CAT`, used by :class:`braindecode.models.AttentionBaseNet`, takes the spatial maximum over the
   channels, as in the paper, and not over time. Checkpoints still load, but trained ``cat`` models give different outputs
   (:gh:`2074` by `Sinhal Joshi`_).
 
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises a ``ValueError`` for an unknown subject. It was skipped,
+  and the recordings after it got the wrong ``subject`` (:gh:`2125` by `Axel Coiffard-Donaty`_).
+- Restore API reference links, use API summaries in search descriptions and
+  exclude utility pages from indexing. The old ``IntermediateOutputWrapper`` link
+  now points to migration guidance.
 - The model browser and API descriptions distinguish precomputed features from sampling rates.
+- Label documentation controls and citation lists for assistive technology,
+  keep sidebar focus visible and announce search result counts.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
@@ -1284,9 +1302,6 @@ Code health
 
 Bugs
 ====
-
-- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises a ``ValueError`` for an unknown subject. It was skipped,
-  and the recordings after it got the wrong ``subject`` (by `Axel Coiffard-Donaty`_).
 
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).

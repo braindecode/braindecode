@@ -265,40 +265,34 @@ function initVenueCarousel(root) {
   );
 }
 
-function applyDownloadBadge(dlEl, payload) {
-  const raw = payload?.value;
-  if (!raw) {
+function applyDownloads(fields, stats) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(stats.date)) {
     return;
   }
-  const clean = String(raw).replace(/k$/, "K").replace(/m$/, "M");
-  dlEl.textContent = clean.replace(/\+?$/, "+");
-}
-
-function fetchDownloads(dlEl) {
-  fetch("https://img.shields.io/pepy/dt/braindecode.json", { priority: "low" })
-    .then((resp) => (resp.ok ? resp.json() : null))
-    .then((payload) => {
-      applyDownloadBadge(dlEl, payload);
-    })
-    .catch(() => null);
+  const valid = fields.every((field) => {
+    const value = stats[field.dataset.downloads];
+    return Number.isSafeInteger(value) && value >= 0;
+  });
+  if (!valid) {
+    return;
+  }
+  const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+  for (const field of fields) {
+    const value = stats[field.dataset.downloads];
+    field.textContent = compact.format(value);
+    field.title = value.toLocaleString("en") + " · " + stats.date;
+  }
 }
 
 function initDownloads(root) {
-  const dlEl = root.querySelector("#bd-downloads-num");
-  if (!dlEl) {
-    return;
-  }
-  const io = new IntersectionObserver(
-    (entries, obs) => {
-      if (!entries.some((entry) => entry.isIntersecting)) {
-        return;
+  fetch("/metrics/downloads.json", { priority: "low" })
+    .then((response) => response.ok ? response.json() : null)
+    .then((stats) => {
+      if (stats) {
+        applyDownloads([...root.querySelectorAll("[data-downloads]")], stats);
       }
-      obs.disconnect();
-      fetchDownloads(dlEl);
-    },
-    { rootMargin: "200px" }
-  );
-  io.observe(dlEl);
+    })
+    .catch(() => null); // Offline previews use the bundled totals.
 }
 
 function placeApiPop(pop, anchor) {
