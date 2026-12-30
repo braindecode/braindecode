@@ -64,7 +64,9 @@ _VALID_SPLIT_ROLES = frozenset({"train", "validation", "test", "excluded"})
 _TRAINING_ENTRY_KEYS = frozenset({"id", "stage", "subjects", "sessions", "split_role"})
 _TRAINING_DATA_MARKER = "<!-- braindecode:training-data -->"
 _TRAINING_DATA_SECTION_RE = re.compile(
-    r"<!-- braindecode:training-data -->(?:\r?\n#{1,2}[^\n]*)?.*?(?=\r?\n#{1,2}\s|\Z)",
+    r"<!-- braindecode:training-data -->"
+    r"(?:\r?\n(?:[ \t]*\r?\n)*#{1,2}[ \t]+(?i:training[ \t]+data)[^\n]*)?"
+    r".*?(?=\r?\n#{1,2}\s|\Z)",
     re.DOTALL,
 )
 
@@ -186,7 +188,7 @@ def _parse_entry_dict(data: Any) -> tuple[Optional[TrainingDataEntry], Optional[
             None,
             f"training_data entry must be a mapping; got {type(data).__name__}.",
         )
-    unknown = sorted(set(data) - _TRAINING_ENTRY_KEYS)
+    unknown = sorted(set(data) - _TRAINING_ENTRY_KEYS, key=repr)
     if unknown:
         return (
             None,
@@ -282,7 +284,7 @@ def _upsert_training_data_section(text: str, section: str) -> str:
     if match is None:
         return f"{text.rstrip()}\n\n{section}\n"
     before = text[: match.start()].rstrip()
-    after = text[match.end() :].lstrip("\r\n")
+    after = text[match.end() :].strip("\r\n")
     parts = [part for part in (before, section, after) if part]
     return "\n\n".join(parts) + "\n"
 

@@ -1631,11 +1631,12 @@ def test_training_data_hub_roundtrip_markdown_and_display(tmp_path, monkeypatch)
         )
         assert card_flag.data["training_data_complete"] is flag
 
-    # Existing marked section in a custom template is replaced, not duplicated.
+    # Existing marked section (including with a blank line after the marker) is
+    # replaced idempotently without duplicating sections or trailing newlines.
     template = (
         "---\n{{ card_data }}\n---\n\n# Custom\n\n"
-        "<!-- braindecode:training-data -->\n## Training data\n\nold table\n\n"
-        "## Evaluation\n\nkept section\n"
+        "<!-- braindecode:training-data -->\n\n## Training data\n\nold table\n\n"
+        "## Evaluation\n\nkept section\n\n"
     )
     monkeypatch.setattr(
         model._hub_mixin_info, "model_card_template", template
@@ -1645,9 +1646,21 @@ def test_training_data_hub_roundtrip_markdown_and_display(tmp_path, monkeypatch)
         training_data_complete=True,
     )
     assert replaced_card.text.count("<!-- braindecode:training-data -->") == 1
+    assert replaced_card.text.count("## Training data") == 1
     assert "old table" not in replaced_card.text
     assert "| `nm000338` | pretraining | — | — |" in replaced_card.text
-    assert "## Evaluation\n\nkept section" in replaced_card.text
+    assert replaced_card.text.endswith("## Evaluation\n\nkept section\n")
+    assert not replaced_card.text.endswith("\n\n")
+    monkeypatch.setattr(
+        model._hub_mixin_info,
+        "model_card_template",
+        f"---\n{{{{ card_data }}}}\n---\n{replaced_card.text}",
+    )
+    re_replaced = model.generate_model_card(
+        training_data=none_complete,
+        training_data_complete=True,
+    )
+    assert re_replaced.text == replaced_card.text
 
     # generate_model_card rejects drift, non-bool completeness (before conflict), and empty blocks.
     with pytest.raises(ValueError, match="missing from card_data.datasets"):
@@ -1676,6 +1689,7 @@ def test_training_data_hub_roundtrip_markdown_and_display(tmp_path, monkeypatch)
         "datasets:\n- TUEG\ntraining_data_complete: true\n",
         "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: future_stage\n",
         "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: pretraining\n  extra_key: 1\n",
+        "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: pretraining\n  1: foo\n  extra: bar\n",
         "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: pretraining\n  subjects: [1, 2]\n",
     ],
 )
