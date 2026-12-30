@@ -311,29 +311,79 @@ def _render_summary_table(rows, sources):
 
     papers = json.loads(_PAPERS.read_text(encoding="utf8"))
     hubs = json.loads(_HUBS.read_text(encoding="utf8"))
+    signals = Counter(
+        value.strip() for row in rows for value in row["Modality"].split(",")
+    )
+    icons = {
+        "": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        "EEG": "M2 12h3l2-6 3 14 4-17 3 13 2-4h3",
+        "MEG": "M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4z M4 9h5 M15 9h5",
+        "iEEG": "M4 4l16 16 M20 4 4 20 M3 3h3v3H3z M18 3h3v3h-3z M3 18h3v3H3z M18 18h3v3h-3z",
+        "fNIRS": "M3 6h5v4H3z M16 6h5v4h-5z M5 10a7 9 0 0 0 14 0 M8 10a4 5 0 0 0 8 0",
+        "sEMG": "M2 12h2 M7 8v8 M10 3v18 M13 7v10 M16 5v14 M19 10v4 M22 12h-1",
+        "fMRI": "M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+    }
+    modalities = "".join(
+        f'<label><input type="radio" name="signal" value="{html.escape(signal)}" {"checked" if not signal else ""}>'
+        f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{icons.get(signal, icons[""])}"/></svg>'
+        f"{html.escape(signal) or 'All models'} <b>{count}</b></label>"
+        for signal, count in [("", len(rows)), *signals.most_common()]
+    )
     filters = "".join(
         f'<select name="{key}" aria-label="{label}"><option value="">{label}</option></select>'
-        for key, label in zip(
-            ("app", "signal", "arch", "task"),
-            ("Application", "Modality", "Architecture", "Task"),
+        for key, label in (
+            ("app", "Application"),
+            ("arch", "Architecture"),
+            ("task", "Task"),
         )
+    )
+    capabilities = {
+        "adapt_input": "Adapt input",
+        "reset_head": "Reset head",
+        "return_features": "Features",
+        "Cropped decoding": "Cropped",
+    }
+    headings = "".join(
+        f'<th class="cap" data-method="{key}">{label}</th>'
+        for key, label in capabilities.items()
     )
     parts = [
         f"""
 <section id="model-catalog" aria-label="Model catalogue">
 <form hidden>
-  <input type="search" name="model" aria-label="Search models" placeholder="Search models, papers, tasks…">
-  <select name="sort" aria-label="Sort by">
-    <option value="name">Name A–Z</option><option value="year">Newest first</option>
-    <option value="cites">Most cited</option><option value="count">Smallest first</option>
-    <option value="large">Largest first</option><option value="rate">Sampling rate</option>
-  </select>
-  <output aria-live="polite"></output><button type="reset">Reset</button>
-  <div>{filters}<label><input type="checkbox" name="weights"> Pretrained</label></div>
+  <div class="signals" role="group" aria-label="Signal type">{modalities}</div>
+  <div class="filters">
+    <input type="search" name="model" aria-label="Search models" placeholder="Search models or papers">
+    <label class="refine"><input type="checkbox" name="refine">Filters</label>
+    {filters}<label><input type="checkbox" name="weights"> Pretrained</label>
+  </div>
+  <div class="tools">
+    <div class="views" role="group" aria-label="Compare models by">
+      <label><input type="radio" name="view" checked>Overview</label>
+      <label><input type="radio" name="view" value="capabilities">Capabilities</label>
+    </div>
+    <output aria-live="polite"></output><button type="reset" hidden>Reset</button>
+    <select name="sort" aria-label="Sort by">
+      <option value="name">Name A–Z</option><option value="year">Newest first</option>
+      <option value="cites">Most cited</option><option value="count">Smallest first</option>
+      <option value="large">Largest first</option><option value="rate">Sampling rate</option>
+    </select>
+  </div>
 </form>
-<p hidden>No matches. Try another search or reset the filters.</p>
+<details class="guide"><summary>Table guide</summary>
+Open a model name for its API or expand a row for the paper and example.
+Bars show parameter counts for those settings on a log scale from 100 to 1 billion.
+Years come from model introductions. Citation counts are dated snapshots. A dash means
+no data. Pretrained selects models with a listed checkpoint.
+Capabilities show the sampling rate in Hz, support for adapting inputs, resetting
+the prediction head, returning features and cropped decoding. Rates sort by the lowest listed value.
+</details>
+<p hidden>No models match. Try a different search or reset the filters.</p>
 <table aria-label="Braindecode models">
-<thead><tr><th>Model</th><th>Architecture</th><th>Year</th><th>Parameters <small>log scale</small></th><th>Citations</th><th aria-label="Details"></th></tr></thead>"""
+<thead><tr><th>Model</th>
+<th class="overview arch">Architecture</th><th class="overview year">Year</th>
+<th class="overview size">Parameters</th><th class="overview cites">Citations</th>
+<th class="cap">Hz</th>{headings}</tr></thead>"""
     ]
     for row in sorted(rows, key=lambda r: r["Model"].casefold()):
         name = row["Model"]
@@ -353,7 +403,7 @@ def _render_summary_table(rows, sources):
             r["Categorization"]
             .replace("Attention/Transformer", "Attention")
             .replace("Foundation Model", "Foundation")
-            .replace(",", " · ")
+            .split(",")
         )
         weights = (
             f'<a href="https://huggingface.co/{html.escape(hubs[name])}">Weights ↗</a>'
@@ -378,17 +428,29 @@ def _render_summary_table(rows, sources):
             if "chs_info=chs_info" in r["get_#Parameters"]
             else ""
         )
+        tags = "".join(f'<span data-family="{value}">{value}</span>' for value in arch)
+        support = "".join(
+            f'<td class="cap" data-method="{key}"><span data-support="{r[key]}">{r[key]}</span></td>'
+            for key in capabilities
+        )
+        rate = r["Sampling Frequency (Hz)"]
+        citations = f"{cited:,}" if cited is not None else "—"
         parts.append(f"""
-<tbody data-count="{count}" data-rate="{r["Sampling Frequency (Hz)"]}" data-year="{year}" data-cites="{cited if cited is not None else ""}"
+<tbody data-count="{count}" data-rate="{min(rate.split(","), key=float).strip()}" data-year="{year}" data-cites="{cited if cited is not None else ""}"
  data-app="{r["Application"]}" data-signal="{r["Modality"]}" data-arch="{r["Categorization"]}" data-task="{r["Type"]}">
 <tr>
-<th scope="row"><a href="../generated/braindecode.models.{model}.html">{model}</a><small>{r["Modality"]} · {r["Application"]}</small></th>
-<td>{arch}</td><td>{year or "—"}</td>
-<td>{count:,}<i style="--x:{100 * (math.log10(count) - 2) / 7:.2f}%"></i></td>
-<td>{f"{cited:,}" if cited is not None else "—"}</td>
-<td><details><summary aria-label="Details for {model}" aria-controls="info-{model}"></summary></details></td>
-</tr><tr id="info-{model}"><td colspan="6">
-<small>{arch} · {f"{cited:,} citations" if cited is not None else "Citations unavailable"}</small><strong>{r["Type"]} · {r["Sampling Frequency (Hz)"]} Hz</strong> {weights}
+<th scope="row">
+  <details><summary aria-label="Details for {model}" aria-controls="info-{model}"></summary></details>
+  <a href="../generated/braindecode.models.{model}.html">{model}</a>
+  <small>{r["Modality"]} · {r["Application"]}</small>
+</th>
+<td class="overview arch">{tags}</td><td class="overview year">{year or "—"}</td>
+<td class="overview size"><span style="--size:{100 * (math.log10(count) - 2) / 7:.2f}%">{count:,}</span></td>
+<td class="overview cites">{citations}</td>
+<td class="cap">{rate}</td>{support}
+</tr><tr id="info-{model}"><td colspan="10">
+<strong>{r["Type"]} · {rate} Hz</strong> {weights}
+<small>{" · ".join(arch)} · {year or "—"} · {citations} citations</small>
 <dl>{fields}</dl>
 <pre><code>from braindecode.models import {model}
 {setup}model = {r["get_#Parameters"]}</code></pre>

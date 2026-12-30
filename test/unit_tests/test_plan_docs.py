@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import json
 import os
@@ -207,6 +208,18 @@ def test_sync_gallery_cache_selective_invalidation_and_notebook_provenance(tmp_p
     assert new_sha in (subsec / "plot_b.ipynb").read_text()
     with zipfile.ZipFile(subsec / "plot_b_jupyter.zip", "r") as zf:
         assert new_sha in zf.read("plot_b.ipynb").decode("utf-8")
+
+
+def test_model_explorer_multimodal_capabilities():
+    with (REPO_ROOT / "braindecode/models/summary.csv").open(encoding="utf8") as f:
+        row = next(csv.DictReader(f))
+    row.update(Modality="EEG, MEG", adapt_input="no", reset_head="yes")
+    row["Sampling Frequency (Hz)"] = "250, 100"
+    table = summary_tables._render_summary_table([row], [])
+    assert 'name="signal" value="MEG"' in table
+    assert 'data-rate="100"' in table
+    assert 'data-method="adapt_input"><span data-support="no">no</span>' in table
+    assert 'data-method="reset_head"><span data-support="yes">yes</span>' in table
 
 
 def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):

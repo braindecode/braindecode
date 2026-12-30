@@ -4,15 +4,15 @@
  Model explorer
 ################
 
-Compare models by signal, architecture and size. Open **+** for the paper, input
-requirements and example configuration.
+Find a neural network for your recordings. Compare architectures, model size and
+training options.
+
+:doc:`Architecture guide <models_categorization>` · :doc:`Size comparison
+<models_visualization>`
 
 .. raw:: html
     :file: ../generated/models_summary_table.html
 
-Parameter counts use the example settings. Each dot marks a count on a logarithmic scale
-from 100 to 1 billion. Years come from model introductions. Citation counts are dated
-snapshots. A dash indicates missing data. The pretrained filter selects models with a
-listed checkpoint.
-
-See :doc:`models_categorization` and :doc:`models_visualization`.
+..
+    image credit: Original illustration based on the FreeSurfer fsaverage right
+    hemisphere surface distributed with MNE testing data. Traces are schematic.
