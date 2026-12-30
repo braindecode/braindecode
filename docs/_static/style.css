@@ -15,6 +15,7 @@
   --pst-font-family-base: "Geist", "Inter", var(--pst-font-family-base-system);
   --pst-font-family-heading: "Geist", "Inter", var(--pst-font-family-base-system);
   --pst-font-family-monospace: "Geist Mono", "Source Code Pro", var(--pst-font-family-monospace-system);
+  --bd-header-width: min(100% - 2rem, 80rem);
   --bd-nav-height: 4.25rem;
   --bd-cite-height: 3.25rem;
   --pst-header-height: calc(var(--bd-cite-height) + var(--bd-nav-height));
@@ -524,9 +525,9 @@ ul.quicklinks a:hover {
 .bd-header-announcement__content {
   display: flex;
   align-items: center;
-  width: min(100% - 2rem, 86rem);
+  width: var(--bd-header-width);
   gap: 1rem;
-  font: 500 .9375rem/1.25 var(--pst-font-family-base);
+  font: 500 1.0625rem/1.25 var(--pst-font-family-base);
   white-space: nowrap;
 }
 
@@ -556,7 +557,7 @@ ul.quicklinks a:hover {
 
 .braindecode-announcement-secondary {
   margin-left: auto;
-  font-size: .8125rem;
+  font-size: .875rem;
   color: #d6e8fa;
 }
 
@@ -571,18 +572,23 @@ ul.quicklinks a:hover {
   background: transparent;
   color: inherit;
   border: 1px solid #86a2be;
-  font-size: .875rem;
+  font-size: .9375rem;
 }
 
 .bd-header-announcement .bd-cite-quick-btn:hover { background: #305477; color: white; }
 
-@media (width < 70rem) {
-  .bd-announcement-lead { display: none; }
+@media (width >= 78rem) {
+  :root { --bd-header-width: min(100% - 5rem, 80rem); }
 }
 
-@media (width < 48rem) {
+@media (width < 48rem), (68rem <= width < 82rem) {
   .braindecode-announcement-secondary { display: none; }
-  .bd-header-announcement__content { justify-content: space-between; gap: .25rem; }
+  .bd-announcement-exports { margin-left: auto; }
+}
+
+@media (width < 68rem) {
+  .bd-announcement-lead { display: none; }
+  .bd-header-announcement__content { gap: .25rem; }
 }
 
 @media (width < 32rem) {
@@ -997,19 +1003,24 @@ html:not(:has(.bd-landing)) .bd-page-width {
 
 html:not(:has(.bd-landing)) {
   --bd-nav-height: 3.75rem;
-  --docs-width: min(100% - 2rem, 86rem);
 
   .bd-header .version-switcher__button { font-family: inherit !important; }
 
   @media (width >= 960px) {
     .bd-header .bd-header__inner {
       display: flex !important;
-      width: var(--docs-width) !important;
-      max-width: 86rem !important;
+      width: var(--bd-header-width) !important;
       column-gap: .5rem !important;
     }
     .navbar-header-items__center { flex: 1; }
     .bd-header .navbar-brand img { height: 2rem !important; }
+  }
+
+  @media (width >= 1200px) {
+    .bd-header .navbar-nav > .nav-item > .nav-link,
+    .bd-header .navbar-nav .dropdown-toggle { font-size: 1.0625rem; }
+    .bd-header .search-button-field,
+    .bd-header .version-switcher__button { font-size: .9375rem !important; }
   }
 
   @media (width < 1200px) {
