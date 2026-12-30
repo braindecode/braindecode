@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from .bbl import BBL
     from .bendr import BENDR
     from .biot import BIOT
+    from .bit import BIT
     from .brainbert import BrainBERT
     from .brainmodule import BrainModule
     from .brainof import BrainOF

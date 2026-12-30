@@ -449,6 +449,18 @@ models_mandatory_parameters: list[
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
     ("LISA", ["chs_info", "n_outputs"], None),
     (
+        "BIT",
+        ["n_chans", "n_outputs"],
+        {
+            "n_times": 200,
+            "sfreq": 50.0,
+            # 2 of the 7 encoder blocks; 4 heads also divide the
+            # embed_dim=128 probe of test_if_models_with_embedding_parameter.
+            "n_layers": 2,
+            "n_heads": 4,
+        },
+    ),
+    (
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         {"sfreq": 50.0, "n_times": 500, "n_layers": 2},

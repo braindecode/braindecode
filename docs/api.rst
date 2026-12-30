@@ -198,6 +198,7 @@ interface for all EEG models and can derive variable names when needed.
      BDTCN
      BENDR
      BIOT
+     BIT
      BrainBERT
      BrainModule
      BrainOF
