@@ -14,7 +14,6 @@ the LICENSE Of this file is APACHE-2.0.
 """
 
 import math
-import warnings
 from functools import partial
 from typing import Annotated, Any, Dict, Optional, Tuple, Type, Union
 
@@ -34,7 +33,7 @@ from braindecode.functional import (
     spectral_input,
 )
 from braindecode.functional.functions import _is_onnx_export
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, chs_info_positions
 from braindecode.modules import PreNormBlock, TimmMlp
 from braindecode.modules.blocks import PatchTokenizer
@@ -326,23 +325,6 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
             del self.channel_emb
             self.mask_token.requires_grad = False
 
-    def initialize_weights(self) -> None:
-        """Re-run LUNA's own weight initialization.
-
-        .. deprecated:: 2.0
-            ``initialize_weights`` was renamed to the private
-            ``_init_parameters`` and will be removed in a future release.
-            Use :meth:`reset_parameters`, which first resets every layer to
-            its PyTorch default and then applies this initialization.
-        """
-        warnings.warn(
-            "LUNA.initialize_weights() is deprecated and will be removed in a "
-            "future release; use LUNA.reset_parameters() instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        self._init_parameters()
-
     def fix_init_weight(self) -> None:
         def rescale(param: torch.Tensor, layer_id: int) -> None:
             param.div_(math.sqrt(2.0 * layer_id))
@@ -421,7 +403,6 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         return x_tokenized, channel_locations_emb
 
-    @deprecated_forward_kwargs(X="x", channel_locations="pos")
     def forward(
         self,
         x: torch.Tensor,

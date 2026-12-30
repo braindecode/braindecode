@@ -15,8 +15,6 @@ from typing import Literal
 import numpy as np
 import numpy.typing as npt
 import torch
-from mne.filter import notch_filter
-from scipy.interpolate import Rbf
 from sklearn.utils import check_random_state
 from torch.fft import fft, ifft
 from torch.nn.functional import one_hot, pad
@@ -25,16 +23,6 @@ from torch.nn.functional import one_hot, pad
 def _max_float_dtype(device: torch.device | str) -> torch.dtype:
     """float64, or float32 on Apple MPS, which has no float64."""
     return torch.float32 if torch.device(device).type == "mps" else torch.float64
-
-
-def _to_device(t: torch.Tensor, device: torch.device | str) -> torch.Tensor:
-    """Move ``t`` to ``device``, in single precision on MPS (no float64 there)."""
-    if torch.device(device).type == "mps":
-        if t.dtype == torch.float64:
-            return t.float().to(device)
-        if t.dtype == torch.complex128:
-            return t.to(torch.complex64).to(device)
-    return t.to(device)
 
 
 def identity(X: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -105,11 +93,16 @@ def _new_random_fft_phase(
     random_state: int | np.random.RandomState | None,
 ) -> torch.Tensor:
     rng = check_random_state(random_state)
-    random_phase = _to_device(
-        torch.from_numpy(2j * np.pi * rng.random((batch_size, c, (n - 1) // 2))),
-        device,
+    dtype = (
+        torch.complex64
+        if _max_float_dtype(device) == torch.float32
+        else torch.complex128
     )
-    zero = torch.zeros((batch_size, c, 1), device=device, dtype=random_phase.dtype)
+    random_phase = torch.as_tensor(
+        2j * np.pi * rng.random((batch_size, c, (n - 1) // 2)),
+        dtype=dtype,
+    ).to(device)
+    zero = torch.zeros((batch_size, c, 1), device=device, dtype=dtype)
     parts = [zero, random_phase, -torch.flip(random_phase, [-1])]
     if n % 2 == 0:
         parts.insert(2, zero)
@@ -238,38 +231,6 @@ def channels_dropout(
     return X * mask.unsqueeze(-1), y
 
 
-def _make_channel_permutation(
-    X: torch.Tensor,
-    mask: torch.Tensor,
-    random_state: int | np.random.RandomState | None,
-) -> torch.Tensor:
-    """Per-sample channel permutation that shuffles only the masked channels.
-
-    Returns a ``(batch, n_channels)`` index permutation: output channel ``i`` is
-    taken from input channel ``perm[b, i]``. Masked channels are permuted among
-    their own positions; unmasked channels keep their place.
-
-    The per-sample ``rng.permutation`` is kept (rather than a vectorized random
-    draw) so the output is bit-for-bit identical to the previous one-hot/matmul
-    implementation — vectorizing the draw would change seeded results. The win
-    is downstream: the caller gathers with this index instead of building
-    ``(batch, n_channels, n_channels)`` one-hot matrices and a matmul.
-    """
-    rng = check_random_state(random_state)
-    batch_size, n_channels, _ = X.shape
-    hard_mask = mask.round().bool()
-    channels = torch.arange(n_channels, device=X.device)
-    perm = channels.repeat(batch_size, 1)
-    for b in range(batch_size):
-        channels_to_shuffle = channels[hard_mask[b]]
-        perm[b, channels_to_shuffle] = torch.tensor(
-            rng.permutation(channels_to_shuffle.cpu()),
-            device=X.device,
-            dtype=perm.dtype,
-        )
-    return perm
-
-
 def channels_shuffle(
     X: torch.Tensor,
     y: torch.Tensor,
@@ -313,11 +274,20 @@ def channels_shuffle(
     # generators in the same state.
     rng = check_random_state(random_state)
     mask = _pick_channels_randomly(X, 1 - p_shuffle, rng)
-    perm = _make_channel_permutation(X, mask, rng)
+    batch_size, n_channels, n_times = X.shape
+    hard_mask = mask.round().bool()
+    channels = torch.arange(n_channels, device=X.device)
+    perm = channels.repeat(batch_size, 1)
+    for b in range(batch_size):
+        channels_to_shuffle = channels[hard_mask[b]]
+        perm[b, channels_to_shuffle] = torch.tensor(
+            rng.permutation(channels_to_shuffle.cpu()),
+            device=X.device,
+            dtype=perm.dtype,
+        )
     # Gather channels (output[b, i] = X[b, perm[b, i]]) instead of building
     # one-hot permutation matrices and a (batch, C, C) @ (batch, C, T) matmul.
-    perm = perm.unsqueeze(-1).expand(-1, -1, X.shape[-1])
-    return torch.gather(X, 1, perm), y
+    return torch.gather(X, 1, perm.unsqueeze(-1).expand(-1, -1, n_times)), y
 
 
 def gaussian_noise(
@@ -512,6 +482,8 @@ def bandstop_filter(
     """
     if bandwidth == 0 or freqs_to_notch is None:
         return X, y
+    from mne.filter import notch_filter
+
     transformed_X = X.clone()
     for c, (sample, notched_freq) in enumerate(zip(transformed_X, freqs_to_notch)):
         sample = sample.cpu().numpy().astype(np.float64)
@@ -592,7 +564,7 @@ def frequency_shift(
 
 def _torch_normalize_vectors(rr: torch.Tensor) -> torch.Tensor:
     """Normalize surface vertices."""
-    norm = torch.linalg.norm(rr, dim=1, keepdim=True)
+    norm = torch.linalg.norm(rr, dim=-1, keepdim=True)
     return rr / torch.where(norm > 0, norm, torch.ones_like(norm))
 
 
@@ -758,11 +730,10 @@ def _torch_calc_g(
     OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
     DAMAGE.
     """
-    factors = [
-        (2 * n + 1) / (n**stiffness * (n + 1) ** stiffness * 4 * np.pi)
-        for n in range(1, n_legendre_terms + 1)
-    ]
-    return _torch_legval(cosang, [0] + factors)
+    n = torch.arange(1, n_legendre_terms + 1, dtype=torch.float64, device=cosang.device)
+    factors = (2 * n + 1) / (n**stiffness * (n + 1) ** stiffness * (4 * np.pi))
+    c = torch.cat([torch.zeros(1, dtype=torch.float64, device=cosang.device), factors])
+    return _torch_legval(cosang, c)
 
 
 def _torch_make_interpolation_matrix(
@@ -824,35 +795,29 @@ def _torch_make_interpolation_matrix(
         Spherical splines for scalp potential and current density mapping.
         Electroencephalography Clinical Neurophysiology, Feb; 72(2):184-7.
     """
-    pos_from = pos_from.clone()
-    pos_to = pos_to.clone()
     n_from = pos_from.shape[0]
-    n_to = pos_to.shape[0]
+    n_to = pos_to.shape[-2]
 
     # normalize sensor positions to sphere
     pos_from = _torch_normalize_vectors(pos_from)
     pos_to = _torch_normalize_vectors(pos_to)
 
-    # cosine angles between source positions
+    # cosine angles between source positions (supports batched pos_to)
     cosang_from = torch.matmul(pos_from, pos_from.T)
     cosang_to_from = torch.matmul(pos_to, pos_from.T)
     G_from = _torch_calc_g(cosang_from)
     G_to_from = _torch_calc_g(cosang_to_from)
-    assert G_from.shape == (n_from, n_from)
-    assert G_to_from.shape == (n_to, n_from)
-
-    if alpha is not None:
-        G_from.flatten()[:: len(G_from) + 1] += alpha
 
     device = G_from.device
+    if alpha is not None:
+        G_from = G_from + alpha * torch.eye(n_from, device=device, dtype=G_from.dtype)
+
+    ones_from = torch.ones((n_from, 1), device=device, dtype=G_from.dtype)
     C = torch.vstack(
         [
-            torch.hstack([G_from, torch.ones((n_from, 1), device=device)]),
+            torch.hstack([G_from, ones_from]),
             torch.hstack(
-                [
-                    torch.ones((1, n_from), device=device),
-                    torch.as_tensor([[0]], device=device),
-                ]
+                [ones_from.T, torch.zeros((1, 1), device=device, dtype=G_from.dtype)]
             ),
         ]
     )
@@ -864,94 +829,12 @@ def _torch_make_interpolation_matrix(
         # see https://github.com/pytorch/pytorch/issues/75494
         C_inv = torch.linalg.pinv(C.cpu()).to(device)
 
-    interpolation = torch.hstack(
-        [G_to_from, torch.ones((n_to, 1), device=device)]
-    ).matmul(C_inv[:, :-1])
-    assert interpolation.shape == (n_to, n_from)
-    return interpolation
-
-
-def _rotate_signals(
-    X: torch.Tensor,
-    rotations: list[torch.Tensor],
-    sensors_positions_matrix: torch.Tensor,
-    spherical: bool = True,
-) -> torch.Tensor:
-    if X.device.type == "mps":
-        # MPS has no float64: compute the small (n_chans x n_chans) spherical
-        # spline matrices on CPU in double precision, only move the result
-        # (two separate steps: a combined device + dtype .to() from MPS
-        # returns zeros with some torch versions)
-        sensors_positions_matrix = sensors_positions_matrix.cpu().double()
-        rotations = [rotation.cpu().double() for rotation in rotations]
-    else:
-        dtype = rotations[0].dtype if rotations else sensors_positions_matrix.dtype
-        sensors_positions_matrix = sensors_positions_matrix.to(
-            device=X.device, dtype=dtype
-        )
-    rot_sensors_matrices = [
-        rotation.matmul(sensors_positions_matrix) for rotation in rotations
-    ]
-    if spherical:
-        interpolation_matrix = torch.stack(
-            [
-                torch.as_tensor(
-                    _torch_make_interpolation_matrix(
-                        sensors_positions_matrix.T, rot_sensors_matrix.T
-                    )
-                )
-                .to(X.dtype)
-                .to(X.device)
-                for rot_sensors_matrix in rot_sensors_matrices
-            ]
-        )
-        return torch.matmul(interpolation_matrix, X)
-    else:
-        transformed_X = X.clone()
-        sensors_positions = list(sensors_positions_matrix)
-        for s, rot_sensors_matrix in enumerate(rot_sensors_matrices):
-            rot_sensors_positions = list(rot_sensors_matrix)
-            for time in range(X.shape[-1]):
-                interpolator_t = Rbf(*sensors_positions, X[s, :, time])
-                transformed_X[s, :, time] = torch.from_numpy(
-                    interpolator_t(*rot_sensors_positions)
-                )
-        return transformed_X
-
-
-def _make_rotation_matrix(
-    axis: Literal["x", "y", "z"],
-    angle: float | int | np.ndarray | list | torch.Tensor,
-    degrees: bool = True,
-) -> torch.Tensor:
-    assert axis in ["x", "y", "z"], "axis should be either x, y or z."
-    if isinstance(angle, torch.Tensor):
-        _angle = angle
-    elif isinstance(angle, (float, int, np.ndarray, list)):
-        _angle = torch.as_tensor(angle)
-    else:
-        raise ValueError(f"Invalid angle type: {type(angle)}")
-
-    if degrees:
-        _angle = _angle * np.pi / 180
-
-    device = _angle.device
-    zero = torch.zeros(1, device=device)
-    rot = torch.stack(
-        [
-            torch.as_tensor([1, 0, 0], device=device),
-            torch.hstack([zero, torch.cos(_angle), -torch.sin(_angle)]),
-            torch.hstack([zero, torch.sin(_angle), torch.cos(_angle)]),
-        ]
+    ones_to = torch.ones(
+        (*G_to_from.shape[:-1], 1), device=device, dtype=G_to_from.dtype
     )
-    if axis == "x":
-        return rot
-    elif axis == "y":
-        rot = rot[[2, 0, 1], :]
-        return rot[:, [2, 0, 1]]
-    else:
-        rot = rot[[1, 2, 0], :]
-        return rot[:, [1, 2, 0]]
+    interpolation = torch.cat([G_to_from, ones_to], dim=-1).matmul(C_inv[:, :-1])
+    assert interpolation.shape[-2:] == (n_to, n_from)
+    return interpolation
 
 
 def sensors_rotation(
@@ -1000,9 +883,69 @@ def sensors_rotation(
        Conference of the IEEE Engineering in Medicine and Biology Society
        (EMBC) (pp. 471-474).
     """
-    rots = [_make_rotation_matrix(axis, angle, degrees=True) for angle in angles]
-    rotated_X = _rotate_signals(X, rots, sensors_positions_matrix, spherical_splines)
-    return rotated_X, y
+    if axis not in ("x", "y", "z"):
+        raise AssertionError("axis should be either x, y or z.")
+    if isinstance(angles, torch.Tensor):
+        angles_t = angles
+    elif (
+        isinstance(angles, (list, tuple))
+        and angles
+        and isinstance(angles[0], torch.Tensor)
+    ):
+        angles_t = torch.stack(angles)
+    else:
+        angles_t = torch.as_tensor(angles)
+    if X.device.type == "mps":
+        # MPS has no float64: compute the small (n_chans x n_chans) spherical
+        # spline matrices on CPU in double precision, only move the result
+        # (two separate steps: a combined device + dtype .to() from MPS
+        # returns zeros with some torch versions)
+        work_device, work_dtype = torch.device("cpu"), torch.float64
+    else:
+        work_device = X.device
+        work_dtype = angles_t.dtype if angles_t.is_floating_point() else torch.float64
+    angles_rad = angles_t.reshape(-1).to(work_device).to(work_dtype) * (np.pi / 180)
+    cos_a = torch.cos(angles_rad)
+    sin_a = torch.sin(angles_rad)
+    zero = torch.zeros_like(cos_a)
+    one = torch.ones_like(cos_a)
+    rots = torch.stack(
+        [
+            torch.stack([one, zero, zero], dim=-1),
+            torch.stack([zero, cos_a, -sin_a], dim=-1),
+            torch.stack([zero, sin_a, cos_a], dim=-1),
+        ],
+        dim=-2,
+    )
+    if axis == "y":
+        rots = rots[:, [2, 0, 1], :][:, :, [2, 0, 1]]
+    elif axis == "z":
+        rots = rots[:, [1, 2, 0], :][:, :, [1, 2, 0]]
+
+    sensors_positions_matrix = sensors_positions_matrix.to(work_device).to(work_dtype)
+    rot_sensors_matrices = torch.matmul(rots, sensors_positions_matrix)
+    if spherical_splines:
+        interpolation_matrix = (
+            _torch_make_interpolation_matrix(
+                sensors_positions_matrix.T, rot_sensors_matrices.transpose(-1, -2)
+            )
+            .to(X.dtype)
+            .to(X.device)
+        )
+        return torch.matmul(interpolation_matrix, X), y
+
+    from scipy.interpolate import Rbf
+
+    transformed_X = X.clone()
+    sensors_positions = list(sensors_positions_matrix)
+    for s, rot_sensors_matrix in enumerate(rot_sensors_matrices):
+        rot_sensors_positions = list(rot_sensors_matrix)
+        for time in range(X.shape[-1]):
+            interpolator_t = Rbf(*sensors_positions, X[s, :, time])
+            transformed_X[s, :, time] = torch.from_numpy(
+                interpolator_t(*rot_sensors_positions)
+            )
+    return transformed_X, y
 
 
 def mixup(
