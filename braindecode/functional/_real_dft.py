@@ -115,6 +115,7 @@ def real_analytic_ifft(real, imag, *, n):
 
 
 @torch.jit.unused
+@fp32_island
 def hilbert_freq_real(
     x: torch.Tensor, forward_fourier: bool, seq_len: int, keep_nyquist: bool
 ) -> torch.Tensor:
@@ -123,21 +124,16 @@ def hilbert_freq_real(
     Lives here rather than in ``functions.py`` because ``torch.jit.unused`` needs
     real annotations, and ``functions.py`` uses ``from __future__ import annotations``.
     """
-
-    @fp32_island
-    def compute(x):
-        if forward_fourier:
-            real, imag = real_rfft(x)
-        else:
-            real, imag = x[..., 0], x[..., 1]
-        scale = torch.full((real.shape[-1],), 2.0, dtype=real.dtype, device=real.device)
-        scale[0] = 1.0  # Don't multiply the DC-term by 2
-        if keep_nyquist:
-            scale[-1] = 1.0  # Nor the Nyquist term, which only exists for even lengths
-        out_real, out_imag = real_analytic_ifft(real * scale, imag * scale, n=seq_len)
-        return torch.stack((out_real, out_imag), dim=-1)
-
-    return compute(x)
+    if forward_fourier:
+        real, imag = real_rfft(x)
+    else:
+        real, imag = x[..., 0], x[..., 1]
+    scale = torch.full((real.shape[-1],), 2.0, dtype=real.dtype, device=real.device)
+    scale[0] = 1.0  # Don't multiply the DC-term by 2
+    if keep_nyquist:
+        scale[-1] = 1.0  # Nor the Nyquist term, which only exists for even lengths
+    out_real, out_imag = real_analytic_ifft(real * scale, imag * scale, n=seq_len)
+    return torch.stack((out_real, out_imag), dim=-1)
 
 
 @torch.jit.unused
@@ -152,42 +148,47 @@ def fft_conv1d_real(
     frequency the complex product with the kernels, summed over the input
     channels, is one real matmul.
     """
-
-    @fp32_island
-    def compute(x, weight):
-        n_times, kernel_size = x.shape[-1], weight.shape[-1]
+    orig_dtype = x.dtype
+    with torch.autocast(device_type=x.device.type, enabled=False):
+        x_fp = (
+            x.float() if x.is_floating_point() and torch.finfo(x.dtype).bits < 32 else x
+        )
+        w_fp = (
+            weight.float()
+            if weight.is_floating_point() and torch.finfo(weight.dtype).bits < 32
+            else weight
+        )
+        n_times, kernel_size = x_fp.shape[-1], w_fp.shape[-1]
         n = 1 << (2 * kernel_size - 1).bit_length()
         hop = n - kernel_size + 1
         n_blocks = -(-n_times // hop)
         n_freqs = n // 2 + 1
         # "same" alignment: torch pads the extra zero of an even kernel on the right
         left = (kernel_size - 1) // 2
-        x = nn.functional.pad(x, (left, (n_blocks + 1) * hop - n_times - left))
-        hops = x.unflatten(-1, (n_blocks + 1, hop))
+        x_fp = nn.functional.pad(x_fp, (left, (n_blocks + 1) * hop - n_times - left))
+        hops = x_fp.unflatten(-1, (n_blocks + 1, hop))
         # block i = hop i + the first kernel_size - 1 samples of hop i + 1
         blocks = torch.cat([hops[:, :, :-1], hops[:, :, 1:, : kernel_size - 1]], -1)
-        cosine, sine = real_dft_basis(n, device=x.device, dtype=x.dtype)
+        cosine, sine = real_dft_basis(n, device=x_fp.device, dtype=x_fp.dtype)
         basis = torch.cat([cosine, -sine]).transpose(0, 1)  # -> [Re | Im] of rfft
         x_f = blocks @ basis  # (batch, in, blocks, 2 * n_freqs)
-        w_f = nn.functional.pad(weight.to(x), (0, n - kernel_size)) @ basis
+        w_f = nn.functional.pad(w_fp.to(x_fp), (0, n - kernel_size)) @ basis
         w_re, w_im = w_f[..., :n_freqs], w_f[..., n_freqs:]
         # conv1d is a cross-correlation: x_f * conj(w_f), summed over the input
         # channels. Per frequency [Re x, Im x] @ [[Re w, -Im w], [Im w, Re w]].
         w_f = torch.cat([torch.cat([w_re, -w_im]), torch.cat([w_im, w_re])], 1)
         x_f = x_f.unflatten(-1, (2, n_freqs)).permute(4, 0, 2, 3, 1).flatten(1, 2)
         y_f = torch.bmm(x_f.flatten(2), w_f.permute(2, 1, 0))  # (freq, ., 2 * out)
-        y_f = y_f.unflatten(1, (x.shape[0], n_blocks)).unflatten(-1, (2, -1))
+        y_f = y_f.unflatten(1, (x_fp.shape[0], n_blocks)).unflatten(-1, (2, -1))
         y_f = y_f.permute(1, 4, 2, 3, 0).flatten(
             -2
         )  # (batch, out, blocks, 2 * n_freqs)
         # inverse DFT of the first `hop` samples, the ones without wrap-around
-        scale = torch.full((n_freqs, 1), 2.0 / n, dtype=x.dtype, device=x.device)
+        scale = torch.full((n_freqs, 1), 2.0 / n, dtype=x_fp.dtype, device=x_fp.device)
         scale[0] = 1.0 / n
         scale[-1] = 1.0 / n  # Nyquist (n is even)
         inverse = torch.cat([scale * cosine[:, :hop], -scale * sine[:, :hop]])
-        return (y_f @ inverse).flatten(-2)[..., :n_times]
-
-    y = compute(x, weight)
+        y = (y_f @ inverse).flatten(-2)[..., :n_times]
     if bias is not None:
         y = y + bias.to(y).unsqueeze(-1)
-    return y.to(x)
+    return y.to(dtype=orig_dtype)

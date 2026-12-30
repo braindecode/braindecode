@@ -112,6 +112,8 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
     _time_axis = "fixed"  # The LSTM input width depends on samples per epoch.
     _channel_axis = "fixed"  # The first convolution spans all channels.
 
+    _four_d_layout = "bect"
+
     def __init__(
         self,
         # Braindecode parameters
@@ -176,13 +178,20 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
         self.dropout = nn.Dropout(drop_prob)
         self.final_layer = nn.Linear(n_rnn_units, self.n_outputs)
 
-    def _input_chans_and_times(self, x: torch.Tensor) -> tuple[int, int | None, bool]:
-        if x.ndim == 4:
-            return x.shape[2], x.shape[3], True
-        return super()._input_chans_and_times(x)
-
-    def adapt_input(self, **kwargs) -> TinySleepNet:
-        super().adapt_input(**kwargs)
+    def adapt_input(
+        self,
+        *,
+        chs_info: list[dict] | None = None,
+        sfreq: float | None = None,
+        channel_strategy: str | None = None,
+        channel_strategy_kwargs: dict | None = None,
+    ) -> TinySleepNet:
+        super().adapt_input(
+            chs_info=chs_info,
+            sfreq=sfreq,
+            channel_strategy=channel_strategy,
+            channel_strategy_kwargs=channel_strategy_kwargs,
+        )
         keys = [
             k
             for k, h in self._forward_pre_hooks.items()
