@@ -449,6 +449,13 @@ models_mandatory_parameters: list[
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
     ("LISA", ["chs_info", "n_outputs"], None),
     (
+        "SimpleB2T",
+        ["chs_info", "n_outputs"],
+        # 3 s at 50 Hz (150 samples), the isolated LibriBrain MEG word window;
+        # 1 of the 4 residual MLP blocks keeps TorchScript/compile runs light.
+        {"n_times": 150, "sfreq": 50.0, "mlp_depth": 1},
+    ),
+    (
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         {"sfreq": 50.0, "n_times": 500, "n_layers": 2},

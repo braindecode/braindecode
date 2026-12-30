@@ -102,6 +102,7 @@ if TYPE_CHECKING:
         SignalJEPA_PostLocal,
         SignalJEPA_PreLocal,
     )
+    from .simpleb2t import SimpleB2T
     from .sinc_shallow import SincShallowNet
     from .sleep_stager_blanco_2020 import SleepStagerBlanco2020
     from .sleep_stager_chambon_2018 import SleepStagerChambon2018

@@ -279,6 +279,7 @@ interface for all EEG models and can derive variable names when needed.
      SignalJEPA_Contextual
      SignalJEPA_PostLocal
      SignalJEPA_PreLocal
+     SimpleB2T
      SincShallowNet
      SleepFM
      SleepFMStager
