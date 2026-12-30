@@ -64,11 +64,6 @@ def _cached_forward_iter(y_preds, default_device, *args, device=None, **kwargs):
         yield yp.to(device=target_device)
 
 
-def _restore_training_modes(modes):
-    for child, training in modes:
-        child.training = training
-
-
 @contextmanager
 def _cache_net_forward_iter(net, use_caching, y_preds):
     """Caching context for ``skorch.NeuralNet`` instance.
@@ -177,10 +172,14 @@ class CroppedTrialEpochScoring(EpochScoring):
     ) -> None:
         if not self.crops_to_trials_computed:
             for _, cb in net.callbacks_:
-                if isinstance(cb, cb_cls) and cb.on_train == self.on_train:
-                    cb.y_preds_ = y_preds
-                    cb.y_trues_ = y_trues
-                    cb.crops_to_trials_computed = True
+                if isinstance(cb, cb_cls) and (
+                    cb_cls is CroppedTimeSeriesEpochScoring
+                    or not isinstance(cb, CroppedTimeSeriesEpochScoring)
+                ):
+                    if cb.on_train == self.on_train:
+                        cb.y_preds_ = y_preds
+                        cb.y_trues_ = y_trues
+                        cb.crops_to_trials_computed = True
         with _cache_net_forward_iter(
             net, self.use_caching, self.y_preds_
         ) as cached_net:
@@ -420,8 +419,19 @@ def predict_trials(
     )
     if return_targets:
         predictions, targets = zip(*trials, strict=True)
-        return _stack_trials(list(predictions)), _stack_trials(list(targets))
-    return _stack_trials(list(trials))
+        preds_list, targets_list = list(predictions), list(targets)
+        return (
+            np.array(preds_list)
+            if len({t.shape for t in preds_list}) <= 1
+            else preds_list,
+            np.array(targets_list)
+            if len({t.shape for t in targets_list}) <= 1
+            else targets_list,
+        )
+    preds_list = list(trials)
+    return (
+        np.array(preds_list) if len({t.shape for t in preds_list}) <= 1 else preds_list
+    )
 
 
 def _trial_prediction_loader(dataset, batch_size, num_workers, loader_kwargs):
@@ -672,10 +682,10 @@ def _iter_trial_outputs(
 ):
     """Yield whole trials (``windows_per_chunk=None``) or chunk records."""
     loader = _trial_prediction_loader(dataset, batch_size, num_workers, loader_kwargs)
-    modes = [(child, child.training) for child in module.modules()]
     # Callbacks run last-in first-out, each one even if an earlier one raises.
     with ExitStack() as cleanup:
-        cleanup.callback(_restore_training_modes, modes)
+        for child in module.modules():
+            cleanup.callback(setattr, child, "training", child.training)
 
         rows = _iter_prediction_windows(module, loader, return_targets)
         cleanup.callback(rows.close)
@@ -740,13 +750,6 @@ def _iter_chunk_targets(rows, limit):
             count = 0
     if count:
         yield first.copy()
-
-
-def _stack_trials(per_trial):
-    """Stack equal-length trials into one array; keep variable-length trials a list."""
-    if len({trial.shape for trial in per_trial}) <= 1:
-        return np.array(per_trial)
-    return per_trial
 
 
 def f1_event(
