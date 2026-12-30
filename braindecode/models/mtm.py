@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Union
+from typing import Dict, List, Optional, Sequence, Union
 
 import torch
 import torch.nn.functional as F
@@ -22,7 +22,6 @@ from braindecode.modules import (
     FeedForwardBlock,
     MultiHeadAttention,
     PreNormTransformerBlock,
-    SessionLayers,
 )
 
 
@@ -221,7 +220,7 @@ class MtM(EEGModuleMixin, nn.Module, license="mit"):
 
         self.read_in: Optional[nn.Module] = None
         if stitched:
-            self.read_in = SessionLayers(
+            self.read_in = _SessionLayers(
                 [nn.Linear(self.n_chans, read_in_dim) for _ in range(n_sessions)]
             )
         self.embedder = nn.Sequential(
@@ -270,7 +269,7 @@ class MtM(EEGModuleMixin, nn.Module, license="mit"):
         self.norm = nn.LayerNorm(embed_dim)
         self.rate_layer: nn.Module
         if stitched:
-            self.rate_layer = SessionLayers(
+            self.rate_layer = _SessionLayers(
                 [nn.Linear(embed_dim, self.n_chans) for _ in range(n_sessions)]
             )
         else:
@@ -531,3 +530,36 @@ class MtM(EEGModuleMixin, nn.Module, license="mit"):
         # y: (batch, n_times, n_space, patch_size)
         y = y.transpose(1, 2).unflatten(-1, (n_space, patch_size))
         return y.flatten(1, 2), missing
+
+
+class _SessionLayers(nn.Module):
+    """One layer per recording session, each applied to the trials of its session.
+
+    ``(batch, ...)`` is sorted by session, split, passed through the layers and put
+    back in order. Unlike :class:`~braindecode.modules.SubjectLayers`, the layers of
+    sessions absent from a batch get no gradient at all, so an optimizer leaves them,
+    their momentum and their weight decay alone.
+    """
+
+    def __init__(self, layers: Sequence[nn.Module]) -> None:
+        super().__init__()
+        self.layers = nn.ModuleList(layers)
+
+    def forward(
+        self, x: torch.Tensor, session_ids: Optional[torch.Tensor] = None
+    ) -> torch.Tensor:
+        """Apply to trial ``i`` of ``x`` the layer ``session_ids[i]``, integers of
+        shape ``(batch,)``; ``None`` applies the first layer to all of them."""
+        if session_ids is None:
+            return self.layers[0](x)
+        n_sessions = len(self.layers)
+        if bool(((session_ids < 0) | (session_ids >= n_sessions)).any()):
+            raise ValueError(f"session_ids must be in [0, {n_sessions}).")
+        order = torch.argsort(session_ids, stable=True)
+        counts: List[int] = torch.bincount(session_ids, minlength=n_sessions).tolist()
+        slices = x[order].split(counts)
+        out: List[torch.Tensor] = []
+        for i, layer in enumerate(self.layers):
+            if counts[i] > 0:
+                out.append(layer(slices[i]))
+        return torch.cat(out)[torch.argsort(order)]

@@ -408,20 +408,6 @@ models_mandatory_parameters: list[
             "read_in_dim": 24,
         },
     ),
-    (
-        "NEDS",
-        ["n_chans", "n_outputs", "n_times"],
-        # a narrow model: the default one has 3M parameters
-        {
-            "n_chans": 20,
-            "n_outputs": 2,
-            "n_times": 30,
-            "sfreq": 50.0,
-            "embed_dim": 32,
-            "n_layers": 2,
-            "n_heads": 4,
-        },
-    ),
     ("MEGGPT", ["n_chans", "n_outputs"], None),
     ("MIRepNet", ["n_chans", "n_outputs"], None),
     (

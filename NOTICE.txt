@@ -77,7 +77,6 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `braindecode/models/mtm.py`
-- `braindecode/models/neds.py`
 - `braindecode/models/stndt.py`
 - `docs/_static/model/tccnet.png`
 
@@ -139,8 +138,6 @@ whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
 The `mtm.py` file is a derivative of `colehurwitz/IBL_MtM_model` (MIT,
 Copyright (c) 2024 Cole Hurwitz).
-The `neds.py` file is a derivative of `yzhang511/NEDS` (MIT,
-Copyright (c) 2024 Yizi Zhang).
 The `stndt.py` file is a derivative of `trungle93/STNDT` (MIT, Copyright (c)
 2022-2023 University of Washington. Developed in UW NeuroAI Lab by Trung Le).
 
@@ -178,7 +175,6 @@ cites the paper):
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 - `docs/_static/model/mtm_arch.png` (Zhang et al., arXiv:2407.14668, Fig. 1, resized)
-- `docs/_static/model/neds_arch.png` (Zhang et al., arXiv:2504.08201, Fig. 1, resized)
 
 ### USC Academic License Files
 

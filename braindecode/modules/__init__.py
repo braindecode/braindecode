@@ -56,7 +56,6 @@ if TYPE_CHECKING:
         PreNormBlock,
         PreNormTransformerBlock,
         Residual,
-        SessionLayers,
         SinusoidalPositionalEncoding,
         SqueezeFinalOutput,
         SubjectLayers,

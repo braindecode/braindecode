@@ -114,6 +114,9 @@ def test_mtm_sessions_have_their_own_parameters(kwargs):
         # no gradient, rather than zeros: weight decay leaves absent sessions alone
         for layers in (model.read_in.layers, model.rate_layer.layers):
             assert [m.weight.grad is None for m in layers] == [False, True, False]
+        for wrong in (-1, 3):
+            with pytest.raises(ValueError, match=r"\[0, 3\)"):
+                model(x, session_ids=torch.tensor([0, wrong]))
     with pytest.raises(ValueError, match="session_ids is required"):
         model(x)
 

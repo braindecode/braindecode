@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import math
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, Optional
 
 import torch
 import torch.nn.functional as F
@@ -522,51 +522,6 @@ class SubjectLayers(nn.Module):
     def __repr__(self) -> str:
         S, C, D = self.weights.shape
         return f"SubjectLayers({C}, {D}, {S})"
-
-
-class SessionLayers(nn.Module):
-    """One layer per recording session, each applied to the samples of its session.
-
-    Unlike :class:`SubjectLayers`, the layers can be of any type and size, and the
-    layers of sessions absent from a batch get no gradient at all, so an optimizer
-    leaves them, their momentum and their weight decay alone.
-
-    Parameters
-    ----------
-    layers : sequence of torch.nn.Module
-        Layer of each session. All give outputs of the same shape.
-
-    Examples
-    --------
-    >>> import torch
-    >>> from torch import nn
-    >>> from braindecode.modules import SessionLayers
-    >>> module = SessionLayers([nn.Linear(8, 4) for _ in range(3)])
-    >>> module(torch.randn(2, 5, 8), torch.tensor([2, 0])).shape
-    torch.Size([2, 5, 4])
-    """
-
-    def __init__(self, layers: Sequence[nn.Module]) -> None:
-        super().__init__()
-        self.layers = nn.ModuleList(layers)
-
-    def forward(self, x: Tensor, session_ids: Optional[Tensor] = None) -> Tensor:
-        """Apply to sample ``i`` of ``x`` the layer ``session_ids[i]``, integers of
-        shape ``(batch,)``; ``None`` applies the first layer to all of them."""
-        if session_ids is None:
-            return self.layers[0](x)
-        n_sessions = len(self.layers)
-        if bool(((session_ids < 0) | (session_ids >= n_sessions)).any()):
-            raise ValueError(f"session_ids must be in [0, {n_sessions}).")
-        # sorted by session, so that each layer reads one slice of the batch
-        order = torch.argsort(session_ids, stable=True)
-        counts: List[int] = torch.bincount(session_ids, minlength=n_sessions).tolist()
-        slices = x[order].split(counts)
-        out: List[Tensor] = []
-        for i, layer in enumerate(self.layers):
-            if counts[i] > 0:
-                out.append(layer(slices[i]))
-        return torch.cat(out)[torch.argsort(order)]
 
 
 class FourierEmb(nn.Module):

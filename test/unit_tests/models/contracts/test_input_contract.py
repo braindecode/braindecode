@@ -52,7 +52,7 @@ from test.unit_tests.models._fixtures import (
 )
 
 # channel_tokens is an upper-bound table (1 <= n_chans_in <= n_chans); see #1542.
-_UPPER_BOUND_CHANNEL_MODELS = {"BIOT", "MtM", "NEDS"}
+_UPPER_BOUND_CHANNEL_MODELS = {"BIOT", "MtM"}
 
 
 def _matches_free_time(out, ref, *, longer: bool) -> bool:

@@ -209,7 +209,6 @@ _UNUSED_IN_FORWARD = {
     "DeepSOZ": r"^soz_layer\.",  # onset zone head (return_soz=True)
     "EEGCLIP": r"^(text_projection\.|logit_scale$)",  # text side, trained via forward_paired()
     "MSVTNet": r"^branch_head\.",  # auxiliary branch heads (return_features)
-    "NEDS": r"^(rate_layer|label_layers|embedders\.[1-9])",  # encoding, labels, behavior: reconstruct()
     "PopulationTransformer": r"^spec_prediction_head\.",  # pretraining head
     "SignalJEPA": r"^transformer\.decoder\.",  # pretraining decoder
     "SignalJEPA_Contextual": r"^transformer\.decoder\.",

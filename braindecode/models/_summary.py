@@ -81,14 +81,7 @@ _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
-    {
-        "CareSleepNet",
-        "DeepSOZ",
-        "NEDS",
-        "SeizureTransformer",
-        "SleepFMStager",
-        "STNDT",
-    }
+    {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager", "STNDT"}
 )
 _OUTPUT_B_TIME_OUT: frozenset[str] = frozenset(
     {
@@ -286,8 +279,6 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
     "SensingDynamics": {"n_chans": 16, "n_outputs": 20, "n_times": 480, "sfreq": 2000},
     # the paper's trials: 2 s in 20 ms bins, 274 units of session 5dcee0eb
     "MtM": {"n_chans": 274, "n_outputs": 2, "n_times": 100, "sfreq": 50},
-    # the same trials; wheel speed and whisker motion energy
-    "NEDS": {"n_chans": 274, "n_outputs": 2, "n_times": 100, "sfreq": 50},
     # the Neural Latents Benchmark's MC_Maze: 182 neurons, 900 ms in 5 ms bins
     "STNDT": {"n_chans": 182, "n_outputs": 182, "n_times": 180, "sfreq": 200},
     "FBLightConvNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},

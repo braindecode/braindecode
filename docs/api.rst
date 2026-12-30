@@ -262,7 +262,6 @@ interface for all EEG models and can derive variable names when needed.
      MtM
      MtReNIRS
      MVPFormer
-     NEDS
      NeuroPose
      NeuroRVQ
      NeuroRVQTokenizer
@@ -523,7 +522,6 @@ input shapes and dimensions.
     Ensure4d
     FourierEmb
     SqueezeFinalOutput
-    SessionLayers
     SubjectLayers
     TimeDistributed
 

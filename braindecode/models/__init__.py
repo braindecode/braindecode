@@ -84,7 +84,6 @@ if TYPE_CHECKING:
     from .mtm import MtM
     from .mtrenirs import MtReNIRS
     from .mvpformer import MVPFormer
-    from .neds import NEDS
     from .neuropose import NeuroPose
     from .neurorvq import NeuroRVQ, NeuroRVQTokenizer
     from .nice import NICE
