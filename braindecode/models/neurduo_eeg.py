@@ -15,7 +15,7 @@ import mne
 import numpy as np
 import torch
 import torch.nn.functional as F
-from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
+from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import check_n_chans
@@ -198,7 +198,11 @@ class NeurDuoEEG(EEGModuleMixin, nn.Module, license="mit"):
       ``VQTokenizer`` and ``FutureTokenPredictor``, the stateful single-step
       ``StreamRunner``, and replaces the task-specific fixed-length ``STHead``
       / ``StreamContextHead`` with a length-agnostic pooled linear head so
-      arbitrary window lengths work natively.
+      arbitrary window lengths work natively. Unlike ``eeg_fm/electrodes.py``
+      (which drops bare ``A1``/``A2``/``M1``/``M2`` channels during manifest
+      building), every channel in ``chs_info`` is kept and placed via
+      ``standard_1005`` or finite ``loc[:3]``, while ``-A1``/``-A2``/``-M1``/``-M2``
+      suffixes still map to their reference-type IDs.
 
     Parameters
     ----------
@@ -352,7 +356,7 @@ class NeurDuoEEG(EEGModuleMixin, nn.Module, license="mit"):
         dt_rank_divisor: PositiveInt = 16,
         dt_min: PositiveFloat = 1e-3,
         dt_max: PositiveFloat = 1e-1,
-        dt_init_floor: NonNegativeFloat = 1e-4,
+        dt_init_floor: PositiveFloat = 1e-4,
         dt_scale: PositiveFloat = 1.0,
         normalize_window: bool = True,
         norm_eps: PositiveFloat = 1e-12,
@@ -496,6 +500,8 @@ class NeurDuoEEG(EEGModuleMixin, nn.Module, license="mit"):
         norm_dtype = torch.promote_types(chunks.dtype, torch.float32)
         c_f = chunks.to(norm_dtype)
         centered = c_f - c_f.mean(dim=(1, 3), keepdim=True)  # (B, S, C, L)
+        if chunks.shape[1] * chunks.shape[3] <= 1:
+            return centered.to(chunks.dtype)
         var = centered.var(dim=(1, 3))  # (B, C)
         positive = var > 0  # (B, C)
         safe_var = torch.where(positive, var, torch.ones_like(var))  # (B, C)
@@ -591,14 +597,15 @@ class NeurDuoEEG(EEGModuleMixin, nn.Module, license="mit"):
             chunks.reshape(batch_size * n_steps, n_chans, patch_len)
         ).view(batch_size, n_steps, n_chans, self.embed_dim)
 
-        # 3. Electrode 3D coordinate + reference metadata: (C, 3), (C,) -> (1, 1, C, D_f)
+        # 3. Electrode 3D coordinate + reference metadata: (C, 3), (C,) -> (C, D_f)
         meta_tokens = self.metadata_encoder(
             self.channel_positions.to(dtype=x.dtype), self.reference_ids
         )
-        # Sum signal and metadata tokens and normalize: (B, S, C, D_f) -> (B * C, S, D_f)
+        # Sum signal and metadata tokens and normalize: (B, S, C, D_f)
         tokens = self.spatial_norm(
             signal_tokens + meta_tokens.unsqueeze(0).unsqueeze(0)
         )
+        # Reorder to per-channel chunk sequences: (B * C, S, D_f)
         chunk_tokens = tokens.permute(0, 2, 1, 3).reshape(
             batch_size * n_chans, n_steps, self.embed_dim
         )
@@ -1216,6 +1223,8 @@ def _resolve_channel_metadata(
     unit-normalized ``loc[:3]`` for custom channel names with finite non-zero
     coordinates.
     """
+    if not chs_info:
+        raise ValueError("chs_info must contain at least one channel.")
     coords_bank = _standard_1005_unit_coords()
     positions = np.empty((len(chs_info), 3), dtype=np.float64)
     ref_ids = np.empty(len(chs_info), dtype=np.int64)

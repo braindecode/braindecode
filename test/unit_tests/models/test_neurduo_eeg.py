@@ -93,6 +93,30 @@ def test_memory_consolidation_and_bank_capacity():
     torch.testing.assert_close(f_bank1[:, :, :7, :], f_bank2[:, :, :7, :])
     assert not torch.allclose(f_bank1[:, :, 7:, 16:], f_bank2[:, :, 7:, 16:])
 
+    # queue_size bounds the effective memory-writer pooling window when queue_size < writer_window
+    m_q2 = _small_neurduo(
+        normalize_window=False,
+        write_every_n_steps=2,
+        writer_window=6,
+        queue_size=2,
+    )
+    m_q6 = _small_neurduo(
+        normalize_window=False,
+        write_every_n_steps=2,
+        writer_window=6,
+        queue_size=6,
+    )
+    m_q6.load_state_dict(m_q2.state_dict())
+    assert m_q2.effective_writer_window == 2
+    assert m_q6.effective_writer_window == 6
+    x_q = torch.randn(2, 4, 16 * 8)
+    with torch.no_grad():
+        f_q2 = m_q2(x_q, return_features=True)["features"]
+        f_q6 = m_q6(x_q, return_features=True)["features"]
+    # First write (step 1) pools 2 states in both; step 3 pools 2 vs 4 states
+    torch.testing.assert_close(f_q2[:, :, :3, :], f_q6[:, :, :3, :])
+    assert not torch.allclose(f_q2[:, :, 3:, 16:], f_q6[:, :, 3:, 16:])
+
 
 def test_cross_channel_attention_mixes_channels():
     """Interleaved channel attention couples channels; channel_attn_every=0 decouples them."""
@@ -192,6 +216,37 @@ def test_window_normalization_invariance_and_silence():
         assert param.grad is not None, f"missing grad for {name}"
         assert torch.isfinite(param.grad).all(), f"non-finite grad for {name}"
 
+    # Shared scale uses the lower median of positive channel stds (not min or max):
+    # with decoupled channels, changing only the smallest or largest-std channel
+    # leaves the other channels' normalized representations unchanged.
+    m_indep = _small_neurduo(normalize_window=True, channel_attn_every=0)
+    base = torch.randn(1, 4, 16 * 4)
+    base = base - base.mean(dim=-1, keepdim=True)
+    base = base / base.std(dim=-1, keepdim=True)
+    x_med = base * torch.tensor([0.2, 2.0, 2.5, 5.0]).view(1, 4, 1)
+    x_low = x_med.clone()
+    x_low[:, 0] *= 0.5  # alters min std (0.2 -> 0.1), preserves lower median (2.0)
+    x_high = x_med.clone()
+    x_high[:, 3] *= 10.0  # alters max std (5.0 -> 50.0), preserves lower median (2.0)
+    with torch.no_grad():
+        f_med = m_indep(x_med, return_features=True)["features"]
+        f_low = m_indep(x_low, return_features=True)["features"]
+        f_high = m_indep(x_high, return_features=True)["features"]
+    torch.testing.assert_close(f_low[:, 1:], f_med[:, 1:], atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(f_high[:, :3], f_med[:, :3], atol=1e-5, rtol=1e-5)
+
+    # Single-sample window (patch_size=1, n_times=1 -> dof=0): finite output and x.grad
+    m_one = _small_neurduo(
+        patch_size=1,
+        normalize_window=True,
+        write_every_n_steps=1,
+    ).train()
+    x_one = torch.randn(2, 4, 1, requires_grad=True)
+    out_one = m_one(x_one)
+    assert torch.isfinite(out_one).all()
+    out_one.square().mean().backward()
+    assert x_one.grad is not None and torch.isfinite(x_one.grad).all()
+
 
 def test_construction_and_input_validation():
     """Invalid hyperparameter relations and runtime shapes raise ValueError."""
@@ -203,6 +258,8 @@ def test_construction_and_input_validation():
         _small_neurduo(n_times=8, patch_size=16)
     with pytest.raises(ValueError, match="activation"):
         _small_neurduo(activation=nn.GELU())  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="at least one channel"):
+        _small_neurduo(chs_info=[])
     with pytest.raises(ValueError, match="unresolved channels"):
         _small_neurduo(chs_info=[{"ch_name": "UNKNOWN_CH", "kind": "eeg"}])
     with pytest.raises(ValueError, match="max_reference_types"):
@@ -247,3 +304,24 @@ def test_architecture_parameters_and_small_backbone_count():
         small = NeurDuoEEG(chs_info=_chs(), n_outputs=None)
     backbone_params = sum(p.numel() for p in small.parameters())
     assert backbone_params == 4_703_554
+
+
+def test_mamba1_output_gate_receives_gradients_and_modulates_output():
+    """The z-gating half of Mamba-1 in_proj contributes to outputs and gradients."""
+    torch.manual_seed(5)
+    model = _small_neurduo(normalize_window=False).train()
+    x = torch.randn(2, 4, 16 * 4)
+    out = model(x)
+    out.square().mean().backward()
+
+    block = model.fast_backbone.blocks[0]
+    d_inner = block.d_inner
+    assert block.in_proj.weight.grad is not None
+    assert block.in_proj.weight.grad[d_inner:].abs().sum() > 0
+
+    model.eval()
+    with torch.no_grad():
+        y_before = model(x)
+        block.in_proj.weight[d_inner:].zero_()
+        y_after = model(x)
+    assert not torch.allclose(y_before, y_after)
