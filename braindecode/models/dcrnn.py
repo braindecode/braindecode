@@ -159,7 +159,6 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
         if not isinstance(activation, type) or not issubclass(activation, nn.Module):
             raise ValueError(f"{activation=} must be an nn.Module class")
         self.frame_size = self._min_n_times = frame_size
-        self._check_declared_n_times()
         dtype = torch.get_default_dtype()
         # rFFT uses at least float32, even for low-precision models.
         spectral_dtype = torch.float64 if dtype == torch.float64 else torch.float32

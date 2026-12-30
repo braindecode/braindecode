@@ -2,7 +2,16 @@
 from collections.abc import Callable
 from inspect import signature
 from types import UnionType
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    ClassVar,
+    Literal,
+    Union,
+    get_args,
+    get_origin,
+)
 
 import numpy as np
 import pydantic
@@ -19,7 +28,7 @@ from braindecode.models.util import (
 try:
     from numpydantic import NDArray, Shape
 
-    _loc_type = NDArray[Shape["12"], np.float64]  # ty: ignore[invalid-type-form]
+    _loc_type = NDArray[Shape[Literal[12]], np.float64]  # ty: ignore[invalid-type-form]
 except ImportError:
     # Without numpydantic, loc (12,) is a plain ndarray written to JSON as floats
     _loc_type = Annotated[
@@ -35,7 +44,8 @@ def _loc_from_json(loc):
     return np.asarray(loc, dtype=np.float64) if isinstance(loc, list) else loc
 
 
-class ChsInfoType(TypedDict, total=False, closed=True):  # type: ignore[call-arg]
+@pydantic.with_config(pydantic.ConfigDict(extra="forbid", arbitrary_types_allowed=True))
+class ChsInfoType(TypedDict, total=False):
     cal: float
     ch_name: str
     ch_type: str
@@ -84,47 +94,12 @@ SIGNAL_ARGS_TYPES = {
 class BaseBraindecodeModelConfig(pydantic.BaseModel):
     """Base class for braindecode model pydantic configs."""
 
-    def create_instance(self) -> EEGModuleMixin:
-        model_cls = _get_model_class(self.model_name_)
-        kwargs = self.model_dump(mode="python", exclude={"model_name_"})
-        dep_aliases = getattr(model_cls, "_deprecated_init_kwargs", (None, {}))[1]
-        for old, new in dep_aliases.items():
-            if kwargs.get(old) is None:
-                kwargs.pop(old, None)
-            elif new not in self.model_fields_set:
-                kwargs.pop(new, None)
-        if kwargs.get("n_chans") is not None and kwargs.get("chs_info") is not None:
-            kwargs.pop("n_chans")
-        if (
-            kwargs.get("n_times") is not None
-            and kwargs.get("input_window_seconds") is not None
-            and kwargs.get("sfreq") is not None
-        ):
-            kwargs.pop("n_times")
-        return model_cls(**kwargs)
-
-
-def make_model_config(
-    model_class: type[EEGModuleMixin],
-    required: list[SigArgName],
-) -> type[BaseBraindecodeModelConfig]:
-    """Create a pydantic model config for a given model class.
-
-    Parameters
-    ----------
-    model_class : type[EEGModuleMixin]
-        The model class for which to create the config.
-    required : list of SigArgName
-        The required signal arguments for the model.
-
-    Returns
-    -------
-    type
-        A pydantic BaseModel subclass representing the model config.
-    """
+    _required_signal_args: ClassVar[tuple[SigArgName, ...]] = ()
 
     @pydantic.model_validator(mode="before")
-    def validate_signal_params(cls, data: Any):
+    @classmethod
+    def _validate_signal_params(cls, data: Any):
+        required = cls._required_signal_args
         n_outputs = data.get("n_outputs")
         n_chans = data.get("n_chans")
         chs_info = data.get("chs_info")
@@ -188,6 +163,38 @@ def make_model_config(
             data["input_window_seconds"] = n_times / sfreq
         return data
 
+    def create_instance(self) -> EEGModuleMixin:
+        model_cls = _get_model_class(self.model_name_)
+        kwargs = self.model_dump(mode="python", exclude={"model_name_"})
+        if kwargs.get("n_chans") is not None and kwargs.get("chs_info") is not None:
+            kwargs.pop("n_chans")
+        if (
+            kwargs.get("n_times") is not None
+            and kwargs.get("input_window_seconds") is not None
+            and kwargs.get("sfreq") is not None
+        ):
+            kwargs.pop("n_times")
+        return model_cls(**kwargs)
+
+
+def make_model_config(
+    model_class: type[EEGModuleMixin],
+    required: list[SigArgName],
+) -> type[BaseBraindecodeModelConfig]:
+    """Create a pydantic model config for a given model class.
+
+    Parameters
+    ----------
+    model_class : type[EEGModuleMixin]
+        The model class for which to create the config.
+    required : list of SigArgName
+        The required signal arguments for the model.
+
+    Returns
+    -------
+    type
+        A pydantic BaseModel subclass representing the model config.
+    """
     signature_params = signature(model_class.__init__, eval_str=True).parameters
     has_args = any(p.kind == p.VAR_POSITIONAL for p in signature_params.values())
     has_kwargs = any(p.kind == p.VAR_KEYWORD for p in signature_params.values())
@@ -216,44 +223,62 @@ def make_model_config(
     model_config = pydantic.create_model(
         f"{name}Config",
         model_name_=(Literal[name], name),  # ty: ignore[invalid-type-form]
+        _required_signal_args=(ClassVar[tuple[SigArgName, ...]], tuple(required)),
         __config__=pydantic.ConfigDict(
             arbitrary_types_allowed=True, extra=extra, validate_default=True
         ),
         __doc__=f"Pydantic config of model {model_class.__name__}\n\n{model_class.__doc__}",
         __base__=BaseBraindecodeModelConfig,
         __module__="braindecode.models.config",
-        __validators__={"validate_signal_params": validate_signal_params},
         **fields,
     )
     return model_config
 
 
-# Automatically generate and add classes to the global namespace
-# and define __all__ based on generated classes
-__all__ = ["make_model_config"]
+_CONFIG_SPECS: dict[str, tuple[str, list[SigArgName]]] = {
+    f"{model_name}Config": (model_name, req)
+    for model_name, req, _ in models_mandatory_parameters
+}
 
-models_configs: list[type[BaseBraindecodeModelConfig]] = []
-for model_name, req, _ in models_mandatory_parameters:
-    model_cls = _get_model_class(model_name)
-    model_cfg = make_model_config(model_cls, req)
-    globals()[model_cfg.__name__] = model_cfg
-    __all__.append(model_cfg.__name__)
-    models_configs.append(model_cfg)
-
-BraindecodeModelConfig = Annotated[
-    Union[tuple(models_configs)],  # ty: ignore[invalid-type-form]
-    pydantic.Field(
-        discriminator="model_name_", description="Braindecode model configuration"
-    ),
+__all__ = [
+    "make_model_config",
+    "models_configs",
+    "BraindecodeModelConfig",
+    *_CONFIG_SPECS,
 ]
 
+
+def __getattr__(name: str) -> Any:
+    if name in _CONFIG_SPECS:
+        model_name, req = _CONFIG_SPECS[name]
+        cfg = make_model_config(_get_model_class(model_name), req)
+        globals()[name] = cfg
+        return cfg
+    if name == "models_configs":
+        configs = [
+            globals()[cfg_name] if cfg_name in globals() else __getattr__(cfg_name)
+            for cfg_name in _CONFIG_SPECS
+        ]
+        globals()[name] = configs
+        return configs
+    if name == "BraindecodeModelConfig":
+        all_configs = (
+            globals()["models_configs"]
+            if "models_configs" in globals()
+            else __getattr__("models_configs")
+        )
+        union_cfg = Annotated[
+            Union[tuple(all_configs)],  # ty: ignore[invalid-type-form]
+            pydantic.Field(
+                discriminator="model_name_",
+                description="Braindecode model configuration",
+            ),
+        ]
+        globals()[name] = union_cfg
+        return union_cfg
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 if TYPE_CHECKING:
-
-    def __getattr__(name: str) -> type[BaseBraindecodeModelConfig]: ...
-
-# # Example usage:
-#
-# class DummyConfigWithModel(pydantic.BaseModel):
-#     model: BraindecodeModelConfig
-#
-# DummyConfigWithModel.model_validate({'model': dict(model_name_='EEGNet', n_chans=16, n_outputs=1, n_times=200)})
+    models_configs: list[type[BaseBraindecodeModelConfig]]
+    BraindecodeModelConfig: Any

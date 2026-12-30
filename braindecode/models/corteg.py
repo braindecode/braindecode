@@ -24,7 +24,6 @@ from braindecode.functional import (
     masked_mean,
     sinusoidal_positional_encoding,
 )
-from braindecode.functional.patches import pad_or_crop_to_patches
 from braindecode.models.base import EEGModuleMixin
 from braindecode.models.steegformer import STEEGFORMER_CHANNEL_ORDER
 from braindecode.models.util import Probability, check_bounds, chs_info_positions
@@ -240,6 +239,7 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
     _time_axis = "free"
     _channel_axis = "fixed"  # fixed: default_pos is sized by n_chans
     _time_inputs = ("x", "x_hi")
+    _dynamic_chan_kwarg = "pos"
 
     def __init__(
         self,
@@ -383,19 +383,10 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         self.hi_patch_size = hi_patch_size
         self.on_non_divisible = on_non_divisible
         self._n_times_step = patch_size
+        self._input_patch_sizes = {"x_hi": hi_patch_size}
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
 
         self._init_parameters()
-
-    def _snap_grid_tensor(self, name: str, x: torch.Tensor) -> torch.Tensor:
-        patch = self.hi_patch_size if name == "x_hi" else self.patch_size
-        return pad_or_crop_to_patches(x, patch, self.on_non_divisible)
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        pos = self._call_arg(args, kwargs, "pos")
-        return pos is not None
 
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
@@ -433,10 +424,8 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         hi.weight.copy_(resized[0])
         hi.bias.copy_(lo.bias)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear head for a new ``n_outputs``."""
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        _init_weights(self.final_layer)
+    def _init_head(self, head: nn.Module) -> None:
+        _init_weights(head)
 
     def forward(
         self,

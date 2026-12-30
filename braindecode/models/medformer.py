@@ -16,12 +16,11 @@ import torch.nn as nn
 from pydantic import NonNegativeInt, PositiveInt
 
 from braindecode.functional import init_weights_
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 from braindecode.modules import SinusoidalPositionalEncoding
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
     r"""
     Medformer from Wang et al (2024) [Medformer2024]_.
@@ -171,8 +170,6 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
         :class:`~braindecode.models.base.EEGModuleMixin`.
     channel_strategy_kwargs : dict or None
         Options of ``channel_strategy``.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -224,8 +221,6 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
         activation_class: type[nn.Module] | None = nn.GELU,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -249,7 +244,6 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
         self.drop_prob = drop_prob
         self.no_inter_attn = no_inter_attn
         self.n_layers = n_layers
-        self.num_layers = n_layers
         self.dim_feedforward = dim_feedforward
         self.activation_trans = activation_trans
         self.output_attention = output_attention
