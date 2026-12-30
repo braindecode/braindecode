@@ -8,7 +8,7 @@ from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 from torch.nn.utils.parametrize import register_parametrization
 
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 from braindecode.modules import (
     DepthwiseConv2d,
@@ -248,7 +248,6 @@ class EEGITNet(EEGModuleMixin, nn.Sequential):
             LinearWithConstraint(num_features, self.n_outputs, max_norm=0.25),
         )
 
-    @deprecated_forward_kwargs(input="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:

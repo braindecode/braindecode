@@ -8,7 +8,6 @@
 import json
 import os
 import pickle
-import re
 import shutil
 import tempfile
 import warnings
@@ -29,11 +28,6 @@ from ..datasets.base import (
     _compact_fif_tags,
 )
 
-# pandas 3.1 deprecates ``read_json(convert_dates=...)``: there, ``dtype=False``
-# also leaves date-like strings alone, so the keyword is only needed before 3.1.
-_PANDAS_VERSION = tuple(int(part) for part in re.findall(r"\d+", pd.__version__)[:2])
-_NO_DATE_CONVERSION = {} if _PANDAS_VERSION >= (3, 1) else {"convert_dates": False}
-
 
 def save_concat_dataset(
     path: str | Path, concat_dataset: BaseConcatDataset, overwrite: bool = False
@@ -44,104 +38,6 @@ def save_concat_dataset(
         UserWarning,
     )
     concat_dataset.save(path=path, overwrite=overwrite)
-
-
-def _outdated_load_concat_dataset(path, preload, ids_to_load=None, target_name=None):
-    """Load a stored BaseConcatDataset from.
-
-    files.
-
-    Parameters
-    ----------
-    path : pathlib.Path
-        Path to the directory of the .fif / -epo.fif and .json files.
-    preload : bool
-        Whether to preload the data.
-    ids_to_load : None | list(int)
-        Ids of specific files to load.
-    target_name : None or str
-        Load specific description column as target. If not given, take saved
-        target name.
-
-    Returns
-    -------
-    concat_dataset : BaseConcatDataset
-    """
-    # assume we have a single concat dataset to load
-    is_raw = (path / "0-raw.fif").is_file()
-    assert not (not is_raw and target_name is not None), (
-        "Setting a new target is only supported for raws."
-    )
-    is_epochs = (path / "0-epo.fif").is_file()
-    paths = [path]
-    # assume we have multiple concat datasets to load
-    if not (is_raw or is_epochs):
-        is_raw = (path / "0" / "0-raw.fif").is_file()
-        is_epochs = (path / "0" / "0-epo.fif").is_file()
-        paths = path.glob("*/")
-        paths = sorted(paths, key=lambda p: int(p.name))
-        if ids_to_load is not None:
-            paths = [paths[i] for i in ids_to_load]
-        ids_to_load = None
-    # if we have neither a single nor multiple datasets, something went wrong
-    assert is_raw or is_epochs, (
-        f"Expect either raw or epo to exist in {path} or in {path / '0'}"
-    )
-
-    datasets = []
-    for path in paths:
-        if is_raw and target_name is None:
-            target_file_name = path / "target_name.json"
-            with open(target_file_name) as f:
-                target_name = json.load(f)["target_name"]
-
-        all_signals, description = _load_signals_and_description(
-            path=path, preload=preload, is_raw=is_raw, ids_to_load=ids_to_load
-        )
-        for i_signal, signal in enumerate(all_signals):
-            if is_raw:
-                datasets.append(
-                    RawDataset(
-                        signal, description.iloc[i_signal], target_name=target_name
-                    )
-                )
-            else:
-                datasets.append(WindowsDataset(signal, description.iloc[i_signal]))
-    concat_ds = BaseConcatDataset(datasets)
-    for kwarg_name in ["raw_preproc_kwargs", "window_kwargs", "window_preproc_kwargs"]:
-        kwarg_path = path / ".".join([kwarg_name, "json"])
-        if kwarg_path.exists():
-            with open(kwarg_path, "r") as f:
-                kwargs = json.load(f)
-            kwargs = [tuple(kwarg) for kwarg in kwargs]
-            setattr(concat_ds, kwarg_name, kwargs)
-    return concat_ds
-
-
-def _load_signals_and_description(path, preload, is_raw, ids_to_load=None):
-    all_signals = []
-    file_name = "{}-raw.fif" if is_raw else "{}-epo.fif"
-    description_df = pd.read_json(
-        path / "description.json", typ="series", **_NO_DATE_CONVERSION
-    )
-
-    if "timestamp" in description_df.index:
-        timestamp_numeric = pd.to_numeric(description_df["timestamp"])
-        description_df["timestamp"] = pd.to_datetime(timestamp_numeric)
-
-    if ids_to_load is None:
-        file_names = path.glob(f"*{file_name.lstrip('{}')}")
-        # Extract ids, e.g.,
-        # '/home/schirrmr/data/preproced-tuh/all-sensors/11-raw.fif' ->
-        # '11-raw.fif' -> 11
-        ids_to_load = sorted(
-            [int(os.path.split(f)[-1].split("-")[0]) for f in file_names]
-        )
-    for i in ids_to_load:
-        fif_file = path / file_name.format(i)
-        all_signals.append(_load_signals(fif_file, preload, is_raw))
-    description_df = description_df.iloc[ids_to_load]
-    return all_signals, description_df
 
 
 def _load_signals(fif_file, preload, is_raw):
@@ -234,25 +130,8 @@ def load_concat_dataset(
     -------
     concat_dataset : BaseConcatDataset
     """
-    # Make sure we always work with a pathlib.Path
     path = Path(path)
 
-    # if we encounter a dataset that was saved in 'the old way', call the
-    # corresponding 'old' loading function
-    if _is_outdated_saved(path):
-        warnings.warn(
-            "The way your dataset was saved is deprecated by now. "
-            "Please save it again using dataset.save().",
-            UserWarning,
-        )
-        return _outdated_load_concat_dataset(
-            path=path, preload=preload, ids_to_load=ids_to_load, target_name=target_name
-        )
-
-    # else we have a dataset saved in the new way with subdirectories in path
-    # for every dataset with description.json and -epo.fif or -raw.fif,
-    # target_name.json, raw_preproc_kwargs.json, window_kwargs.json,
-    # window_preproc_kwargs.json
     if ids_to_load is None:
         # skip stray entries such as .DS_Store or a README next to the datasets
         ids_to_load = [
@@ -379,41 +258,6 @@ def _load_kwargs_json(kwargs_name, sub_dir):
             return json.load(f)
 
 
-_OUTDATED_ROOT_ENTRIES = frozenset(
-    {
-        "description.json",
-        "0-raw.fif",
-        "0-epo.fif",
-        "raw_preproc_kwargs",
-        "window_kwargs",
-        "window_preproc_kwargs",
-    }
-)
-
-
-def _is_outdated_saved(path):
-    """Data was saved in the old way if there are 'description.json', '-raw.fif'.
-
-    or '-epo.fif' in path (no subdirectories) OR if there are more 'fif' files
-    than 'description.json' files.
-    """
-    n_desc = 0
-    n_fif = 0
-    with os.scandir(path) as root_it:
-        for entry in root_it:
-            if entry.name in _OUTDATED_ROOT_ENTRIES:
-                return True
-            if entry.is_dir():
-                with os.scandir(entry.path) as sub_it:
-                    for sub in sub_it:
-                        name = sub.name
-                        if name == "description.json":
-                            n_desc += 1
-                        elif name.endswith(("-raw.fif", "-epo.fif")):
-                            n_fif += 1
-    return n_desc != n_fif
-
-
 def _check_save_dir_empty(save_dir):
     """Make sure a BaseConcatDataset can be saved under a given directory.
 
@@ -488,13 +332,6 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
-def _save_metadata(sub_dir, ds):
-    if hasattr(ds, "metadata"):
-        metadata_file_path = os.path.join(sub_dir, "metadata_df.pkl")
-        # lazy metadata is not a DataFrame and has no ``to_pickle`` method
-        pd.to_pickle(ds.metadata, metadata_file_path)
-
-
 def _save_description(sub_dir, description):
     description_file_path = os.path.join(sub_dir, "description.json")
     data = {}
@@ -543,13 +380,6 @@ def _save_kwargs(sub_dir, ds):
                 json.dump(kwargs, f, indent=2, default=_json_default)
 
 
-def _save_target_name(sub_dir, ds):
-    if hasattr(ds, "target_name"):
-        target_file_path = os.path.join(sub_dir, "target_name.json")
-        with open(target_file_path, "w") as f:
-            json.dump({"target_name": ds.target_name}, f)
-
-
 def _save_concat_dataset(
     concat_ds: BaseConcatDataset,
     path: str,
@@ -591,10 +421,14 @@ def _save_concat_dataset(
                 )
         os.makedirs(sub_dir)
         concat_ds._save_signals(sub_dir, ds, i_ds, offset)
-        _save_metadata(sub_dir, ds)
+        if hasattr(ds, "metadata"):
+            # lazy metadata is not a DataFrame and has no ``to_pickle`` method
+            pd.to_pickle(ds.metadata, os.path.join(sub_dir, "metadata_df.pkl"))
         _save_description(sub_dir, ds.description)
         _save_kwargs(sub_dir, ds)
-        _save_target_name(sub_dir, ds)
+        if hasattr(ds, "target_name"):
+            with open(os.path.join(sub_dir, "target_name.json"), "w") as f:
+                json.dump({"target_name": ds.target_name}, f)
     if overwrite and i_ds + 1 + offset < n_sub_dirs:
         warnings.warn(
             f"The number of saved datasets ({i_ds + 1 + offset}) "
@@ -609,67 +443,3 @@ def _save_concat_dataset(
             f"Chosen directory {path} contains other "
             f"subdirectories or files {path_contents}."
         )
-
-
-def _outdated_save_concat_dataset(
-    concat_ds: BaseConcatDataset, path: str, overwrite: bool = False
-) -> None:
-    """Legacy save format kept only for backwards-compatibility tests."""
-    warnings.warn(
-        "This function only exists for backwards compatibility purposes. DO NOT USE!",
-        UserWarning,
-    )
-    if isinstance(concat_ds.datasets[0], EEGWindowsDataset):
-        raise NotImplementedError(
-            "Outdated save not implemented for new window datasets."
-        )
-    if len(concat_ds.datasets) == 0:
-        raise ValueError("Expect at least one dataset")
-    if not (
-        hasattr(concat_ds.datasets[0], "raw")
-        or hasattr(concat_ds.datasets[0], "windows")
-    ):
-        raise ValueError("dataset should have either raw or windows attribute")
-    file_name_templates = ["{}-raw.fif", "{}-epo.fif"]
-    description_file_name = os.path.join(path, "description.json")
-    target_file_name = os.path.join(path, "target_name.json")
-    if not overwrite:
-        _check_save_dir_empty(path)
-    else:
-        for file_name_template in file_name_templates:
-            file_names = glob(os.path.join(path, f"*{file_name_template.lstrip('{}')}"))
-            for f in file_names:
-                os.remove(f)
-        if os.path.isfile(target_file_name):
-            os.remove(target_file_name)
-        if os.path.isfile(description_file_name):
-            os.remove(description_file_name)
-        for kwarg_name in [
-            "raw_preproc_kwargs",
-            "window_kwargs",
-            "window_preproc_kwargs",
-        ]:
-            kwarg_path = os.path.join(path, f"{kwarg_name}.json")
-            if os.path.exists(kwarg_path):
-                os.remove(kwarg_path)
-
-    is_raw = hasattr(concat_ds.datasets[0], "raw")
-    file_name_template = file_name_templates[0] if is_raw else file_name_templates[1]
-    for i_ds, ds in enumerate(concat_ds.datasets):
-        full_file_path = os.path.join(path, file_name_template.format(i_ds))
-        if is_raw:
-            ds.raw.save(full_file_path, overwrite=overwrite)
-        else:
-            ds.windows.save(full_file_path, overwrite=overwrite)
-
-    concat_ds.description.to_json(description_file_name)
-    for kwarg_name in [
-        "raw_preproc_kwargs",
-        "window_kwargs",
-        "window_preproc_kwargs",
-    ]:
-        if hasattr(concat_ds, kwarg_name):
-            kwargs = getattr(concat_ds, kwarg_name)
-            if kwargs is not None:
-                with open(os.path.join(path, f"{kwarg_name}.json"), "w") as f:
-                    json.dump(kwargs, f, default=_json_default)
