@@ -395,9 +395,54 @@ img.heading-icon {
   transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
 }
 
-.sphx-glr-thumbcontainer[tooltip]:hover::before,
-.sphx-glr-thumbcontainer[tooltip]:hover::after {
-  display: none;
+/* Make the real link the title instead of hiding it under a duplicate. */
+.bd-article-container .sphx-glr-thumbnails {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1.25rem;
+}
+
+.bd-article-container .sphx-glr-thumbcontainer {
+  padding: 1rem;
+  align-items: stretch;
+  gap: .625rem;
+  overflow-wrap: anywhere;
+
+  img {
+    width: 100%;
+    max-width: 100%;
+    height: 10rem;
+    max-height: none;
+    object-fit: contain;
+    background: white;
+    border-radius: .25rem;
+  }
+
+  .sphx-glr-thumbnail-title,
+  &[tooltip]::before,
+  &[tooltip]:hover::after { display: none; }
+
+  .tutorial-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    color: var(--pst-color-text-muted);
+    font: 400 .875rem/1.5 var(--pst-font-family-base);
+  }
+
+  p, p a.internal {
+    position: static;
+    margin: 0;
+    padding: 0;
+    height: auto;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  p a span { display: inline; }
+  p a::after { content: ""; position: absolute; inset: 0; }
+  &:focus-within { outline: 2px solid var(--pst-color-primary); outline-offset: 2px; }
 }
 
 a[class^="sphx-glr-backref-module"] {

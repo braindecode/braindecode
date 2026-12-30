@@ -77,5 +77,8 @@
 
 {%- block scripts_end %}
     {{ super() }}
+    {% if 'sphx-glr-thumbcontainer' in body|default('') %}
+    <script src="{{ pathto('_static/gallery.js', 1) }}" defer></script>
+    {% endif %}
     <script src="https://braindecode.org/versionwarning.js" defer></script>
 {%- endblock %}
