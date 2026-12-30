@@ -66,12 +66,12 @@
           <div class="proof-bar" aria-label="Project adoption metrics">
             <a class="proof-item" href="https://pepy.tech/projects/braindecode" target="_blank" rel="noopener">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span><b id="bd-downloads-num">1.4M+</b> PYPI DOWNLOADS</span>
+              <span><b id="bd-downloads-num" data-downloads="pypi">1.61M</b> PYPI DOWNLOADS</span>
             </a>
             <span class="proof-div" aria-hidden="true"></span>
             <a class="proof-item" href="https://huggingface.co/braindecode" target="_blank" rel="noopener">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
-              <span><b>402K/MO</b> HUGGING FACE · <b>141</b> REPOS</span>
+              <span><b><span data-downloads="hub">166K</span>/MO</b> HUGGING FACE · <b data-downloads="repos">150</b> REPOS</span>
             </a>
             <span class="proof-div" aria-hidden="true"></span>
             <a class="proof-item" href="https://github.com/braindecode/braindecode" target="_blank" rel="noopener">
@@ -242,7 +242,7 @@
 
           <div class="hf-title-row">
             <h2 class="section-title is-left">Pretrained on the Hub</h2>
-            <span class="hf-badge">141 Repos · 402K downloads/mo</span>
+            <span class="hf-badge"><span><span data-downloads="repos">150</span> Repos · <span data-downloads="hub">166K</span> downloads/mo</span></span>
           </div>
 
           <p class="hf-desc">
@@ -433,8 +433,8 @@
 
           <div class="numbers-claims">
             <div class="nclaim">
-              <p class="nclaim-head">1.4M+ PyPI installs &amp; 402K monthly Hub downloads</p>
-              <p class="nclaim-sub">2.1M+ installations across Braindecode, MOABB, EEGDash, and SPD Learn, maintained openly across 50+ releases and 4,600+ citations since HBM 2017.</p>
+              <p class="nclaim-head"><span data-downloads="pypi">1.61M</span> PyPI downloads &amp; <span data-downloads="hub">166K</span> monthly Hub downloads</p>
+              <p class="nclaim-sub"><span data-downloads="ecosystem">2.41M</span> downloads across Braindecode, MOABB, EEGDash, and SPD Learn, maintained openly across 50+ releases and 4,600+ citations since HBM 2017.</p>
             </div>
             <div class="nclaim">
               <p class="nclaim-head">1,100+ open datasets &amp; 138,000+ hours ready to train</p>
@@ -1253,7 +1253,7 @@
     <section class="section eco-section" id="ecosystem">
       <div class="container">
         <div class="section-head-stack is-center">
-          <span class="section-eyebrow">OPEN ECOSYSTEM · 2.1M+ INSTALLS</span>
+          <span class="section-eyebrow">OPEN ECOSYSTEM · <span data-downloads="ecosystem">2.41M</span> DOWNLOADS</span>
           <h2 class="section-title">Built and shared with neighbors</h2>
           <p class="section-sub">Open neural decoding does not live alone. Braindecode plugs into a wider open-source neuroscience stack, ships sibling projects that round out the data story, and is built upon across MNE-Python, EEGDash, MOABB, NeuralBench, NeuroAI, Meta Brain &amp; AI, SPD Learn, EEGPrep, and skorch.</p>
         </div>
