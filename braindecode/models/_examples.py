@@ -442,6 +442,11 @@ models_mandatory_parameters: list[
         {"n_chans": 19, "n_times": 2000, "sfreq": 200.0},
     ),
     (
+        "BrainPro",
+        ["n_chans", "n_outputs"],
+        {"n_chans": 22, "n_times": 1000, "sfreq": 200.0},
+    ),
+    (
         "BBL",
         ["n_chans", "n_outputs", "n_times", "sfreq"],
         {"n_times": 125, "sfreq": 250.0},

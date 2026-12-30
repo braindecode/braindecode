@@ -202,6 +202,7 @@ interface for all EEG models and can derive variable names when needed.
      BrainModule
      BrainOF
      BrainOmni
+     BrainPro
      BrainTokenizer
      Brant
      CareSleepNet
