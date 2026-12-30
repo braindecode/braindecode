@@ -2,6 +2,7 @@
 #
 # License: BSD (3-clause)
 
+import subprocess
 import sys
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -377,3 +378,15 @@ def test_bids_iterable_dataset_rejects_nonpositive_pool(pool_size):
 
     with pytest.raises(ValueError, match="pool_size must be positive"):
         BIDSIterableDataset(reader_fn=list, bids_paths=["a"], pool_size=pool_size)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from braindecode.datasets import BIDSDataset",
+        "from braindecode.datasets.bids.hub import HubDatasetMixin",
+    ],
+)
+def test_bids_can_be_the_first_import(statement):
+    """In a fresh interpreter: this process has already imported datasets.base."""
+    subprocess.run([sys.executable, "-c", statement], check=True)

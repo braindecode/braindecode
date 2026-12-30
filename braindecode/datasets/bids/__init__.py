@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 # Only import hub at init level (needed by base.py)
 # Other imports are deferred to avoid circular imports
+from .. import base  # noqa: F401  # first: base.py and hub.py import each other
 from .hub import HubDatasetMixin
 
 # For static type checkers (mypy), provide explicit imports

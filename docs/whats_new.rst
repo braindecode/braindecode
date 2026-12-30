@@ -1285,6 +1285,9 @@ Code health
 Bugs
 ====
 
+- ``from braindecode.datasets import BIDSDataset`` works again as the first import of a session, instead of raising an
+  ``ImportError`` for a circular import (by `Axel Coiffard-Donaty`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
