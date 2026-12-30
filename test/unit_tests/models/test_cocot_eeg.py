@@ -2,6 +2,7 @@
 #
 # License: BSD-3-Clause
 import json
+import math
 
 import pytest
 import torch
@@ -90,6 +91,94 @@ def test_l2_pooling_trailing_drop_and_temporal_fourier_pe():
     shifted.load_state_dict(model.state_dict())
     with torch.no_grad():
         assert not torch.allclose(shifted.tokenizer(x), model.tokenizer(x))
+
+
+def test_l2_pooling_even_symmetry_and_fourier_pe_exact_formula():
+    """Verify Eq. 1 L2 pooling sign invariance and Eq. 2 interleaved linear Fourier PE."""
+    torch.manual_seed(10)
+    # Linear zero-bias stem: H(-x) == -H(x), so L2 pooling is even while avg pooling is odd.
+    lin = CoCoTEEG(
+        **{**_SMALL, "activation": nn.Identity, "kernel_sizes": (3, 7)}
+    ).eval()
+    with torch.no_grad():
+        for branch in lin.tokenizer.conv_bank.branches:
+            branch[0].bias.zero_()
+            branch[1].bias.zero_()
+    x = torch.randn(2, 3, 30)
+    with torch.no_grad():
+        torch.testing.assert_close(lin.tokenizer(x), lin.tokenizer(-x))
+
+    # Zeroing tokenizer LayerNorm affine params isolates exact Eq. 2 Fourier PE:
+    # phi_{2m}(s) = sin(s / tau_m), phi_{2m+1}(s) = cos(s / tau_m) with linear tau_m.
+    t_min, t_max = 2.0, 10.0
+    pe_model = CoCoTEEG(
+        **{**_SMALL, "fourier_min_timescale": t_min, "fourier_max_timescale": t_max}
+    ).eval()
+    with torch.no_grad():
+        pe_model.tokenizer.norm.weight.zero_()
+        pe_model.tokenizer.norm.bias.zero_()
+        toks = pe_model.tokenizer(torch.randn(1, 2, 40)).reshape(1, 2, 4, 16)
+
+    n_pairs = 16 // 2
+    expected = torch.empty(4, 16)
+    for m in range(n_pairs):
+        tau = t_min + (t_max - t_min) * m / (n_pairs - 1)
+        for s in range(4):
+            expected[s, 2 * m] = math.sin(s / tau)
+            expected[s, 2 * m + 1] = math.cos(s / tau)
+    torch.testing.assert_close(toks[0, 0], expected, atol=1e-6, rtol=1e-6)
+    torch.testing.assert_close(toks[0, 1], expected, atol=1e-6, rtol=1e-6)
+
+
+def test_ffn_wiring_attention_pooling_and_head_skip():
+    """Verify ffn_dim, ffn_activation, attention pooling weights, and head outer skip."""
+    torch.manual_seed(11)
+    x = torch.randn(2, 3, 30)
+
+    # Explicit ffn_dim overrides 4 * embed_dim and changes parameter count.
+    m_default = CoCoTEEG(**_SMALL).eval()
+    m_custom = CoCoTEEG(**{**_SMALL, "ffn_dim": 48}).eval()
+    assert m_default.encoder[0].mlp.fc1.out_features == 64
+    assert m_custom.encoder[0].mlp.fc1.out_features == 48
+    assert sum(p.numel() for p in m_custom.parameters()) < sum(
+        p.numel() for p in m_default.parameters()
+    )
+    with torch.no_grad():
+        assert m_custom(x).shape == (2, 3)
+
+    # Switching ffn_activation (SiLU vs ReLU) with identical weights changes logits.
+    m_relu = CoCoTEEG(**{**_SMALL, "ffn_activation": nn.ReLU}).eval()
+    m_relu.load_state_dict(m_default.state_dict())
+    with torch.no_grad():
+        base_out = m_default(x)
+        assert not torch.allclose(m_relu(x), base_out)
+
+    # Attention pooling uses learned token weights rather than uniform mean.
+    with torch.no_grad():
+        feats = m_default(x, return_features=True)
+    assert not torch.allclose(feats["embedding"], feats["features"].mean(dim=1))
+    m_reweighted = CoCoTEEG(**_SMALL).eval()
+    m_reweighted.load_state_dict(m_default.state_dict())
+    with torch.no_grad():
+        m_reweighted.attention_pool.weight.mul_(5.0)
+        assert not torch.allclose(
+            m_reweighted(x, return_features=True)["embedding"], feats["embedding"]
+        )
+        assert not torch.allclose(m_reweighted(x), base_out)
+
+    # Outer skip connection in _GLUHead contributes directly to logits (linear & identity).
+    m_no_skip = CoCoTEEG(**_SMALL).eval()
+    m_no_skip.load_state_dict(m_default.state_dict())
+    with torch.no_grad():
+        m_no_skip.final_layer.skip.weight.zero_()
+        assert not torch.allclose(m_no_skip(x), base_out)
+
+    m_id_skip = CoCoTEEG(**{**_SMALL, "head_hidden_dim": 16}).eval()
+    with torch.no_grad():
+        m_id_skip.final_layer.norm.weight.zero_()
+        m_id_skip.final_layer.norm.bias.zero_()
+        emb = m_id_skip(x, return_features=True)["embedding"]
+        torch.testing.assert_close(m_id_skip(x), m_id_skip.final_layer.out_proj(emb))
 
 
 def test_variable_channels_and_times_and_silent_gradients():

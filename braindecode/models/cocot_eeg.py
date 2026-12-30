@@ -484,16 +484,18 @@ class CoCoTEEG(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
                 self.attention_pool(tokens), dim=1
             )  # (batch, n_chans * n_patches, 1)
             embedding = (tokens * attn_weights).sum(dim=1)  # (batch, embed_dim)
+            if return_features:
+                return {"features": tokens, "embedding": embedding, "cls_token": None}
+            head_input = embedding  # (batch, embed_dim)
         else:
-            embedding = tokens.mean(dim=1)  # (batch, embed_dim)
-        if return_features:
-            return {"features": tokens, "embedding": embedding, "cls_token": None}
+            if return_features:
+                return {
+                    "features": tokens,
+                    "embedding": tokens.mean(dim=1),  # (batch, embed_dim)
+                    "cls_token": None,
+                }
+            head_input = tokens.flatten(1)  # (batch, n_chans * n_patches * embed_dim)
         # Stage 4: residual GLU head on pooled or flattened token representation.
-        head_input = (
-            embedding
-            if self.attention_pool is not None
-            else tokens.flatten(1)  # (batch, n_chans * n_patches * embed_dim)
-        )
         return self.final_layer(head_input)  # (batch, n_outputs)
 
 
@@ -562,21 +564,25 @@ class _MultiScaleConvTokenizer(nn.Module):
         )  # (batch, n_chans, n_patches, embed_dim)
         tokens = self.norm(tokens)  # (batch, n_chans, n_patches, embed_dim)
         # Deterministic temporal Fourier positional encoding shared across channels.
+        # Compute in at least float32 (keeping float64 when active) for bf16/fp16 precision.
+        pe_dtype = torch.promote_types(tokens.dtype, torch.float32)
         positions = torch.arange(
-            n_patches, device=x.device, dtype=x.dtype
+            n_patches, device=x.device, dtype=pe_dtype
         )  # (n_patches,)
         timescales = torch.linspace(
             self.fourier_min_timescale,
             self.fourier_max_timescale,
             self.embed_dim // 2,
             device=x.device,
-            dtype=x.dtype,
+            dtype=pe_dtype,
         )  # (embed_dim // 2,)
         angles = positions.unsqueeze(1) / timescales.unsqueeze(
             0
         )  # (n_patches, embed_dim // 2)
-        pe = torch.stack((angles.sin(), angles.cos()), dim=-1).reshape(
-            1, 1, n_patches, self.embed_dim
+        pe = (
+            torch.stack((angles.sin(), angles.cos()), dim=-1)
+            .reshape(1, 1, n_patches, self.embed_dim)
+            .to(dtype=tokens.dtype)
         )  # (1, 1, n_patches, embed_dim)
         tokens = tokens + pe  # (batch, n_chans, n_patches, embed_dim)
         # Flatten channel and patch dimensions into the token sequence.
