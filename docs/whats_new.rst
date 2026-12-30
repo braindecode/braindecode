@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Speed up :class:`braindecode.modules.CombinedConv` (used by :class:`~braindecode.models.ShallowFBCSPNet`
+  and :class:`~braindecode.models.Deep4Net`) by merging weights via matrix multiplication and running
+  1D convolution over channels when the spatial kernel spans the full channel axis.
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.
