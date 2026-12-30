@@ -11,7 +11,7 @@ from pydantic import NonNegativeFloat, PositiveInt
 from torch import nn
 from torch.nn import init
 
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 from braindecode.modules import (
     AvgPool2dWithConv,
@@ -371,7 +371,6 @@ class Deep4Net(EEGModuleMixin, nn.Sequential):
 
         self.train()
 
-    @deprecated_forward_kwargs(input="x")
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Run the layers in order on ``x``, ``(batch, n_chans, n_times)``."""
         for module in self:
