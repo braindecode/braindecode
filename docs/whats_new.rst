@@ -1285,6 +1285,9 @@ Code health
 Bugs
 ====
 
+- :class:`braindecode.datasets.SleepPhysionetChallenge2018` raises a ``ValueError`` for an unknown subject. It was skipped,
+  and the recordings after it got the wrong ``subject`` (by `Axel Coiffard-Donaty`_).
+
 - Comparing two :class:`braindecode.preprocessing.Preprocessor` objects with ``==`` works when their arguments contain
   arrays, instead of raising a ``ValueError`` (by `Ranjan Sharma`_).
 
