@@ -1,15 +1,15 @@
 """.. _extract-universal-brain-features-from-five-recording-modalities:
 
-EEG and MEG responses with Universal Brain
-==========================================
+Decode left and right flashes with Universal Brain
+==================================================
 
-A checkerboard flashes to the left of a participant's gaze. Follow one
-flash from the MNE sample recording through the EEG and MEG sensors
-to the features of two pretrained Universal Brain encoders.
+A checkerboard flashes to the left or right of a participant's gaze.
+Can you tell which side they saw from half a second of brain activity?
+Does recording EEG and MEG together help?
 
-Start with two raw traces. Average repeated flashes to see the visual
-response, then return to one trial to compare what the encoders produce.
-The last section shows how to switch to iEEG, fMRI or fNIRS.
+Use two frozen Universal Brain encoders to predict the side of 103 flashes
+in the MNE sample recording. Compare their predictions on the same trials,
+inspect the errors and repeat the experiment **before** the flash.
 
 The example runs on a CPU. The first run downloads one 128 MB FIF file
 from `OpenNeuro ds000248 <https://openneuro.org/datasets/ds000248>`_
@@ -21,21 +21,26 @@ for the five recording methods.
 # %%
 # Find the flash in the raw recording
 # -----------------------------------
-# MNE reads the stimulus channel alongside the signals. In this FIF file,
-# STI 014 codes 1 and 2 mark left and right tones, and 3 and 4 mark left
-# and right checkerboards. Subtract the recording's first sample to get
-# seconds from the start of the file.
+# This participant heard tones and saw checkerboards while EEG electrodes
+# and MEG sensors recorded the same events. Inspect the recording in a
+# :class:`~braindecode.datasets.RawDataset`.
 
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import mne
 import numpy as np
+import pandas as pd
 import pooch
 import torch
 from mne.transforms import apply_trans
-from sklearn.preprocessing import RobustScaler
+from sklearn.linear_model import RidgeClassifier
+from sklearn.metrics import ConfusionMatrixDisplay
+from sklearn.model_selection import cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import RobustScaler, StandardScaler
+from torch.utils.data import DataLoader
 
+from braindecode.datasets import RawDataset, create_from_mne_epochs
 from braindecode.models import UniversalBrainModel
 
 filename = "sub-01_task-audiovisual_run-01_meg.fif"
@@ -46,132 +51,126 @@ recording = pooch.retrieve(
     fname=filename,
 )
 raw = mne.io.read_raw_fif(recording, verbose=False)
-events = mne.find_events(raw, stim_channel="STI 014", verbose=False)
-onsets = (events[:, 0] - raw.first_samp) / raw.info["sfreq"]
-flash = onsets[(events[:, 2] == 3) & (onsets >= 64)][0]
+dataset = RawDataset(raw, description={"subject": "01", "task": "audiovisual"})
+dataset
 
 # %%
-# Pick a posterior EEG electrode and a magnetometer. The shaded second
-# straddles the flash. Dashed lines mark other stimuli. The electrode
-# measures voltage in microvolts (µV) and the
-# magnetometer measures magnetic field in femtotesla (fT).
+# In this FIF file, STI 014 codes 1 and 2 mark tones. Keep codes 3 and 4
+# for left and right checkerboards. The first vertical marker in these six
+# seconds is a left flash. Can you spot a difference at the next marker?
 
-blue, teal = "#235fa5", "#08786f"
-start, stop = raw.time_as_index([64, 68.8])
-traces, times = raw[["EEG 058", "MEG 2111"], start:stop]
-fig, axes = plt.subplots(2, 1, figsize=(9, 3.8), sharex=True, layout="constrained")
-for ax, trace, label, color in [
-    (axes[0], traces[0] * 1e6, "EEG 058   ·   µV", blue),
-    (axes[1], traces[1] * 1e15, "MEG 2111   ·   fT", teal),
-]:
-    ax.axvspan(flash - 0.5, flash + 0.5, color="#f5dfc5", alpha=0.6)
-    ax.plot(times, trace, lw=1, color=color)
-    ax.set_title(label, loc="left", color=color, weight="bold")
-    ax.spines[:].set_visible(False)
-    ax.set_xlim(times[0], times[-1])
-    for t in onsets[(onsets >= times[0]) & (onsets <= times[-1])]:
-        ax.axvline(t, color="0.7", ls="--", lw=1)
-    ax.axvline(flash, color="#9c531a", lw=1.5)
-axes[0].set_title(f"Left checkerboard at {flash:.2f} s", loc="right", color="#9c531a")
-axes[1].set_xlabel("Time from start of recording (s)")
-plt.show()
+events = mne.find_events(dataset.raw, stim_channel="STI 014", verbose=False)
+event_id = {"Left": 3, "Right": 4}
+visual = events[np.isin(events[:, 2], list(event_id.values()))]
+onsets = (visual[:, 0] - raw.first_samp) / raw.info["sfreq"]
+with mne.use_log_level("WARNING"), mne.viz.use_browser_backend("matplotlib"):
+    _ = raw.plot(
+        start=64,
+        duration=6,
+        events=visual,
+        event_id=event_id,
+        picks=["EEG 056", "EEG 057", "EEG 058", "MEG 2111", "MEG 2121", "MEG 2131"],
+        proj=False,
+        show=False,
+        show_scrollbars=False,
+    )
 
 # %%
-# What repeats across flashes?
-# ----------------------------
-# A single trace mixes the response with ongoing activity. Align the
-# left-checkerboard trials and average them. Drop the two channels MNE
-# flags as bad. Filter the continuous data and resample the event markers
-# alongside it so time zero stays aligned with the flash.
-#
-# Reserve the first 40 seconds for scaling later in the example. Start
-# after 64 seconds to leave a gap for the filter transition.
+# What changes when the flash switches sides?
+# --------------------------------------------
+# Reserve the first 40 seconds for calibration. Start trials at 64 seconds
+# to leave room for the filters. Drop bad channels and unused projectors,
+# then resample the signals and event markers together. At 200 Hz, MNE's
+# inclusive endpoint of 0.495 s gives exactly 100 samples on each side
+# of the flash.
 
-raw.pick(["meg", "eeg"], exclude="bads")
+raw.pick(["meg", "eeg"], exclude="bads").del_proj()
 with mne.use_log_level("WARNING"):
     raw.load_data().notch_filter([50, 60])
     raw.filter(0.1, 75)
-    raw, markers = raw.resample(200, events=events)
+    raw, markers = raw.resample(200, events=visual, method="polyphase")
 epochs = mne.Epochs(
     raw,
     markers[onsets >= 64],
-    event_id={"Left checkerboard": 3},
+    event_id,
     tmin=-0.5,
     tmax=0.495,
     baseline=None,
-    proj=False,
     preload=True,
     verbose=False,
 )
-evoked = epochs.average().apply_baseline((-0.2, 0), verbose=False)
-print(f"{len(epochs)} flashes × {len(epochs.times)} samples")
+onsets = (epochs.events[:, 0] - raw.first_samp) / raw.info["sfreq"]
 
 # %%
-# Each line is one sensor's average over trials, after subtracting its
-# pre-flash baseline. The vertical line and the head map show the same
-# instant, 170 ms after onset. Read the maps from above, nose at the top.
-# The two scales have different units.
+# Subtract the right-flash average from the left-flash average. The
+# baseline correction applies only to this figure and the next. The
+# classifier will see individual trials. On the EEG maps, follow the
+# negative lobe in blue from 100 to 170 ms. The nose is at the top.
 
 # sphinx_gallery_start_ignore
 # sphinx_gallery_thumbnail_number = 2
 # sphinx_gallery_end_ignore
-fig, axes = plt.subplots(
-    2, 2, figsize=(9, 5), width_ratios=[2, 1], layout="constrained"
-)
-for row, kind, unit, scale, color in [
-    (0, "eeg", "µV", 1e6, blue),
-    (1, "mag", "fT", 1e15, teal),
-]:
-    view = evoked.copy().pick(kind).crop(-0.1, 0.4)
-    ax, scalp = axes[row]
-    ax.plot(view.times * 1000, view.data.T * scale, color=color, lw=0.8, alpha=0.42)
-    ax.axvline(0, ls="--", color="0.5", lw=1)
-    ax.axvline(170, color="#9c531a", lw=1.6)
-    ax.set(xlim=(-100, 400), ylabel=unit)
-    ax.set_title(
-        "EEG" if kind == "eeg" else "MEG magnetometers",
-        loc="left",
-        color=color,
-        weight="bold",
-    )
-    ax.spines[["right", "top"]].set_visible(False)
-    field = view.data[:, view.time_as_index(0.17, use_rounding=True)[0]] * scale
-    image, _ = mne.viz.plot_topomap(
-        field, view.info, axes=scalp, show=False, cmap="RdBu_r", extrapolate="head"
-    )
-    fig.colorbar(image, ax=scalp, shrink=0.75, label=unit)
-axes[1, 0].set_xlabel("Time from flash (ms)")
-axes[0, 1].set_title("170 ms", color="#9c531a")
-plt.show()
+left = epochs["Left"].average()
+right = epochs["Right"].average()
+contrast = mne.combine_evoked([left, right], weights=[1, -1])
+contrast.apply_baseline((-0.2, 0), verbose=False)
+with mne.use_log_level("WARNING"):
+    _ = contrast.plot_joint(picks="eeg", times=[0.1, 0.17, 0.25], show=False)
 
 # %%
-# In this recording the EEG traces spread apart around 170 ms. Look at
-# the posterior electrodes, near the bottom of the map, for the largest
-# negative deflection. The MEG field has both positive and negative lobes.
-# The dots mark sensors. The colors interpolate between them. These are
-# measurements at the scalp and helmet, not estimates of cortical sources.
+# Look at the magnetometers at the same times. The separation is already
+# pronounced at 100 ms. These maps show fields at the sensors. Locating the
+# underlying cortical sources would require a separate analysis.
+
+with mne.use_log_level("WARNING"):
+    _ = contrast.plot_joint(picks="mag", times=[0.1, 0.17, 0.25], show=False)
+
+# %%
+# Make two independent inputs per flash
+# --------------------------------------
+# A transformer can attend to the entire input. If we encoded the full
+# second at once, the pre-flash features could use the response. Cut each
+# trial in two **before** encoding. Braindecode keeps the windows in
+# chronological order, with the same target for each pair.
+#
+# Estimate each channel's median and interquartile range from the calibration
+# interval. Apply that scaling when reading a window, leaving the MNE data
+# in physical units.
+
+scaler = RobustScaler().fit(raw.get_data(tmax=40).T)
+with mne.use_log_level("WARNING"):
+    windows = create_from_mne_epochs(
+        [epochs],
+        window_size_samples=100,
+        window_stride_samples=100,
+        drop_last_window=True,
+        mapping={"Left": 0, "Right": 1},
+        preload=True,
+    )
+windows.transform = lambda data: scaler.transform(data.T).T.clip(-20, 20)
+windows
 
 # %%
 # Run the MEG encoder on the MNE sample recording
 # -----------------------------------------------
-# Go back to the shaded second. Its first 100 samples precede the flash,
-# and the next 100 follow it. The Tiny tokenizer makes one patch from each
-# half. Scale each channel by its median and interquartile range from the
-# calibration interval. Keep the physical units in the plots above.
+# Choose the size and modality. Braindecode looks up the pinned checkpoint.
+# Inspect the model below to see which weights came from pretraining.
+# We'll call ``encode`` and train our own classifier, leaving the model's
+# randomly initialized output layer unused.
 
-scaler = RobustScaler().fit(raw.get_data(tmax=40).T)
-trial = epochs.get_data(item=0)[0]
-x = torch.tensor(scaler.transform(trial.T).T.clip(-20, 20), dtype=torch.float32)
 meg = mne.pick_types(epochs.info, meg=True)
 eeg = mne.pick_types(epochs.info, meg=False, eeg=True)
-print(f"{len(eeg)} EEG, {len(meg)} MEG")
+model = UniversalBrainModel.from_release(
+    "tiny", modality="meg", n_chans=len(meg), n_outputs=2, n_times=100, sfreq=200
+).eval()
+model
 
 # %%
-# A Neuromag helmet has one magnetometer and two gradiometers at each
-# site. Position alone cannot distinguish them. Give the model each
-# coil's position, direction and two indicators for its type. Transform
-# positions into MNI305 meters and rotate directions without translating
-# them. For other systems, see the recording processor below.
+# At each site on this Neuromag helmet, a magnetometer and two
+# gradiometers share a position. Supply the position in MNI305 meters,
+# the coil direction and two type indicators. Rotate the directions
+# without translating them. For other systems, see the optional recording
+# processor below.
 
 coils = np.array([epochs.info["chs"][i]["loc"] for i in meg])
 is_mag = np.array(epochs.get_channel_types(picks=meg)) == "mag"
@@ -182,94 +181,186 @@ device_to_mni = head_to_mni["trans"] @ epochs.info["dev_head_t"]["trans"]
 xyz = apply_trans(device_to_mni, coils[:, :3])
 directions = np.where(is_mag[:, None], coils[:, 9:12], coils[:, 3:6])
 directions = apply_trans(device_to_mni, directions, move=False)
-metadata = np.column_stack((xyz, directions, is_mag, ~is_mag))
-
-# %%
-# Choose a size and a recording modality. Braindecode looks up the exact
-# checkpoint revision. The encoder returns a feature vector for each
-# patch and four register vectors for the entire second.
-
-model = UniversalBrainModel.from_release("tiny", modality="meg", n_outputs=2).eval()
-with torch.inference_mode():
-    meg_patches, meg_registers = model.encode(
-        x[None, meg], channel_positions=torch.tensor(metadata[None], dtype=x.dtype)
-    )
-print("MEG patches:", tuple(meg_patches.shape))
-print("Registers:", tuple(meg_registers.shape))
+metadata = torch.tensor(
+    np.column_stack((xyz, directions, is_mag, ~is_mag)), dtype=torch.float32
+)
 
 # %%
 # Compare the same flash in EEG
 # -----------------------------
-# For EEG, Braindecode reads electrode positions directly from MNE channel
-# information. Pass the channels in the same order as the signal rows.
+# For EEG, Braindecode reads the positions directly from MNE channel
+# information. Keep the electrodes in the same order as the signal rows.
 
-electrodes = [epochs.info["chs"][i] for i in eeg]
 eeg_model = UniversalBrainModel.from_release(
-    "tiny", modality="eeg", chs_info=electrodes
+    "tiny",
+    modality="eeg",
+    chs_info=[epochs.info["chs"][i] for i in eeg],
+    n_outputs=2,
+    n_times=100,
+    sfreq=200,
 ).eval()
-with torch.inference_mode():
-    eeg_patches, eeg_registers = eeg_model.encode(x[None, eeg])
-print("EEG patches:", tuple(eeg_patches.shape))
-print("Registers:", tuple(eeg_registers.shape))
+eeg_model
 
 # %%
-# The 305 MEG channels produce 610 patches, while 59 EEG electrodes
-# produce 118. Both encoders return four registers of width 192. A linear
-# readout would see 768 register features in either case. Equal widths
-# alone do not imply that the same classifier works on both modalities.
+# Which features should we keep?
+# -------------------------------
+# Tiny produces one **patch** vector per sensor for a half-second window
+# and four **register** vectors that summarize the window. Each vector
+# has 192 entries. Keep the input samples too, so we can measure what
+# the encoder adds. Extract all three representations once, in small
+# batches. Each array has axes (flash, before or after, features).
 
-assert meg_patches.shape == (1, 610, 192)
-assert eeg_patches.shape == (1, 118, 192)
-for registers in (meg_registers, eeg_registers):
-    assert registers.shape == (1, 4, 192)
+
+def extract_features(encoder, picks, positions=None):
+    samples, patches, registers = [], [], []
+    with torch.inference_mode():
+        for x, _, _ in DataLoader(windows, batch_size=8):
+            x = x[:, picks]
+            pos = None if positions is None else positions.expand(len(x), -1, -1)
+            local, summary = encoder.encode(x, channel_positions=pos)
+            samples.append(x)
+            patches.append(local)
+            registers.append(summary)
+    return {
+        name: torch.cat(batches).numpy().reshape(len(epochs), 2, -1)
+        for name, batches in [
+            ("Samples", samples),
+            ("Patches", patches),
+            ("Registers", registers),
+        ]
+    }
+
+
+eeg_features = extract_features(eeg_model, eeg)
+meg_features = extract_features(model, meg, metadata)
+
+for features, picks in [(eeg_features, eeg), (meg_features, meg)]:
+    assert features["Patches"].shape == (len(epochs), 2, len(picks) * 192)
+    assert features["Registers"].shape == (len(epochs), 2, 4 * 192)
 
 # %%
-# Where do the patch features change?
-# -----------------------------------
-# Compare each sensor's two patch vectors with cosine distance. A value
-# near zero means the vectors point in similar directions. Select just
-# the MEG magnetometers to avoid plotting three coils at the same site.
-# The color scale spans the observed distances across both modalities.
+# Fit a readout on labeled windows
+# --------------------------------
+# Hold out one of five consecutive blocks of flashes at a time. Keep
+# training events more than 42 seconds from the test block to cover
+# the windows and the temporal spread of the zero-phase filters.
+# Every flash gets one held-out prediction from each classifier.
 
+targets = windows.get_metadata()["target"].to_numpy().reshape(-1, 2)
+labels = targets[:, 0]
+assert np.all(targets == (epochs.events[:, 2:3] == event_id["Right"]))
 
-def patch_distance(patches):
-    before, after = patches[0].unflatten(0, (-1, 2)).unbind(1)
-    return (1 - torch.cosine_similarity(before, after)).numpy()
-
-
-eeg_distance = patch_distance(eeg_patches)
-meg_distance = patch_distance(meg_patches)[is_mag]
-distances = np.r_[eeg_distance, meg_distance]
-fig, axes = plt.subplots(1, 2, figsize=(8, 4.4), layout="constrained")
-for ax, kind, title, color, distance in [
-    (axes[0], "eeg", "EEG", blue, eeg_distance),
-    (axes[1], "mag", "MEG magnetometers", teal, meg_distance),
-]:
-    image, _ = mne.viz.plot_topomap(
-        distance,
-        evoked.copy().pick(kind).info,
-        axes=ax,
-        show=False,
-        cmap="YlGnBu",
-        vlim=(distances.min(), distances.max()),
-        contours=0,
-        extrapolate="head",
+splits = []
+for test in np.array_split(np.arange(len(labels)), 5):
+    train = np.flatnonzero(
+        (onsets < onsets[test[0]] - 42) | (onsets > onsets[test[-1]] + 42)
     )
-    ax.set_title(title, color=color, weight="bold")
-bar = fig.colorbar(image, ax=axes, location="bottom", shrink=0.8, aspect=45)
-bar.set_label("Cosine distance between pre-flash and post-flash patches")
-plt.show()
+    splits.append((train, test))
 
 # %%
-# Compare these maps with the 170 ms maps. The first pair showed the
-# signed field averaged over many trials. This pair shows a change in
-# feature direction over a single trial. Attention mixes both halves
-# and all channels, so a large distance cannot tell us where the visual
-# response started or how accurately the model can decode it.
+# Fit a linear ridge classifier. Standardize each feature using only
+# the training fold and set the penalty to the number of features so it
+# scales with the input width. To combine EEG and MEG, concatenate their
+# feature vectors for the same flash. This gives MEG more columns for
+# samples and patches because it has more sensors.
+
+
+def predict(features):
+    probe = make_pipeline(
+        StandardScaler(), RidgeClassifier(alpha=features.shape[1], solver="cholesky")
+    )
+    return cross_val_predict(probe, features, labels, cv=splits)
+
+
+def compare(name, half):
+    a = eeg_features[name][:, half]
+    b = meg_features[name][:, half]
+    return pd.DataFrame(
+        {
+            "EEG": predict(a),
+            "MEG": predict(b),
+            "EEG + MEG": predict(np.column_stack((a, b))),
+        }
+    )
+
+
+# %%
+# How many flashes did each classifier get right?
+# -----------------------------------------------
+# Count correct predictions out of 103 trials (52 left, 51 right).
+# The first row uses the half-second before each flash. The remaining
+# rows use the half-second starting at the flash.
+
+predictions = compare("Patches", 1)
+scores = pd.DataFrame(
+    {
+        "Before · patches": compare("Patches", 0).eq(labels, axis=0).sum(),
+        "After · samples": compare("Samples", 1).eq(labels, axis=0).sum(),
+        "After · registers": compare("Registers", 1).eq(labels, axis=0).sum(),
+        "After · patches": predictions.eq(labels, axis=0).sum(),
+    }
+).T
+scores.rename_axis(columns="Input")
+
+# %%
+# In this run, EEG patches improved on EEG samples by 22 trials (82 vs 60).
+# MEG samples alone got 96 right, two more than MEG patches. The linear
+# classifier did worse with registers than with patches for both modalities.
 #
-# **Try it.** Replace ``item=0`` with ``item=1`` and rerun the encoding
-# steps. Which patterns persist across two presentations of the same
-# stimulus?
+# **Why was the pre-flash score above half?** The side switched on 97 of
+# 102 transitions. Activity from a previous trial could carry information
+# about the next label. Zero-phase filtering can also spread the response
+# back across onset. The control measures how much we can decode before
+# time zero under this preprocessing. It cannot establish anticipation.
+
+# %%
+# When did adding EEG help?
+# -------------------------
+# Find the trials where the combined classifier changed the MEG patch
+# prediction. Use the trigger as the answer key. The times let you find
+# each of these trials again in MNE's raw browser.
+
+trials = predictions.assign(Actual=labels).replace({0: "Left", 1: "Right"})
+trials.index = np.round(onsets, 2)
+trials.columns.name = "Time (s)"
+changed = trials["MEG"] != trials["EEG + MEG"]
+trials.loc[changed]
+
+# %%
+# Adding EEG corrected three MEG patch errors and introduced none in
+# this run. The combined classifier got 97 of 103 flashes right. The
+# diagonal counts correct predictions for each side. Read across a row
+# to see how often the classifier confused one side with the other.
+
+_ = ConfusionMatrixDisplay.from_predictions(
+    labels,
+    predictions["EEG + MEG"],
+    display_labels=["Left", "Right"],
+    colorbar=False,
+    cmap="Blues",
+)
+
+# %%
+# Did the classifier just follow the sequence?
+# --------------------------------------------
+# If we knew the previous answer, guessing the opposite side would get
+# 97 of 102 transitions right. That rule fails whenever the side repeats.
+# Inspect those five exceptions. Add one because the first difference
+# compares trials zero and one.
+
+repeats = np.flatnonzero(np.diff(labels) == 0) + 1
+trials.iloc[repeats]
+
+# %%
+# The combined classifier got all five repeats right. Its predictions
+# differ from the alternating rule, but five trials cannot rule out
+# other timing cues. The combined patches also beat the MEG sample
+# baseline by just one flash.
+#
+# This is a within-run comparison for one participant. The held-out
+# blocks apply to the linear classifier. The model cards do not list the
+# individual recordings used for encoder pretraining. To test transfer, hold
+# out whole runs or participants and check the pretraining data too.
 
 # %%
 # Choose the processor for your recording
@@ -291,12 +382,12 @@ plt.show()
 #     from universal_brain import load_processor
 #
 #     processor = load_processor(model.size, device=model.modality)
-#     inputs = processor(recording, starts=[flash - 0.5], duration=1.0)
+#     inputs = processor(recording, starts=[onsets[0]], duration=0.5)
 #     with torch.inference_mode():
 #         patches, registers = model.encode(**inputs)
 #
 # The processor keeps the channel flagged as bad, so this MEG window
-# has 306 channels and 612 patches. It also fits its scaler on the full
+# has 306 channels and 306 patches. It also fits its scaler on the full
 # recording. Use the explicit calibration split above if later windows
 # must stay out of the fit.
 #
@@ -363,24 +454,6 @@ plt.show()
 # real-sample flag. The default uses consecutive seconds from zero. The native
 # iEEG and fMRI checkpoints include their DKT or fsLR tables. When training
 # from scratch, provide these tables through ``set_atlas``.
-
-# %%
-# Fit a readout on labeled windows
-# --------------------------------
-# Use the two-output MEG model above. Split the recordings by participant
-# or by run before preprocessing, then prepare train and test windows
-# separately.
-# Here ``train_inputs`` and ``test_inputs`` are processor
-# dictionaries and ``y_train`` contains one integer class label per training window.
-#
-# .. code-block:: python
-#
-#     from braindecode import EEGClassifier
-#
-#     model.encoder.requires_grad_(False)
-#     clf = EEGClassifier(model, classes=[0, 1], train_split=None, max_epochs=5)
-#     clf.fit(train_inputs, y_train)
-#     predictions = clf.predict(test_inputs)
 
 # %%
 # Decode grip force on a held-out ECoG run

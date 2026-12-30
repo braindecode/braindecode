@@ -612,7 +612,7 @@
             <span>EEG</span><span>MEG</span><span>iEEG</span><span>fMRI</span><span>fNIRS</span>
           </div>
           <div class="venue-body">
-            <p class="venue-quote">How does Universal Brain represent the same checkerboard flash in EEG and MEG?</p>
+            <p class="venue-quote">Can Universal Brain tell which side flashed from half a second of EEG and MEG?</p>
             <p class="venue-cite">Banville et al. (2026) · Universal Brain Model</p>
             <span class="venue-cta bd-mono">Open advanced tutorial →</span>
           </div>
