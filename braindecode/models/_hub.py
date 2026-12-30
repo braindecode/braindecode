@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextvars
 import functools
-import importlib.util
 import json
 import logging
 import sys
@@ -17,14 +16,11 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Annotated, Any, Optional, Self, Union
 
 import numpy as np
-import pydantic
 import torch
 from torch.nn.parameter import UninitializedParameter
 
 from braindecode.models.util import (
-    _numpy_scalars_to_python,
     build_model_config,
-    pop_deprecated_init_kwargs,
     resolve_config_type,
     resolve_type_kwargs,
 )
@@ -34,11 +30,6 @@ if TYPE_CHECKING:
     import huggingface_hub
 
 
-HAS_HF_HUB = (
-    sys.modules["huggingface_hub"] is not None
-    if "huggingface_hub" in sys.modules
-    else importlib.util.find_spec("huggingface_hub") is not None
-)
 log = logging.getLogger(__name__)
 
 # Set while from_pretrained runs: load_state_dict then records on the model
@@ -55,10 +46,9 @@ _GEOMETRY_KWARGS = (
     "sfreq",
 )
 
-_HF_INSTALL_HINT = (
-    "requires the `huggingface_hub` package. "
-    "Install with: pip install 'braindecode[hub]'"
-)
+
+class _LazyHubBase:
+    """Placeholder base swapped to ``PyTorchModelHubMixin`` on first Hub call."""
 
 
 def _init_hub_subclass(hf_hub, cls: type) -> None:
@@ -67,27 +57,17 @@ def _init_hub_subclass(hf_hub, cls: type) -> None:
         hf_hub.PyTorchModelHubMixin.__init_subclass__.__func__(
             cls, **dict(cls._hub_mixin_meta)
         )
-        deprecated = cls.__dict__.get("_deprecated_init_kwargs")
-        defaults = cls.__dict__.get("_hub_mixin_jsonable_default_values")
-        if deprecated is not None and isinstance(defaults, dict):
-            for old in deprecated[1]:
-                defaults.pop(old, None)
     for sub in cls.__subclasses__():
         _init_hub_subclass(hf_hub, sub)
 
 
-def _ensure_hub(cls: type, action: str):
-    """Lazily attach ``PyTorchModelHubMixin`` on first Hub use."""
-    if _BraindecodeHubMixin.__bases__ != (_BaseHubMixinStub,):
+def _ensure_hub(cls: type):
+    """Lazily attach ``PyTorchModelHubMixin`` on first Hub use (0 ms cold import)."""
+    if _BraindecodeHubMixin.__bases__ != (_LazyHubBase,):
         hf_hub = sys.modules["huggingface_hub"]
         if "_hub_mixin_info" not in cls.__dict__:
             _init_hub_subclass(hf_hub, cls)
         return hf_hub
-    base_flag = getattr(
-        sys.modules.get("braindecode.models.base"), "HAS_HF_HUB", HAS_HF_HUB
-    )
-    if not (HAS_HF_HUB and base_flag):
-        raise ImportError(f"{action} {_HF_INSTALL_HINT}")
     import huggingface_hub as hf_hub
 
     _BraindecodeHubMixin.__bases__ = (hf_hub.PyTorchModelHubMixin,)
@@ -244,20 +224,11 @@ def _to_ndarray(val: Any) -> Any:
     )
 
 
-class _ChsInfoItem(pydantic.BaseModel):
-    """Pydantic schema for serializing/deserializing MNE ``info['chs']`` entries."""
+@functools.lru_cache(maxsize=1)
+def _chs_info_adapter():
+    import pydantic
 
-    model_config = pydantic.ConfigDict(arbitrary_types_allowed=True, extra="ignore")
-
-    ch_name: str = ""
-    ch_type: Optional[str] = None
-    kind: Optional[Union[str, int]] = None
-    coil_type: Optional[Union[str, int]] = None
-    unit: Optional[Union[str, int]] = None
-    coord_frame: Optional[Union[str, int]] = None
-    cal: Optional[float] = None
-    range: Optional[float] = None
-    loc: Optional[
+    loc_field = Optional[
         Annotated[
             np.ndarray,
             pydantic.BeforeValidator(_to_ndarray),
@@ -265,12 +236,21 @@ class _ChsInfoItem(pydantic.BaseModel):
                 lambda v: v.tolist(), return_type=list[float], when_used="json"
             ),
         ]
-    ] = None
-
-
-@functools.lru_cache(maxsize=1)
-def _chs_info_adapter() -> pydantic.TypeAdapter:
-    return pydantic.TypeAdapter(list[_ChsInfoItem])
+    ]
+    item_model = pydantic.create_model(
+        "_ChsInfoItem",
+        __config__=pydantic.ConfigDict(arbitrary_types_allowed=True, extra="ignore"),
+        ch_name=(str, ""),
+        ch_type=(Optional[str], None),
+        kind=(Optional[Union[str, int]], None),
+        coil_type=(Optional[Union[str, int]], None),
+        unit=(Optional[Union[str, int]], None),
+        coord_frame=(Optional[Union[str, int]], None),
+        cal=(Optional[float], None),
+        range=(Optional[float], None),
+        loc=(loc_field, None),
+    )
+    return pydantic.TypeAdapter(list[item_model])
 
 
 def _serialize_chs_info(chs_info):
@@ -320,82 +300,60 @@ def _warn_if_unloaded(cls, model, provenance):
         )
 
 
-class _BaseHubMixinStub:
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        super().__init_subclass__()
-
-    @classmethod
-    def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
-        raise ImportError(f"{cls.__name__}.from_pretrained() {_HF_INSTALL_HINT}")
-
-    def push_to_hub(self, *args: Any, **kwargs: Any) -> str:
-        raise ImportError(f"{type(self).__name__}.push_to_hub() {_HF_INSTALL_HINT}")
-
-
-_BaseHubMixin = _BaseHubMixinStub
-
-
-class _BraindecodeHubMixin(_BaseHubMixinStub):
+class _BraindecodeHubMixin(_LazyHubBase):
     """Lazy Hugging Face Hub serialization and safetensors mixin."""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        cls._hub_mixin_meta = dict(kwargs)
-        cls._hub_mixin_coders = dict(kwargs.get("coders") or {})
-        bound = _BraindecodeHubMixin.__bases__ != (_BaseHubMixinStub,)
-        super().__init_subclass__(**(kwargs if bound else {}))
+        license = kwargs.pop("license", "bsd-3-clause")
+        base_tags = ["braindecode", cls.__name__]
+        tags = list(kwargs.pop("tags", None) or [])
+        for tag in base_tags:
+            if tag not in tags:
+                tags.append(tag)
+        coders = dict(kwargs.pop("coders", None) or {})
+        coders.setdefault(
+            type,
+            (
+                lambda t: f"{t.__module__}.{t.__qualname__}",
+                resolve_config_type,
+            ),
+        )
+        meta = dict(
+            tags=tags,
+            docs_url=kwargs.pop(
+                "docs_url",
+                f"https://braindecode.org/stable/generated/braindecode.models.{cls.__name__}.html",
+            ),
+            repo_url=kwargs.pop("repo_url", "https://braindecode.org"),
+            library_name=kwargs.pop("library_name", "braindecode"),
+            license=license,
+            coders=coders,
+            **kwargs,
+        )
+        cls._hub_mixin_meta = meta
+        cls._hub_mixin_coders = coders
+        bound = _BraindecodeHubMixin.__bases__ != (_LazyHubBase,)
+        super().__init_subclass__(**(meta if bound else {}))
 
     def save_pretrained(self, *args: Any, **kwargs: Any) -> Optional[str]:
-        _ensure_hub(type(self), f"{type(self).__name__}.save_pretrained()")
+        _ensure_hub(type(self))
         return super().save_pretrained(*args, **kwargs)
 
     def push_to_hub(self, *args: Any, **kwargs: Any) -> str:
-        _ensure_hub(type(self), f"{type(self).__name__}.push_to_hub()")
+        _ensure_hub(type(self))
         return super().push_to_hub(*args, **kwargs)
 
     def _save_pretrained(self, save_directory):
-        """
-        Save model configuration and weights to the Hub.
-
-        This method is called by PyTorchModelHubMixin.push_to_hub() to save
-        model-specific configuration alongside the model weights.
-
-        Parameters
-        ----------
-        save_directory : str or Path
-            Directory where the configuration should be saved.
-        """
-        base_flag = getattr(
-            sys.modules.get("braindecode.models.base"), "HAS_HF_HUB", HAS_HF_HUB
-        )
-        if not (HAS_HF_HUB and base_flag):
-            return
-
-        _ensure_hub(type(self), f"{type(self).__name__}._save_pretrained()")
+        """Save ``config.json`` and ``model.safetensors`` (falling back to ``pytorch_model.bin`` only for partial shared views)."""
+        _ensure_hub(type(self))
         save_directory = Path(save_directory)
 
         config = build_model_config(self)
         config["braindecode_version"] = __version__
-
-        # Save to config.json
-        config_path = save_directory / "config.json"
-        with open(config_path, "w") as f:
+        with open(save_directory / "config.json", "w") as f:
             json.dump(config, f, indent=2)
 
-        # Save model weights with standard Hub filename
-        weights_path = save_directory / "pytorch_model.bin"
-        torch.save(self.state_dict(), weights_path)
-
-        # Also save in safetensors format using parent's implementation
-        try:
-            from safetensors.torch import _find_shared_tensors, _is_complete
-        except ImportError as e:
-            (save_directory / "model.safetensors").unlink(missing_ok=True)
-            warnings.warn(
-                f"Could not save model in safetensors format: {e}. "
-                "Model weights saved in pytorch_model.bin instead.",
-                stacklevel=2,
-            )
-            return
+        from safetensors.torch import _find_shared_tensors, _is_complete
 
         state_dict = self.state_dict()
         incomplete = next(
@@ -410,6 +368,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
             # Fall back to pytorch_model.bin, and drop the model.safetensors of a
             # previous save, which would be loaded in its place.
             (save_directory / "model.safetensors").unlink(missing_ok=True)
+            torch.save(state_dict, save_directory / "pytorch_model.bin")
             warnings.warn(
                 "Could not save model in safetensors format: "
                 "found shared tensors with no complete storage amongst "
@@ -419,18 +378,8 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
             )
             return
 
+        (save_directory / "pytorch_model.bin").unlink(missing_ok=True)
         super()._save_pretrained(save_directory)
-
-    # The Hub config keeps only JSON values: NumPy scalars become Python ones.
-    @classmethod
-    def _is_jsonable(cls, value):
-        _ensure_hub(cls, f"{cls.__name__}._is_jsonable()")
-        return super()._is_jsonable(_numpy_scalars_to_python(value))
-
-    @classmethod
-    def _encode_arg(cls, arg):
-        _ensure_hub(cls, f"{cls.__name__}._encode_arg()")
-        return super()._encode_arg(_numpy_scalars_to_python(arg))
 
     @classmethod
     def _decode_arg(cls, expected_type, value):
@@ -447,15 +396,14 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
             is resolve_config_type
         ):
             return value
-        _ensure_hub(cls, f"{cls.__name__}._decode_arg()")
+        _ensure_hub(cls)
         return super()._decode_arg(expected_type, value)
 
     @classmethod
     def from_pretrained(cls, *args: Any, **kwargs: Any) -> Self:
-        _ensure_hub(cls, f"{cls.__name__}.from_pretrained()")
+        _ensure_hub(cls)
         if kwargs.get("filename") is not None:
             _validate_weights_filename(kwargs["filename"])
-        pop_deprecated_init_kwargs(cls, kwargs)
         # The Hub mixin fills only the __init__ args whose keys are absent,
         # so drop explicit Nones (e.g. forwarded by a wrapper) to let the
         # saved values fill them. Then pin the derived geometry arg so it
@@ -508,7 +456,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
         local_files_only=False,
         token=None,
     ):
-        hf_hub = _ensure_hub(cls, f"{cls.__name__}.from_pretrained()")
+        hf_hub = _ensure_hub(cls)
         from safetensors.torch import load_file
 
         source = str(source)
@@ -545,7 +493,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
     def generate_model_card(
         self, *args: Any, **kwargs: Any
     ) -> huggingface_hub.ModelCard:
-        _ensure_hub(type(self), f"{type(self).__name__}.generate_model_card()")
+        _ensure_hub(type(self))
         # ``model_card_kwargs`` only fill the card's Jinja template; also
         # write these two to its YAML header so the Hub indexes them.
         card = super().generate_model_card(*args, **kwargs)
@@ -556,7 +504,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
 
     @classmethod
     def _load_as_safetensor(cls, model, model_file, map_location, strict):
-        _ensure_hub(cls, f"{cls.__name__}.from_pretrained()")
+        _ensure_hub(cls)
         if not any(isinstance(p, UninitializedParameter) for p in model.parameters()):
             return super()._load_as_safetensor(model, model_file, map_location, strict)
         # safetensors' load_model reads the storage of every parameter, and a
@@ -590,7 +538,7 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
         config: Optional[dict] = None,
         **model_kwargs,
     ):
-        hf_hub = _ensure_hub(cls, f"{cls.__name__}.from_pretrained()")
+        hf_hub = _ensure_hub(cls)
         if (
             config is not None
             and "config" in cls._hub_mixin_init_parameters
@@ -606,6 +554,9 @@ class _BraindecodeHubMixin(_BaseHubMixinStub):
         # caller's), so a missing key means a pre-on_non_divisible save.
         if config is not None:
             cls._fill_legacy_defaults(config)
+            for key, val in config.items():
+                if key in cls._hub_mixin_init_parameters and key not in model_kwargs:
+                    model_kwargs[key] = val
         cls._fill_legacy_defaults(model_kwargs)
         resolve_type_kwargs(cls, model_kwargs)
 

@@ -29,5 +29,5 @@ def test_moved_attribute(destination, name):
 
 @pytest.mark.parametrize("name", ["scale", "non_existent"])
 def test_missing_attribute(name):
-    with pytest.raises(AttributeError, match=f"No possible import named {name}"):
+    with pytest.raises(AttributeError, match=f"has no attribute '{name}'"):
         getattr(datautil, name)
