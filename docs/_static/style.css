@@ -532,7 +532,11 @@ ul.quicklinks a:hover {
 }
 
 .bd-header-announcement a { color: inherit; }
-.bd-header-announcement :focus-visible { outline: 2px solid white; outline-offset: 2px; }
+
+.bd-header-announcement :focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
 
 .bd-header-announcement a.braindecode-announcement-cta,
 .bd-cite-quick-btn {
@@ -575,7 +579,10 @@ ul.quicklinks a:hover {
   font-size: .9375rem;
 }
 
-.bd-header-announcement .bd-cite-quick-btn:hover { background: #305477; color: white; }
+.bd-header-announcement .bd-cite-quick-btn:hover {
+  background: #305477;
+  color: white;
+}
 
 @media (width >= 78rem) {
   :root { --bd-header-width: min(100% - 5rem, 80rem); }
@@ -592,10 +599,17 @@ ul.quicklinks a:hover {
 }
 
 @media (width < 32rem) {
-  .bd-header-announcement__content { width: calc(100% - 1rem); font-size: .8125rem; }
+  .bd-header-announcement__content {
+    width: calc(100% - 1rem);
+    font-size: .8125rem;
+  }
   .bd-announcement-exports { gap: .25rem; }
+
   .bd-header-announcement a.braindecode-announcement-cta,
-  .bd-cite-quick-btn { padding: 0 .375rem; font-size: inherit; }
+  .bd-cite-quick-btn {
+    padding: 0 .375rem;
+    font-size: inherit;
+  }
 }
 
 @media (width < 24rem) {
@@ -603,7 +617,11 @@ ul.quicklinks a:hover {
 }
 
 @media (width < 23rem) {
-  .bd-header-announcement__content { width: calc(100% - .5rem); font-size: .75rem; }
+  .bd-header-announcement__content {
+    width: calc(100% - .5rem);
+    font-size: .75rem;
+  }
+
   .bd-header-announcement a.braindecode-announcement-cta,
   .bd-cite-quick-btn { padding: 0 .1875rem; }
 }
@@ -613,6 +631,7 @@ ul.quicklinks a:hover {
    ------------------------------------------------------------------------- */
 .bd-header {
   --pst-header-height: var(--bd-nav-height);
+
   top: var(--bd-cite-height);
   background-color: rgba(247, 248, 250, 0.92) !important;
   backdrop-filter: blur(12px);
@@ -1019,6 +1038,7 @@ html:not(:has(.bd-landing)) {
   @media (width >= 1200px) {
     .bd-header .navbar-nav > .nav-item > .nav-link,
     .bd-header .navbar-nav .dropdown-toggle { font-size: 1.0625rem; }
+
     .bd-header .search-button-field,
     .bd-header .version-switcher__button { font-size: .9375rem !important; }
   }
@@ -1046,7 +1066,11 @@ html:not(:has(.bd-landing)) .bd-main .bd-content .bd-article-container {
 
   code.literal, a.reference { overflow-wrap: anywhere; }
   span.pre { white-space: normal; }
-  .sig-param { display: inline-block; max-width: 100%; }
+
+  .sig-param {
+    display: inline-block;
+    max-width: 100%;
+  }
   dl.simple > dt { display: block; }
   dl.field-list { grid-template-columns: auto minmax(0, 1fr); }
   .sphx-glr-download a { max-width: 100%; }
@@ -1062,8 +1086,16 @@ html:not(:has(.bd-landing)) .bd-main .bd-content .bd-article-container {
     dl.field-list { display: block; }
     dl.field-list > dd { padding-left: 0; }
     .genindextable { table-layout: fixed; }
-    .genindextable td { display: block; width: 100% !important; }
-    table.docutils { display: block; overflow-x: auto; }
+
+    .genindextable td {
+      display: block;
+      width: 100% !important;
+    }
+
+    table.docutils {
+      display: block;
+      overflow-x: auto;
+    }
   }
 }
 
