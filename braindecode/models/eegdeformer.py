@@ -172,7 +172,11 @@ class EEGDeformer(EEGModuleMixin, nn.Module, license="mit"):
                 raise ValueError(f"{name} must be an nn.Module class, got {act!r}.")
         # The stem and each stage pool once.
         self._min_n_times = pool_size ** (depth + 1)
-        self._check_declared_n_times()
+        if self.n_times < self._min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {self._min_n_times} time "
+                f"samples and got n_times={self.n_times}."
+            )
 
         self.log_eps = log_eps
         padding = kernel_size // 2  # Preserve length up to pooling.

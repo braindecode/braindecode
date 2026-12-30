@@ -1083,7 +1083,7 @@ def compute_plan(
                             dirty_modules.add(graph.rel_to_module[imp_rel])
             continue
 
-        if path == "braindecode/models/util.py":
+        if path in ("braindecode/models/util.py", "braindecode/models/_examples.py"):
             b_src = _git_show(git_dir, base_rev, path)
             h_src = _git_show(git_dir, head_rev, path)
             is_global, util_models, util_helpers = diff_models_util(b_src, h_src)
@@ -1149,9 +1149,10 @@ def compute_plan(
             if m == pkg_name or m.startswith(f"{pkg_name}."):
                 impacted_tests.update(pkg_importers)
         for imp_rel in graph.rev_imports.get(m, ()):
-            if imp_rel == "braindecode/models/util.py" and m.startswith(
-                "braindecode.models."
-            ):
+            if imp_rel in (
+                "braindecode/models/util.py",
+                "braindecode/models/_examples.py",
+            ) and m.startswith("braindecode.models."):
                 continue
             if imp_rel.startswith("test/"):
                 fname = Path(imp_rel).name

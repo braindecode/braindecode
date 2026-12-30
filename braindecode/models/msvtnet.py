@@ -11,16 +11,10 @@ from pydantic import PositiveFloat, PositiveInt
 
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability, Sizes, check_same_length
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
-@deprecated_init_flags(
-    return_features=("logits", "branch_logits"),
-)
 class MSVTNet(EEGModuleMixin, nn.Module):
     r"""MSVTNet model from Liu K et al (2024) from [msvt2024]_.
 
@@ -60,11 +54,6 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         Number of transformer encoder layers, by default 2.
     activation : Type[nn.Module], optional
         Activation function class to use, by default nn.ELU.
-    return_features : bool, optional
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        Whether to return predictions from branch classifiers, by default False.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     Notes
     -----
@@ -108,9 +97,6 @@ class MSVTNet(EEGModuleMixin, nn.Module):
         att_drop_prob: Probability = 0.5,
         n_layers: PositiveInt = 2,
         activation: Type[nn.Module] = nn.ELU,
-        return_features: bool = False,
-        *,
-        num_layers: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,

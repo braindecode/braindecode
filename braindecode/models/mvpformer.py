@@ -315,19 +315,11 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
         self._init_parameters()
 
+    _init_head = staticmethod(_init_weights)
+
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
         self.apply(_init_weights)
-
-    def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
-        head_in = (
-            self.d_model if self.pooling == "mean" else self.n_chans * self.d_model
-        )
-        self.final_layer = nn.Linear(head_in, n_outputs, bias=False)
-        # Match fresh construction (std=0.02), not the default Linear init.
-        _init_weights(self.final_layer)
 
     def forward(
         self,
