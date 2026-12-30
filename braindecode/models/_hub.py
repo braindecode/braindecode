@@ -548,6 +548,8 @@ class _BraindecodeHubMixin(_LazyHubBase):
         model_kwargs.pop("braindecode_version", None)
         adaptation = model_kwargs.pop("input_adaptation", None)
         filename = model_kwargs.pop("filename", None)
+        if filename is None and config is not None:
+            filename = config.get("filename")
         if filename is not None:
             _validate_weights_filename(filename)
         # The Hub mixin passes only the keys of config.json (plus the
