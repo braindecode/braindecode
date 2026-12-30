@@ -47,7 +47,6 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("brainof", "_DintAttention"),  # two attention maps per head
     ("brainof", "_ARNESSBlock"),  # tokens and latents: two inputs
     ("caresleepnet", "_CrossModalBlock"),  # queries from the other signal
-    ("cbramod", "_PatchEmbedding"),
     ("cbramod", "_TransformerEncoder"),
     ("codebrain", "_ChannelRMSNorm"),
     ("codebrain", "_ResidualBlock"),
@@ -112,7 +111,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("neuropose", "_EncoderBlock"),
     ("neuropose", "_ResBlock"),
     ("neuropose", "_DecoderBlock"),
-    ("neurorvq_tokenizer", "_ResidualVectorQuantizer"),
+    ("neurorvq", "_ResidualVectorQuantizer"),
     ("patchedtransformer", "_LayerNorm"),  # v2.0 whole-model pickle compatibility
     ("patchedtransformer", "_MHSA"),
     ("patchedtransformer", "_FeedForward"),

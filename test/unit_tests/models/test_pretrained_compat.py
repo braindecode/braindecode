@@ -442,8 +442,13 @@ COMPAT = {
         skip=("G2",),
     ),
     "UniversalBrainModel": dict(
-        cls=UniversalBrainModel, sfreq=200, n_times=200, canon=TEN_TWENTY,
-        channels="coords", coords_checked=False, kwargs=dict(n_layers=1),
+        cls=UniversalBrainModel,
+        sfreq=200,
+        n_times=200,
+        canon=TEN_TWENTY,
+        channels="coords",
+        coords_checked=False,
+        kwargs=dict(n_layers=1),
     ),
     # random_projection=64 exercises the projection head with a light buffer:
     # 5000 components in float32 take 3.3 GB on the 64-channel cell (G2, 5

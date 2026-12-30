@@ -10,10 +10,20 @@
 # across tokenizer models.
 from __future__ import annotations
 
+from functools import partial
+
 import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
+
+
+def _move_fp32_buffer(fn, buffer: torch.Tensor) -> torch.Tensor:
+    moved = fn(buffer)
+    if moved.dtype in (torch.float16, torch.bfloat16):
+        # Preserve the original values when the parent model is cast.
+        return buffer.to(device=moved.device, dtype=torch.float32)
+    return moved
 
 
 def _is_distributed() -> bool:
@@ -124,14 +134,7 @@ class EMACodebook(nn.Module):
         self.register_buffer("embed_avg", embed.clone())
 
     def _apply(self, fn, recurse=True):
-        def move_buffer(buffer):
-            moved = fn(buffer)
-            if moved.dtype in (torch.float16, torch.bfloat16):
-                # Preserve the original values when the parent model is cast.
-                return buffer.to(device=moved.device, dtype=torch.float32)
-            return moved
-
-        return super()._apply(move_buffer, recurse)
+        return super()._apply(partial(_move_fp32_buffer, fn), recurse)
 
     def _sample_vectors(self, samples: torch.Tensor, num: int) -> torch.Tensor:
         num_samples, device = samples.shape[0], samples.device
