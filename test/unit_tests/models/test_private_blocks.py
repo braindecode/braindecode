@@ -111,7 +111,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("neuropose", "_EncoderBlock"),
     ("neuropose", "_ResBlock"),
     ("neuropose", "_DecoderBlock"),
-    ("neurorvq_tokenizer", "_ResidualVectorQuantizer"),
+    ("neurorvq", "_ResidualVectorQuantizer"),
     ("patchedtransformer", "_LayerNorm"),  # v2.0 whole-model pickle compatibility
     ("patchedtransformer", "_MHSA"),
     ("patchedtransformer", "_FeedForward"),

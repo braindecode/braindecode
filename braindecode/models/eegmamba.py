@@ -16,7 +16,7 @@ from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Fraction, OddInt, check_bounds, check_divisible
 from braindecode.modules import PatchTokenizer, Residual
 from braindecode.modules._mamba import _Mamba2
-from braindecode.modules._time_spectral import _PatchEmbedding
+from braindecode.modules.blocks import _SpectralPatchEmbedding as _PatchEmbedding
 
 _FinitePositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
@@ -194,7 +194,6 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
         self.on_non_divisible = on_non_divisible
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
         self._n_times_step = patch_size
-        self._check_declared_n_times()
         self.tokenizer = PatchTokenizer(
             patch_size, self.n_times, on_non_divisible=on_non_divisible
         )

@@ -20,22 +20,15 @@ from braindecode.functional import (
 )
 from braindecode.models.base import (
     EEGModuleMixin,
-    deprecated_init_flags,
-    deprecated_init_kwargs,
 )
 from braindecode.models.util import Probability
 from braindecode.modules import CrissCrossTransformerEncoderLayer
-from braindecode.modules._time_spectral import _PatchEmbedding
 from braindecode.modules.blocks import PatchTokenizer
+from braindecode.modules.blocks import _SpectralPatchEmbedding as _PatchEmbedding
 
 logger = logging.getLogger(__name__)
 
 
-@deprecated_init_kwargs(removed_in="3.0", nhead="n_heads", emb_dim="embed_dim")
-@deprecated_init_flags(
-    identity_head=("return_encoder_output",),
-    return_encoder_output="features",
-)
 class CBraMod(EEGModuleMixin, nn.Module):
     r"""
     **C**\ riss-\ **C**\ ross **Bra**\ in **Mod**\ el for EEG Decoding from Wang et al. (2025) [cbramod]_.
@@ -162,15 +155,6 @@ class CBraMod(EEGModuleMixin, nn.Module):
         ``(num_groups, num_channels)`` pair of the ``GroupNorm`` that follows it.
     drop_prob : float, default=0.1
         Dropout probability.
-    return_encoder_output : bool, default=False
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If false (default), the features are flattened and passed through a final linear layer
-        to produce class logits of size ``n_outputs``.
-        If True, the model returns the encoder output features.
-    nhead : int, optional
-        Deprecated, removed in 3.0: pass ``n_heads`` instead.
-    emb_dim : int, optional
-        Deprecated, removed in 3.0: pass ``embed_dim`` instead.
 
     References
     ----------
@@ -184,6 +168,7 @@ class CBraMod(EEGModuleMixin, nn.Module):
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
     _channel_axis = "fixed"  # fixed: final_layer.1.weight
+    _feature_axes_flexible = (True, True)
 
     def __init__(
         self,
@@ -207,13 +192,9 @@ class CBraMod(EEGModuleMixin, nn.Module):
             (25, 3, 1, 1, (5, 25)),
         ),
         drop_prob: Probability = 0.1,
-        return_encoder_output: bool = False,
         on_non_divisible: str = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        *,
-        nhead: PositiveInt | None = None,
-        emb_dim: PositiveInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -239,9 +220,6 @@ class CBraMod(EEGModuleMixin, nn.Module):
             patch_size,
             channels_kernel_stride_padding_norm,
             drop_prob=drop_prob,
-            pos_kernel=(19, 7),
-            bias=True,
-            activation=nn.GELU,
         )
         d_model = self.patch_embedding.d_model
         encoder_layer = CrissCrossTransformerEncoderLayer(
@@ -272,14 +250,6 @@ class CBraMod(EEGModuleMixin, nn.Module):
         self.on_non_divisible = on_non_divisible
         self._n_times_step = patch_size
         self._min_n_times = 1 if on_non_divisible == "pad" else patch_size
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return super()._accepts_any_n_chans(args, kwargs) or self._accepts_any_n_times(
-            args, kwargs
-        )
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        return bool(self._call_arg(args, kwargs, "return_features", False))
 
     def reset_head(self, n_outputs: int) -> None:
         if self._knows_geometry():
