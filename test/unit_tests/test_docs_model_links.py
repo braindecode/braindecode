@@ -264,6 +264,7 @@ def test_conf_html_redirects_resolve_to_existing_docs():
     assert "html_redirects" in conf_values["extensions"]
     redirects = conf_values["html_redirects"]
     assert set(redirects) == {
+        "universal_brain_modalities.html",
         "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html",
         "auto_examples/datasets_io/plot_hub_integration.html",
         "user_guide/channel_strategies.html",

@@ -265,7 +265,8 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     See the :doc:`EEG decoding example </auto_examples/applied_examples/plot_universal_brain_eeg>`
     for filtering, calibration and classification on real recordings, and
-    :doc:`/universal_brain_modalities` for all 20 revisions and a MEG example.
+    :doc:`/auto_examples/advanced_training/plot_universal_brain_modalities`
+    for all 20 revisions and an EEG and MEG comparison.
 
     Parameters
     ----------

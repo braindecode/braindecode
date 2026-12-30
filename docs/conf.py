@@ -322,6 +322,7 @@ _gallery_jobs = int(os.environ.get("BRAINDECODE_DOCS_JOBS", "1"))
 sphinx_gallery_conf = {
     "examples_dirs": ["../examples"],
     "gallery_dirs": ["auto_examples"],
+    "notebook_images": True,
     "default_thumb_file": op.join(curdir, "_static", "braindecode.png"),
     "doc_module": ("braindecode", "mne"),
     "backreferences_dir": "generated",
@@ -542,6 +543,10 @@ html_context["sitemap_excludes"] = sitemap_excludes = [
 ]
 
 html_redirects = {
+    "universal_brain_modalities.html": (
+        "auto_examples/advanced_training/plot_universal_brain_modalities.html"
+        "#extract-universal-brain-features-from-five-recording-modalities"
+    ),
     "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html": (
         "../../api.html#wrappers"
     ),

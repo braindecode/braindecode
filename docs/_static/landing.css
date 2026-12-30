@@ -2620,6 +2620,50 @@ html[data-theme="dark"] .bd-landing .inst-logos .inst-freiburg {
   gap: 20px;
 }
 
+.bd-landing .tut-feature {
+  display: grid;
+  grid-template-columns: 2fr minmax(0, 3fr);
+  align-items: center;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  margin-bottom: 20px;
+  background: #000;
+  border-radius: var(--bd-radius-md);
+  color: #65baff;
+  font-weight: 600;
+}
+
+.bd-landing .tut-feature h3 {
+  margin: 0;
+  color: white;
+  font-size: clamp(1.65rem, 2.6vw, 2.25rem);
+  font-weight: 500;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.bd-landing .tut-feature p {
+  margin: .75rem 0 1rem;
+  color: #c2cfdd;
+  font-weight: 400;
+}
+
+.bd-landing .tut-feature img {
+  width: 100%;
+  height: auto;
+}
+
+.bd-landing .tut-feature:hover div > span {
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+@media (width < 54rem) {
+  .bd-landing .tut-feature {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .bd-landing .tut-card {
   grid-row: span 3;
   display: grid;
@@ -3127,8 +3171,8 @@ html[data-theme="dark"] .bd-landing .inst-logos .inst-freiburg {
     font-size: 1.125rem;
   }
 
-  /* The Models table and the tutorial gallery carry these on phones. */
-  .bd-landing :is(.zoo-section, .tut-section, .btn[href="#model-zoo"]) {
+  /* Keep the featured tutorial on phones. The full grids have their own pages. */
+  .bd-landing :is(.zoo-section, .tut-grid, .tut-head, .btn[href="#model-zoo"]) {
     display: none;
   }
 }

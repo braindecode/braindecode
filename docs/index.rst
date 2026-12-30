@@ -1215,6 +1215,15 @@
           <a class="btn" href="auto_examples/index.html">Browse all tutorials <span aria-hidden="true">→</span></a>
         </div>
 
+        <a class="tut-feature" id="universal-brain" href="auto_examples/advanced_training/plot_universal_brain_modalities.html">
+          <div>
+            <h3>Universal Brain across five modalities</h3>
+            <p>Compare EEG and MEG features from the same second of a recording.</p>
+            <span>Open advanced tutorial <span aria-hidden="true">→</span></span>
+          </div>
+          <img class="dark-light" src="_static/model/universal_brain_modalities.webp" alt="EEG, MEG, iEEG, fMRI and fNIRS" width="1600" height="392" loading="lazy" decoding="async"/>
+        </a>
+
         <div class="tut-grid">
           <a class="tut-card" href="auto_examples/model_building/plot_bcic_iv_2a_moabb_trial.html">
             <img class="tut-thumb dark-light" src="_images/sphx_glr_plot_bcic_iv_2a_moabb_trial_thumb.png" alt="" width="400" height="280" loading="lazy" decoding="async"/>
