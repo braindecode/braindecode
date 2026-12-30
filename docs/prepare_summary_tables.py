@@ -336,7 +336,7 @@ def _render_summary_table(rows, sources):
     modalities = "".join(
         f'<label><input type="radio" name="signal" value="{html.escape(signal)}" {"checked" if not signal else ""}>'
         f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{icons.get(signal, icons[""])}"/></svg>'
-        f"{html.escape(signal) or 'All models'} <b>{count}</b></label>"
+        f"<span>{html.escape(signal) or 'All <span>models</span>'}</span> <b>{count}</b></label>"
         for signal, count in [("", len(rows)), *signals.most_common()]
     )
     filters = "".join(
@@ -442,7 +442,6 @@ and cropped decoding. Sampling rates sort by the lowest listed value.</p>
             if "chs_info=chs_info" in r["get_#Parameters"]
             else ""
         )
-        tags = "".join(f'<span data-family="{value}">{value}</span>' for value in arch)
         support = "".join(
             f'<td class="cap" data-method="{key}"><span data-support="{r[key]}">{r[key]}</span></td>'
             for key in capabilities
@@ -459,7 +458,7 @@ and cropped decoding. Sampling rates sort by the lowest listed value.</p>
   <a href="../generated/braindecode.models.{model}.html">{model}</a>
   <small>{r["Modality"]} · {r["Application"]}</small>
 </th>
-<td class="overview arch">{tags}</td><td class="overview task">{task}</td>
+<td class="overview arch">{", ".join(arch)}</td><td class="overview task">{task}</td>
 <td class="overview year">{year or "—"}</td><td class="rate">{rate}</td>
 <td class="overview size"><button type="button" aria-label="{count:,} parameters"
  style="--size:{100 * (math.log10(count) - 2) / 7:.2f}%">{_compact_params(count)}</button></td>

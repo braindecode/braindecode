@@ -28,7 +28,7 @@
         (weights.checked && !row.body.querySelector('.weights a'));
       if (!row.body.hidden) count++;
     }
-    form.querySelector('output').value = count + (count === 1 ? ' model' : ' models');
+    form.querySelector('output').value = count === rows.length ? '' : count + ' of ' + rows.length + ' models';
     form.querySelector('button').hidden = !model.value && !signal.value && !weights.checked &&
       !filters.some(f => f.value) && sort.value === 'name';
     catalog.querySelector(':scope > p').hidden = count !== 0;
