@@ -12,11 +12,11 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, Literal, Optional, Union
+from typing import Annotated, Dict, Literal, Optional, Union
 
 import torch
 import torch.nn.functional as F
-from pydantic import PositiveFloat, PositiveInt
+from pydantic import Field, PositiveFloat, PositiveInt
 from torch import nn
 
 from braindecode.functional import (
@@ -264,9 +264,10 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
     )
     _dynamic_chan_kwarg = "pos"
     _allows_zero_n_outputs = True
+    __constants__ = ["_alibi_slopes", "_default_pos"]
 
-    default_pos: Optional[torch.Tensor]
-    alibi_slopes: torch.Tensor
+    _default_pos: Optional[tuple[tuple[float, float, float], ...]]
+    _alibi_slopes: tuple[float, ...]
     coord_scale: Optional[float]
 
     def __init__(
@@ -289,11 +290,12 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
         drop_prob: Probability = 0.1,
         activation: type[nn.Module] = nn.GELU,
         ffn_activation: type[nn.Module] = nn.ReLU,
-        norm_eps: PositiveFloat = 1e-5,
-        coord_scale: PositiveFloat | None = 100.0,
+        norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-5,
+        coord_scale: Annotated[PositiveFloat, Field(allow_inf_nan=False)]
+        | None = 100.0,
         normalize_embedding: bool = True,
-        emb_norm_eps: PositiveFloat = 1e-12,
-        cls_init_std: PositiveFloat = 1.0,
+        emb_norm_eps: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1e-12,
+        cls_init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 1.0,
         on_non_divisible: Literal["pad", "crop", "error"] = "pad",
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
@@ -327,11 +329,19 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
         self.cls_init_std = cls_init_std
         self.on_non_divisible = on_non_divisible
 
-        # Derived from chs_info, not weights: kept out of state_dict.
-        default_pos = chs_info_positions(self._chs_info, "NeuroShieldFM")
-        self.register_buffer("default_pos", default_pos, persistent=False)
-        # Fixed geometric ALiBi slopes shared across all temporal layers.
-        self.register_buffer("alibi_slopes", _alibi_slopes(num_heads), persistent=False)
+        # Store default coordinates and fixed ALiBi slopes as immutable Python
+        # tuples so meta-device construction -> to_empty() -> load_state_dict()
+        # preserves them without uninitialized non-persistent buffers.
+        if self._chs_info is not None and len(self._chs_info) == 0:
+            raise ValueError("chs_info must not be empty.")
+        with torch.device("cpu"):
+            raw_pos = chs_info_positions(self._chs_info, "NeuroShieldFM")
+        self._default_pos = (
+            tuple((float(r[0]), float(r[1]), float(r[2])) for r in raw_pos.tolist())
+            if raw_pos is not None
+            else None
+        )
+        self._alibi_slopes = _alibi_slopes(num_heads)
 
         known_n_times = self._signal_param("n_times")
         self.patch_tokenizer = PatchTokenizer(
@@ -454,13 +464,15 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
 
         # Resolve 3D electrode coordinates: (B or 1, C, 3).
         if pos is None:
-            if self.default_pos is None:
+            if self._default_pos is None:
                 raise ValueError(
                     "NeuroShieldFM needs 3D electrode positions: pass pos to "
                     "forward, or build the model with chs_info containing "
                     "finite non-zero loc[:3]."
                 )
-            pos = self.default_pos.unsqueeze(0)  # (1, C, 3)
+            pos = torch.tensor(
+                self._default_pos, device=x.device, dtype=x.dtype
+            ).unsqueeze(0)  # (1, C, 3)
         else:
             if pos.dim() == 2:
                 pos = pos.unsqueeze(0)  # (1, C, 3)
@@ -488,16 +500,7 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
 
         # Stage 1: Temporal patching and per-channel ALiBi transformer.
         # Non-overlapping patches: (B, C, P, patch_size).
-        # Compute right-padding arithmetically when padding so dynamic-time
-        # torch.export does not guard on (n_times % patch_size == 0).
-        if self.on_non_divisible == "pad":
-            n_times = x.shape[-1]
-            n_patches = (n_times + self.patch_size - 1) // self.patch_size
-            n_pad = n_patches * self.patch_size - n_times
-            x_padded = F.pad(x, (0, n_pad))  # (B, C, P * patch_size)
-            patches = x_padded.reshape(batch_size, n_chans, n_patches, self.patch_size)
-        else:
-            patches = self.patch_tokenizer(x)
+        patches = self.patch_tokenizer(x)
         # Drop padded channels before temporal encoding: (N_real, P, patch_size).
         packed_patches = pack_channels(patches, mask)
         # Patch MLP embedding: (N_real, P, D).
@@ -514,10 +517,11 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
         alibi_dtype = torch.promote_types(seq.dtype, torch.float32)
         positions = torch.arange(n_tokens, device=x.device, dtype=alibi_dtype)
         dist = (positions[None, :] - positions[:, None]).abs()  # (1 + P, 1 + P)
+        alibi_slopes = torch.tensor(
+            self._alibi_slopes, device=x.device, dtype=alibi_dtype
+        )  # (num_heads,)
         alibi_bias = (
-            -self.alibi_slopes.to(device=x.device, dtype=alibi_dtype).view(
-                1, self.num_heads, 1, 1
-            )
+            -alibi_slopes.view(1, self.num_heads, 1, 1)
             * dist.view(1, 1, n_tokens, n_tokens)
         ).to(dtype=seq.dtype)
 
@@ -559,10 +563,10 @@ class NeuroShieldFM(EEGModuleMixin, nn.Module, license="mit"):
         return self.final_layer(emb)
 
 
-def _alibi_slopes(num_heads: int) -> torch.Tensor:
+def _alibi_slopes(num_heads: int) -> tuple[float, ...]:
     """Geometric ALiBi head slopes from Press et al. (2022) [alibi]_.
 
-    Returns a 1D ``float32`` tensor of shape ``(num_heads,)``.
+    Returns a tuple of ``num_heads`` positive floats.
     """
     closest_pow2 = 2 ** int(math.floor(math.log2(num_heads)))
     start = 2.0 ** (-(2.0 ** -(math.log2(closest_pow2) - 3.0)))
@@ -571,4 +575,4 @@ def _alibi_slopes(num_heads: int) -> torch.Tensor:
         extra_start = 2.0 ** (-(2.0 ** -(math.log2(2 * closest_pow2) - 3.0)))
         extra = [extra_start * (extra_start**i) for i in range(0, 2 * closest_pow2, 2)]
         slopes.extend(extra[: num_heads - closest_pow2])
-    return torch.tensor(slopes, dtype=torch.float32)
+    return tuple(float(s) for s in slopes)
