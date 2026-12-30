@@ -265,22 +265,30 @@ function initVenueCarousel(root) {
   );
 }
 
+function applyDownloads(fields, stats) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(stats.date)) {
+    return;
+  }
+  const valid = fields.every((field) => {
+    const value = stats[field.dataset.downloads];
+    return Number.isSafeInteger(value) && value >= 0;
+  });
+  if (!valid) {
+    return;
+  }
+  const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+  for (const field of fields) {
+    const value = stats[field.dataset.downloads];
+    field.textContent = compact.format(value);
+    field.title = value.toLocaleString("en") + " · " + stats.date;
+  }
+}
+
 async function initDownloads(root) {
   try {
     const response = await fetch("/metrics/downloads.json", { priority: "low" });
-    if (!response.ok) return;
-    const stats = await response.json();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(stats.date)) return;
-    const fields = root.querySelectorAll("[data-downloads]");
-    for (const field of fields) {
-      const value = stats[field.dataset.downloads];
-      if (!Number.isSafeInteger(value) || value < 0) return;
-    }
-    const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
-    for (const field of fields) {
-      const value = stats[field.dataset.downloads];
-      field.textContent = compact.format(value);
-      field.title = value.toLocaleString("en") + " · " + stats.date;
+    if (response.ok) {
+      applyDownloads([...root.querySelectorAll("[data-downloads]")], await response.json());
     }
   } catch {
     // Offline previews use the bundled totals.
