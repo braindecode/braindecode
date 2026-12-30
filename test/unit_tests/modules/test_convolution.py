@@ -67,15 +67,15 @@ def test_combined_conv_float64_gradients_and_dilation(
 
 
 @pytest.mark.parametrize(
-    "x_shape,dilation",
+    "x_shape,stride,dilation",
     [
-        ((2, 1, 20, 7), (1, 1)),
-        ((2, 1, 20, 9), (1, 2)),
-        ((1, 20, 4), (1, 1)),
+        ((2, 1, 20, 10), (2, 3), (1, 1)),
+        ((2, 1, 20, 9), (1, 1), (2, 2)),
+        ((1, 20, 4), (1, 1), (1, 1)),
     ],
     ids=["wider_spatial", "spatial_dilation", "unbatched_3d"],
 )
-def test_combined_conv_2d_fallback_paths(x_shape, dilation):
+def test_combined_conv_2d_fallback_paths(x_shape, stride, dilation):
     """Ensure wider spatial inputs, spatial dilation, and 3D inputs match 2D conv."""
     torch.manual_seed(0)
     conv = CombinedConv(
@@ -85,6 +85,7 @@ def test_combined_conv_2d_fallback_paths(x_shape, dilation):
         filter_time_length=5,
         bias_time=True,
         bias_spat=True,
+        stride=stride,
     ).double()
     conv.conv_time.dilation = dilation
     ref = copy.deepcopy(conv)
@@ -125,12 +126,12 @@ def test_combined_conv_2d_fallback_paths(x_shape, dilation):
 
 
 @pytest.mark.parametrize(
-    "bad_shape,dilation",
+    "bad_shape,dilation,match",
     [
-        ((2, 3, 20, 4), (1, 1)),
-        ((2, 1, 20, 2), (1, 1)),
-        ((2, 1, 20, 4), (1, 2)),
-        ((1, 1, 4), (1, 1)),
+        ((2, 3, 20, 4), (1, 1), "to have 1 channels"),
+        ((2, 1, 20, 2), (1, 1), None),
+        ((2, 1, 20, 4), (1, 2), None),
+        ((1, 1, 4), (1, 1), None),
     ],
     ids=[
         "wrong_in_channels",
@@ -139,10 +140,10 @@ def test_combined_conv_2d_fallback_paths(x_shape, dilation):
         "unbatched_3d_short_time",
     ],
 )
-def test_combined_conv_invalid_shapes_raise_runtime_error(bad_shape, dilation):
+def test_combined_conv_invalid_shapes_raise_runtime_error(bad_shape, dilation, match):
     conv = CombinedConv(
         in_chans=4, n_filters_time=3, n_filters_spat=5, filter_time_length=5
     )
     conv.conv_time.dilation = dilation
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match=match):
         conv(torch.randn(*bad_shape))
