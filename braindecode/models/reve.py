@@ -226,17 +226,14 @@ class REVE(EEGModuleMixin, nn.Module):
         Temporal patch size in samples (200 samples = 1 second at 200 Hz).
     patch_overlap : int, default=20
         Overlap between patches in samples.
-    on_non_divisible : {"pad", "crop", "error"} or None, default=None
+    on_non_divisible : {"pad", "crop", "error"}, default="crop"
         How the overlapping patches (step ``patch_size - patch_overlap``)
         treat a window they do not tile, i.e. ``(n_times - patch_size) % step
         != 0`` or ``n_times < patch_size``: right zero-pad to the next tiled
-        length, crop the trailing samples, or raise. ``None`` crops, as the
-        reference implementation (:meth:`torch.Tensor.unfold`) and braindecode
-        1.8 did, and warns (``FutureWarning``) when the window is not tiled;
-        pass ``"crop"`` or ``"pad"`` explicitly to choose and silence it.
-        All three give the same model and output for a tiled window. With the
-        default ``patch_size=200`` and ``patch_overlap=20``, ``n_times=1000``
-        is not tiled: ``"pad"`` gives 6 patches, ``"crop"`` 5.
+        length, crop the trailing samples (as the reference implementation
+        :meth:`torch.Tensor.unfold` did), or raise. With the default
+        ``patch_size=200`` and ``patch_overlap=20``, ``n_times=1000`` is not
+        tiled: ``"pad"`` gives 6 patches, ``"crop"`` 5.
     attention_pooling : bool, default=False
         Pooling strategy for aggregating transformer outputs before classification.
         If ``False`` (default), all tokens are flattened into a single vector of size
@@ -308,7 +305,7 @@ class REVE(EEGModuleMixin, nn.Module):
         attention_pooling: bool = False,
         channel_strategy: str = "native",
         channel_strategy_kwargs: dict | None = None,
-        on_non_divisible: Optional[str] = None,
+        on_non_divisible: Literal["pad", "crop", "error"] = "crop",
         montage: Optional[str] = None,
         on_missing: Literal["error", "drop", "nearest"] = "error",
     ) -> None:
@@ -329,28 +326,15 @@ class REVE(EEGModuleMixin, nn.Module):
         self.patch_size = patch_size
         self.patch_overlap = patch_overlap
         check_bounds(patch_overlap=patch_overlap, patch_size=patch_size, strict=True)
-        # Unset: crop, as braindecode 1.8 and the reference did, so code written
-        # for 1.8 keeps its patch count, head size and outputs.
-        default_mode = on_non_divisible is None
-        mode = "crop" if on_non_divisible is None else on_non_divisible
-        _check_on_non_divisible(mode)
-        self.on_non_divisible = mode
+        _check_on_non_divisible(on_non_divisible)
+        self.on_non_divisible = on_non_divisible
         known_n_times = self._signal_param("n_times")
         if known_n_times is not None:
             step = patch_size - patch_overlap
             # Raises for "crop" below one patch and for "error" on an untiled window.
-            patch_count(known_n_times, patch_size, mode, step)
+            patch_count(known_n_times, patch_size, on_non_divisible, step)
             untiled = known_n_times < patch_size or (known_n_times - patch_size) % step
-            if default_mode and untiled:
-                warnings.warn(
-                    f"REVE's patches do not tile {known_n_times} samples: the "
-                    "trailing samples are cropped, as in braindecode 1.8. Pass "
-                    "on_non_divisible='pad' to zero-pad the window instead, or "
-                    "on_non_divisible='crop' to keep cropping without this warning.",
-                    FutureWarning,
-                    stacklevel=2,
-                )
-            if mode == "pad" and untiled:
+            if on_non_divisible == "pad" and untiled:
                 warnings.warn(
                     f"REVE's patches do not tile {known_n_times} samples: the input "
                     "will be padded.",
@@ -924,31 +908,10 @@ class RevePositionBank(torch.nn.Module):
     The 543 names and positions of REVE's pretraining bank, rebuilt from MNE's
     montages without a download: the 10-05 family, BioSemi-128 (also as
     ``biosemi128_<name>``) and EGI HydroCel-129 aligned on 10-05 ``Cz``.
-
-    Parameters
-    ----------
-    url : str, optional
-        Ignored, the bank is no longer downloaded; passing it warns.
-    timeout : int, optional
-        Ignored, like ``url``.
-    cache_dir : str, optional
-        Ignored, like ``url``.
     """
 
-    def __init__(
-        self,
-        url: Optional[str] = None,
-        timeout: Optional[int] = None,
-        cache_dir: Optional[str] = None,
-    ) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        if url is not None or timeout is not None or cache_dir is not None:
-            warnings.warn(
-                "RevePositionBank no longer downloads its positions: url, timeout "
-                "and cache_dir are ignored and will be removed.",
-                FutureWarning,
-                stacklevel=2,
-            )
         bank = _reve_position_bank()
         self.position_names = list(bank)
         self.mapping = {name: i for i, name in enumerate(bank)}

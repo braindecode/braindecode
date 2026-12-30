@@ -41,7 +41,7 @@ EEGSym: n_chans n_outputs n_times chs_info input_window_seconds sfreq filters_pe
 EEGTCNet: n_chans n_outputs n_times chs_info input_window_seconds sfreq activation depth_multiplier filter_1 kern_length drop_prob depth kernel_size filters max_norm_const drop_prob_eeg drop_prob_tcn tcn_batch_norm
 EMG2QwertyNet: n_outputs n_chans sfreq num_bands electrodes_per_band n_fft hop_length log_eps mlp_features rotation_offsets pooling block_channels kernel_width log_softmax activation drop_prob spec_augment n_time_masks time_mask_param n_freq_masks freq_mask_param spec_augment_prob n_times input_window_seconds chs_info
 FBCNet: n_chans n_outputs chs_info n_times input_window_seconds sfreq n_bands n_filters_spat temporal_layer n_dim stride_factor activation linear_max_norm cnn_max_norm filter_parameters
-FBLightConvNet: n_chans n_outputs chs_info n_times input_window_seconds sfreq n_bands n_filters_spat n_dim stride_factor win_len heads weight_softmax bias activation verbose filter_parameters
+FBLightConvNet: n_chans n_outputs chs_info n_times input_window_seconds sfreq n_bands n_filters_spat n_dim win_len heads weight_softmax bias activation verbose filter_parameters
 FBMSNet: n_chans n_outputs chs_info n_times input_window_seconds sfreq n_bands n_filters_spat temporal_layer n_dim stride_factor dilatability activation kernels_weights cnn_max_norm linear_max_norm verbose filter_parameters
 IFNet: n_chans n_outputs n_times chs_info input_window_seconds sfreq bands n_filters_spat kernel_sizes stride_factor drop_prob linear_max_norm activation verbose filter_parameters
 LUNA: n_outputs n_chans n_times sfreq chs_info input_window_seconds patch_size num_queries embed_dim depth num_heads mlp_ratio norm_layer drop_path drop_prob_chan attn_drop activation

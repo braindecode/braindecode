@@ -281,10 +281,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         self.final_layer = nn.Linear(self.n_chans * latent_dim, self.n_outputs)
         self._min_n_times = 1
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head for ``n_outputs`` classes."""
-        self.final_layer = nn.Linear(self.n_chans * self.latent_dim, n_outputs)
-
     def tokenize(self, x: torch.Tensor) -> torch.Tensor:
         """BioCodec codes ``(batch, n_chans, n_tokens, n_q)`` of ``x``."""
         batch, chans, _ = x.shape

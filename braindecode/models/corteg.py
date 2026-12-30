@@ -424,10 +424,8 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
         hi.weight.copy_(resized[0])
         hi.bias.copy_(lo.bias)
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the linear head for a new ``n_outputs``."""
-        self.final_layer = nn.Linear(self.embed_dim, n_outputs)
-        _init_weights(self.final_layer)
+    def _init_head(self, head: nn.Module) -> None:
+        _init_weights(head)
 
     def forward(
         self,

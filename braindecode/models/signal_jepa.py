@@ -186,7 +186,7 @@ def _resolve_channel_embedding_config(
     return effective_chs_info, channel_locations, ch_idxs
 
 
-class _BaseSignalJEPA(EEGModuleMixin, nn.Module):
+class SignalJEPABase(EEGModuleMixin, nn.Module):
     r"""Base class for the SignalJEPA models
 
     Parameters
@@ -394,7 +394,7 @@ def _self_attention(mha: nn.MultiheadAttention, x: torch.Tensor) -> torch.Tensor
     return out.view(n_tokens, batch_size, emb_dim).transpose(1, 0)
 
 
-class SignalJEPA(_BaseSignalJEPA):
+class SignalJEPA(SignalJEPABase):
     r"""Architecture introduced in signal-JEPA for self-supervised pre-training, Guetschel, P et al (2024) [1]_
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -583,7 +583,7 @@ class SignalJEPA(_BaseSignalJEPA):
         return y  # type: ignore
 
 
-class SignalJEPA_Contextual(_BaseSignalJEPA):
+class SignalJEPA_Contextual(SignalJEPABase):
     r"""Contextual downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -871,7 +871,7 @@ class SignalJEPA_Contextual(_BaseSignalJEPA):
         return new_model
 
 
-class SignalJEPA_PostLocal(_BaseSignalJEPA):
+class SignalJEPA_PostLocal(SignalJEPABase):
     r"""Post-local downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
@@ -1115,7 +1115,7 @@ class SignalJEPA_PostLocal(_BaseSignalJEPA):
         return y
 
 
-class SignalJEPA_PreLocal(_BaseSignalJEPA):
+class SignalJEPA_PreLocal(SignalJEPABase):
     r"""Pre-local downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`

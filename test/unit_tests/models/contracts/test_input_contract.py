@@ -869,22 +869,11 @@ def test_adapt_input_layers_stay_out_of_the_sequential_children():
         torch.testing.assert_close(adapted(x=x), want)  # keyword call
 
 
-def test_adapt_input_layers_are_not_the_classifier_of_a_maxnorm_callback():
-    from types import SimpleNamespace
-
-    from braindecode.training.callbacks import MaxNormConstraintCallback
-
+def test_adapt_input_layers_are_not_top_level_named_children():
     model, adapted, _ = _adapted_eegnet()
-    with torch.no_grad():
-        for p in model.parameters():
-            p.mul_(10)  # row norms above both max norms
-    adapted.load_state_dict(model.state_dict())
-    with pytest.warns(FutureWarning):
-        callback = MaxNormConstraintCallback()
-    for net in (model, adapted):
-        callback.on_batch_end(SimpleNamespace(module_=net), training=True)
-    for key, value in model.state_dict().items():
-        torch.testing.assert_close(adapted.state_dict()[key], value)
+    assert [name for name, _ in adapted.named_children()] == [
+        name for name, _ in model.named_children()
+    ]
 
 
 def test_adapt_input_resamples_the_time_axis_of_4d_inputs():

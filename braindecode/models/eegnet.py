@@ -3,8 +3,7 @@
 # License: BSD (3-clause)
 from __future__ import annotations
 
-from typing import Any, Dict, Literal, Optional
-from warnings import warn
+from typing import Dict, Literal, Optional
 
 import torch
 from einops.layers.torch import Rearrange
@@ -163,7 +162,6 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
         chs_info: Optional[list[Dict]] = None,
         input_window_seconds: float | None = None,
         sfreq: float | None = None,
-        **kwargs: Any,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -176,23 +174,6 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         if final_conv_length == "auto":
             assert self.n_times is not None
-
-        if not final_layer_with_constraint:
-            warn(
-                "Parameter 'final_layer_with_constraint=False' is deprecated and will be "
-                "removed in a future release. Please pass "
-                "`final_layer_with_constraint=True`.",
-                DeprecationWarning,
-            )
-
-        if "third_kernel_size" in kwargs:
-            warn(
-                "The parameter `third_kernel_size` is deprecated "
-                "and will be removed in a future version.",
-            )
-        unexpected_kwargs = set(kwargs) - {"third_kernel_size"}
-        if unexpected_kwargs:
-            raise TypeError(f"Unexpected keyword arguments: {unexpected_kwargs}")
 
         self.final_conv_length = final_conv_length
         self.pool_mode = pool_mode
