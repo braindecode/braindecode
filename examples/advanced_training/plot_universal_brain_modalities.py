@@ -25,8 +25,10 @@ for the five recording methods.
 # and MEG sensors recorded the same events. Inspect the recording in a
 # :class:`~braindecode.datasets.RawDataset`.
 
+from collections import defaultdict
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
@@ -56,24 +58,30 @@ dataset
 
 # %%
 # In this FIF file, STI 014 codes 1 and 2 mark tones. Keep codes 3 and 4
-# for left and right checkerboards. The first vertical marker in these six
-# seconds is a left flash. Can you spot a difference at the next marker?
+# for left and right checkerboards. The blue traces show magnetometers,
+# the teal traces EEG. The first marker is a left flash. Can you spot a
+# difference at the next marker?
 
 events = mne.find_events(dataset.raw, stim_channel="STI 014", verbose=False)
 event_id = {"Left": 3, "Right": 4}
 visual = events[np.isin(events[:, 2], list(event_id.values()))]
 onsets = (visual[:, 0] - raw.first_samp) / raw.info["sfreq"]
+blue, teal = "#205989", "#08766e"
 with mne.use_log_level("WARNING"), mne.viz.use_browser_backend("matplotlib"):
-    _ = raw.plot(
+    fig = raw.plot(
         start=64,
-        duration=6,
+        duration=4.5,
         events=visual,
         event_id=event_id,
-        picks=["EEG 056", "EEG 057", "EEG 058", "MEG 2111", "MEG 2121", "MEG 2131"],
+        picks=["EEG 057", "EEG 058", "MEG 2111", "MEG 2121"],
+        color={"mag": blue, "eeg": teal},
+        event_color={"Left": "#ae500e", "Right": "#724aa2"},
+        scalings={"mag": 2e-12, "eeg": 40e-6},
         proj=False,
         show=False,
         show_scrollbars=False,
     )
+    fig.set_size_inches(8, 3.8)
 
 # %%
 # What changes when the flash switches sides?
@@ -106,6 +114,7 @@ onsets = (epochs.events[:, 0] - raw.first_samp) / raw.info["sfreq"]
 # baseline correction applies only to this figure and the next. The
 # classifier will see individual trials. On the EEG maps, follow the
 # negative lobe in blue from 100 to 170 ms. The nose is at the top.
+# The dashed line marks the flash. Each trace shows one sensor.
 
 # sphinx_gallery_start_ignore
 # sphinx_gallery_thumbnail_number = 2
@@ -114,16 +123,36 @@ left = epochs["Left"].average()
 right = epochs["Right"].average()
 contrast = mne.combine_evoked([left, right], weights=[1, -1])
 contrast.apply_baseline((-0.2, 0), verbose=False)
-with mne.use_log_level("WARNING"):
-    _ = contrast.plot_joint(picks="eeg", times=[0.1, 0.17, 0.25], show=False)
+
+
+def plot_response(kind, title, color):
+    times = [0.1, 0.17, 0.25]
+    response = contrast.copy().pick(kind)
+    with mne.use_log_level("WARNING"):
+        fig = response.plot_joint(
+            title=title,
+            times=times,
+            show=False,
+            ts_args={"time_unit": "ms", "spatial_colors": False, "xlim": (-100, 350)},
+            topomap_args={"time_unit": "ms", "cmap": "RdBu_r", "contours": 4},
+        )
+    # MNE puts the sensor maps before the time series.
+    ax = fig.axes[len(times)]
+    plt.setp(ax.lines[: len(response.ch_names)], color=color, alpha=0.40, linewidth=0.9)
+    ax.axvline(0, color="#aa520d", ls="--", lw=1.4)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_xlabel("Time from flash (ms)")
+    plt.show()
+
+
+plot_response("eeg", "EEG  ·  Left minus right", teal)
 
 # %%
 # Look at the magnetometers at the same times. The separation is already
 # pronounced at 100 ms. These maps show fields at the sensors. Locating the
 # underlying cortical sources would require a separate analysis.
 
-with mne.use_log_level("WARNING"):
-    _ = contrast.plot_joint(picks="mag", times=[0.1, 0.17, 0.25], show=False)
+plot_response("mag", "MEG magnetometers  ·  Left minus right", blue)
 
 # %%
 # Make two independent inputs per flash
@@ -132,12 +161,7 @@ with mne.use_log_level("WARNING"):
 # second at once, the pre-flash features could use the response. Cut each
 # trial in two **before** encoding. Braindecode keeps the windows in
 # chronological order, with the same target for each pair.
-#
-# Estimate each channel's median and interquartile range from the calibration
-# interval. Apply that scaling when reading a window, leaving the MNE data
-# in physical units.
 
-scaler = RobustScaler().fit(raw.get_data(tmax=40).T)
 with mne.use_log_level("WARNING"):
     windows = create_from_mne_epochs(
         [epochs],
@@ -147,7 +171,6 @@ with mne.use_log_level("WARNING"):
         mapping={"Left": 0, "Right": 1},
         preload=True,
     )
-windows.transform = lambda data: scaler.transform(data.T).T.clip(-20, 20)
 windows
 
 # %%
@@ -202,6 +225,28 @@ eeg_model = UniversalBrainModel.from_release(
 eeg_model
 
 # %%
+# Prepare model inputs in the dataset
+# -----------------------------------
+# Fit the channel medians and interquartile ranges once on the calibration
+# interval. Braindecode calls ``windows.transform`` on each half-second array.
+# Split the scaled channels and attach the fixed coil geometry here. The
+# original MNE data stay in physical units. The loader stacks the dictionaries
+# into batches and keeps the label and window indices alongside them.
+
+scaler = RobustScaler().fit(raw.get_data(tmax=40).T)
+
+
+def prepare_window(window):
+    x = scaler.transform(window.T).T.clip(-20, 20)
+    return {
+        "eeg": {"x": x[eeg]},
+        "meg": {"x": x[meg], "channel_positions": metadata},
+    }
+
+
+windows.transform = prepare_window
+
+# %%
 # Which features should we keep?
 # -------------------------------
 # Tiny produces one **patch** vector per sensor for a half-second window
@@ -211,30 +256,19 @@ eeg_model
 # batches. Each array has axes (flash, before or after, features).
 
 
-def extract_features(encoder, picks, positions=None):
-    samples, patches, registers = [], [], []
-    with torch.inference_mode():
-        for x, _, _ in DataLoader(windows, batch_size=8):
-            x = x[:, picks]
-            pos = None if positions is None else positions.expand(len(x), -1, -1)
-            local, summary = encoder.encode(x, channel_positions=pos)
-            samples.append(x)
-            patches.append(local)
-            registers.append(summary)
-    return {
-        name: torch.cat(batches).numpy().reshape(len(epochs), 2, -1)
-        for name, batches in [
-            ("Samples", samples),
-            ("Patches", patches),
-            ("Registers", registers),
-        ]
-    }
-
-
-eeg_features = extract_features(eeg_model, eeg)
-meg_features = extract_features(model, meg, metadata)
+eeg_features, meg_features = defaultdict(list), defaultdict(list)
+with torch.inference_mode():
+    for batch, _, _ in DataLoader(windows, batch_size=8):
+        for encoder, features in [(eeg_model, eeg_features), (model, meg_features)]:
+            inputs = batch[encoder.modality]
+            patches, registers = encoder.encode(**inputs)
+            features["Samples"].append(inputs["x"])
+            features["Patches"].append(patches)
+            features["Registers"].append(registers)
 
 for features, picks in [(eeg_features, eeg), (meg_features, meg)]:
+    for name, batches in features.items():
+        features[name] = torch.cat(batches).numpy().reshape(len(epochs), 2, -1)
     assert features["Patches"].shape == (len(epochs), 2, len(picks) * 192)
     assert features["Registers"].shape == (len(epochs), 2, 4 * 192)
 
@@ -327,18 +361,35 @@ changed = trials["MEG"] != trials["EEG + MEG"]
 trials.loc[changed]
 
 # %%
-# Adding EEG corrected three MEG patch errors and introduced none in
-# this run. The combined classifier got 97 of 103 flashes right. The
-# diagonal counts correct predictions for each side. Read across a row
-# to see how often the classifier confused one side with the other.
+# Compare the top rows. Adding EEG corrected three left flashes that
+# the MEG classifier called right, reducing those errors from five to
+# two. The bottom rows are identical. The diagonal counts the correct
+# predictions for each side. Both panels use the same color scale.
 
-_ = ConfusionMatrixDisplay.from_predictions(
-    labels,
-    predictions["EEG + MEG"],
-    display_labels=["Left", "Right"],
-    colorbar=False,
-    cmap="Blues",
-)
+fig, axes = plt.subplots(1, 2, figsize=(8, 3.9), layout="constrained", sharey=True)
+for ax, name in zip(axes, ["MEG", "EEG + MEG"], strict=True):
+    pred = predictions[name]
+    ConfusionMatrixDisplay.from_predictions(
+        labels,
+        pred,
+        display_labels=["Left", "Right"],
+        ax=ax,
+        colorbar=False,
+        cmap="Blues",
+        im_kw={"vmin": 0, "vmax": np.bincount(labels).max()},
+        text_kw={"fontsize": 20, "weight": "bold"},
+    )
+    ax.set_title(
+        f"{name}   ·   {(pred == labels).sum()} / {len(labels)} correct",
+        pad=12,
+        weight="bold",
+        color=blue,
+    )
+    ax.set_xlabel("Predicted side", labelpad=7)
+    ax.tick_params(length=0, pad=6, labelsize=12)
+    ax.spines[:].set_visible(False)
+    ax.set_ylabel("Actual side" if ax is axes[0] else "")
+plt.show()
 
 # %%
 # Did the classifier just follow the sequence?
@@ -367,9 +418,7 @@ trials.iloc[repeats]
 # ---------------------------------------
 # The MNE steps above show how one helmet is wired. For another recording,
 # the authors' optional processor can read the file, filter the continuous
-# data and build the sensor metadata. Do this once, before passing batches
-# to the encoder. It needs access to the whole recording, while a network
-# layer sees only the windows in its batch.
+# data and build the sensor metadata.
 #
 # This shortcut requires Python 3.12 or later and
 # ``universal-brain==0.1.1``. See the
@@ -377,14 +426,22 @@ trials.iloc[repeats]
 # The processor calls the recording modality ``device``. Use the model's
 # settings for both arguments. Start times and durations are in seconds.
 #
+# The processor needs the whole recording and the window start times.
+# Call it once for all post-flash windows. A PyTorch ``StackDataset``
+# pairs its input dictionaries with the same labels in onset order.
+# The loader can then batch these inputs just like the ones above.
+#
 # .. code-block:: python
 #
+#     from torch.utils.data import StackDataset
 #     from universal_brain import load_processor
 #
 #     processor = load_processor(model.size, device=model.modality)
-#     inputs = processor(recording, starts=[onsets[0]], duration=0.5)
+#     inputs = processor(recording, starts=onsets, duration=0.5)
+#     processed = StackDataset(StackDataset(**inputs), labels)
 #     with torch.inference_mode():
-#         patches, registers = model.encode(**inputs)
+#         for batch, y in DataLoader(processed, batch_size=8):
+#             patches, registers = model.encode(**batch)
 #
 # The processor keeps the channel flagged as bad, so this MEG window
 # has 306 channels and 306 patches. It also fits its scaler on the full
