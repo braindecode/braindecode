@@ -38,7 +38,7 @@ from braindecode.models import (
     EEGNeX,
     GCNsNet,
 )
-from braindecode.models.base import HAS_HF_HUB, _can_reset_head
+from braindecode.models.base import _can_reset_head
 from braindecode.models.labram import LABRAM_CHANNEL_ORDER
 from braindecode.models.util import (
     _summary_table,
@@ -219,8 +219,12 @@ _UNUSED_IN_FORWARD = {
 
 
 @pytest.mark.parametrize("silent", [False, True], ids=["random", "mixed-silence"])
-@pytest.mark.parametrize("model_name,required_params,signal_params", models_mandatory_parameters)
-def test_registered_model_training_contract(model_name, required_params, signal_params, silent):
+@pytest.mark.parametrize(
+    "model_name,required_params,signal_params", models_mandatory_parameters
+)
+def test_registered_model_training_contract(
+    model_name, required_params, signal_params, silent
+):
     """A model used under ``torch.inference_mode`` still trains, then evaluates."""
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
@@ -229,7 +233,11 @@ def test_registered_model_training_contract(model_name, required_params, signal_
 
     train_x = x
     if silent:
-        train_x = torch.poisson(torch.ones_like(x)) if _summary_table.at[model_name, "Modality"] == "Spikes" else x.clone()
+        train_x = (
+            torch.poisson(torch.ones_like(x))
+            if _summary_table.at[model_name, "Modality"] == "Spikes"
+            else x.clone()
+        )
         train_x[0].zero_()
     model.train()
     leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]
@@ -618,8 +626,9 @@ _CH_MASK_EXTRAS = {
     "Labram": ("ch_names", lambda i, n: LABRAM_CHANNEL_ORDER[:n]),
     "CORTEG": (
         "pos",
-        lambda i, n: 0.1
-        * torch.rand((n, 3), generator=torch.Generator().manual_seed(i)),
+        lambda i, n: (
+            0.1 * torch.rand((n, 3), generator=torch.Generator().manual_seed(i))
+        ),
     ),
     "MAPA": (
         "sensor_indices",
@@ -934,7 +943,36 @@ def test_headless_override_that_calls_super_attaches_a_head():
         assert model(torch.randn(2, 3, 1000)).shape == (2, 4)
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
+@pytest.mark.parametrize(
+    "cls, kwargs, expect_bias",
+    [
+        (models_dict["STEEGFormer"], {"n_chans": 3, "n_times": 64}, True),
+        (models_dict["TCCNet"], {"n_chans": 4, "n_times": 64, "sfreq": 100.0}, True),
+        (
+            models_dict["MVPFormer"],
+            {"n_chans": 3, "n_times": 2000, "sfreq": 100.0, "n_layers": 1},
+            False,
+        ),
+        (models_dict["EpiNT"], {"n_chans": 2, "n_times": 3072, "n_layers": 1}, True),
+    ],
+)
+def test_personalized_init_head_runs_on_reset_head(cls, kwargs, expect_bias):
+    model = cls(n_outputs=None, **kwargs).double().eval()
+    model.reset_head(5)
+    head = (
+        model.final_layer[-1]
+        if isinstance(model.final_layer, torch.nn.Sequential)
+        else model.final_layer
+    )
+    assert head.out_features == 5
+    assert head.weight.dtype == torch.float64
+    if expect_bias:
+        assert head.bias is not None
+        assert torch.count_nonzero(head.bias) == 0
+    else:
+        assert head.bias is None
+
+
 def test_from_pretrained_refused_head_change_is_a_value_error(tmp_path):
     EEGNeX(n_chans=3, n_times=256, n_outputs=2).save_pretrained(tmp_path)
     with pytest.raises(ValueError, match="does not support changing n_outputs"):

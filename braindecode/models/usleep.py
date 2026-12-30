@@ -177,6 +177,7 @@ class USleep(EEGModuleMixin, nn.Module):
     _time_axis = "dense"
     _channel_axis = "fixed"  # fixed: encoder_blocks.0.block_prepool.0.weight
     _feature_axis = 1
+    _four_d_layout = "bsct"
 
     def __init__(
         self,
@@ -304,11 +305,6 @@ class USleep(EEGModuleMixin, nn.Module):
             nn.Identity(),
             # output is (B, n_classes, S)
         )
-
-    def _input_chans_and_times(self, x: torch.Tensor) -> tuple[int, int | None, bool]:
-        if x.ndim == 4:
-            return x.shape[2], x.shape[1] * x.shape[3], False
-        return super()._input_chans_and_times(x)
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(self, x: torch.Tensor) -> torch.Tensor:

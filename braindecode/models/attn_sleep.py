@@ -35,15 +35,11 @@ from pydantic import NonNegativeInt, PositiveInt
 from torch import nn
 
 from braindecode.functional import scaled_dot_product_attention
-from braindecode.models.base import EEGModuleMixin, deprecated_init_flags
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability, check_divisible
 from braindecode.modules import CausalConv1d
 
 
-@deprecated_init_flags(
-    identity_head=("return_feats",),
-    return_feats="features",
-)
 class AttnSleep(EEGModuleMixin, nn.Module):
     r"""Sleep Staging Architecture from Eldele et al  (2021) [Eldele2021]_.
 
@@ -88,11 +84,6 @@ class AttnSleep(EEGModuleMixin, nn.Module):
         Dropout rate in the PositionWiseFeedforward layer and the TCE layers.
     after_reduced_cnn_size : int
         Number of output channels produced by the convolution in the AFR module.
-    return_feats : bool
-        Deprecated, removed in 2.3: call ``model(x, return_features=True)`` instead.
-        If True, return the features, i.e. the output of the feature extractor
-        (before the final linear layer). If False, pass the features through
-        the final linear layer.
     activation : nn.Module, default=nn.ReLU
         Activation function class to apply in the AFR block and the TCE
         feed-forward block. Should be a PyTorch activation
@@ -137,7 +128,6 @@ class AttnSleep(EEGModuleMixin, nn.Module):
         input_window_seconds: float | None = None,
         n_outputs: int | None = None,
         after_reduced_cnn_size: PositiveInt = 30,
-        return_feats: bool = False,
         chs_info: list[dict] | None = None,
         n_chans: int | None = None,
         n_times: int | None = None,

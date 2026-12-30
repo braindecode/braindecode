@@ -5,11 +5,23 @@
 """Read and replace intermediate module outputs with temporary hooks."""
 
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import numpy as np
 import torch
 from torch import nn
+
+
+def _capture_hook(captured: list[object], _module, _inputs, output) -> None:
+    captured[:] = [output]
+
+
+def _substitute_hook(substitute_fn: Callable, _module, _inputs, output) -> Any:
+    replacement = substitute_fn(output)
+    if replacement is None:
+        raise TypeError("substitute_fn must return a replacement")
+    return replacement
 
 
 def capture_activations(
@@ -35,11 +47,7 @@ def capture_activations(
         If ``layer`` is not called by the forward pass.
     """
     captured: list[object] = []
-
-    def hook(_module, _inputs, output):
-        captured[:] = [output]
-
-    with layer.register_forward_hook(hook):
+    with layer.register_forward_hook(partial(_capture_hook, captured)):
         model(x)
     if not captured:
         raise RuntimeError("layer was not called during the forward pass")
@@ -77,11 +85,5 @@ def run_with_activation_substitution(
         keeping the original output.
     """
 
-    def hook(_module, _inputs, output):
-        replacement = substitute_fn(output)
-        if replacement is None:
-            raise TypeError("substitute_fn must return a replacement")
-        return replacement
-
-    with layer.register_forward_hook(hook):
+    with layer.register_forward_hook(partial(_substitute_hook, substitute_fn)):
         return model(x)
