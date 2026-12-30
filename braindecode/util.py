@@ -210,7 +210,7 @@ def create_mne_dummy_raw(
     save_fname : dict | None
         Dictionary containing the name the raw data was saved to.
     """
-    from sklearn.utils import check_random_state
+    from braindecode._validation import check_random_state
 
     random_state = check_random_state(random_state)
     data = random_state.rand(n_channels, n_times)
