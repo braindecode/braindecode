@@ -181,7 +181,11 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
 
         # Valid convolution must leave at least one complete pooling window.
         self._min_n_times = temporal_kernel + pool_kernel - 1
-        self._check_declared_n_times()
+        if self.n_times < self._min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {self._min_n_times} time "
+                f"samples and got n_times={self.n_times}."
+            )
         sites = self.n_chans // 2
         width = self.n_times - temporal_kernel + 1
         if width == 1 and min(temporal_filters, spatial_filters, fusion_filters) == 1:

@@ -531,7 +531,7 @@ def test_all_preprocessing_functions_importable():
     # Get all preprocessing class names from __all__
     all_preprocessors = [name for name in prep_module.__all__
                          if name[0].isupper() and name not in
-                         ['Preprocessor', 'BaseConcatDataset', 'BaseDataset']]
+                         ['Preprocessor', 'BaseConcatDataset']]
 
     # Test each preprocessor can be imported
     for prep_name in all_preprocessors:
