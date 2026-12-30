@@ -195,6 +195,13 @@ function initZoo(root) {
   bindSlashShortcut(searchInput);
 }
 
+function prefersReducedMotion() {
+  if (!window.matchMedia) {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function initVenueCarousel(root) {
   const wrap = root.querySelector(".venue-showcase");
   const track = wrap?.querySelector(".venue-track");
@@ -206,11 +213,14 @@ function initVenueCarousel(root) {
   let stops = [];
   let current = 0;
   const goTo = (index) => {
-    track.scrollTo({ left: stops[index], behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    track.scrollTo({
+      left: stops.at(index),
+      behavior: prefersReducedMotion() ? "instant" : "smooth"
+    });
   };
   const sync = () => {
-    current = stops.reduce((best, left, i) =>
-      Math.abs(left - track.scrollLeft) < Math.abs(stops[best] - track.scrollLeft) ? i : best, 0);
+    const distance = (left) => Math.abs(left - track.scrollLeft);
+    current = stops.reduce((best, left, i) => distance(left) < distance(stops.at(best)) ? i : best, 0);
     [...dots.children].forEach((dot, i) => {
       dot.setAttribute("aria-current", String(i === current));
     });
@@ -333,13 +343,6 @@ function runCountUp(nodes, target) {
     }
   };
   requestAnimationFrame(step);
-}
-
-function prefersReducedMotion() {
-  if (!window.matchMedia) {
-    return false;
-  }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function initCountUp(root) {
