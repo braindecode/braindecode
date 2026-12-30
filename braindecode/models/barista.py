@@ -43,6 +43,12 @@ class BaRISTA(EEGModuleMixin, nn.Module, license="other"):
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
     :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``BaRISTA(n_chans=22, chs_info=seeg_chs_info, n_outputs=4, n_times=6144, sfreq=2048)``
+
     .. versionadded:: 2.0
 
     BaRISTA encodes intracranial EEG with a shared temporal CNN and joint

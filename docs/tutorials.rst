@@ -6,8 +6,11 @@
  Tutorials
 ###########
 
-Runnable tutorials, executed every time the documentation is built. Start with one of
-these, or pick a topic below.
+Start with a highlighted tutorial or browse by topic. Each tutorial includes the Python
+code and a downloadable notebook.
+
+:ref:`Model training <training-gallery>` · :ref:`Datasets <data-gallery>` ·
+:ref:`Advanced training <advanced-gallery>` · :ref:`Applications <applied-gallery>`
 
 ***********************
  Highlighted tutorials
@@ -50,16 +53,33 @@ to EEG, intracranial EEG, fNIRS or fMRI.
  By topic
 **********
 
-- :doc:`Basic model building and training <auto_examples/model_building/index>`:
-  fundamental model building and training strategies.
-- :doc:`Loading and organizing data <auto_examples/datasets_io/index>`: data loading and
-  basic data processing.
-- :doc:`Advanced training strategies <auto_examples/advanced_training/index>`: more
-  advanced topics in neural network training.
-- :doc:`Applied examples on real-world datasets <auto_examples/applied_examples/index>`:
-  clinical studies, sleep and cognitive experiments.
+.. _training-gallery:
 
-Or browse :doc:`all tutorials <auto_examples/index>` on one page.
+Basic model building and training
+=================================
+
+.. minigallery:: ../examples/model_building/*.py
+
+.. _data-gallery:
+
+Loading and organizing data
+===========================
+
+.. minigallery:: ../examples/datasets_io/*.py
+
+.. _advanced-gallery:
+
+Advanced training strategies
+============================
+
+.. minigallery:: ../examples/advanced_training/*.py
+
+.. _applied-gallery:
+
+Applied examples on real-world datasets
+=======================================
+
+.. minigallery:: ../examples/applied_examples/*.py
 
 .. toctree::
     :hidden:
