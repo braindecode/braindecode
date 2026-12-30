@@ -573,4 +573,17 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "UniNTFM",
+        ["n_chans", "n_outputs"],
+        {
+            # 2 of 12 stages and 4 of 8 experts keep CI lightweight while keeping
+            # the default embed_dim=256 and n_heads=8 intact.
+            "sfreq": 250.0,
+            "n_times": 1000,
+            "n_layers": 2,
+            "n_experts": 4,
+            "max_electrodes_per_region": 8,
+        },
+    ),
 ]

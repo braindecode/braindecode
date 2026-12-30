@@ -118,6 +118,7 @@ if TYPE_CHECKING:
     from .tinymyo import TinyMyo
     from .tmsanet import TMSANet
     from .tsinception import TSception
+    from .unintfm import UniNTFM
     from .universal_brain import UniversalBrainModel
     from .usleep import USleep
     from .util import (
