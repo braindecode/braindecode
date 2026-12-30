@@ -393,22 +393,14 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
                 self._min_n_times = raw_min
         if pooling == "flatten":
             self._time_axis = "fixed"
+        self._expected_input_ndim = 4 if normalization == "session" else 3
+        self._expected_freq_bins = self._n_bins if normalization == "session" else None
 
-    def _check_input_shape(
-        self, x: torch.Tensor, args: tuple, kwargs: dict
-    ) -> str | None:
-        spectrogram = self.normalization == "session"
-        if x.ndim != (4 if spectrogram else 3) or (
-            spectrogram and x.shape[2] != self._n_bins
-        ):
-            return None
-        return super()._check_input_shape(x, args, kwargs)
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        sensor_indices = self._call_arg(args, kwargs, "sensor_indices")
-        return sensor_indices is not None and self.pooling == "mean"
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
+        return (
+            call_kwargs.get("sensor_indices") is not None and self.pooling == "mean",
+            False,
+        )
 
     @property
     @torch.jit.unused
