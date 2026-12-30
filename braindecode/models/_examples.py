@@ -449,6 +449,17 @@ models_mandatory_parameters: list[
     ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
     ("LISA", ["chs_info", "n_outputs"], None),
     (
+        "SSTEmotionNet",
+        ["n_chans", "n_outputs"],
+        {
+            "n_times": 256,
+            "sfreq": 128.0,
+            # 1 bottleneck layer per dense block keeps 3-D conv TorchScript/compile fast
+            "spectral_depth": 10,
+            "temporal_depth": 10,
+        },
+    ),
+    (
         "MEGXL",
         ["chs_info", "n_outputs", "n_times"],
         {"sfreq": 50.0, "n_times": 500, "n_layers": 2},

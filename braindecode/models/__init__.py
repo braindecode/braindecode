@@ -108,6 +108,7 @@ if TYPE_CHECKING:
     from .sleepfm import SleepFM, SleepFMStager
     from .sparcnet import SPARCNet
     from .sstdpn import SSTDPN
+    from .sstemotionnet import SSTEmotionNet
     from .steegformer import STEEGFormer
     from .syncnet import SyncNet
     from .tccnet import TCCNet
