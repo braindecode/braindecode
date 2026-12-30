@@ -1599,8 +1599,6 @@ def test_reve_position_bank_lookup_is_exact_then_ignores_case():
     torch.testing.assert_close(pos[3], pos[4])
     with pytest.raises(ValueError, match="X1"):
         bank(["X1"])
-    with pytest.warns(FutureWarning, match="no longer downloads"):
-        RevePositionBank(url="https://example.invalid/positions.json", timeout=1)
 
 
 @pytest.mark.network

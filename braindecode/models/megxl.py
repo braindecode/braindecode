@@ -18,7 +18,7 @@ from einops.layers.torch import Rearrange
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveInt
 
 from braindecode.functional import check_n_chans
-from braindecode.models.base import EEGModuleMixin, deprecated_init_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import (
     Probability,
     check_divisible,
@@ -28,7 +28,6 @@ from braindecode.models.util import (
 from braindecode.modules import SEANetEncoder, SpatialTemporalBlock
 
 
-@deprecated_init_kwargs(removed_in="3.0", num_layers="n_layers")
 class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     r"""MEG-XL from Jayalath and Parker Jones (2026) [megxl]_.
 
@@ -176,8 +175,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
     min_rms : float
         Floor of the per-channel RMS that the tokenizer divides by (1e-8), so that
         a flat channel is not divided by zero.
-    num_layers : int, optional
-        Deprecated, removed in 3.0: pass ``n_layers`` instead.
 
     References
     ----------
@@ -218,7 +215,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         codebook_size: PositiveInt = 256,
         codebook_dim: PositiveInt = 16,
         min_rms: NonNegativeFloat = 1e-8,
-        num_layers: NonNegativeInt | None = None,
     ) -> None:
         super().__init__(
             n_outputs=n_outputs,
@@ -284,10 +280,6 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.final_layer = nn.Linear(self.n_chans * latent_dim, self.n_outputs)
         self._min_n_times = 1
-
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head for ``n_outputs`` classes."""
-        self.final_layer = nn.Linear(self.n_chans * self.latent_dim, n_outputs)
 
     def tokenize(self, x: torch.Tensor) -> torch.Tensor:
         """BioCodec codes ``(batch, n_chans, n_tokens, n_q)`` of ``x``."""

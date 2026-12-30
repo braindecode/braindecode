@@ -18,7 +18,7 @@ from torch.nn.utils.parametrizations import weight_norm
 
 from braindecode.functional import _real_dft, spectral_input
 from braindecode.functional.functions import _is_onnx_export, _next_fast_len
-from braindecode.models.base import EEGModuleMixin, deprecated_forward_kwargs
+from braindecode.models.base import EEGModuleMixin
 from braindecode.models.util import Probability
 
 # Cache of one-sided DFT cosine/sine bases keyed by (device, n_fft): the TUEG
@@ -153,6 +153,7 @@ class CodeBrain(EEGModuleMixin, nn.Module):
 
     _time_axis = "fixed"  # fixed: final_layer.1.weight
     _channel_axis = "fixed"  # fixed: final_layer.1.weight
+    _feature_axes_flexible = (True, True)
 
     _channel_target = (
         "Fp1 Fp2 F7 F3 Fz F4 F8 T7 C3 Cz C4 T8 P7 P3 Pz P4 P8 O1 O2".split()
@@ -256,7 +257,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         self.lm_head_f = nn.Linear(out_channels, codebook_size_f, bias=False)
 
         self._min_n_times = self.patch_size
-        self._check_declared_n_times()
 
         # Classification head (3-layer MLP, Section 3.3)
         flat_dim = self.n_chans * (self.n_times // self.patch_size) * self.out_channels
@@ -272,15 +272,8 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         )
         self._n_times_step = self.patch_size
         self._snaps_in_prepare_inputs = "pad_only"
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        return super()._accepts_any_n_chans(args, kwargs) or self._accepts_any_n_times(
-            args, kwargs
-        )
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        ret_feat = self._call_arg(args, kwargs, "return_features", False)
-        return bool(self.pretrain_mode or ret_feat)
+        if self.pretrain_mode:
+            self._channel_axis = self._time_axis = "free"
 
     def load_state_dict(
         self, state_dict: Mapping[str, Any], *args: Any, **kwargs: Any
@@ -325,7 +318,6 @@ class CodeBrain(EEGModuleMixin, nn.Module):
         # The hidden layers do not change, so the new layer keeps its input width
         self.final_layer[-1] = nn.Linear(self.final_layer[-1].in_features, n_outputs)
 
-    @deprecated_forward_kwargs(inputs="x")
     def forward(
         self,
         x: torch.Tensor,

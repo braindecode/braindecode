@@ -39,10 +39,8 @@ def _equal(a, b):
 @pytest.mark.parametrize("return_features", [False, True])
 def test_checkpoint_exact_step(dtype, return_features):
     torch.manual_seed(19)
-    off = _model(return_features=return_features).to(dtype)
-    on = _model(activation_checkpointing=True, return_features=return_features).to(
-        dtype
-    )
+    off = _model().to(dtype)
+    on = _model(activation_checkpointing=True).to(dtype)
     on.load_state_dict(off.state_dict(), strict=True)
     assert list(off.state_dict()) == list(on.state_dict())
     x = torch.randn(3, 4, 256, dtype=dtype)
@@ -51,7 +49,8 @@ def test_checkpoint_exact_step(dtype, return_features):
         optimizer = torch.optim.SGD(model.parameters(), lr=0.03, momentum=0.9)
         value = x.clone().requires_grad_()
         torch.manual_seed(29)
-        output = model(value)
+        raw_out = model(value, return_features=return_features)
+        output = raw_out["features"] if return_features else raw_out
         forward_rng = torch.get_rng_state().clone()
         loss = output.square().mean()
         loss.backward()
