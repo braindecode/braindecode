@@ -525,6 +525,15 @@ ul.quicklinks a:hover {
   border-left: 1px solid var(--pst-color-border);
 }
 
+/* Give the focusable summary the same box as its absolutely positioned arrow. */
+.bd-sidebar-primary li.has-children > a + details > summary {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 30px;
+  height: 30px;
+}
+
 .bd-sidebar .sidebar-title,
 .bd-sidebar .caption-text {
   margin: 0.35rem 0 0.3rem;
