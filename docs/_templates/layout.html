@@ -22,6 +22,11 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
   <script src="{{ pathto('_static/cite.js', 1) }}" defer></script>
 
+  {% if pagename == 'models/models_table' %}
+  <link rel="stylesheet" href="{{ pathto('_static/model-catalog.css', 1) }}">
+  <script defer src="{{ pathto('_static/model-catalog.js', 1) }}"></script>
+  {% endif %}
+
   {% if pagename == 'index' %}
   {# Landing-only styles and progressive-enhancement module. #}
   <link rel="stylesheet" href="{{ pathto('_static/landing.css', 1) }}">

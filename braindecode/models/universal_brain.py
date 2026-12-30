@@ -40,6 +40,13 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG, MEG, iEEG, fNIRS, fMRI
+    :Task: Classification,Embedding
+    :Sampling rate: 1, 5, 200, 500 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``UniversalBrainModel(n_chans=60, n_times=200, sfreq=200.0, n_outputs=4)``
+
     .. versionadded:: 2.2.0
 
     UBM shares a transformer across EEG, MEG, iEEG, fNIRS and fMRI.

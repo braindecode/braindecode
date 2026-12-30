@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import json
 import os
@@ -209,6 +210,39 @@ def test_sync_gallery_cache_selective_invalidation_and_notebook_provenance(tmp_p
         assert new_sha in zf.read("plot_b.ipynb").decode("utf-8")
 
 
+@pytest.mark.parametrize(
+    "count, expected",
+    [
+        (498, "498"),
+        (2484, "2.5k"),
+        (100_000, "100k"),
+        (999_999, "1M"),
+        (1_500_031, "1.5M"),
+        (1_000_000_000, "1B"),
+    ],
+)
+def test_compact_params(count, expected):
+    assert summary_tables._compact_params(count) == expected
+
+
+def test_model_explorer_multimodal_capabilities():
+    with (REPO_ROOT / "braindecode/models/summary.csv").open(encoding="utf8") as f:
+        row = next(csv.DictReader(f))
+    row.update(Modality="EEG, MEG", adapt_input="no", reset_head="yes")
+    row["Time axis"], row["Channel axis"] = "free", "fixed"
+    row["Sampling Frequency (Hz)"] = "250, 100"
+    row["#Parameters"] = "1,500,031"
+    table = summary_tables._render_summary_table([row], [])
+    assert 'name="signal" value="MEG"' in table
+    assert 'data-rate="100"' in table
+    assert 'aria-description="1,500,031 parameters"' in table
+    assert ">1.5M</button>" in table
+    assert 'data-label="Window">free</td>' in table
+    assert 'data-label="Channels">fixed</td>' in table
+    assert 'data-method="adapt_input"><span data-support="no">no</span>' in table
+    assert 'data-method="reset_head"><span data-support="yes">yes</span>' in table
+
+
 def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     target_dir = tmp_path / "generated"
     out_html = tmp_path / "models_analysis.html"
@@ -223,7 +257,16 @@ def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     assert out_html.is_file()
 
     table_html = table_file.read_text(encoding="utf-8")
-    assert '<table border="1" class="dataframe sd-table sortable">' in table_html
+    assert '<table aria-label="Braindecode models">' in table_html
+    assert 'aria-label="Details for EEGNet"' in table_html
+    assert (
+        'data-year="2018"'
+        in table_html.split('Details for EEGNet"')[0].split("<tbody")[-1]
+    )
+    assert "EEGNet: a compact convolutional neural network" in table_html
+    assert "https://huggingface.co/braindecode/eegpt-pretrained" in table_html
+    assert "<dt>Required inputs</dt>" in table_html
+    assert "EEGNet(n_chans=22, n_outputs=4, n_times=512)" in table_html
     assert "../generated/braindecode.models.EEGNet.html" in table_html
     assert "Plotly.newPlot(" in out_html.read_text(encoding="utf-8")
 
