@@ -152,7 +152,11 @@ class HTNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
         del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
         stride = math.prod(pool_sizes)
         self._min_n_times = stride
-        self._check_declared_n_times()
+        if self.n_times < self._min_n_times:
+            raise ValueError(
+                f"{type(self).__name__} needs at least {self._min_n_times} time "
+                f"samples and got n_times={self.n_times}."
+            )
 
         self.spatial_constraint = MaxNormParametrize(depthwise_max_norm)
         self.classifier_constraint = MaxNormParametrize(norm_rate)

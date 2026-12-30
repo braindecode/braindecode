@@ -14,7 +14,7 @@ from braindecode.models import (
     EEGDINO,
     Labram,
 )
-from braindecode.models.base import HAS_HF_HUB, EEGModuleMixin, _can_reset_head
+from braindecode.models.base import EEGModuleMixin, _can_reset_head
 from braindecode.models.labram import LABRAM_TARGET_CHS_INFO
 from braindecode.models.util import (
     models_dict,
@@ -244,7 +244,6 @@ def _build_registered(name, **kwargs):
     return _ALL_MODELS[name](**{**signal_params, **kwargs}).eval()
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize("name", _RESET_HEAD_CASES)
 def test_reset_head_model_reloads_after_saving(name, tmp_path):
     model = _build_registered(name)
@@ -256,14 +255,14 @@ def test_reset_head_model_reloads_after_saving(name, tmp_path):
 
 
 def test_from_config_loads_false_feature_flags_silently():
-    # The released EEG-DINO config still holds both deprecated flags, false.
+    # The released EEG-DINO config still holds both removed flags, false.
     config = _build_registered("EEGDINO").get_config()
     config.update(return_features=False, return_encoder_output=False)
     with warnings.catch_warnings():
         warnings.simplefilter("error", FutureWarning)
         loaded = EEGDINO.from_config(config).get_config()
-    assert loaded["return_features"] is False
-    assert loaded["return_encoder_output"] is False
+    assert "return_features" not in loaded
+    assert "return_encoder_output" not in loaded
 
 
 # A constrained last layer, or a head of several layers: the default swap would
@@ -278,7 +277,6 @@ def test_default_reset_head_refuses_heads_it_cannot_swap(name):
     torch.testing.assert_close(model.state_dict(), state)
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize("name", ["EEGDINO", "EEGPT", "LUNA"])  # heads with dropout
 def test_from_pretrained_new_n_outputs_is_deterministic_in_eval(name, tmp_path):
     saved = _build_registered(name)
@@ -294,7 +292,6 @@ def test_from_pretrained_new_n_outputs_is_deterministic_in_eval(name, tmp_path):
         assert torch.equal(model(x), model(x))
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize(
     "name, kwargs",
     [
@@ -317,7 +314,6 @@ def test_reset_head_on_feature_extractor_reloads_as_classifier(name, kwargs, tmp
         assert reloaded(x).shape == (BATCH, N_OUTPUTS)
 
 
-@pytest.mark.skipif(not HAS_HF_HUB, reason="huggingface_hub is not installed")
 @pytest.mark.parametrize("via_pretrained", [False, True])
 def test_labram_reset_to_zero_reloads_as_identity(tmp_path, via_pretrained):
     model = Labram(n_chans=2, n_times=200, n_outputs=2, n_layers=1, num_heads=10)
