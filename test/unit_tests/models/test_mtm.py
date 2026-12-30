@@ -102,10 +102,10 @@ def test_mtm_causal_scheme_hides_the_future():
 
 @pytest.mark.parametrize("kwargs", _NETS)
 def test_mtm_sessions_have_their_own_parameters(kwargs):
-    model, x = _model(n_sessions=3, **kwargs), _spikes()
-    ids = torch.tensor([2, 0])
+    model, x = _model(n_sessions=3, **kwargs), _spikes(batch=4)
+    ids = torch.tensor([2, 0, 2, 0])
     out = model.reconstruct(x, session_ids=ids)
-    for i in range(2):
+    for i in range(4):
         one = model.reconstruct(x[i : i + 1], session_ids=ids[i : i + 1])
         torch.testing.assert_close(out[i : i + 1], one)
     assert not torch.allclose(out, model.reconstruct(x, session_ids=ids.flip(0)))
@@ -116,7 +116,7 @@ def test_mtm_sessions_have_their_own_parameters(kwargs):
             assert [m.weight.grad is None for m in layers] == [False, True, False]
         for wrong in (-1, 3):
             with pytest.raises(ValueError, match=r"\[0, 3\)"):
-                model(x, session_ids=torch.tensor([0, wrong]))
+                model(x, session_ids=torch.tensor([0, wrong, 1, 2]))
     with pytest.raises(ValueError, match="session_ids is required"):
         model(x)
 
