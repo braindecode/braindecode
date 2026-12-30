@@ -421,6 +421,12 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_outputs": 4,
         "n_times": 256,
     },
+    "CaMBRAIN": {
+        "n_chans": 22,
+        "n_outputs": 2,
+        "n_times": 1280,
+        "sfreq": 256.0,
+    },
 }
 
 

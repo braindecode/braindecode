@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from .brainof import BrainOF
     from .brainomni import BrainOmni, BrainTokenizer
     from .brant import Brant
+    from .cambrain import CaMBRAIN
     from .caresleepnet import CareSleepNet
     from .cbramod import CBraMod
     from .codebrain import CodeBrain

@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.CaMBRAIN`, a causal Mamba-3 state space EEG foundation
+  model for real-time continuous streaming inference from Durgam et al. (2026) (:gh:`1944`).
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.

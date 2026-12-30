@@ -77,6 +77,10 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+- `braindecode/models/cambrain.py`
+
+`docs/_static/model/cambrain_arch.png` is an original Braindecode illustration
+of the CaMBRAIN architecture, licensed under BSD-3-Clause.
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained

@@ -573,4 +573,15 @@ models_mandatory_parameters: list[
         ["n_chans", "n_outputs", "n_times"],
         lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     ),
+    (
+        "CaMBRAIN",
+        ["n_outputs"],
+        {
+            "n_chans": 4,
+            "n_times": 128,
+            "sfreq": 256.0,
+            "embed_dim": 128,
+            "n_layers": 2,
+        },
+    ),
 ]

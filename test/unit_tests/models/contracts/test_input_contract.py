@@ -1076,6 +1076,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "BrainBERT": "Constraints violated (time)",
     "BrainOmni": "Cannot create Dim with inconsistent min and max",
     "BrainTokenizer": "Constraints violated (time)",
+    "CaMBRAIN": "Constraints violated (time)",  # strided patch Conv1d emits floor-div guard in torch.export
     "CareSleepNet": "Constraints violated (time)",
     "ContraWR": "Constraints violated (time)",
     "CORTEG": "Constraints violated (time)",
