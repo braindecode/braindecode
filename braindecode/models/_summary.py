@@ -421,6 +421,13 @@ _SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
         "n_outputs": 4,
         "n_times": 256,
     },
+    "NeurDuoEEG": {
+        "n_chans": 19,
+        "chs_info": ("_chs", "eeg", 19),
+        "n_outputs": 4,
+        "n_times": 1024,
+        "sfreq": 256.0,
+    },
 }
 
 

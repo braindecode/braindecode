@@ -115,6 +115,8 @@ interface for all EEG models and can derive variable names when needed.
       pre-trained weights
     - :class:`MVPFormer` - Multi-scale wavelet intracranial EEG foundation model
       compatible with released weights
+    - :class:`NeurDuoEEG` - Long-sequence dual-timescale Mamba EEG foundation model
+      with persistent state and explicit memory
     - :class:`NeuroPose` - sEMG-to-hand-pose encoder-decoder with pre-trained weights
     - :class:`NeuroRVQ` - Multi-scale biosignal tokenizer foundation model
     - :class:`NeuroRVQTokenizer` - Residual vector quantization EEG tokenizer
@@ -261,6 +263,7 @@ interface for all EEG models and can derive variable names when needed.
      MSVTNet
      MtReNIRS
      MVPFormer
+     NeurDuoEEG
      NeuroPose
      NeuroRVQ
      NeuroRVQTokenizer
