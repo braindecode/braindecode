@@ -7,22 +7,9 @@
   --paper: var(--pst-color-surface);
   --wash: var(--pst-color-table-heading-bg);
   container-type: inline-size;
-
-  &::before {
-    content: "";
-    float: right;
-    width: 44%;
-    aspect-ratio: 2.25;
-    background: url(model-signals.webp) right center / contain no-repeat;
-    margin: 0 0 1rem 1rem;
-  }
-  h1 { padding-top: 2cqi; }
-  > p { color: var(--muted); font-size: 1.04rem; line-height: 1.5; margin-bottom: .9rem; }
-  > p a { font-size: .92rem; }
 }
-html[data-theme=dark] #model-explorer::before { filter: brightness(1.65) saturate(.8); }
 #model-catalog {
-  clear: both;
+  --indent: 2.25rem;
   font-size: .875rem;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
@@ -83,7 +70,7 @@ html[data-theme=dark] #model-explorer::before { filter: brightness(1.65) saturat
   th, td { padding: .58rem .36rem; text-align: right; overflow-wrap: anywhere; }
   thead { position: sticky; top: var(--pst-header-height, 0); z-index: 1; font-size: .8rem; }
   thead th { background: var(--wash); font-weight: 600; }
-  thead th:first-child { border-top-left-radius: 9px; padding-left: 2.25rem; }
+  thead th:first-child { border-top-left-radius: 9px; padding-left: var(--indent); }
   th:first-child, .arch, .task { text-align: left; }
   th:first-child { width: var(--model); }
   .arch { width: 19%; }
@@ -121,7 +108,7 @@ html[data-theme=dark] #model-explorer::before { filter: brightness(1.65) saturat
   }
   tbody tr:first-child > * { border-top: 1px solid var(--pst-color-table-inner-border); }
   tbody:hover, tbody:has(details[open]) { background: var(--pst-color-table-row-hover-bg); }
-  tbody th { padding-left: 2.25rem; position: relative; }
+  tbody th { padding-left: var(--indent); position: relative; }
   tbody th a { color: var(--blue); font-size: .91rem; font-weight: 600; text-decoration: none; }
   tbody th a:hover { text-decoration: underline; color: var(--pst-color-link-hover); }
   small { display: block; color: var(--muted); font-size: .77rem; font-weight: 400; }
@@ -174,7 +161,7 @@ html[data-theme=dark] #model-explorer::before { filter: brightness(1.65) saturat
       tbody th { grid-column: 1 / -1; width: auto; padding-bottom: 0; }
       .rate, .cap { width: auto; font-size: .72rem; padding: .45rem .1rem; text-align: center; }
       td.axis { grid-row: 2; padding: 0; text-align: left; }
-      td.axis[data-label=Window] { grid-column: 1 / 4; padding-left: 2.25rem; }
+      td.axis[data-label=Window] { grid-column: 1 / 4; padding-left: var(--indent); }
       td.axis[data-label=Channels] { grid-column: 4 / 6; }
       td.axis::before { content: attr(data-label) " "; font-weight: 600; }
       [data-support] { padding-inline: 0; }
@@ -182,8 +169,9 @@ html[data-theme=dark] #model-explorer::before { filter: brightness(1.65) saturat
   }
   @container (width < 36rem) {
     .cites, .weights { display: none; }
-    table { --model: 43%; --rate: 14%; }
-    .year { width: 15%; }
+    table { --model: 45%; --rate: 14%; --indent: 1.75rem; }
+    tbody summary { width: var(--indent); }
+    .year { width: 13%; }
     .size { width: 28%; }
     thead, .rate, .year { font-size: .75rem; }
     tbody th a { font-size: .84rem; }
@@ -195,6 +183,7 @@ html[data-theme=dark] #model-explorer::before { filter: brightness(1.65) saturat
     .views label { padding-inline: .4rem; }
     .tools { font-size: .75rem; gap: .25rem; margin-bottom: .3rem; }
     output, .guide { order: 1; margin-block: .3rem; }
-    .guide { margin-right: 0; }
+    .guide:not([open]) { flex-basis: 45%; margin-inline: 0; }
+    .tools button { order: 1; }
   }
 }
