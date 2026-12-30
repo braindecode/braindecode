@@ -210,14 +210,35 @@ def test_sync_gallery_cache_selective_invalidation_and_notebook_provenance(tmp_p
         assert new_sha in zf.read("plot_b.ipynb").decode("utf-8")
 
 
+@pytest.mark.parametrize(
+    "count, expected",
+    [
+        (498, "498"),
+        (2484, "2.5k"),
+        (100_000, "100k"),
+        (999_999, "1M"),
+        (1_500_031, "1.5M"),
+        (1_000_000_000, "1B"),
+    ],
+)
+def test_compact_params(count, expected):
+    assert summary_tables._compact_params(count) == expected
+
+
 def test_model_explorer_multimodal_capabilities():
     with (REPO_ROOT / "braindecode/models/summary.csv").open(encoding="utf8") as f:
         row = next(csv.DictReader(f))
     row.update(Modality="EEG, MEG", adapt_input="no", reset_head="yes")
+    row["Time axis"], row["Channel axis"] = "free", "fixed"
     row["Sampling Frequency (Hz)"] = "250, 100"
+    row["#Parameters"] = "1,500,031"
     table = summary_tables._render_summary_table([row], [])
     assert 'name="signal" value="MEG"' in table
     assert 'data-rate="100"' in table
+    assert 'aria-label="1,500,031 parameters"' in table
+    assert ">1.5M</button>" in table
+    assert 'data-label="Window">free</td>' in table
+    assert 'data-label="Channels">fixed</td>' in table
     assert 'data-method="adapt_input"><span data-support="no">no</span>' in table
     assert 'data-method="reset_head"><span data-support="yes">yes</span>' in table
 

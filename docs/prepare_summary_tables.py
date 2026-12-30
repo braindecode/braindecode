@@ -299,6 +299,16 @@ def gen_models_visualization(
     return str(out_path)
 
 
+def _compact_params(count: int) -> str:
+    """Round to one decimal and promote values like 999.99k to 1M."""
+    value = float(count)
+    for unit in ("", "k", "M", "B"):
+        if round(value, 1) < 1000 or unit == "B":
+            break
+        value /= 1000
+    return f"{value:.1f}".removesuffix(".0") + unit
+
+
 def _render_summary_table(rows, sources):
     """Read the cited year from the model introduction without importing torch."""
     years = {}
@@ -371,19 +381,23 @@ def _render_summary_table(rows, sources):
   </div>
 </form>
 <details class="guide"><summary>Table guide</summary>
-Open a model name for its API or expand a row for the paper and example.
-Bars show parameter counts for those settings on a log scale from 100 to 1 billion.
-Years come from model introductions. Citation counts are dated snapshots. A dash means
-no data. Pretrained selects models with a listed checkpoint.
-Capabilities show the sampling rate in Hz, support for adapting inputs, resetting
-the prediction head, returning features and cropped decoding. Rates sort by the lowest listed value.
+<p><strong>Overview.</strong> Select a model for its API or expand it for the example.
+Hover over, focus or tap a parameter count to see the exact total for that example.
+Bars use a log scale from 100 to 1 billion. Years come from model introductions.
+Citations are dated snapshots. Weights links open listed checkpoints. A dash means no data.</p>
+<p><strong>Capabilities.</strong> Window and Channels show whether the input length and
+channel count are fixed or free to vary. Dense models give more predictions for longer inputs.
+The remaining columns show support for input adaptation, head resets, feature extraction
+and cropped decoding. Sampling rates sort by the lowest listed value.</p>
 </details>
 <p hidden>No models match. Try a different search or reset the filters.</p>
 <table aria-label="Braindecode models">
 <thead><tr><th>Model</th>
-<th class="overview arch">Architecture</th><th class="overview year">Year</th>
+<th class="overview arch">Architecture</th><th class="overview task">Task</th>
+<th class="overview year">Year</th><th class="rate">Hz</th>
 <th class="overview size">Parameters</th><th class="overview cites">Citations</th>
-<th class="cap">Hz</th>{headings}</tr></thead>"""
+<th class="overview weights">Weights</th>
+<th class="cap axis">Window</th><th class="cap axis">Channels</th>{headings}</tr></thead>"""
     ]
     for row in sorted(rows, key=lambda r: r["Model"].casefold()):
         name = row["Model"]
@@ -406,9 +420,9 @@ the prediction head, returning features and cropped decoding. Rates sort by the 
             .split(",")
         )
         weights = (
-            f'<a href="https://huggingface.co/{html.escape(hubs[name])}">Weights ↗</a>'
+            f'<a href="https://huggingface.co/{html.escape(hubs[name])}" aria-label="Weights for {model}">Hub ↗</a>'
             if name in hubs
-            else ""
+            else "—"
         )
         fields = "".join(
             f"<div><dt>{label}</dt><dd>{r[key]}</dd></div>"
@@ -433,6 +447,7 @@ the prediction head, returning features and cropped decoding. Rates sort by the 
             f'<td class="cap" data-method="{key}"><span data-support="{r[key]}">{r[key]}</span></td>'
             for key in capabilities
         )
+        task = ", ".join(part.strip() for part in r["Type"].split(","))
         rate = r["Sampling Frequency (Hz)"]
         citations = f"{cited:,}" if cited is not None else "—"
         parts.append(f"""
@@ -444,12 +459,15 @@ the prediction head, returning features and cropped decoding. Rates sort by the 
   <a href="../generated/braindecode.models.{model}.html">{model}</a>
   <small>{r["Modality"]} · {r["Application"]}</small>
 </th>
-<td class="overview arch">{tags}</td><td class="overview year">{year or "—"}</td>
-<td class="overview size"><span style="--size:{100 * (math.log10(count) - 2) / 7:.2f}%">{count:,}</span></td>
-<td class="overview cites">{citations}</td>
-<td class="cap">{rate}</td>{support}
-</tr><tr id="info-{model}"><td colspan="10">
-<strong>{r["Type"]} · {rate} Hz</strong> {weights}
+<td class="overview arch">{tags}</td><td class="overview task">{task}</td>
+<td class="overview year">{year or "—"}</td><td class="rate">{rate}</td>
+<td class="overview size"><button type="button" aria-label="{count:,} parameters"
+ style="--size:{100 * (math.log10(count) - 2) / 7:.2f}%">{_compact_params(count)}</button></td>
+<td class="overview cites">{citations}</td><td class="overview weights">{weights}</td>
+<td class="cap axis" data-label="Window">{r["Time axis"]}</td>
+<td class="cap axis" data-label="Channels">{r["Channel axis"]}</td>{support}
+</tr><tr id="info-{model}"><td colspan="14">
+<strong>{task} · {rate} Hz · {count:,} parameters</strong> {weights if name in hubs else ""}
 <small>{" · ".join(arch)} · {year or "—"} · {citations} citations</small>
 <dl>{fields}</dl>
 <pre><code>from braindecode.models import {model}

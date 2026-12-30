@@ -127,6 +127,8 @@ PARAMETRIZED_MODEL_TEST_FILES = CROSS_MODEL_TEST_FILES | frozenset(
 DOCS_CONTRACT_TARGETS = frozenset(
     {
         "docs/_static/landing.js",
+        "docs/_static/model-catalog.js",
+        "docs/_templates/layout.html",
         "docs/models/models_table.rst",
         "docs/index.rst",
         "docs/api.rst",

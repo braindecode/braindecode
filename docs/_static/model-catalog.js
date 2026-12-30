@@ -25,13 +25,13 @@
       row.body.hidden = !terms.every(term => row.terms.includes(term)) ||
         (signal.value && !row.values.signal.includes(signal.value)) ||
         filters.some(f => f.value && !row.values[f.name].includes(f.value)) ||
-        (weights.checked && !row.body.querySelector('td a'));
+        (weights.checked && !row.body.querySelector('.weights a'));
       if (!row.body.hidden) count++;
     }
     form.querySelector('output').value = count + (count === 1 ? ' model' : ' models');
     form.querySelector('button').hidden = !model.value && !signal.value && !weights.checked &&
       !filters.some(f => f.value) && sort.value === 'name';
-    catalog.querySelector('p').hidden = count !== 0;
+    catalog.querySelector(':scope > p').hidden = count !== 0;
     table.hidden = count === 0;
   }
 
@@ -42,6 +42,19 @@
     rows.sort((a, b) => direction * (value(a) - value(b)) || a.name.localeCompare(b.name));
     table.append(...rows.map(row => row.body));
   }
+  for (const type of ['focusin', 'pointerover', 'click']) {
+    table.addEventListener(type, ({target}) => {
+      if (!target.matches('.size button')) return;
+      target.classList.remove('dismissed');
+      if (type === 'click') target.focus();
+    });
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    for (const button of table.querySelectorAll('.size button:is(:hover, :focus)')) {
+      button.classList.add('dismissed');
+    }
+  });
   model.value = new URLSearchParams(location.search).get('model') || '';
   form.onsubmit = event => event.preventDefault();
   form.oninput = apply;
