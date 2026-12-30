@@ -79,6 +79,7 @@ if TYPE_CHECKING:
     from .megxl import MEGXL
     from .meta_neuromotor import MetaNeuromotorHand
     from .mirepnet import MIRepNet
+    from .mistr import MiSTR
     from .mscformer import MSCFormer
     from .msvtnet import MSVTNet
     from .mtrenirs import MtReNIRS
