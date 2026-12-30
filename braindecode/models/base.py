@@ -42,6 +42,8 @@ from braindecode.models._adapt import (
 )
 from braindecode.models._hub import (  # noqa: F401
     _RECORD_LOADED_KEYS,
+    TrainingDataBlock,
+    TrainingDataEntry,
     _BraindecodeHubMixin,
     _checkpoint_source,
     _deserialize_chs_info,
@@ -49,6 +51,7 @@ from braindecode.models._hub import (  # noqa: F401
     _local_weights_path,
     _pretrained_summary,
     _validate_weights_filename,
+    validate_training_data,
 )
 from braindecode.models.util import (
     _EEG_PARAMS,
@@ -202,6 +205,13 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
     #: e.g. ``model.card_data.datasets`` lists the data the weights saw.
     card_data = None
 
+    @property
+    def training_data(self) -> Optional[TrainingDataBlock]:
+        """Structured training-data block from :attr:`card_data`, or ``None``."""
+        if self.card_data is None:
+            return None
+        return TrainingDataBlock.from_card_data(self.card_data)
+
     #: Template for model-specific Hub integration notes appended by
     #: ``__init_subclass__``.  ``{name}`` is replaced with the concrete
     #: model class name.
@@ -327,10 +337,12 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         "_dense_conversion",
         "_input_sfreq",
         "_adapt_config",
+        "training_data",
     ]
-    #: Rich MNE channel dictionaries are intentionally unavailable in scripted
-    #: forwards; they remain unchanged on eager models and in saved configs.
-    __jit_unused_properties__ = ["chs_info"]
+    #: Rich MNE channel dictionaries and structured Hub card blocks are
+    #: intentionally unavailable in scripted forwards; they remain unchanged
+    #: on eager models and in saved configs.
+    __jit_unused_properties__ = ["chs_info", "training_data"]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         forward = getattr(cls, "forward", None)
@@ -1262,9 +1274,22 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         )
         if data["unbuilt"]:
             new += "; unbuilt: " + ", ".join(data["unbuilt"])
+        td = data["training_data"]
+        td_line = ""
+        if td is not None:
+            status = (
+                " (complete)"
+                if td.complete is True
+                else " (incomplete)"
+                if td.complete is False
+                else ""
+            )
+            noun = "entry" if len(td.entries) == 1 else "entries"
+            td_line = f"Training data block: {len(td.entries)} {noun}{status}\n"
         return (
             f"{table}\nPretrained weights: {repo}\n"
             f"Trained on (model card): {', '.join(data['datasets']) or 'not listed'}\n"
+            f"{td_line}"
             f"Loaded from the listed checkpoint(s): {data['loaded']:,} of {data['total']:,} "
             f"{scope} ({data['percent']:.1f}% of materialised parameters){new}\n"
             "Cite Braindecode (Zenodo): https://doi.org/10.5281/zenodo.8214376"
