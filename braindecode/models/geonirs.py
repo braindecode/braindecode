@@ -299,6 +299,7 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
 
     _time_axis = "fixed"  # fixed: final_layer.weight is sized by n_times
     _channel_axis = "fixed"  # fixed: default_geometry is sized by n_chans
+    _dynamic_chan_kwarg = "geometry"
 
     def __init__(
         self,
@@ -483,12 +484,8 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
         self._min_n_times = 1 if self.on_non_divisible == "pad" else self.patch_size
         if self.pool != "flatten":
             self._time_axis = "free"
-
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
-        geom = self._call_arg(args, kwargs, "geometry")
-        return geom is not None or self.geometry_encoder is None
+        if self.geometry_encoder is None:
+            self._channel_axis = "free"
 
     def forward(
         self,
