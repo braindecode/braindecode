@@ -10,6 +10,7 @@ import subprocess  # nosec B404 - the test runs a fixed sh command
 import sys
 import zipfile
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -26,9 +27,27 @@ def _load_script(name: str, rel_path: str):
 
 plan_docs = _load_script("plan_docs", ".github/scripts/plan_docs.py")
 sync_cache = _load_script("sync_gallery_cache", ".github/scripts/sync_gallery_cache.py")
+downloads = _load_script("download_counts", ".github/scripts/download_counts.py")
 summary_tables = _load_script(
     "prepare_summary_tables", "docs/prepare_summary_tables.py"
 )
+
+
+def test_homepage_download_counts(monkeypatch):
+    totals = [{"total_downloads": n} for n in (1000, 200, 30, 4)]
+    models = [{"downloads": n} for n in (2, 0, 7)]
+    monkeypatch.setattr(downloads, "fetch", Mock(side_effect=[*totals, models]))
+    stats = downloads.download_counts()
+    assert stats["pypi"] == 1000 and stats["ecosystem"] == 1234
+    assert stats["repos"] == 3 and stats["hub"] == 9
+
+
+def test_homepage_rejects_missing_hub_downloads(monkeypatch):
+    totals = [{"total_downloads": 100}] * 4
+    models = [{"downloads": 42}, {"downloads": -1}]
+    monkeypatch.setattr(downloads, "fetch", Mock(side_effect=[*totals, models]))
+    with pytest.raises(ValueError, match="Invalid download count"):
+        downloads.download_counts()
 
 
 def test_plan_skips_internal_body_test_and_whats_new_only_pr():
