@@ -251,7 +251,6 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
         )
         self.final_layer = nn.Linear(embed_dim, self.n_outputs)
         self._min_n_times = filter_time_length + pool_time_length - 1
-        self._check_declared_n_times()
 
     @_disable_batch_norm_training_if_batch_size_one
     def forward(
@@ -263,14 +262,6 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
             out: Dict[str, Optional[Tensor]] = {"features": features, "cls_token": None}
             return out
         return self.final_layer(features)
-
-    def reset_head(self, n_outputs: int) -> None:
-        self.final_layer = nn.Linear(
-            self.embed_dim,
-            n_outputs,
-            device=self.final_layer.weight.device,
-            dtype=self.final_layer.weight.dtype,
-        )
 
 
 class _PatchEmbedding(nn.Module):

@@ -396,8 +396,6 @@ class EEGPT(EEGModuleMixin, nn.Module):
         return self.target_encoder.num_patches[1]
 
     def reset_head(self, n_outputs: int) -> None:
-        self._n_outputs = n_outputs
-        self._update_init_kwargs(n_outputs=n_outputs)
         self.final_layer = _LinearConstraintProbe(
             **self.get_probe_params(),
             n_outputs=n_outputs,

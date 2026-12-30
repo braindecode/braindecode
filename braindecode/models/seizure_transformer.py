@@ -286,14 +286,6 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
         )
         self._min_n_times = 1
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the output convolution for a new number of outputs."""
-        old_head = self.final_layer
-        head = nn.Conv1d(
-            old_head.in_channels, n_outputs, old_head.kernel_size[0], padding="same"
-        )
-        self.final_layer = head.to(old_head.weight)
-
     def _positional_encoding(self, steps: torch.Tensor) -> torch.Tensor:
         if steps.shape[1] <= self.positional_encoding.shape[0]:
             return self.positional_encoding[: steps.shape[1]]

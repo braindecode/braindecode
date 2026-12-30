@@ -418,20 +418,6 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
             }
         return emissions
 
-    def reset_head(self, n_outputs: int) -> None:
-        """Replace the classification head for a new vocabulary size.
-
-        The replacement :class:`~torch.nn.Linear` inherits the existing
-        head's dtype and device so a subsequent ``forward()`` does not
-        crash after ``model.double()`` or ``model.to(device)``. The
-        captured init config (``get_config()``) is also kept in sync so
-        save/load round-trips rebuild the new head.
-        """
-        old_head = self.final_layer
-        self.final_layer = nn.Linear(old_head.in_features, n_outputs).to(
-            device=old_head.weight.device, dtype=old_head.weight.dtype
-        )
-
     def compute_output_lengths(self, input_lengths: torch.Tensor) -> torch.Tensor:
         """Map per-sample input lengths to CTC emission lengths.
 

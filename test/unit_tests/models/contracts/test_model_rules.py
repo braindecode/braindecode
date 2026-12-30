@@ -24,6 +24,7 @@ _INFRA_STEMS = frozenset(
         "__init__",
         "_adapt",
         "_channels",
+        "_examples",
         "_hub",
         "_onnx",
         "_summary",
@@ -93,16 +94,7 @@ _KNOWN_VENDOR_REFERENCES: set[tuple[str, str]] = {
 }
 
 # C7: private cross-model imports from non-infra model modules.
-_KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = {
-    ("csbrain", "cbramod._PatchEmbedding"),
-    ("neurorvq", "labram._Attention"),
-    ("neurorvq_tokenizer", "neurorvq._MultiScaleTemporalConv"),
-    ("neurorvq_tokenizer", "neurorvq._block"),
-    ("neurorvq_tokenizer", "neurorvq._channel_slots"),
-    ("neurorvq_tokenizer", "neurorvq._check_channel_strategy"),
-    ("neurorvq_tokenizer", "neurorvq._modality"),
-    ("neurorvq_tokenizer", "neurorvq._stack_scales"),
-}
+_KNOWN_PRIVATE_IMPORTS: set[tuple[str, str]] = set()
 
 # C11: module-level numeric/short-tuple constants and private-block __init__ numeric defaults.
 _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
@@ -183,7 +175,6 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("brainmodule", "_ConvSequence.glu_context"),
     ("brainmodule", "_ConvSequence.kernel_size"),
     ("brainmodule", "_ScaledEmbedding.scale"),
-    ("cbramod", "_PatchEmbedding.drop_prob"),
     ("codebrain", "_Conv.dilation"),
     ("codebrain", "_Conv.kernel_size"),
     ("codebrain", "_GConv.channels"),
@@ -390,14 +381,6 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("popt", "_PopTSpatialPositionalEncoding.max_len"),
     ("sensingdynamics", "_ConvBlock.dilation"),
     ("sensingdynamics", "_ConvBlock.stride"),
-    ("signal_jepa", "_BaseSignalJEPA.drop_prob"),
-    ("signal_jepa", "_BaseSignalJEPA.pos_encoder__sfreq_features"),
-    ("signal_jepa", "_BaseSignalJEPA.pos_encoder__spat_dim"),
-    ("signal_jepa", "_BaseSignalJEPA.pos_encoder__time_dim"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__d_model"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__nhead"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__num_decoder_layers"),
-    ("signal_jepa", "_BaseSignalJEPA.transformer__num_encoder_layers"),
     ("signal_jepa", "_ConvFeatureEncoder.drop_prob"),
     ("signal_jepa", "_PosEncoder.max_seconds"),
     ("sinc_shallow", "_SincFilter.bandwidth"),
@@ -459,16 +442,13 @@ _KNOWN_CONFIGURING_CONSTANTS: set[tuple[str, str]] = {
     ("usleep", "_EncoderBlock.in_channels"),
     ("usleep", "_EncoderBlock.kernel_size"),
     ("usleep", "_EncoderBlock.out_channels"),
-    ("util", "_ASEG_SLOT_PERMUTATION"),  # FreeSurfer slot permutation table
+    ("_examples", "_ASEG_SLOT_PERMUTATION"),  # FreeSurfer slot permutation table
     ("zuna", "_Attention.norm_eps"),
     ("zuna", "_FeedForward.multiple_of"),
     ("zuna", "_TransformerBlock.multiple_of"),
 }
 
-_KNOWN_HELPER_BEFORE_PUBLIC = {
-    (braindecode.models._LAZY[n], n)
-    for n in "SignalJEPA SignalJEPA_Contextual SignalJEPA_PostLocal SignalJEPA_PreLocal".split()
-}
+_KNOWN_HELPER_BEFORE_PUBLIC: set[tuple[str, str]] = set()
 
 
 def _model_sources() -> dict[str, str]:
@@ -1227,7 +1207,7 @@ _CANONICAL_SHARED_MODULES = frozenset(
 def test_no_duplicate_shared_building_blocks() -> None:
     found: set[tuple[str, str]] = set()
     for stem, src in _model_sources().items():
-        if stem in {"__init__", "base", "config", "util", "_summary"}:
+        if stem in {"__init__", "_examples", "base", "config", "util", "_summary"}:
             continue
         for node in ast.parse(src).body:
             if (

@@ -436,19 +436,10 @@ class Labram(EEGModuleMixin, nn.Module):
 
         self._init_parameters()
 
-    def _accepts_any_n_chans(self, args: tuple, kwargs: dict) -> bool:
-        if super()._accepts_any_n_chans(args, kwargs):
-            return True
+    def _flexible_axes(self, x: torch.Tensor, call_kwargs: dict) -> tuple[bool, bool]:
         if not self.neural_tokenizer:
-            return True
-        ch_names = self._call_arg(args, kwargs, "ch_names")
-        return ch_names is not None
-
-    def _accepts_any_n_times(self, args: tuple, kwargs: dict) -> bool:
-        if not self.neural_tokenizer:
-            return True
-        x = self._first_input(args, kwargs)
-        return x is not None and x.ndim == 4
+            return True, True
+        return call_kwargs.get("ch_names") is not None, x.ndim == 4
 
     def _init_parameters(self) -> None:
         """Model-specific initialization (see ``reset_parameters``)."""
