@@ -15,9 +15,10 @@ from typing import Literal
 import numpy as np
 import numpy.typing as npt
 import torch
-from sklearn.utils import check_random_state
 from torch.fft import fft, ifft
 from torch.nn.functional import one_hot, pad
+
+from braindecode._validation import check_random_state
 
 
 def _max_float_dtype(device: torch.device | str) -> torch.dtype:
