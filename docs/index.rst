@@ -63,7 +63,7 @@
             <strong>machine learning researchers</strong> who want to work with neurophysiological data.
           </p>
 
-          <div class="proof-bar" aria-label="Project adoption metrics">
+          <div class="proof-bar" role="group" aria-label="Project adoption metrics">
             <a class="proof-item" href="https://pepy.tech/projects/braindecode" target="_blank" rel="noopener">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span><b id="bd-downloads-num">1.4M+</b> PYPI DOWNLOADS</span>
@@ -286,7 +286,7 @@
           <div class="output-pane output-pane-models">
             <div class="output-toolbar bd-mono">
               <span class="copy-wrap">
-                <button type="button" class="output-copy-btn" data-copy="from braindecode.models import REVE&#10;&#10;model = REVE.from_pretrained(&#10;    &quot;brain-bzh/reve-base&quot;,&#10;    n_outputs=4,&#10;    n_times=800,&#10;    chs_info=raw.info[&quot;chs&quot;],&#10;)&#10;probs = model(X_test).softmax(dim=-1)" aria-label="Copy REVE from_pretrained code">
+                <button type="button" class="output-copy-btn" data-copy="from braindecode.models import REVE&#10;&#10;model = REVE.from_pretrained(&#10;    &quot;brain-bzh/reve-base&quot;,&#10;    n_outputs=4,&#10;    n_times=800,&#10;    chs_info=raw.info[&quot;chs&quot;],&#10;)&#10;probs = model(X_test).softmax(dim=-1)" aria-description="REVE from_pretrained code">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   <span>Copy Code</span>
                 </button>
@@ -302,7 +302,7 @@
           <div class="output-pane output-pane-datasets">
             <div class="output-toolbar bd-mono">
               <span class="copy-wrap">
-                <button type="button" class="output-copy-btn" data-copy="from eegdash import EEGDashDataset&#10;from braindecode.datasets import BaseConcatDataset&#10;&#10;bids_ds = EEGDashDataset(dataset=&quot;ds002718&quot;, subject=&quot;012&quot;)&#10;hub_ds = BaseConcatDataset.pull_from_hub(&quot;braindecode/bcic2a&quot;)&#10;X, y, crop_ind = hub_ds[0]&#10;hub_ds.push_to_hub(&quot;my-lab/motor-imagery&quot;)" aria-label="Copy EEGDash and Hub dataset code">
+                <button type="button" class="output-copy-btn" data-copy="from eegdash import EEGDashDataset&#10;from braindecode.datasets import BaseConcatDataset&#10;&#10;bids_ds = EEGDashDataset(dataset=&quot;ds002718&quot;, subject=&quot;012&quot;)&#10;hub_ds = BaseConcatDataset.pull_from_hub(&quot;braindecode/bcic2a&quot;)&#10;X, y, crop_ind = hub_ds[0]&#10;hub_ds.push_to_hub(&quot;my-lab/motor-imagery&quot;)" aria-description="EEGDash and Hub dataset code">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   <span>Copy Code</span>
                 </button>
@@ -600,7 +600,7 @@
         </div>
       </div>
 
-      <div class="venue-track" tabindex="0" aria-label="Scientific venues and research highlights powered by Braindecode">
+      <div class="venue-track" role="group" tabindex="0" aria-label="Scientific venues and research highlights powered by Braindecode">
         <a class="venue-card tone-navy" href="https://neural-interfaces26.github.io/" target="_blank" rel="noopener">
           <svg class="venue-art" viewBox="0 0 396 432" fill="none" aria-hidden="true">
             <circle cx="320" cy="108" r="138" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
@@ -758,7 +758,7 @@
         </a>
       </div>
 
-      <div class="venue-controls" aria-label="Carousel pagination">
+      <div class="venue-controls" role="group" aria-label="Carousel pagination">
         <button type="button" class="venue-arrow" data-venue-prev aria-label="Previous highlight">‹</button>
         <div class="venue-dots" role="tablist">
           <button type="button" class="venue-dot" role="tab" aria-selected="true" data-active aria-label="Highlight 1"></button>
@@ -792,7 +792,7 @@
             </p>
           </div>
 
-          <div class="core-glance-card" aria-label="Braindecode architecture at a glance">
+          <div class="core-glance-card" role="group" aria-label="Braindecode architecture at a glance">
             <div class="core-glance-head bd-mono">
               <span>ONE LIBRARY · NO LOCK-IN</span>
               <a href="api.html">API docs →</a>
@@ -1128,7 +1128,7 @@
             <div class="qs-pane qs-pane-moabb">
               <div class="output-toolbar bd-mono">
                 <span class="copy-wrap">
-                  <button type="button" class="output-copy-btn" data-copy="from braindecode import EEGClassifier&#10;from braindecode.datasets import MOABBDataset&#10;from braindecode.preprocessing import Preprocessor, create_windows_from_events, preprocess&#10;&#10;dataset = MOABBDataset(&quot;BNCI2014_001&quot;, subject_ids=[3])&#10;preprocess(dataset, [&#10;    Preprocessor(&quot;pick_types&quot;, eeg=True),&#10;    Preprocessor(&quot;filter&quot;, l_freq=4.0, h_freq=38.0),&#10;])&#10;windows = create_windows_from_events(dataset, preload=True)&#10;clf = EEGClassifier(&quot;EEGNeX&quot;, max_epochs=20, batch_size=64)&#10;clf.fit(windows, y=None)" aria-label="Copy Motor Imagery MOABB workflow">
+                  <button type="button" class="output-copy-btn" data-copy="from braindecode import EEGClassifier&#10;from braindecode.datasets import MOABBDataset&#10;from braindecode.preprocessing import Preprocessor, create_windows_from_events, preprocess&#10;&#10;dataset = MOABBDataset(&quot;BNCI2014_001&quot;, subject_ids=[3])&#10;preprocess(dataset, [&#10;    Preprocessor(&quot;pick_types&quot;, eeg=True),&#10;    Preprocessor(&quot;filter&quot;, l_freq=4.0, h_freq=38.0),&#10;])&#10;windows = create_windows_from_events(dataset, preload=True)&#10;clf = EEGClassifier(&quot;EEGNeX&quot;, max_epochs=20, batch_size=64)&#10;clf.fit(windows, y=None)" aria-description="Motor Imagery MOABB workflow">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     <span>Copy Code</span>
                   </button>
@@ -1148,7 +1148,7 @@
             <div class="qs-pane qs-pane-montage">
               <div class="output-toolbar bd-mono">
                 <span class="copy-wrap">
-                  <button type="button" class="output-copy-btn" data-copy="import mne&#10;from braindecode import EEGClassifier&#10;from braindecode.models import Labram&#10;&#10;raw = mne.io.read_raw_edf(&quot;patient_eeg.edf&quot;, preload=True)&#10;raw.set_montage(&quot;standard_1020&quot;)&#10;model = Labram.from_pretrained(&#10;    &quot;braindecode/labram-pretrained&quot;,&#10;    chs_info=raw.info[&quot;chs&quot;],&#10;    n_outputs=4,&#10;)&#10;clf = EEGClassifier(model, max_epochs=10, optimizer__lr=1e-4)&#10;clf.fit(windows, y=None)" aria-label="Copy Pretrained Hub LaBraM workflow">
+                  <button type="button" class="output-copy-btn" data-copy="import mne&#10;from braindecode import EEGClassifier&#10;from braindecode.models import Labram&#10;&#10;raw = mne.io.read_raw_edf(&quot;patient_eeg.edf&quot;, preload=True)&#10;raw.set_montage(&quot;standard_1020&quot;)&#10;model = Labram.from_pretrained(&#10;    &quot;braindecode/labram-pretrained&quot;,&#10;    chs_info=raw.info[&quot;chs&quot;],&#10;    n_outputs=4,&#10;)&#10;clf = EEGClassifier(model, max_epochs=10, optimizer__lr=1e-4)&#10;clf.fit(windows, y=None)" aria-description="Pretrained Hub LaBraM workflow">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     <span>Copy Code</span>
                   </button>
@@ -1168,7 +1168,7 @@
             <div class="qs-pane qs-pane-szcore">
               <div class="output-toolbar bd-mono">
                 <span class="copy-wrap">
-                  <button type="button" class="output-copy-btn" data-copy="import numpy as np, pandas as pd&#10;from braindecode.preprocessing import create_fixed_length_windows&#10;&#10;windows = create_fixed_length_windows(test_ds, window_size_samples=1024, window_stride_samples=512, on_last_window=&quot;drop&quot;, preload=True)&#10;prob = clf.predict_proba(windows)[:, 1]&#10;ends = windows.get_metadata()[&quot;i_stop_in_trial&quot;].to_numpy() / 256.0&#10;smooth = pd.Series(prob).rolling(5).mean().rolling(3).min().to_numpy()&#10;alarms = ends[(smooth &gt; threshold) &amp; (ends &lt; duration_s)]&#10;events = np.c_[alarms, np.minimum(alarms + 2.0, duration_s)]&#10;from braindecode.training import szcore_event_scores&#10;scores = szcore_event_scores(ref_seizures, events, duration_s)" aria-label="Copy Clinical Seizure Event Scoring workflow">
+                  <button type="button" class="output-copy-btn" data-copy="import numpy as np, pandas as pd&#10;from braindecode.preprocessing import create_fixed_length_windows&#10;&#10;windows = create_fixed_length_windows(test_ds, window_size_samples=1024, window_stride_samples=512, on_last_window=&quot;drop&quot;, preload=True)&#10;prob = clf.predict_proba(windows)[:, 1]&#10;ends = windows.get_metadata()[&quot;i_stop_in_trial&quot;].to_numpy() / 256.0&#10;smooth = pd.Series(prob).rolling(5).mean().rolling(3).min().to_numpy()&#10;alarms = ends[(smooth &gt; threshold) &amp; (ends &lt; duration_s)]&#10;events = np.c_[alarms, np.minimum(alarms + 2.0, duration_s)]&#10;from braindecode.training import szcore_event_scores&#10;scores = szcore_event_scores(ref_seizures, events, duration_s)" aria-description="Clinical Seizure Event Scoring workflow">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     <span>Copy Code</span>
                   </button>
@@ -1451,7 +1451,7 @@
           <div class="rf-bottom">
             <div class="rf-actions">
               <button type="button" class="btn btn-sm btn-primary" data-bd-cite-copy="zenodo-bibtex" aria-label="Copy Zenodo BibTeX citation for Braindecode software">Copy Zenodo BibTeX</button>
-              <button type="button" class="btn btn-sm" data-bd-cite-copy="both-bibtex" aria-label="Copy both Zenodo software and HBM 2017 paper BibTeX citations">Copy Paper + Software BibTeX</button>
+              <button type="button" class="btn btn-sm" data-bd-cite-copy="both-bibtex" aria-description="Zenodo software and HBM 2017 paper">Copy Paper + Software BibTeX</button>
               <a class="btn btn-sm" href="_static/braindecode.bib" download="braindecode.bib">Download .bib</a>
             </div>
             <div class="rf-meta-row">

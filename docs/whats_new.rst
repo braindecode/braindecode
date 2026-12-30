@@ -150,6 +150,8 @@ Bug fixes
   (:gh:`2074` by `Sinhal Joshi`_).
 
 - The model browser and API descriptions distinguish precomputed features from sampling rates.
+- Label documentation controls and citation lists for assistive technology,
+  keep sidebar focus visible and announce search result counts.
 - :class:`braindecode.modules.AvgPool2dWithConv` now moves its cached pooling weights with
   ``.to(device)`` and allocates them directly on the input device and dtype (by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.CAT` and :class:`braindecode.modules.CATLite`, used by :class:`braindecode.models.AttentionBaseNet`,
