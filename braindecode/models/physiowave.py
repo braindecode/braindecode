@@ -186,7 +186,6 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
             )
 
         self._min_n_times = patch_size
-        self._check_declared_n_times()
         self.gate_heads = gate_heads
         self.init_std = init_std
         self.n_bases = len(_LOW_PASS)

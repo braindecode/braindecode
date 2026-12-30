@@ -10,7 +10,7 @@ import torch.distributed as dist
 import torch.multiprocessing as mp
 import torch.nn.functional as F
 
-from braindecode.models.neurorvq_tokenizer import _EMAVectorQuantizer
+from braindecode.models.neurorvq import _EMAVectorQuantizer
 
 
 def _distributed_cold_start(rank, world_size, init_file, out_dir):
