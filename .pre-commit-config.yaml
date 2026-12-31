@@ -103,7 +103,8 @@ repos:
 
       - id: summary-csv
         name: summary-csv
-        entry: python -m braindecode.models._summary --files
+        entry: python -m scripts.generate_model_catalog
+        pass_filenames: false
         language: system
         files: ^braindecode/models/.*\.py$
         require_serial: true

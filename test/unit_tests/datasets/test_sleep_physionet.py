@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import mne
 import numpy as np
+import pandas as pd
 import pytest
 
 from braindecode.datasets.base import BaseConcatDataset
@@ -14,6 +15,7 @@ from braindecode.datasets.sleep_physio_challe_18 import (
 )
 from braindecode.datasets.sleep_physio_challe_18 import (
     _convert_wfdb_anns_to_mne_annotations,
+    fetch_pc18_data,
 )
 from braindecode.datasets.sleep_physionet import SleepPhysionet
 
@@ -234,3 +236,24 @@ def test_pc18_last_stage_fits_the_resampled_recording(monkeypatch):
         window_stride_samples=3000,
     )
     assert len(windows) == 3  # one 30 s window in the first stage, two in the last
+
+
+def test_pc18_refuses_unknown_subjects(monkeypatch, tmp_path):
+    """An unknown subject was skipped, and the next recordings got the wrong one."""
+    module = "braindecode.datasets.sleep_physio_challe_18"
+    records = pd.DataFrame(
+        [
+            (subject, kind, "test", f"te{subject}.{kind}", "0")
+            for subject in (0, 1)
+            for kind in ("PSG", "Header")
+        ],
+        columns=["Subject", "Record type", "Split", "fname", "sha"],
+    )
+    records.to_csv(tmp_path / "records.csv", index=False)
+    monkeypatch.setattr(f"{module}.PC18_RECORDS", tmp_path / "records.csv")
+    monkeypatch.setattr(f"{module}._fetch_one", lambda fname, *args: fname)
+
+    with pytest.raises(ValueError, match=r"Unknown subjects \[5000\]"):
+        fetch_pc18_data([5000, 0, 1], path=tmp_path)
+    paths = fetch_pc18_data([1, 0], path=tmp_path)
+    assert [p[0] for p in paths] == ["te1.PSG", "te0.PSG"]
