@@ -398,6 +398,55 @@ img.heading-icon {
   transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
 }
 
+/* Keep native model summaries legible inside Sphinx-Gallery outputs. */
+.output_html .bd-card .bd-logo {
+  height: 26px;
+  background: transparent;
+}
+
+#decode-left-and-right-flashes-with-universal-brain .output_html {
+  overflow-x: auto;
+
+  table.dataframe {
+    display: table;
+    table-layout: auto;
+    width: 100%;
+    font-size: .9375rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--pst-color-text-base);
+  }
+
+  .dataframe :is(th, td) {
+    line-height: 1.4;
+    overflow-wrap: normal;
+  }
+
+  .dataframe :is(th, td):first-child,
+  .dataframe td:has(b) + td {
+    text-align: left;
+  }
+
+  .dataframe thead {
+    color: var(--pst-color-primary);
+    border-color: var(--pst-color-border);
+  }
+
+  .dataframe tbody tr:nth-child(odd) {
+    background: var(--pst-color-surface);
+  }
+}
+
+/* Adapt these white Matplotlib canvases and their color bars together. */
+.bd-content img.sphx-glr-single-img[src*="plot_universal_brain_modalities"] {
+  margin-block: 1.5rem;
+  mix-blend-mode: multiply;
+}
+
+html[data-theme="dark"] .bd-content img[src*="sphx_glr_plot_universal_brain_modalities_"] {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
 /* Make the real link the title instead of hiding it under a duplicate. */
 .bd-article-container .sphx-glr-thumbnails {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));

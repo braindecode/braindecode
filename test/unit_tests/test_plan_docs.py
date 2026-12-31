@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import importlib.util
 import json
-import os
 import subprocess  # nosec B404 - the test runs a fixed sh command
 import sys
 import zipfile
@@ -289,18 +288,8 @@ def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     assert "../generated/braindecode.models.EEGNet.html" in table_html
     assert "Plotly.newPlot(" in out_html.read_text(encoding="utf-8")
 
-    # Set future mtime and sentinel comment to verify mtime fast-path skips rewrite
-    sentinel = table_html + "\n<!-- cached -->"
-    table_file.write_text(sentinel, encoding="utf-8")
-    future = (
-        max(
-            (REPO_ROOT / "braindecode" / "models" / "summary.csv").stat().st_mtime,
-            (REPO_ROOT / "docs" / "prepare_summary_tables.py").stat().st_mtime,
-        )
-        + 60
-    )
-    os.utime(table_file, (future, future))
-    os.utime(out_html, (future, future))
+    # Both outputs were just generated from all inputs, including model docstrings.
+    table_file.write_text(table_html + "\n<!-- cached -->", encoding="utf-8")
 
     summary_tables.main(
         str(REPO_ROOT / "braindecode" / "models"),

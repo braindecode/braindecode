@@ -542,6 +542,10 @@ html_context["sitemap_excludes"] = sitemap_excludes = [
 ]
 
 html_redirects = {
+    "universal_brain_modalities.html": (
+        "auto_examples/advanced_training/plot_universal_brain_modalities.html"
+        "#extract-universal-brain-features-from-five-recording-modalities"
+    ),
     "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html": (
         "../../api.html#wrappers"
     ),
