@@ -71,6 +71,128 @@ def _shift_target(y):
     return y + 100
 
 
+def _fold_test_groups(
+    folds: list[dict[str, BaseConcatDataset]],
+    group_by: str | list[str],
+) -> list[set]:
+    if isinstance(group_by, str):
+        return [set(f["test"].description[group_by].tolist()) for f in folds]
+    return [
+        set(f["test"].description.loc[:, group_by].itertuples(index=False, name=None))
+        for f in folds
+    ]
+
+
+@pytest.mark.parametrize(
+    ("group_by", "shuffle", "random_state", "stratify_by"),
+    [
+        ("subject", False, None, None),
+        ("subject", True, 42, None),
+        ("subject", False, None, "label"),
+        ("subject", True, 42, "label"),
+        (["subject", "session"], False, None, None),
+        (["subject", "session"], True, 42, None),
+        (["subject", "session"], False, None, "label"),
+        (["subject", "session"], True, 42, "label"),
+    ],
+    ids=[
+        "subject-unshuffled",
+        "subject-shuffled",
+        "subject-strat-unshuffled",
+        "subject-strat-shuffled",
+        "composite-unshuffled",
+        "composite-shuffled",
+        "composite-strat-unshuffled",
+        "composite-strat-shuffled",
+    ],
+)
+def test_create_grouped_folds_load_order_invariant(
+    group_by, shuffle, random_state, stratify_by
+):
+    dataset = _make_subject_dataset(n_subjects=8, recordings_per_subject=2)
+    perm = [7, 2, 11, 0, 5, 14, 1, 9, 13, 4, 15, 6, 3, 10, 8, 12]
+    permuted = BaseConcatDataset([dataset.datasets[i] for i in perm])
+
+    folds_orig = create_grouped_folds(
+        dataset,
+        group_by=group_by,
+        n_splits=4,
+        shuffle=shuffle,
+        random_state=random_state,
+        stratify_by=stratify_by,
+    )
+    folds_perm = create_grouped_folds(
+        permuted,
+        group_by=group_by,
+        n_splits=4,
+        shuffle=shuffle,
+        random_state=random_state,
+        stratify_by=stratify_by,
+    )
+
+    assert _fold_test_groups(folds_orig, group_by) == _fold_test_groups(
+        folds_perm, group_by
+    )
+
+
+@pytest.mark.parametrize(
+    ("rows", "group_by"),
+    [
+        (
+            [{"subject": s, "rec": r} for s in (10, 2, 1, 20, 3, 4) for r in (0, 1)],
+            "subject",
+        ),
+        (
+            [
+                {"subject": s, "rec": r}
+                for s in (10, "sub-02", 1, "sub-01", 20, "sub-03")
+                for r in (0, 1)
+            ],
+            "subject",
+        ),
+        (
+            [
+                {"subject": s, "session": ses, "rec": r}
+                for s, ses in (
+                    (10, "a"),
+                    ("2", "a"),
+                    (1, "b"),
+                    ("1", "a"),
+                    (2, "b"),
+                    ("10", "b"),
+                )
+                for r in (0, 1)
+            ],
+            ["subject", "session"],
+        ),
+    ],
+    ids=["int_ids", "mixed_single_col", "mixed_composite_cols"],
+)
+def test_create_grouped_folds_load_order_invariant_numeric_and_mixed(rows, group_by):
+    dataset = _make_raw_concat(rows)
+    perm = [9, 2, 11, 0, 5, 8, 1, 6, 10, 4, 7, 3]
+    permuted = BaseConcatDataset([dataset.datasets[i] for i in perm])
+
+    for shuffle, random_state in ((False, None), (True, 42)):
+        folds_orig = create_grouped_folds(
+            dataset,
+            group_by=group_by,
+            n_splits=3,
+            shuffle=shuffle,
+            random_state=random_state,
+        )
+        folds_perm = create_grouped_folds(
+            permuted,
+            group_by=group_by,
+            n_splits=3,
+            shuffle=shuffle,
+            random_state=random_state,
+        )
+        assert _fold_test_groups(folds_orig, group_by) == _fold_test_groups(
+            folds_perm, group_by
+        )
+
+
 def test_create_grouped_folds_disjoint_and_complete_coverage():
     dataset = _make_subject_dataset(n_subjects=6, recordings_per_subject=2)
     folds = create_grouped_folds(dataset, group_by="subject", n_splits=3)

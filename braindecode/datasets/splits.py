@@ -1,4 +1,4 @@
-"""Leakage-safe grouped cross-validation utilities for :class:`BaseConcatDataset`."""
+"""Group-disjoint cross-validation utilities for :class:`BaseConcatDataset`."""
 
 # Authors: The braindecode developers
 #
@@ -81,6 +81,56 @@ def _extract_group_keys(
     return list(subset.itertuples(index=False, name=None))
 
 
+def _is_comparable_values(values: Sequence[Any]) -> bool:
+    """Return whether all values share a mutually orderable type."""
+    types = {type(v) for v in values}
+    if len(types) <= 1:
+        return True
+    return all(
+        isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)
+        for v in values
+    )
+
+
+def _mixed_sort_key(key: Any, *, composite: bool) -> Any:
+    """Total-order sort key for columns containing mixed incomparable types."""
+    if composite:
+        return tuple((type(v).__qualname__, str(v)) for v in key)
+    return (type(key).__qualname__, str(key))
+
+
+def _encode_group_keys(
+    group_keys: Sequence[Any], n_cols: int
+) -> tuple[np.ndarray, int]:
+    """Encode group keys into canonical sorted 1-D integer codes."""
+    if n_cols == 1:
+        comparable = _is_comparable_values(group_keys)
+    else:
+        comparable = all(
+            _is_comparable_values([key[col] for key in group_keys])
+            for col in range(n_cols)
+        )
+
+    if comparable:
+        keys_arr = np.empty(len(group_keys), dtype=object)
+        keys_arr[:] = group_keys
+        unique_keys, codes = np.unique(keys_arr, return_inverse=True)
+        return codes.astype(np.int64, copy=False), len(unique_keys)
+
+    composite = n_cols > 1
+    unique_keys_list = sorted(
+        dict.fromkeys(group_keys),
+        key=lambda k: _mixed_sort_key(k, composite=composite),
+    )
+    key_to_code = {key: i for i, key in enumerate(unique_keys_list)}
+    codes = np.fromiter(
+        (key_to_code[key] for key in group_keys),
+        dtype=np.int64,
+        count=len(group_keys),
+    )
+    return codes, len(unique_keys_list)
+
+
 def validate_group_disjointness(
     splits: Mapping[Any, BaseConcatDataset] | Sequence[BaseConcatDataset],
     group_by: str | Sequence[str],
@@ -90,6 +140,16 @@ def validate_group_disjointness(
     Inspects recording-level metadata in each partition's ``description``
     DataFrame and raises a :class:`ValueError` if any group appears in more
     than one partition.
+
+    .. warning::
+
+        Disjointness is checked only for the exact grouping key specified by
+        ``group_by``. Passing composite columns such as
+        ``["subject", "session"]`` verifies that no ``(subject, session)`` pair
+        appears in more than one partition, while still allowing recordings
+        from the **same subject** (from different sessions) across train and
+        test partitions. To prevent cross-subject leakage, pass
+        ``group_by="subject"``.
 
     Parameters
     ----------
@@ -164,15 +224,24 @@ def create_grouped_folds(
     random_state: int | np.random.RandomState | None = None,
     stratify_by: str | None = None,
 ) -> list[dict[str, BaseConcatDataset]]:
-    """Create leakage-safe grouped cross-validation folds from a dataset.
+    """Create group-disjoint cross-validation folds from a dataset.
 
     Splits ``dataset`` at the recording level (``dataset.datasets``) using
     :class:`sklearn.model_selection.GroupKFold` or, when ``stratify_by`` is
-    provided, :class:`sklearn.model_selection.StratifiedGroupKFold`. Because
-    splitting operates on recording indices via
+    provided, :class:`sklearn.model_selection.StratifiedGroupKFold`. Group keys
+    are encoded in canonical sorted order so fold assignments do not depend on
+    recording load order. Because splitting operates on recording indices via
     :meth:`~braindecode.datasets.BaseConcatDataset.split`, it works both before
     and after windowing and preserves ``dataset.target_transform`` on every
     returned partition.
+
+    .. warning::
+
+        Only grouping by ``group_by="subject"`` (or the coarsest independent
+        unit) prevents cross-subject leakage. Composite grouping keys such as
+        ``group_by=["subject", "session"]`` keep each ``(subject, session)``
+        pair disjoint between train and test, while still allowing different
+        sessions of the **same subject** to appear in both train and test.
 
     Parameters
     ----------
@@ -245,13 +314,7 @@ def create_grouped_folds(
             raise ValueError("stratify_by must be a non-empty column name or None.")
 
     group_keys = _extract_group_keys(dataset, group_cols)
-    group_to_code = {key: i for i, key in enumerate(dict.fromkeys(group_keys))}
-    group_codes = np.fromiter(
-        (group_to_code[key] for key in group_keys),
-        dtype=np.int64,
-        count=len(group_keys),
-    )
-    n_groups = len(group_to_code)
+    group_codes, n_groups = _encode_group_keys(group_keys, len(group_cols))
     if n_splits_int > n_groups:
         raise ValueError(
             f"n_splits ({n_splits_int}) cannot be greater than the number of "
