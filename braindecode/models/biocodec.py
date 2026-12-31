@@ -22,6 +22,12 @@ class BioCodec(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Pretraining, Tokenization
+    :Inputs: n_chans, n_times
+    :Example: ``BioCodec(n_chans=22, n_times=1000, sfreq=250)``
+
     .. figure:: ../_static/model/biocodec_arch.png
        :align: center
        :alt: BioCodec framework
@@ -104,8 +110,8 @@ class BioCodec(EEGModuleMixin, nn.Module, license="mit"):
     The input is expected at 250 Hz, bandpass-filtered at 0.5-100 Hz and z-scored
     along the time dimension at session level.
 
-    The upload of the converted weights to the Hugging Face Hub, at
-    ``braindecode/biocodec-pretrained``, is pending. They are loaded with::
+    The converted weights are on the Hugging Face Hub, at
+    ``braindecode/biocodec-pretrained``. They are loaded with::
 
         from braindecode.models import BioCodec
         model = BioCodec.from_pretrained("braindecode/biocodec-pretrained")

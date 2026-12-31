@@ -624,23 +624,32 @@ def test_summary_generator_subset_and_cli(tmp_path):
         + "\n",
         encoding="utf-8",
     )
-    with pytest.raises(
-        ValueError, match="EEGNet is missing editorial column 'Application'"
-    ):
-        generate_summary_rows(names=["EEGNet"], csv_path=missing_editorial_csv)
-
-    # TFMTokenizer's hand-written 200 Hz is blank; the constructor default fills it.
-    blank_sfreq_csv = tmp_path / "blank_sfreq.csv"
-    blank_sfreq_csv.write_text(
-        text.replace(
-            'TFMTokenizer,General,"Pretraining, Tokenization",200,',
-            'TFMTokenizer,General,"Pretraining, Tokenization",,',
-            1,
-        ),
-        encoding="utf-8",
+    assert (
+        generate_summary_rows(names=["EEGNet"], csv_path=missing_editorial_csv) == rows
     )
-    (row,) = generate_summary_rows(names=["TFMTokenizer"], csv_path=blank_sfreq_csv)
+    assert (
+        generate_summary_rows(names=["EEGNet"], csv_path=tmp_path / "absent.csv")
+        == rows
+    )
+    (row,) = generate_summary_rows(
+        names=["TFMTokenizer"], csv_path=tmp_path / "absent.csv"
+    )
     assert row["Sampling Frequency (Hz)"] == "200"
+
+
+def test_catalog_rejects_ambiguous_or_executable_examples():
+    from braindecode.models._summary import _catalog_fields, _example_kwargs
+
+    with pytest.raises(ValueError, match="Duplicate"):
+        _catalog_fields(":Task: Prediction\n:Task: Embedding")
+    for example in (
+        "Other(n_chans=2)",
+        "Model(2)",
+        "Model(n_chans=compute())",
+        "Model(**options)",
+    ):
+        with pytest.raises(ValueError):
+            _example_kwargs("Model", example)
 
 
 @PARAMS

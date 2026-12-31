@@ -70,6 +70,12 @@ class Guetschel2026(EEGModuleMixin, nn.Module, license="mit"):
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
     :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``Guetschel2026(n_chans=19, chs_info=eeg_chs_info, n_outputs=4, n_times=1000, sfreq=200)``
+
     .. versionadded:: 2.0
 
     .. figure:: ../_static/model/guetschel2026_arch.png

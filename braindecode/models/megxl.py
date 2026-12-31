@@ -33,6 +33,12 @@ class MEGXL(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: Speech Decoding
+    :Modality: MEG
+    :Task: Classification,Embedding
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``MEGXL(n_chans=306, chs_info=meg_chs_info, n_outputs=4, n_times=7500, sfreq=50.0)``
+
     .. figure:: ../_static/model/megxl_arch.png
        :align: center
        :alt: MEG-XL architecture
