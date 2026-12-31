@@ -44,6 +44,12 @@ class BrainModule(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-success:`Convolution`
 
+    :Application: Speech Decoding
+    :Modality: EEG, MEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Example: ``BrainModule(n_chans=64, n_outputs=29, n_times=160, sfreq=1000)``
+
     .. figure:: ../_static/model/simpleconv.png
         :align: center
         :alt: BrainModule Architecture

@@ -22,6 +22,12 @@ class NICE(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Visual Decoding
+    :Modality: EEG, MEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Example: ``NICE(n_chans=63, n_outputs=200, n_times=250)``
+
     .. figure:: ../_static/model/nice_arch.png
        :align: center
        :alt: NICE architecture
