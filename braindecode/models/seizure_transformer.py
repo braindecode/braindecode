@@ -29,6 +29,12 @@ class SeizureTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Event Detection
+    :Sampling rate: 256 Hz
+    :Example: ``SeizureTransformer(n_chans=19, n_outputs=1, n_times=15360)``
+
     .. figure:: ../_static/model/seizure_transformer_arch.png
        :align: center
        :alt: SeizureTransformer architecture

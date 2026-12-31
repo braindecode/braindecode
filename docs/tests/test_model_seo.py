@@ -123,6 +123,7 @@ def test_sphinx_html_integration_seo_tags_and_jsonld(
         "ogp_enable_meta_description = True\n"
         f"model_seo_summary_csv = {csv_path!r}\n"
         "html_context = {\n"
+        "    'sitemap_excludes': ['search.html', '*/sg_execution_times.html'],\n"
         f"    'docs_url': {deploy_url!r},\n"
         "    'canonical_base_url': 'https://braindecode.org/stable/',\n"
         f"    'is_stable_build': {is_stable!r},\n"
@@ -137,9 +138,16 @@ def test_sphinx_html_integration_seo_tags_and_jsonld(
         "===========\n\n"
         ".. toctree::\n"
         "   :hidden:\n\n"
+        "   generated/braindecode.functional.square\n"
         "   generated/braindecode.models.EEGNet\n"
         "   generated/braindecode.models.FNIRSNet\n"
         "   auto_examples/index\n",
+        encoding="utf-8",
+    )
+
+    (source / "generated" / "braindecode.functional.square.rst").write_text(
+        "Square\n======\n\n.. py:function:: square(x)\n\n"
+        "   Square each element of ``x``.\n",
         encoding="utf-8",
     )
 
@@ -206,6 +214,20 @@ def test_sphinx_html_integration_seo_tags_and_jsonld(
     assert (
         '<meta property="og:description" content="Homepage custom meta description for Braindecode." />'
         in index_html
+    )
+
+    for page in ("search.html", "auto_examples/sg_execution_times.html"):
+        assert '<meta name="robots" content="noindex, follow" />' in (
+            out / page
+        ).read_text(encoding="utf-8")
+
+    square = (out / "generated/braindecode.functional.square.html").read_text(
+        encoding="utf-8"
+    )
+    assert '<meta name="description" content="Square each element of x." />' in square
+    assert (
+        '<meta property="og:description" content="Square each element of x." />'
+        in square
     )
 
     # 2. EEGNet page: updated <title>, single replaced description, .md link, model JSON-LD
@@ -299,7 +321,7 @@ def test_origin_root_seo_assets_and_agent_specs():
     assert "Sitemap: https://braindecode.org/sitemap.xml" in robots
     for legacy in ("0.6", "0.7", "0.8", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5"):
         assert f"Disallow: /{legacy}/" in robots
-    assert "search.html" in robots
+    assert "search.html" not in robots
     for bot in (
         "OAI-SearchBot",
         "GPTBot",

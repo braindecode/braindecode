@@ -34,6 +34,13 @@ class NeurDuoEEG(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Sampling rate: 256 Hz
+    :Inputs: chs_info, n_outputs
+    :Example: ``NeurDuoEEG(n_chans=19, chs_info=eeg_chs_info, n_outputs=4, n_times=1024, sfreq=256.0)``
+
     .. figure:: ../_static/model/neurduo_eeg_arch.png
        :align: center
        :alt: NeurDuo-EEG architecture

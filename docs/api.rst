@@ -187,14 +187,16 @@ interface for all EEG models and can derive variable names when needed.
 
 .. currentmodule:: braindecode.models
 
+.. start-model-list
+
 .. autosummary::
     :toctree: generated/
 
      ATCNet
      ATMS
-     AXON
      AttentionBaseNet
      AttnSleep
+     AXON
      BaRISTA
      BBL
      BDTCN
@@ -214,22 +216,22 @@ interface for all EEG models and can derive variable names when needed.
      CSBrain
      CTNet
      DANCE
-     DGCNN
-     DIVER1
-     DuIN
      Deep4Net
      DeepSleepNet
      DeepSOZ
-     EEGConformer
+     DGCNN
+     DIVER1
+     DuIN
      EEGCLIP
+     EEGConformer
      EEGDINO
      EEGInceptionERP
      EEGInceptionMI
      EEGITNet
      EEGMiner
      EEGNet
-     EEGPT
      EEGNeX
+     EEGPT
      EEGSimpleConv
      EEGSym
      EEGTCNet
@@ -247,7 +249,6 @@ interface for all EEG models and can derive variable names when needed.
      GCNsNet
      GeoNIRS
      Guetschel2026
-     UniversalBrainModel
      IFNet
      JungMAE
      Labram
@@ -269,7 +270,7 @@ interface for all EEG models and can derive variable names when needed.
      NeuroRVQTokenizer
      NICE
      PBT
-    PopulationTransformer
+     PopulationTransformer
      Pratibha2
      ResBiLSTM
      REVE
@@ -292,16 +293,19 @@ interface for all EEG models and can derive variable names when needed.
      STEEGFormer
      SyncNet
      TCCNet
+     TCFormer
      TFMTokenizer
      TFMTokenizerOutput
-     TCFormer
      TIDNet
      TinyMyo
      TMSANet
      TSception
+     UniversalBrainModel
      USleep
      VEMG2Pose
      ZUNA
+
+.. end-model-list
 
 .. _onnx_export:
 
@@ -648,8 +652,17 @@ model.
 Wrappers
 ========
 
-These modules implement wrappers for various types of models, including wrappers for
-models with multiple outputs and wrappers for models with intermediate outputs.
+Use :class:`Expression` to apply a callable during the forward pass.
+
+.. raw:: html
+
+    <span id="braindecode.modules.IntermediateOutputWrapper"></span>
+    <span id="braindecode.modules.IntermediateOutputWrapper.forward"></span>
+
+Braindecode 2.2 removed ``IntermediateOutputWrapper``. To inspect intermediate
+activations, attach a :meth:`~torch.nn.Module.register_forward_hook` to the layer of
+interest. For older code, see the `2.1 wrapper documentation
+<https://braindecode.org/2.1/generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html>`__.
 
 :py:mod:`braindecode.modules.wrapper`:
 
