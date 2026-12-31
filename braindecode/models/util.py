@@ -88,11 +88,9 @@ if TYPE_CHECKING:
     from ._examples import (
         _fnirs_chs_info as _fnirs_chs_info,
     )
+    from ._examples import _model_cases
     from ._examples import (
         dkt_region_slots as dkt_region_slots,
-    )
-    from ._examples import (
-        models_mandatory_parameters as models_mandatory_parameters,
     )
     from ._hub import (
         TrainingDataBlock as TrainingDataBlock,
@@ -105,6 +103,7 @@ if TYPE_CHECKING:
     )
     from ._summary import get_summary_table as get_summary_table
 
+    models_mandatory_parameters = _model_cases()
     _summary_table: pd.DataFrame
 else:  # hidden from checkers so misspelled names stay errors
 
@@ -116,7 +115,11 @@ else:  # hidden from checkers so misspelled names stay errors
         if name in _EXAMPLE_EXPORTS:
             from . import _examples
 
-            val = getattr(_examples, name)
+            val = (
+                _examples._model_cases()
+                if name == "models_mandatory_parameters"
+                else getattr(_examples, name)
+            )
             globals()[name] = val
             return val
         if name in _HUB_EXPORTS:
@@ -439,9 +442,11 @@ def _init_models_dict():
     from braindecode import models
     from braindecode.models.base import EEGModuleMixin
 
-    # Plain getattr over every public name: a model that fails to import raises here.
+    # Skip utility exports: models_mandatory_parameters reads the CSV we generate.
     found = {}
     for name in sorted(models._LAZY):
+        if models._LAZY[name] == "util":
+            continue
         obj = getattr(models, name)
         is_model = inspect.isclass(obj) and issubclass(obj, EEGModuleMixin)
         if is_model and obj is not EEGModuleMixin:

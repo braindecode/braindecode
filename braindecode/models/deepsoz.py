@@ -18,6 +18,13 @@ class DeepSOZ(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-secondary:`Recurrent`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Event Detection
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``DeepSOZ(n_chans=19, n_outputs=2, n_times=153600)``
+
     .. figure:: ../_static/model/deepsoz_arch.png
        :align: center
        :alt: DeepSOZ architecture
