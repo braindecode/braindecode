@@ -15,13 +15,11 @@ model means adding one entry. Cells the native path cannot serve run with a
 
 from __future__ import annotations
 
-import csv
 import inspect
 import json
 import math
 import re
 import warnings
-from pathlib import Path
 
 import mne
 import numpy as np
@@ -433,13 +431,8 @@ COMPAT = {
         skip=("G2",),
     ),
     "UniversalBrainModel": dict(
-        cls=UniversalBrainModel,
-        sfreq=200,
-        n_times=200,
-        canon=TEN_TWENTY,
-        channels="coords",
-        coords_checked=False,
-        kwargs=dict(n_layers=1),
+        cls=UniversalBrainModel, sfreq=200, n_times=200, canon=TEN_TWENTY,
+        channels="coords", coords_checked=False, kwargs=dict(n_layers=1),
     ),
     # random_projection=64 exercises the projection head with a light buffer:
     # 5000 components in float32 take 3.3 GB on the 64-channel cell (G2, 5
@@ -726,13 +719,14 @@ def test_mapa_refuses_sensor_indices_under_a_strategy():
         model(x, sensor_indices=model.default_sensor_indices)
 
 
-_SUMMARY = Path(__file__).parents[3] / "braindecode" / "models" / "summary.csv"
+from braindecode.models._catalog import discover_catalog_metadata
+
 # Foundation models whose input is electrodes, the input the channel layer maps.
 ELECTRODE_FOUNDATION = [
-    row["Model"]
-    for row in csv.DictReader(_SUMMARY.read_text(encoding="utf-8-sig").splitlines())
-    if "Foundation" in row["Categorization"]
-    and {"EEG", "iEEG", "ECoG"} & {m.strip() for m in row["Modality"].split(",")}
+    name
+    for name, info in discover_catalog_metadata().items()
+    if "Foundation" in info["Categorization"]
+    and {"EEG", "iEEG", "ECoG"} & {m.strip() for m in info["Modality"].split(",")}
 ]
 FIXTURES = {name: sp for name, _, sp in models_mandatory_parameters}
 

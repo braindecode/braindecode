@@ -77,6 +77,7 @@ UTIL_CORE_SYMBOLS = frozenset(
         "resolve_type_kwargs",
         "_init_models_dict",
         "_get_model_class",
+        "_model_cases",
         "_fixture_montage_chs",
         "_draw_chs_info",
         "get_summary_table",
@@ -126,6 +127,8 @@ PARAMETRIZED_MODEL_TEST_FILES = CROSS_MODEL_TEST_FILES | frozenset(
 DOCS_CONTRACT_TARGETS = frozenset(
     {
         "docs/_static/landing.js",
+        "docs/_static/model-catalog.js",
+        "docs/_templates/layout.html",
         "docs/models/models_table.rst",
         "docs/index.rst",
         "docs/api.rst",
@@ -388,6 +391,17 @@ def diff_models_util(
             if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                 other.append(ast.unparse(stmt))
                 continue
+            if (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and stmt.target.id == "_SIGNAL_PARAMS"
+                and isinstance(stmt.value, ast.Dict)
+            ):
+                for key, value in zip(stmt.value.keys, stmt.value.values):
+                    if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+                        return None, None, None
+                    reg_map[key.value] = ast.unparse(value)
+                continue
             is_mmp = False
             val_node = None
             if (
@@ -612,6 +626,31 @@ def _discover_test_files(test_dir: Path, checkout_root: Path) -> list[str]:
     return sorted(found)
 
 
+_SKIP_MODEL_DISCOVERY: frozenset[str] = frozenset({"base", "config", "hybrid", "util"})
+
+
+def _discover_models_in_dir(models_dir: Path) -> dict[str, str]:
+    """Discover documented public model classes from ``braindecode/models/*.py`` without importing braindecode."""
+    discovered: dict[str, str] = {}
+    for path in sorted(models_dir.glob("*.py")):
+        if path.name.startswith("_") or path.stem in _SKIP_MODEL_DISCOVERY:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if ":Application:" not in source and ":bdg-" not in source:
+            continue
+        try:
+            tree = ast.parse(source, filename=str(path))
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef) or node.name.startswith("_"):
+                continue
+            doc = ast.get_docstring(node) or ""
+            if ":Application:" in doc or ":bdg-" in doc:
+                discovered[node.name] = path.stem
+    return discovered
+
+
 class CodebaseGraph:
     """2D module + barrel-symbol dependency graph of a checkout tree."""
 
@@ -661,9 +700,16 @@ class CodebaseGraph:
                 sym_map, _, _ = parse_barrel_exports(p.read_text(encoding="utf-8"), mod)
                 self.barrel_exports[mod] = sym_map
 
-        models_lazy = self.barrel_exports.get("braindecode.models", {})
+        models_lazy = dict(self.barrel_exports.get("braindecode.models", {}))
+        models_dir = self.root / "braindecode" / "models"
+        if models_dir.is_dir():
+            for cls_name, mod_stem in _discover_models_in_dir(models_dir).items():
+                models_lazy.setdefault(cls_name, f"braindecode.models.{mod_stem}")
+            self.barrel_exports["braindecode.models"] = models_lazy
         non_model_exports = {
             "EEGModuleMixin",
+            "HybridNet",
+            "TCN",
             "TFMTokenizerOutput",
             "export_onnx",
             "_init_models_dict",

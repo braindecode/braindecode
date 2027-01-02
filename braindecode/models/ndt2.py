@@ -27,6 +27,13 @@ class NDT2(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    :Application: Neural population dynamics (spikes)
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 50 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``NDT2(n_chans=96, n_outputs=2, n_times=50, sfreq=50)``
+
     .. figure:: ../_static/model/ndt2_arch.png
        :align: center
        :alt: NDT2 architecture
