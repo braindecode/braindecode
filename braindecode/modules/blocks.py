@@ -634,13 +634,17 @@ class TDSConvEncoder(nn.Module):
 
 
 class _SpectralPatchEmbedding(nn.Module):
-    """Time-frequency 2D-conv + rFFT patch embedding shared by CBraMod and CSBrain."""
+    """Time-frequency 2D-conv + rFFT patch embedding shared by CBraMod, CSBrain, and EEGMamba."""
 
     def __init__(
         self,
         patch_size: int,
         channels_kernel_stride_padding_norm: Sequence,
         drop_prob: float = 0.1,
+        *,
+        pos_kernel: tuple[int, int] = (19, 7),
+        bias: bool = True,
+        activation: type[nn.Module] = nn.GELU,
     ) -> None:
         super().__init__()
         self.patch_size = patch_size
@@ -649,9 +653,10 @@ class _SpectralPatchEmbedding(nn.Module):
             nn.Conv2d(
                 in_channels=self.d_model,
                 out_channels=self.d_model,
-                kernel_size=(19, 7),
+                kernel_size=pos_kernel,
                 stride=(1, 1),
-                padding=(9, 3),
+                padding=(pos_kernel[0] // 2, pos_kernel[1] // 2),
+                bias=bias,
                 groups=self.d_model,
             ),
         )
@@ -674,15 +679,16 @@ class _SpectralPatchEmbedding(nn.Module):
                         kernel_size=(1, kernel),
                         stride=(1, stride),
                         padding=(0, padding),
+                        bias=bias,
                     ),
                     nn.GroupNorm(*norm),
-                    nn.GELU(),
+                    activation(),
                 ]
             )
             last_channels = channels
         self.proj_in = nn.Sequential(*proj_in_layers)
         self.spectral_proj = nn.Sequential(
-            nn.Linear(patch_size // 2 + 1, self.d_model),
+            nn.Linear(patch_size // 2 + 1, self.d_model, bias=bias),
             nn.Dropout(drop_prob),
         )
 

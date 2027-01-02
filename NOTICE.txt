@@ -46,6 +46,8 @@ The following components are licensed under the MIT License:
 
 - `braindecode/models/caresleepnet.py`
 - `braindecode/models/ctnet.py`
+- `braindecode/models/eegmamba.py`
+- `docs/_static/model/eegmamba_arch.png` (wjq-learning/EEGMamba@e8ffeba6 `figure/EEGMamba.png`; Wang et al., Neural Networks 192:107816, 2025, Fig. 1, DOI: 10.1016/j.neunet.2025.107816)
 - `braindecode/models/dance.py`
 - `braindecode/models/duin.py`
 - `braindecode/models/medformer.py`
@@ -127,6 +129,32 @@ The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
 conversion follow the MIT-licensed NeuralTrain reference in
 `facebookresearch/neuroai`, copyright Meta Platforms, Inc. and affiliates.
 
+EEGMamba (`braindecode/models/eegmamba.py` and `docs/_static/model/eegmamba_arch.png`)
+follows `wjq-learning/EEGMamba` at `e8ffeba6` (Wang et al., *Neural Networks*
+192:107816, 2025, DOI: 10.1016/j.neunet.2025.107816).
+
+MIT License
+
+Copyright (c) 2025 Jiquan Wang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
 `seanet.py` module holds its SEANet codec, derived from Meta's
 `facebookresearch/encodec` (MIT). The `quantization.py` module holds the
@@ -157,10 +185,11 @@ The following components are licensed under the Apache License 2.0:
 - `braindecode/models/fnirsnet.py`
 - `braindecode/models/fnirs4d.py`
 - `braindecode/models/samba.py`
+- `braindecode/modules/_mamba.py`
 - `docs/_static/model/fnirs4d.png` (wzhlearning/fNIRS4D `fig/fig2.png`, resized)
 
-The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and rewrites in
-PyTorch the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
+The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and uses the
+PyTorch rewrite in `_mamba.py` of the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
 Tri Dao, Albert Gu).
 
 ### CC BY 4.0 Licensed Files
