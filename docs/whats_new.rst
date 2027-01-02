@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.MiSTR`, the multi-scale wavelet and temporal-attention
+  network for iEEG speech decoding from Al-Radhi et al. (*Interspeech*, 2025) (:gh:`1393`).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
