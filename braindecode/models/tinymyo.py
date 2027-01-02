@@ -26,9 +26,15 @@ from braindecode.modules import PatchTokenizer, PreNormBlock, TimmAttention, Tim
 
 
 class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
-    r"""TinyMyo from Fasulo et al. (2026) :footcite:`fasulo2026tinymyo`.
+    r"""TinyMyo from Fasulo et al. (2026).
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
+
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Prediction, Embedding
+    :Sampling rate: 2000 Hz
+    :Example: ``TinyMyo(n_chans=16, n_outputs=53, n_times=1000)``
 
     .. figure:: ../_static/model/tinymyo_arch.png
        :align: center
@@ -43,7 +49,7 @@ class TinyMyo(EEGModuleMixin, nn.Module, license="apache-2.0"):
     .. versionadded:: 2.1
 
     TinyMyo is a 3.6M-parameter Transformer encoder for surface EMG (sEMG).
-    The authors run it on the GAP9 microcontroller. They pretrained it with
+    The authors :footcite:`fasulo2026tinymyo` run it on the GAP9 microcontroller. They pretrained it with
     masked patch reconstruction on NinaPro DB6, NinaPro DB7 and emg2pose
     (2000 Hz, up to 16 channels, 0.5 s windows), and fine-tune it for gesture
     classification, hand-kinematics regression and silent-speech decoding.

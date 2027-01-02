@@ -25,6 +25,12 @@ class EEGSym(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: chs_info, n_chans, n_outputs, n_times, sfreq
+
     .. figure:: ../_static/model/eegsym.png
         :align: center
         :alt: EEGSym Architecture

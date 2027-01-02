@@ -23,6 +23,12 @@ class SSVEPformer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: SSVEP
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+
     .. versionadded:: 2.2
 
     Classify steady-state visual evoked potentials (SSVEPs) from the complex
