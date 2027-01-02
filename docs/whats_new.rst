@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.SEEGNificant`, a cross-patient stereotactic EEG
+  Transformer with 3-D MNI Gaussian RBF coordinate encoding from Mentzelopoulos
+  et al. (2024) (by `Bruno Aristimunha`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
