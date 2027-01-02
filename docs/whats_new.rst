@@ -120,6 +120,8 @@ Enhancements
 - Model contributors now get a pytest usage error for unknown names in
   ``--select-models`` or ``BRAINDECODE_SELECT_MODELS``. The training tests also check
   gradients when one recording in a batch is silent (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.DCRNN` for EEG seizure detection and seizure
+  type classification using a recurrent electrode graph (:gh:`2007` by `Bruno Aristimunha`_).
 
 API and behavior changes
 ========================

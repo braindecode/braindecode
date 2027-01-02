@@ -67,6 +67,9 @@ The following components are licensed under the MIT License:
 - `braindecode/models/gcnsnet.py`
 - `braindecode/models/corteg.py`
 - `braindecode/models/meggpt.py`
+- `braindecode/models/dcrnn.py` from `tsy935/eeg-gnn-ssl` (3e60b231a8801d1da9380f82ffd11faa5fa5cb05)
+  Copyright (c) 2021 Siyi Tang, 2019 xlwang233, 2017 Yaguang Li
+- `docs/_static/model/dcrnn_arch.png` (Tang et al., ICLR 2022 / arXiv:2104.08336 & tsy935/eeg-gnn-ssl, Fig. 1, cropped; MIT)
 - `braindecode/models/megxl.py`
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
