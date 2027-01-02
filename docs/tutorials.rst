@@ -37,18 +37,6 @@ recording and evaluates linear probes on held-out time blocks.
 
     ../examples/applied_examples/plot_universal_brain_eeg.py
 
-***********************************
- Universal Brain across modalities
-***********************************
-
-Start with a one-second MEG recording, then adapt the same feature extraction workflow
-to EEG, intracranial EEG, fNIRS or fMRI.
-
-.. toctree::
-    :maxdepth: 1
-
-    universal_brain_modalities
-
 **********
  By topic
 **********

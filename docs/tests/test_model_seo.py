@@ -36,8 +36,7 @@ def _extract_jsonld_blocks(html_text: str) -> list[dict]:
 
 
 def test_all_summary_csv_models_produce_150_to_190_char_descriptions():
-    csv_path = REPO_ROOT / "braindecode" / "models" / "summary.csv"
-    models = model_seo.load_summary_csv(csv_path)
+    models = model_seo.load_summary_csv()
     assert len(models) >= 100
 
     for name, row in models.items():
@@ -109,7 +108,6 @@ def test_sphinx_html_integration_seo_tags_and_jsonld(
     (source / "auto_examples" / "model_building").mkdir(parents=True)
 
     ext_dir = str(DOCS_DIR / "sphinxext")
-    csv_path = str(REPO_ROOT / "braindecode" / "models" / "summary.csv")
     (source / "conf.py").write_text(
         f"import sys\nsys.path.insert(0, {ext_dir!r})\n"
         'project = "Braindecode"\n'
@@ -121,7 +119,6 @@ def test_sphinx_html_integration_seo_tags_and_jsonld(
         'ogp_site_name = "Braindecode"\n'
         f'ogp_image = "{deploy_url}_static/braindecode.png"\n'
         "ogp_enable_meta_description = True\n"
-        f"model_seo_summary_csv = {csv_path!r}\n"
         "html_context = {\n"
         "    'sitemap_excludes': ['search.html', '*/sg_execution_times.html'],\n"
         f"    'docs_url': {deploy_url!r},\n"

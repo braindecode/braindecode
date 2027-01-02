@@ -197,18 +197,6 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
         "n_times": 256,
         "sfreq": 128.0,
     },
-    # 2 of the 8 blocks (42.0M -> 10.6M parameters); the pretraining montage.
-    "NSP": lambda: {
-        "chs_info": [
-            {"ch_name": name, "kind": "eeg"}
-            for name in __import__(
-                "braindecode.models.nsp", fromlist=["NSP"]
-            ).NSP._channel_target
-        ],
-        "n_times": 400,
-        "sfreq": 200.0,
-        "n_layers": 2,
-    },
     "TSception": {"sfreq": 200.0},
     "TCCNet": {"n_chans": 10, "n_times": 300, "sfreq": 100.0},
     "CareSleepNet": {"n_times": 6000, "sfreq": 100.0},
@@ -349,22 +337,31 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "NSP": lambda: {
+        "chs_info": [
+            {"ch_name": name, "kind": "eeg"}
+            for name in __import__(
+                "braindecode.models.nsp", fromlist=["NSP"]
+            ).NSP._channel_target
+        ],
+        "n_times": 400,
+        "sfreq": 200.0,
+        "n_layers": 2,
+    },
 }
 
 
 def _model_cases() -> list[
     tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
 ]:
-    # Read the generated inputs without importing all models or pandas.
-    from csv import DictReader
-    from importlib.resources import files
+    # Read docstring-declared inputs via pure-stdlib AST without importing models or pandas.
+    from ._catalog import discover_catalog_metadata
 
-    with files(__package__).joinpath("summary.csv").open(encoding="utf-8") as f:
-        return [
-            (
-                row["Model"],
-                row["Hyperparameters"].split(", "),
-                _SIGNAL_PARAMS.get(row["Model"]),
-            )
-            for row in DictReader(f)
-        ]
+    return [
+        (
+            name,
+            list(info["required_params"]),
+            _SIGNAL_PARAMS.get(name),
+        )
+        for name, info in discover_catalog_metadata().items()
+    ]

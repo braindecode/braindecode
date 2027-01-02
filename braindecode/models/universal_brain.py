@@ -7,7 +7,7 @@
 
 import math
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, Self
 
 import mne
 import numpy as np
@@ -169,8 +169,9 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     The Hugging Face Hub provides one encoder per size and modality under
     `CC BY-NC 4.0 <https://creativecommons.org/licenses/by-nc/4.0/>`_.
-    The **revision** selects the size. This example loads XTiny EEG and uses
-    synthetic windows to show the tensor shapes in the figure.
+    Choose the size and modality with :meth:`from_release`. It supplies the
+    pinned Hub revision to :meth:`from_pretrained`. This example loads XTiny
+    EEG and uses synthetic windows to show the tensor shapes in the figure.
 
     .. figure:: ../_static/model/universal_brain.svg
         :width: 100%
@@ -192,11 +193,8 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
         info = mne.create_info(["C3", "Cz", "C4"], sfreq=200, ch_types="eeg")
         info.set_montage("colin27_1020")
-        model = UniversalBrainModel.from_pretrained(
-            "braindecode/universal-brain-base-eeg",
-            revision="2ae52cbf5de17df0305ebe69c2f0e052e1dfaa0b",
-            chs_info=info["chs"],
-            n_outputs=None,
+        model = UniversalBrainModel.from_release(
+            "xtiny", modality="eeg", chs_info=info["chs"]
         ).eval()
         x = torch.randn(2, 3, 400)
         with torch.inference_mode():
@@ -265,7 +263,8 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     See the :doc:`EEG decoding example </auto_examples/applied_examples/plot_universal_brain_eeg>`
     for filtering, calibration and classification on real recordings, and
-    :doc:`/universal_brain_modalities` for all 20 revisions and a MEG example.
+    :doc:`/auto_examples/advanced_training/plot_universal_brain_modalities`
+    for all 20 revisions and an EEG and MEG comparison.
 
     Parameters
     ----------
@@ -437,6 +436,22 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
         self._min_n_times = 1
         if modality == "fmri":
             self._channel_axis = "free"
+
+    @classmethod
+    def from_release(cls, size: str, *, modality: str, **kwargs: Any) -> Self:
+        """Load a released encoder by size and recording modality.
+
+        Choose ``"xtiny"``, ``"tiny"``, ``"small"`` or ``"base"`` and one of
+        ``"eeg"``, ``"meg"``, ``"ieeg"``, ``"fmri"`` or ``"fnirs"``. Extra arguments
+        such as ``n_outputs`` and ``chs_info`` go to :meth:`from_pretrained`.
+        For a custom revision or a local directory use that method directly.
+        """
+        revision = _REVISIONS.get((size, modality))
+        if revision is None:
+            raise ValueError(f"No Universal Brain release for {size=}, {modality=}.")
+        return cls.from_pretrained(
+            f"braindecode/universal-brain-base-{modality}", revision=revision, **kwargs
+        )
 
     def _mni_positions(self) -> Tensor | None:
         """MNI305 positions of ``chs_info`` in meters, ``(n_chans, 3)``.
@@ -654,6 +669,30 @@ class UniversalBrainModel(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
 # Token width and transformer layers of each released size.
 _SIZES = {"xtiny": (128, 6), "tiny": (192, 12), "small": (384, 12), "base": (768, 12)}
+
+# Native checkpoints on the Braindecode Hub, one repository per modality.
+_REVISIONS = {
+    ("xtiny", "eeg"): "2ae52cbf5de17df0305ebe69c2f0e052e1dfaa0b",
+    ("tiny", "eeg"): "e23c1e066efd5303606abd9cbfd8bdf6a4922c45",
+    ("small", "eeg"): "35eca2f040eb6a82a01270a83fdc7aecfd628351",
+    ("base", "eeg"): "34db2f19398923fa3c092f2ba5a401969c8ee87f",
+    ("xtiny", "meg"): "0045ca6d65cb75c09af05ebaa900d1b32e06dc13",
+    ("tiny", "meg"): "8a328ce9a0a52d1a12fb3be94fa2c0fd6fd196ca",
+    ("small", "meg"): "4eb4c80ef0dde5ae09e4d4e16938fa3c3a20a9d5",
+    ("base", "meg"): "05656e8831d6642c50bbefd504d6ee0bac27ae44",
+    ("xtiny", "ieeg"): "b932851b788c33612829a1522db4ad008a0818e5",
+    ("tiny", "ieeg"): "ce300ed189c1991b5739f67ca87de63a0eac59ad",
+    ("small", "ieeg"): "226df3db50618a39bc989aa2162a1a59493eda6c",
+    ("base", "ieeg"): "d5e382f7acd83706566b4b97999a78ae39eba306",
+    ("xtiny", "fmri"): "d4b2bdcda0e1d3555ca0e706d72f22b4d8ee5e99",
+    ("tiny", "fmri"): "72d275f79da31beb48e15f4aec5f10c32634f5ef",
+    ("small", "fmri"): "ec4726ea6db582fd5c04501c886d64d6490fce8e",
+    ("base", "fmri"): "b3f54fb34b2084e98ed5009107ab5d7970ad80cf",
+    ("xtiny", "fnirs"): "b0ba45daa92a844c242af45cbcff051f73f94e09",
+    ("tiny", "fnirs"): "a275dac3da0fb6e96aefd51f36b6a846030db3c9",
+    ("small", "fnirs"): "e05d462c7d2ef88c1569b40d3888489bc0c964e9",
+    ("base", "fnirs"): "1444a6e4133016d936f8014ded09282c5414af39",
+}
 
 
 def _is_padding(values: Tensor) -> Tensor:

@@ -98,6 +98,7 @@ print(f"--- Sphinx is using sphinx_design version: {sphinx_design.__version__} -
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
+    "auto_model_api",
     "sphinx_markdown_builder",
     "agent_markdown",
     "sphinx.ext.autodoc",
@@ -542,6 +543,10 @@ html_context["sitemap_excludes"] = sitemap_excludes = [
 ]
 
 html_redirects = {
+    "universal_brain_modalities.html": (
+        "auto_examples/advanced_training/plot_universal_brain_modalities.html"
+        "#extract-universal-brain-features-from-five-recording-modalities"
+    ),
     "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html": (
         "../../api.html#wrappers"
     ),
