@@ -270,17 +270,6 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
         ],
     },
     "SAMBA": {"n_times": 128, "sfreq": 128.0},
-    "MtM": {  # narrow: the default model has 13M parameters
-        "n_chans": 20,
-        "n_outputs": 2,
-        "n_times": 30,
-        "sfreq": 50.0,
-        "embed_dim": 32,
-        "n_layers": 2,
-        "n_heads": 4,
-        "read_in_dim": 24,
-    },
-    "STNDT": {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 200.0},
     "TFMTokenizer": {"sfreq": 200.0, "n_times": 1000},
     "CORTEG": {"n_times": 128, "sfreq": 128.0, "depth": 2, "n_merge_blocks": 1},
     "MVPFormer": {"sfreq": 100.0, "n_times": 2000},
@@ -348,22 +337,31 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "MtM": {  # narrow: the default model has 13M parameters
+        "n_chans": 20,
+        "n_outputs": 2,
+        "n_times": 30,
+        "sfreq": 50.0,
+        "embed_dim": 32,
+        "n_layers": 2,
+        "n_heads": 4,
+        "read_in_dim": 24,
+    },
+    "STNDT": {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 200.0},
 }
 
 
 def _model_cases() -> list[
     tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
 ]:
-    # Read the generated inputs without importing all models or pandas.
-    from csv import DictReader
-    from importlib.resources import files
+    # Read docstring-declared inputs via pure-stdlib AST without importing models or pandas.
+    from ._catalog import discover_catalog_metadata
 
-    with files(__package__).joinpath("summary.csv").open(encoding="utf-8") as f:
-        return [
-            (
-                row["Model"],
-                row["Hyperparameters"].split(", "),
-                _SIGNAL_PARAMS.get(row["Model"]),
-            )
-            for row in DictReader(f)
-        ]
+    return [
+        (
+            name,
+            list(info["required_params"]),
+            _SIGNAL_PARAMS.get(name),
+        )
+        for name, info in discover_catalog_metadata().items()
+    ]

@@ -601,6 +601,23 @@
       </div>
 
       <div class="venue-track" role="group" tabindex="0" aria-label="Scientific venues and research highlights powered by Braindecode">
+        <a class="venue-card tone-brain" id="universal-brain" href="auto_examples/advanced_training/plot_universal_brain_modalities.html" target="_blank" rel="noopener">
+          <div class="venue-brand-head">
+            <img class="venue-logo is-compact only-light" src="_static/ecosystem_logos/meta-brainai-light.png" alt="Meta Brain" width="142" height="30" loading="lazy" decoding="async"/>
+            <img class="venue-logo is-compact only-dark" src="_static/ecosystem_logos/meta-brainai-dark.png" alt="Meta Brain" width="142" height="30" loading="lazy" decoding="async"/>
+            <span class="venue-subtag bd-mono">TUTORIAL</span>
+          </div>
+          <div class="venue-modalities bd-mono">
+            <img class="dark-light" src="_static/model/universal_brain_modalities.webp" alt="" width="1000" height="213" loading="lazy" decoding="async"/>
+            <span>EEG</span><span>MEG</span><span>iEEG</span><span>fMRI</span><span>fNIRS</span>
+          </div>
+          <div class="venue-body">
+            <p class="venue-quote">Can Universal Brain tell which side flashed from half a second of EEG and MEG?</p>
+            <p class="venue-cite">Banville et al. (2026) · Universal Brain Model</p>
+            <span class="venue-cta bd-mono">Open advanced tutorial →</span>
+          </div>
+        </a>
+
         <a class="venue-card tone-navy" href="https://neural-interfaces26.github.io/" target="_blank" rel="noopener">
           <svg class="venue-art" viewBox="0 0 396 432" fill="none" aria-hidden="true">
             <circle cx="320" cy="108" r="138" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
@@ -760,17 +777,7 @@
 
       <div class="venue-controls" role="group" aria-label="Carousel pagination">
         <button type="button" class="venue-arrow" data-venue-prev aria-label="Previous highlight">‹</button>
-        <div class="venue-dots" role="tablist">
-          <button type="button" class="venue-dot" role="tab" aria-selected="true" data-active aria-label="Highlight 1"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 2"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 3"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 4"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 5"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 6"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 7"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 8"></button>
-          <button type="button" class="venue-dot" role="tab" aria-selected="false" aria-label="Highlight 9"></button>
-        </div>
+        <div class="venue-dots"></div>
         <button type="button" class="venue-arrow" data-venue-next aria-label="Next highlight">›</button>
       </div>
     </section>

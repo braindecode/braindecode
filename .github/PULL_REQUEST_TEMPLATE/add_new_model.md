@@ -33,9 +33,8 @@ than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 
 ### Registration and documentation
 
-- [ ] Class docstring includes architecture badges, application, modality, task and example or inputs (see CONTRIBUTING.md).
-- [ ] Ran `python -m scripts.generate_model_catalog` and verified the generated exports, constructor, parameter count, API entry and release note.
-- [ ] Explained any specialized training fixture or test exception.
+- [ ] Class docstring includes architecture badges, application, modality, task and example or inputs (see CONTRIBUTING.md). Exports, `docs/api.rst`, and model summary metadata are discovered automatically — no manual edits to `braindecode/models/__init__.py`, `docs/api.rst`, or `summary.csv` are needed.
+- [ ] Explained any specialized training fixture or test exception (standard contract and range tests run automatically on every discovered model; an individual `test_<model>.py` file is only needed for non-standard model-specific behavior).
 - [ ] Architecture figure imported in the class docstring (`.. figure:: ../_static/model/<name>_arch.png`, with the image file committed under `docs/_static/model/` and its source/license recorded in `NOTICE.txt`; enforced by `test_integration.py::test_model_has_figure_in_docstring`)
 - [ ] Entry in `docs/whats_new.rst`, at most 3 lines (required by the changelog CI check)
 

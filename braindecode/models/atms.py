@@ -2,7 +2,7 @@
 #
 # License: MIT
 # Adapted from https://github.com/dongyangli-del/EEG_Image_decode (MIT),
-# ``models/atms.py`` of its ``develop`` branch.
+# ``models/atms.py`` at commit ``773f0ccb85``.
 from __future__ import annotations
 
 from typing import Dict, Optional, Union
@@ -44,7 +44,7 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
        attention, aggregated by the temporal-spatial convolution module and
        mapped by the residual MLP projector. Reproduced from Fig. 3 of
        [li2024atm]_ (MIT, ``imgs/encoder.png`` of the reference repository at
-       ``773f0ccb85``).
+       ``773f0ccb85``), with two spelling errors in the labels corrected.
 
     .. versionadded:: 2.2
 
@@ -52,7 +52,7 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
     into an embedding aligned with the CLIP image embedding of the seen image
     by contrastive learning. The embedding serves zero-shot classification and
     retrieval, and conditions a diffusion model for image reconstruction. This
-    class is the brain encoder of the authors' ``ATMS`` (``develop`` branch),
+    class is the brain encoder of the authors' ``ATMS`` (commit ``773f0ccb85``),
     plus a linear head; the contrastive loss and its learned temperature
     (``logit_scale``) belong to training and are not part of it.
 
@@ -107,11 +107,13 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
         linear layer to ``embed_dim``, then
         ``LayerNorm(x + Dropout(Linear(GELU(x))))``. **Role.** Its output is
         the aligned embedding, returned as ``"features"`` by
-        ``return_features=True``; the contrastive loss L2-normalises it.
+        ``return_features=True``. It is not L2-normalised; the reference's
+        retrieval training normalises it before the contrastive loss.
 
     ``ATMS.final_layer``
         **Operations.** Linear classifier on the embedding. **Role.** Not in
-        the original, which only does retrieval and reconstruction.
+        the original, which uses the embedding for zero-shot classification,
+        retrieval and reconstruction.
 
     .. rubric:: Temporal, Spatial, and Spectral Encoding
 
@@ -142,14 +144,15 @@ class ATMS(EEGModuleMixin, nn.Module, license="mit"):
       THINGS-EEG2, 0 for no learned subject tokens (every sample gets the
       shared token, whatever its id; for example when test subjects are unseen
       in training). ``subject_ids`` is an optional ``(batch,)`` integer tensor
-      of 0-based ids. The reference gives the whole batch the shared token as
-      soon as one id is out of range; here each sample out of range gets the
-      shared token on its own.
+      of 0-based ids. Each sample whose id is out of range gets the shared
+      token on its own, as in the reference from commit ``1e7c8688fd`` on; at
+      ``773f0ccb85``, one id ``>= n_subjects`` gives it to the whole batch and
+      a negative id raises an error.
     - Not included: the reference's ``joint_train`` option (one value embedding
       per subject), and its ``subject_wise_linear``, ``mask_token`` and
       ``mask_embedding``, which its ``forward`` does not use.
 
-    `License <https://github.com/dongyangli-del/EEG_Image_decode/blob/main/LICENSE>`_
+    `License <https://github.com/dongyangli-del/EEG_Image_decode/blob/773f0ccb85/LICENSE>`_
 
     Parameters
     ----------
