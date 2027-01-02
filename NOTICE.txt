@@ -45,6 +45,8 @@ same noncommercial ShareAlike terms.
 The following components are licensed under the MIT License:
 
 - `braindecode/models/caresleepnet.py`
+- `braindecode/models/gridcnn.py` including the DEAP layout from `torcheeg/torcheeg` (4fbe88bd348e4502538f3dac29d108cde6ccb54b)
+  Copyright (c) 2022-present, TorchEEG Team
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`
 - `braindecode/models/duin.py`
@@ -139,6 +141,24 @@ The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
 
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ### Apache-2.0 Licensed Files
 
 The following components are licensed under the Apache License 2.0:
@@ -172,6 +192,15 @@ cites the paper):
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
+- `docs/_static/model/fbccnn_arch.png` (Pan & Zheng, Comput. Math. Methods Med. 2021, doi:10.1155/2021/2520394 / PMC8523271, Fig. 4, cropped; CC BY 4.0)
+
+### Paper and Repository Architecture Figures
+
+The following architecture figures are reproduced from the cited papers for
+scholarly documentation:
+
+- `docs/_static/model/stnet_arch.png` (Zhang, Zhong & Liu, IEEE Trans. Affect. Comput. 2022 / arXiv:2109.03124, Fig. 4, cropped)
+- `docs/_static/model/ccnn_arch.png` (Yang et al., ICONIP 2018, LNCS 11307, doi:10.1007/978-3-030-04239-4_39, Fig. 3, cropped; © 2018 Springer Nature Switzerland AG)
 
 ### USC Academic License Files
 
