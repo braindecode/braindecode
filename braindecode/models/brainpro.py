@@ -38,6 +38,13 @@ class BrainPro(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``BrainPro(n_chans=22, n_outputs=4, n_times=1000, sfreq=200.0)``
+
     .. figure:: ../_static/model/brainpro_arch.png
        :align: center
        :alt: BrainPro Architecture
