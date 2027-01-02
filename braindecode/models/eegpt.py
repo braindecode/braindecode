@@ -26,6 +26,13 @@ class EEGPT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs, n_times, chs_info
+    :Example: ``EEGPT(n_chans=58, chs_info=eeg_chs_info, n_outputs=4, n_times=1024)``
+
     .. figure:: https://github.com/BINE022/EEGPT/raw/main/figures/EEGPT.jpg
         :align: center
         :alt: EEGPT Architecture

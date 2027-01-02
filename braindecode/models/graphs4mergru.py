@@ -26,6 +26,12 @@ class GraphS4merGRU(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     This is the ``temporal_model="gru"`` option in the
