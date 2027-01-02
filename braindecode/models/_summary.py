@@ -80,7 +80,7 @@ SUMMARY_COLUMNS: tuple[str, ...] = (
 )
 
 _TOKENIZERS: frozenset[str] = frozenset(
-    {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
+    {"BioCodec", "BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
     {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}

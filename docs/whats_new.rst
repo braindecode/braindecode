@@ -39,6 +39,7 @@ Enhancements
   the exact counts and snapshot date on hover.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.BioCodec`, a tokenizer for single-channel biosignals (:gh:`2075` by `Kleanthis Avramidis`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Browse tutorials by topic with linked titles, plot previews and short summaries.
@@ -4174,3 +4175,4 @@ Authors
 .. _Ranjan Sharma: https://github.com/Konseptt
 .. _Sinhal Joshi: https://github.com/Zephyr4772
 .. _Muhammad Hassaan: https://github.com/hassaanch23
+.. _Kleanthis Avramidis: https://github.com/klean2050

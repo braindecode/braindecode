@@ -188,6 +188,20 @@ def _small_case(name):
         model = models.GCNsNet(n_chans=3, n_times=32, n_outputs=2)
     elif name == "BrainOmni":
         model = test_brainomni._small_brainomni()
+    elif name == "BioCodec":
+        torch.manual_seed(0)
+        model = models.BioCodec(
+            n_chans=2,
+            n_times=100,
+            sfreq=250.0,
+            latent_dim=16,
+            n_filters=4,
+            n_q=2,
+            codebook_size=8,
+            codebook_dim=4,
+        )
+        for level in model.quantizer.layers:
+            level.codebook.normal_()
     elif name == "BrainTokenizer":
         model = test_brainomni._small_tokenizer()
     elif name == "NeuroRVQTokenizer":

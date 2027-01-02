@@ -439,3 +439,81 @@ class ResidualVectorQuantizer(nn.Module):
         all_losses_t = torch.stack(all_losses, dim=-1)
         all_indices_t = torch.stack(all_indices, dim=-1)
         return quantized_out, all_indices_t, all_losses_t.mean()
+
+
+class _BioCodecLevel(nn.Module):
+    """One residual level of the BioCodec quantizer: its projections and codebook.
+
+    ``project_in`` maps ``(..., dim)`` to ``(..., codebook_dim)``, ``project_out``
+    back; ``codebook`` is ``(codebook_size, codebook_dim)``, a buffer that is zero
+    until a checkpoint fills it. The attribute names are the checkpoint's keys.
+    """
+
+    def __init__(self, dim: int, codebook_dim: int, codebook_size: int):
+        super().__init__()
+        self.project_in = nn.Linear(dim, codebook_dim)
+        self.project_out = nn.Linear(codebook_dim, dim)
+        self.register_buffer("codebook", torch.zeros(codebook_size, codebook_dim))
+
+
+class _BioCodecQuantizer(nn.Module):
+    """Frozen residual vector quantizer of BioCodec: codes by cosine similarity.
+
+    Not the shared :class:`~braindecode.modules.ResidualVectorQuantizer`, which
+    picks entries by Euclidean distance and carries the EMA training state.
+
+    Steps of ``forward``, for each of the ``n_q`` levels in turn:
+
+    1. ``project_in`` maps the residual to ``codebook_dim``; it and the codebook
+       entries are L2-normalized.
+    2. The code is the entry with the highest cosine similarity; the scores are
+       computed in at least float32, also in a half-precision model.
+    3. The chosen entry, as stored (not normalized), is mapped back by
+       ``project_out`` and subtracted from the residual for the next level.
+
+    ``forward`` maps the residual ``(n, n_tokens, dim)`` to the integer codes
+    ``(n, n_tokens, n_q)``; ``embed`` maps codes ``(..., n_q)`` to their entries
+    ``(..., n_q, codebook_dim)``; ``decode`` maps codes ``(..., n_q)`` to the
+    quantized latents ``(..., dim)``, the sum of the projected entries.
+    """
+
+    def __init__(self, dim: int, codebook_dim: int, codebook_size: int, n_q: int):
+        super().__init__()
+        self.layers = nn.ModuleList(
+            [_BioCodecLevel(dim, codebook_dim, codebook_size) for _ in range(n_q)]
+        )
+
+    def forward(self, residual: torch.Tensor) -> torch.Tensor:
+        # float32 for a half-precision model, whose scores would tie too often
+        work = torch.promote_types(residual.dtype, torch.float32)
+        codes = []
+        for level in self.layers:
+            # (n, n_tokens, dim) -> (n, n_tokens, codebook_dim), unit length
+            z = F.normalize(level.project_in(residual).to(work), p=2.0, dim=-1)
+            # (codebook_size, codebook_dim), unit length
+            entries = F.normalize(level.codebook.to(work), p=2.0, dim=1)
+            # (n, n_tokens, codebook_size) cosine similarities -> (n, n_tokens)
+            index = (z @ entries.t()).max(dim=-1).indices
+            # (n, n_tokens) -> (n, n_tokens, codebook_dim), the stored entries
+            selected = F.embedding(index, level.codebook)
+            # (n, n_tokens, codebook_dim) -> (n, n_tokens, dim), taken off the residual
+            residual = residual - level.project_out(selected)
+            codes.append(index)
+        # n_q x (n, n_tokens) -> (n, n_tokens, n_q)
+        return torch.stack(codes, dim=-1)
+
+    def embed(self, codes: torch.Tensor) -> torch.Tensor:
+        levels = []
+        for q, level in enumerate(self.layers):
+            # (...) -> (..., codebook_dim)
+            levels.append(F.embedding(codes[..., q], level.codebook))
+        # n_q x (..., codebook_dim) -> (..., n_q, codebook_dim)
+        return torch.stack(levels, dim=-2)
+
+    def decode(self, codes: torch.Tensor) -> torch.Tensor:
+        levels = []
+        for q, level in enumerate(self.layers):
+            # (...) -> (..., codebook_dim) -> (..., dim)
+            levels.append(level.project_out(F.embedding(codes[..., q], level.codebook)))
+        # n_q x (..., dim) -> (..., dim)
+        return torch.stack(levels).sum(dim=0)

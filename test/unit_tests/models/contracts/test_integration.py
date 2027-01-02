@@ -32,6 +32,7 @@ from braindecode.models import (
     SAMBA,
     SSTDPN,
     ZUNA,
+    BioCodec,
     BrainTokenizer,
     Brant,
     EEGInceptionMI,
@@ -165,9 +166,9 @@ def get_epochs_y(signal_params=None, n_epochs=10):
 def test_completeness__models_test_cases():
     models_tested = set(x[0] for x in models_mandatory_parameters)
     all_models = set(all_models_dict.keys())
-    assert (
-        all_models == models_tested
-    ), f"Models missing from models_test_cases: {all_models - models_tested}"
+    assert all_models == models_tested, (
+        f"Models missing from models_test_cases: {all_models - models_tested}"
+    )
 
 
 @pytest.mark.parametrize(
@@ -226,51 +227,90 @@ def test_model_integration(model_name, required_params, signal_params):
         # We add a "[:2]" because some models return a 3D tensor.
 
 
-@pytest.mark.parametrize("estimator_cls", [EEGClassifier, EEGRegressor], ids=["classifier", "regressor"])
-@pytest.mark.parametrize("model_name, required_params, signal_params", models_mandatory_parameters)
-def test_model_integration_full(estimator_cls, model_name, required_params, signal_params):
+@pytest.mark.parametrize(
+    "estimator_cls", [EEGClassifier, EEGRegressor], ids=["classifier", "regressor"]
+)
+@pytest.mark.parametrize(
+    "model_name, required_params, signal_params", models_mandatory_parameters
+)
+def test_model_integration_full(
+    estimator_cls, model_name, required_params, signal_params
+):
     is_clf = estimator_cls is EEGClassifier
     kind = _summary_row(model_name)["Output"]
-    allowed = {"(batch, outputs)", "(batch, outputs, time)"} | (set() if is_clf else {"(batch, time, outputs)"})
+    allowed = {"(batch, outputs)", "(batch, outputs, time)"} | (
+        set() if is_clf else {"(batch, time, outputs)"}
+    )
     if kind not in allowed:
-        pytest.skip(f"Skipping {model_name} (Output={kind!r}) for {estimator_cls.__name__}")
+        pytest.skip(
+            f"Skipping {model_name} (Output={kind!r}) for {estimator_cls.__name__}"
+        )
 
     sp = get_sp(signal_params)
     with torch.no_grad():
-        probe = all_models_dict[model_name](**get_sp(signal_params, required_params)).eval()
-        out_shape = tuple(probe(torch.randn(2, len(sp["chs_info"]), sp["n_times"])).shape)
+        probe = all_models_dict[model_name](
+            **get_sp(signal_params, required_params)
+        ).eval()
+        out_shape = tuple(
+            probe(torch.randn(2, len(sp["chs_info"]), sp["n_times"])).shape
+        )
 
     raw_sp = signal_params() if callable(signal_params) else (signal_params or {})
-    extra = {f"module__{k}": v for k, v in raw_sp.items() if k not in default_signal_params}
+    extra = {
+        f"module__{k}": v for k, v in raw_sp.items() if k not in default_signal_params
+    }
     epo, y_cls = get_epochs_y(signal_params, n_epochs=10 if is_clf else 6)
     if is_clf:
         n_cls = out_shape[1]
         if n_cls < 2:
             pytest.skip(f"Skipping {model_name} with {n_cls} output channel")
-        y = (y_cls[:, None] + np.arange(out_shape[2])) % n_cls if len(out_shape) == 3 else y_cls % n_cls
+        y = (
+            (y_cls[:, None] + np.arange(out_shape[2])) % n_cls
+            if len(out_shape) == 3
+            else y_cls % n_cls
+        )
         est_kw = dict(
             classes=list(range(n_cls)),
             callbacks="disable" if y.ndim > 1 else None,
             train_split=ValidSplit(0.2, stratified=y.ndim == 1, random_state=2409),
         )
     else:
-        y = np.random.default_rng(12).standard_normal((len(epo), *out_shape[1:])).astype(np.float32)
+        y = (
+            np.random.default_rng(12)
+            .standard_normal((len(epo), *out_shape[1:]))
+            .astype(np.float32)
+        )
         if kind == "(batch, outputs, time)":
             extra.setdefault("module__n_outputs", out_shape[1])
         est_kw = dict(train_split=ValidSplit(0.34, random_state=2409))
 
     est = estimator_cls(
-        module=model_name, **extra, optimizer=torch.optim.Adam, optimizer__lr=0.0625 * 0.01,
-        batch_size=2, max_epochs=1, verbose=0, **est_kw,
+        module=model_name,
+        **extra,
+        optimizer=torch.optim.Adam,
+        optimizer__lr=0.0625 * 0.01,
+        batch_size=2,
+        max_epochs=1,
+        verbose=0,
+        **est_kw,
     ).fit(X=epo, y=y)
     preds = est.predict(epo[:2])
     if is_clf:
         proba = est.predict_proba(epo[:2])
-        assert proba.shape == (2, len(est.classes_), *y.shape[1:]) and np.isfinite(proba).all() and (proba >= 0).all()
+        assert (
+            proba.shape == (2, len(est.classes_), *y.shape[1:])
+            and np.isfinite(proba).all()
+            and (proba >= 0).all()
+        )
         np.testing.assert_allclose(proba.sum(axis=1), 1.0, atol=1e-5)
         assert preds.shape == (2, *y.shape[1:]) and np.isin(preds, est.classes_).all()
-        final = [m for n, m in list(est.module_.named_children())[-2:] if n == "final_layer"]
-        assert final and not any(isinstance(s, (nn.Softmax, nn.LogSoftmax, nn.Sigmoid)) for s in final[0].modules())
+        final = [
+            m for n, m in list(est.module_.named_children())[-2:] if n == "final_layer"
+        ]
+        assert final and not any(
+            isinstance(s, (nn.Softmax, nn.LogSoftmax, nn.Sigmoid))
+            for s in final[0].modules()
+        )
     else:
         assert preds.shape == (2, *out_shape[1:]) and np.isfinite(preds).all()
 
@@ -301,6 +341,7 @@ def test_model_has_activation_parameter(model_class):
         SAMBA,  # released encoder uses fixed ReLU/SiLU activations
         Brant,
         BrainTokenizer,  # the released SEANet codec has fixed ELU activations
+        BioCodec,  # the released SEANet codec has fixed ELU activations
         MEGXL,  # fixed BioCodec ELUs and BrainOmni's SELU block, as released
         EEGMiner,
         REVE,
@@ -346,7 +387,6 @@ def test_activation_default_parameters_are_nn_module_classes(model_class):
         if "activation" in key.lower() and key != "activation_checkpointing"
     ]
     for activation in activation_list:
-
         assert issubclass(activation.default, nn.Module), (
             f"In class {model_class.__name__}, parameter has a default value "
             f"that is an initialized nn.Module instance. Default values should be nn.Module "
@@ -364,6 +404,7 @@ def test_model_has_drop_prob_parameter(model_class):
     if model_class in [
         SAMBA,  # released encoder and linear downstream head have no dropout
         BBL,
+        BioCodec,  # the released SEANet codec has no dropout
         SyncNet,
         EEGSimpleConv,
         USleep,
@@ -402,11 +443,17 @@ def test_model_has_drop_prob_parameter(model_class):
 @pytest.mark.parametrize("model_class", all_models_dict.values())
 def test_model_has_figure_in_docstring(model_class):
     imgs = re.findall(r"\.\.\s+(?:image|figure)::\s*(\S+)", model_class.__doc__ or "")
-    assert imgs, f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
+    assert imgs, (
+        f"{model_class.__name__} docstring needs a `.. figure::` or `.. image::` directive."
+    )
     gen = Path(__file__).resolve().parents[4] / "docs" / "generated"
     for t in imgs:
-        assert "braindecode.org/" not in t and not t.startswith("../../docs/"), f"Use ../_static/model/ for {t!r}"
-        assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), f"Missing image {t!r}"
+        assert "braindecode.org/" not in t and not t.startswith("../../docs/"), (
+            f"Use ../_static/model/ for {t!r}"
+        )
+        assert t.startswith(("http://", "https://")) or (gen / t).resolve().is_file(), (
+            f"Missing image {t!r}"
+        )
 
 
 # torch.compile takes ~38 min of CI workers over all models. Pull requests
@@ -541,7 +588,9 @@ def _drop_torchscript_types():
         and hasattr(torch.jit._state, "_clear_class_state")
     ):
         torch._C._jit_clear_class_registry()
-        torch.jit._recursive.concrete_type_store = torch.jit._recursive.ConcreteTypeStore()
+        torch.jit._recursive.concrete_type_store = (
+            torch.jit._recursive.ConcreteTypeStore()
+        )
         torch.jit._state._clear_class_state()
 
 
@@ -594,9 +643,7 @@ def test_torch_script_with_chs_info(n_chans):
         n_times=default_signal_params["n_times"],
         sfreq=default_signal_params["sfreq"],
     ).eval()
-    input_tensor = torch.randn(
-        2, len(chs_info), default_signal_params["n_times"]
-    )
+    input_tensor = torch.randn(2, len(chs_info), default_signal_params["n_times"])
     assert model._n_chans == n_chans
     assert model.chs_info is chs_info
     expected = model(input_tensor)
@@ -672,17 +719,32 @@ def test_completeness_summary_table(model_class):
 def test_if_models_with_embedding_parameter(model):
     model_name = model.__class__.__name__
     params = inspect.signature(model.__init__).parameters
-    emb_param = next((p for p in params if p in ("embed_dim", "emb", "emb_size", "embedding_dim", "emb_dim")), None)
+    emb_param = next(
+        (
+            p
+            for p in params
+            if p in ("embed_dim", "emb", "emb_size", "embedding_dim", "emb_dim")
+        ),
+        None,
+    )
     if emb_param is None:
         pytest.skip(f"{model_name} does not have an embedding parameter.")
 
     req, sig_params = _MODEL_CASES[model_name]
-    rebuilt = all_models_dict[model_name](**{**get_sp(sig_params, req), emb_param: 128}).eval()
+    rebuilt = all_models_dict[model_name](
+        **{**get_sp(sig_params, req), emb_param: 128}
+    ).eval()
     assert repr(rebuilt)
     sp = get_sp(sig_params)
     with torch.no_grad():
-        leaves = list(_tensor_leaves(rebuilt(torch.randn(2, len(sp["chs_info"]), sp["n_times"]))))
-    assert leaves and all(torch.isfinite(t).all() for t in leaves if t.is_floating_point() or t.is_complex())
+        leaves = list(
+            _tensor_leaves(rebuilt(torch.randn(2, len(sp["chs_info"]), sp["n_times"])))
+        )
+    assert leaves and all(
+        torch.isfinite(t).all()
+        for t in leaves
+        if t.is_floating_point() or t.is_complex()
+    )
 
 
 @pytest.mark.parametrize(
