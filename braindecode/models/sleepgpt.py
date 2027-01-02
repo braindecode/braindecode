@@ -29,6 +29,12 @@ class SleepGPT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: Sleep Staging, Sleep Decoding
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/sleepgpt_arch.png
        :align: center
        :alt: SleepGPT Architecture

@@ -39,6 +39,12 @@ class EEGX(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: Workload, Emotion
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Inputs: n_outputs
+    :Example: ``EEGX(n_chans=14, n_outputs=2, n_times=256, sfreq=128)``
+
     .. figure:: ../_static/model/eegx_arch.png
        :align: center
        :alt: EEG-X architecture
