@@ -19,6 +19,12 @@ class ACRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-info:`Attention/Transformer`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     LibEER's ACRNN [acrnnlibeer]_ classifies one EEG window at a time.
