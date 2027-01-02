@@ -29,6 +29,12 @@ class R2GSTNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+
     .. versionadded:: 2.2
 
     Regional-to-Global Spatial-Temporal Neural Network (R2G-STNN) models
