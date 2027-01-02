@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.LEAD` (Wang et al., TMLR 2026), a gated
+  temporal-spatial EEG foundation transformer for Alzheimer's disease detection
+  and multi-rate EEG classification (by `Bruno Aristimunha`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model

@@ -1095,6 +1095,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "GCNsNet": "Attempted to use an uninitialized parameter",
     "IFNet": "Cannot create Dim with inconsistent min and max",
     "Labram": "Constraints violated (time)",
+    "LEAD": "Constraints violated (time)",
     "LUNA": "Constraints violated (time)",
     "MAPA": "Could not extract specialized integer from data-dependent expression u2",
     "MEGGPT": "Constraints violated (time)",
