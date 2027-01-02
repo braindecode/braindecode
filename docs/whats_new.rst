@@ -76,6 +76,8 @@ Enhancements
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
 - Document how to keep both sessions of the same patient together when splitting
   :class:`braindecode.datasets.CHBMIT` (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.ACRNN` for EEG emotion recognition with LibEER's
+  single-window channel and feature attention (:gh:`2026` by `Bruno Aristimunha`_).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
