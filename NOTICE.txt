@@ -35,6 +35,7 @@ Attribution-NonCommercial-ShareAlike 4.0 International License:
 - `braindecode/models/emg2qwerty.py`
 - `braindecode/models/vemg2pose.py`
 - `docs/_static/model/eegx_arch.png` (Mohammadi Foumani et al., arXiv:2511.08861, Fig. 1)
+- `docs/_static/model/tsinaliscnn_arch.png` (Tsinalis et al., arXiv:1610.01683, Fig. 1, cropped)
 
 The `emg2qwerty.py` file is a derivative of `facebookresearch/emg2qwerty`,
 released by Meta Platforms, Inc. under CC BY-NC-SA 4.0, and inherits the
@@ -47,6 +48,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/caresleepnet.py`
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`
+- `braindecode/models/tsinalis.py`
 - `braindecode/models/duin.py`
 - `braindecode/models/medformer.py`
 - `braindecode/models/tcformer.py`
@@ -101,6 +103,30 @@ in [facebookresearch/universal-brain](https://github.com/facebookresearch/univer
 MIT License
 
 Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The TsinalisCNN adaptation includes code from [PhysioEx](https://github.com/guidogagl/physioex/tree/3ae757acc558b7f7d9aaabd1f3cf699283db0553).
+
+MIT License
+
+Copyright (c) 2023 Guido Gagliardi
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
