@@ -337,6 +337,8 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "LFADS": {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 100.0},
+    "NDT": {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 100.0},
 }
 
 

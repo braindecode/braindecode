@@ -14,7 +14,7 @@ all_models_dict = dict(models_dict)
 # Controlled vocabulary for the "Modality" field. Keep this in
 # sync with the column definition in docs/models/models_table.rst. Add a new
 # token here (and document it) before using it in a model docstring.
-ALLOWED_MODALITIES = {"EEG", "MEG", "iEEG", "ECoG", "sEMG", "fNIRS", "fMRI"}
+ALLOWED_MODALITIES = {"EEG", "MEG", "iEEG", "ECoG", "sEMG", "fNIRS", "fMRI", "Spikes"}
 
 
 def load_model_modalities():

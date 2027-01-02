@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NDT` (Ye and Pandarinath, 2021) and :class:`braindecode.models.LFADS`, the network that
+  AutoLFADS tunes (Keshtkaran et al., 2022): firing rates from binned spike counts, listed under the new ``Spikes``
+  modality (:gh:`1972` by `Julien Gadonneix`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
