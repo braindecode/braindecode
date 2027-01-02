@@ -22,6 +22,11 @@ def require_onnx_loop():
 
 @torch.no_grad()
 def prepare_onnx_case(model, x):
+    if type(model).__name__ == "ConvCA" and not model.use_sines:
+        # Full-size ConvCA needs a training fold separate from the export probe.
+        labels = torch.arange(model.n_outputs, device=x.device).repeat(2)
+        trials = torch.randn(len(labels), *x.shape[1:], device=x.device, dtype=x.dtype)
+        model.fit_templates(trials, labels)
     if type(model).__name__ == "GCNsNet":
         model.fit_graph(x)
     if type(model).__name__ in NEEDS_FIT:

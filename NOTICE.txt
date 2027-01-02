@@ -45,6 +45,8 @@ same noncommercial ShareAlike terms.
 The following components are licensed under the MIT License:
 
 - `braindecode/models/caresleepnet.py`
+- `braindecode/models/convca.py` from wzwvv/DG4BCI (6a0c3b2ee640283f3ce7110593da9e59d4b003f4)
+  Copyright (c) 2025 DG4BCI Contributors
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`
 - `braindecode/models/duin.py`
@@ -135,6 +137,31 @@ residual vector quantization derived from `lucidrains/vector-quantize-pytorch`
 The `linear_attention.py` module is the part of
 `lucidrains/linear-attention-transformer` (MIT) that BIOT and TFMTokenizer run.
 `reve_block_masks` in `reve.py` is derived from `elouayas/reve_eeg` (MIT).
+
+The `convca.py` file adapts `wzwvv/DG4BCI` (`6a0c3b2ee640283f3ce7110593da9e59d4b003f4`).
+
+MIT License
+
+Copyright (c) 2025 DG4BCI Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
@@ -179,6 +206,13 @@ cites the paper):
 
 - `braindecode/models/barista.py`
 - `docs/_static/model/barista.jpeg`
+
+### IEEE Copyrighted Figures (Scholarly Documentation)
+
+- `docs/_static/model/convca_arch.png`: © 2020 IEEE. Reprinted/adapted for
+  scholarly documentation from Li, Xiang & Kesavadas (2020), *IEEE Trans.
+  Neural Syst. Rehabil. Eng.*, 28(12):2681-2690, Fig. 1,
+  DOI: 10.1109/TNSRE.2020.3038718.
 
 ## License Links
 
