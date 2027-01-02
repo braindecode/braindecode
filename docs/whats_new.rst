@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.KASTBAR`, the Dual-Stream Hierarchical Attention
+  (DSHA) EEG encoder and classifier from Wang et al. (ICML 2026), ported from
+  ``KAST-BAR/KAST-BAR`` (:gh:`1201`).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
