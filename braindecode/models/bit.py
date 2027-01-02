@@ -32,6 +32,12 @@ class BIT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer`
 
+    :Application: Speech Decoding
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 50 Hz
+    :Inputs: n_chans, n_outputs
+
     .. versionadded:: 2.2
 
     BraIn-to-Text (BIT) is an intracranial speech BCI framework that couples a

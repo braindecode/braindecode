@@ -46,6 +46,11 @@ class Brant(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: Epilepsy
+    :Modality: iEEG
+    :Task: Prediction
+    :Example: ``Brant(n_chans=16, n_outputs=2, n_times=3000, sfreq=250)``
+
     .. figure:: ../_static/model/brant_arch.png
        :align: center
        :alt: Brant pre-training framework
