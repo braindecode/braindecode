@@ -48,6 +48,8 @@ Enhancements
 - Add :ref:`ONNX export <onnx_export>` for all models and an optional portable matrix
   logarithm for MetaNeuromotorHand. LUNA now resolves ambiguous Fourier phases consistently.
   NeuroRVQTokenizer reduces rounding errors on nearly constant targets.
+- Add :class:`braindecode.models.GraphS4merGRU`, the recurrent variant of
+  GraphS4mer, for EEG classification with time-varying electrode graphs (:gh:`2010`).
 - Add :class:`braindecode.models.LISA` for interpretable EEG and MEG
   decoding (:gh:`1964` by `Ilia Semenkov`_).
 - Load :class:`braindecode.models.UniversalBrainModel` by size and modality with ``from_release``.
