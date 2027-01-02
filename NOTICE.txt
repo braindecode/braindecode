@@ -67,6 +67,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/gcnsnet.py`
 - `braindecode/models/corteg.py`
 - `braindecode/models/meggpt.py`
+- `braindecode/models/bimodallstm.py` adapted from XJTU-EEG/LibEMER (cde69967f4f6db2ff3f684bc6bef585241d9fd1d)
 - `braindecode/models/megxl.py`
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
@@ -127,6 +128,28 @@ The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
 conversion follow the MIT-licensed NeuralTrain reference in
 `facebookresearch/neuroai`, copyright Meta Platforms, Inc. and affiliates.
 
+For `bimodallstm.py` the following applies.
+
+Copyright (c) 2026 XJTU-EEG
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 The `brainomni.py` file is a derivative of `OpenTSLab/BrainOmni` (MIT). The
 `seanet.py` module holds its SEANet codec, derived from Meta's
 `facebookresearch/encodec` (MIT). The `quantization.py` module holds the
@@ -162,6 +185,13 @@ The following components are licensed under the Apache License 2.0:
 The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and rewrites in
 PyTorch the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
 Tri Dao, Albert Gu).
+
+### Paper and Repository Architecture Figures
+
+The following architecture figure is reproduced from the cited paper for
+scholarly documentation:
+
+- `docs/_static/model/bimodallstm_arch.png` (Tang et al., ICONIP 2017, LNCS 10638, Fig. 2, cropped; © 2017 Springer International Publishing AG)
 
 ### CC BY 4.0 Licensed Files
 
