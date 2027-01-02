@@ -18,6 +18,13 @@ class TsinalisCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+    :Example: ``TsinalisCNN(n_chans=1, n_outputs=5, n_times=15000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     This adaptation of the PhysioEx network [tsinaliscode]_ scores the middle

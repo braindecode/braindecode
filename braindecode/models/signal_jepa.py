@@ -399,6 +399,13 @@ class SignalJEPA(SignalJEPABase):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: Motor Imagery, ERP, SSVEP
+    :Modality: EEG
+    :Task: Embedding
+    :Sampling rate: 128 Hz
+    :Inputs: chs_info
+    :Example: ``SignalJEPA(n_chans=62, chs_info=eeg_chs_info, n_times=512)``
+
     .. figure:: ../_static/model/signal_jepa_arch.png
        :align: center
        :alt: SignalJEPA architecture
@@ -587,6 +594,12 @@ class SignalJEPA_Contextual(SignalJEPABase):
     r"""Contextual downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
+
+    :Application: Motor Imagery, ERP, SSVEP
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: chs_info, n_times, n_outputs
+    :Example: ``SignalJEPA_Contextual(n_chans=62, chs_info=eeg_chs_info, n_outputs=2, n_times=536, sfreq=128)``
 
     This architecture is one of the variants of :class:`SignalJEPA`
     that can be used for classification purposes.
@@ -876,6 +889,12 @@ class SignalJEPA_PostLocal(SignalJEPABase):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: Motor Imagery, ERP, SSVEP
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_times, n_outputs
+    :Example: ``SignalJEPA_PostLocal(n_chans=62, n_outputs=2, n_times=536, sfreq=128)``
+
     This architecture is one of the variants of :class:`SignalJEPA`
     that can be used for classification purposes.
 
@@ -1119,6 +1138,12 @@ class SignalJEPA_PreLocal(SignalJEPABase):
     r"""Pre-local downstream architecture introduced in signal-JEPA Guetschel, P et al (2024) [1]_.
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
+
+    :Application: Motor Imagery, ERP, SSVEP
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_times, n_outputs
+    :Example: ``SignalJEPA_PreLocal(n_chans=62, n_outputs=2, n_times=536, sfreq=128)``
 
     This architecture is one of the variants of :class:`SignalJEPA`
     that can be used for classification purposes.
