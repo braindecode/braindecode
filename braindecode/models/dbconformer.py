@@ -32,6 +32,13 @@ class DBConformer(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-warning:`Interpretability`
 
+    :Application: Motor Imagery, Epilepsy
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``DBConformer(n_chans=22, n_outputs=4, n_times=250, sfreq=250.0)``
+
     .. figure:: ../_static/model/dbconformer_arch.png
        :align: center
        :alt: DBConformer Architecture
