@@ -16,6 +16,13 @@ class SepConv1D(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: ERP
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SepConv1D(n_chans=6, n_outputs=1, n_times=206)``
+
     .. versionadded:: 2.2
 
     Single-trial P300 detector implemented from Section 3.2 and Table 1.
