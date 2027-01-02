@@ -29,6 +29,13 @@ class MSGM(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-secondary:`Recurrent` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+    :Example: ``MSGM(n_chans=62, n_outputs=2, n_times=4000, sfreq=200.0)``
+
     .. figure:: ../_static/model/msgm_arch.png
        :align: center
        :alt: MSGM Architecture

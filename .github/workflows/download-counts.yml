@@ -1,0 +1,36 @@
+name: Refresh homepage download counts
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/scripts/download_counts.py
+      - .github/workflows/download-counts.yml
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    if: github.repository == 'braindecode/braindecode' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect PyPI and Hub downloads
+        run: |
+          mkdir metrics
+          python .github/scripts/download_counts.py > metrics/downloads.json
+          cat metrics/downloads.json
+      - name: Publish the snapshot shared by all documentation versions
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          deploy_key: ${{ secrets.ACTIONS_DEPLOY_KEY }}
+          external_repository: braindecode/braindecode.github.io
+          publish_branch: master
+          publish_dir: ./metrics
+          destination_dir: metrics
+          keep_files: true

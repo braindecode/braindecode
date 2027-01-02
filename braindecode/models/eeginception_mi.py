@@ -18,6 +18,12 @@ class EEGInceptionMI(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+    :Example: ``EEGInceptionMI(n_chans=22, n_outputs=4, n_times=1000, sfreq=250, n_convs=5, n_filters=12)``
+
     .. figure:: https://content.cld.iop.org/journals/1741-2552/18/4/046014/revision3/jneabed81f1_hr.jpg
         :align: center
         :alt: EEGInceptionMI Architecture
