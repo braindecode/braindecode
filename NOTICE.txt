@@ -44,6 +44,8 @@ same noncommercial ShareAlike terms.
 
 The following components are licensed under the MIT License:
 
+- `braindecode/models/tinysleepnet.py` from `guidogagl/physioex` (3ae757acc558b7f7d9aaabd1f3cf699283db0553)
+  Copyright (c) 2023 Guido Gagliardi
 - `braindecode/models/caresleepnet.py`
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`
@@ -150,6 +152,7 @@ The following components are licensed under the Apache License 2.0:
 - `braindecode/models/zuna.py`
 - `braindecode/models/luna.py`
 - `braindecode/models/tinymyo.py`
+- `docs/_static/model/tinysleepnet_arch.png` (akaraspt/tinysleepnet@70f45cff92 `img/tinysleepnet.png`; Apache-2.0)
 - `braindecode/models/mapa.py`
 - `braindecode/models/brant.py`
 - `braindecode/models/diver1.py`
