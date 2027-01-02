@@ -36,6 +36,12 @@ class GeoNIRS(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction, Embedding
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``GeoNIRS(n_chans=40, chs_info=fnirs_chs_info, n_outputs=2, n_times=150, sfreq=5.0)``
+
     .. figure:: ../_static/model/geonirs_arch.png
        :align: center
        :alt: GeoNIRS framework

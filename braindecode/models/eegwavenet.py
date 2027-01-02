@@ -21,6 +21,12 @@ class EEGWaveNet(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs
+
     .. versionadded:: 2.2
 
     EEGWaveNet classifies EEG windows using temporal filters at several

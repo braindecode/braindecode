@@ -47,6 +47,12 @@ class LUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Inputs: n_chans, n_times, n_outputs
+    :Example: ``LUNA(n_chans=22, n_outputs=4, n_times=512, sfreq=128)``
+
     .. figure:: https://arxiv.org/html/2510.22257v1/x1.png
         :align: center
         :alt: LUNA Architecture.
