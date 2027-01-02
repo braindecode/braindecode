@@ -19,6 +19,13 @@ class CDCN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: precomputed
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``CDCN(n_chans=62, n_outputs=4, n_times=5)``
+
     .. versionadded:: 2.2
 
     This channel-fused dense convolutional network follows LibEER [libeercdcn]_.

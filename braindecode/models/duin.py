@@ -46,6 +46,12 @@ class DuIN(EEGModuleMixin, nn.Module, license="mit"):
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution`
     :bdg-info:`Attention/Transformer`
 
+    :Application: Speech Decoding
+    :Modality: iEEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``DuIN(n_chans=10, n_outputs=61, n_times=3000, sfreq=1000)``
+
     .. figure:: ../_static/model/duin_arch.png
        :align: center
        :alt: Du-IN architecture
