@@ -72,6 +72,8 @@ The following components are licensed under the MIT License:
 - `braindecode/models/nice.py`
 - `braindecode/models/atms.py`
 - `docs/_static/model/atms_arch.png` (dongyangli-del/EEG_Image_decode@773f0ccb85 `imgs/encoder.png`, two label typos corrected)
+- `braindecode/models/fnirsnet24.py` from `kalomak/fNIRSAtlas` (1f347de3106ea995cdab997516cd790ed94bcb48)
+  Copyright (c) 2025 Kalle Mäkelä
 - `braindecode/models/fnirs_t.py`
 - `docs/_static/model/fnirst.png` (wzhlearning/fNIRS-Transformer `fig/model.png`)
 - `braindecode/models/mtrenirs.py`
@@ -179,6 +181,13 @@ cites the paper):
 
 - `braindecode/models/barista.py`
 - `docs/_static/model/barista.jpeg`
+
+### Paper and Repository Architecture Figures
+
+The following architecture figure is reproduced from the cited paper for
+scholarly documentation:
+
+- `docs/_static/model/fnirsnet24_arch.png` (Pandey et al., Eng. Appl. Artif. Intell. 2024, doi:10.1016/j.engappai.2024.109256, Fig. 5, cropped; © 2024 Elsevier Ltd.)
 
 ## License Links
 
