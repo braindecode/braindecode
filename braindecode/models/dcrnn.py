@@ -27,6 +27,12 @@ class DCRNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-secondary:`Recurrent` :bdg-dark-line:`Channel`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times, chs_info
+
     .. versionadded:: 2.2
 
     This implements the single distance-graph EEG classifier from the
