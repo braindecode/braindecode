@@ -29,6 +29,12 @@ class SPESCNNTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Epilepsy
+    :Modality: iEEG
+    :Task: Prediction
+    :Sampling rate: 2048 Hz
+    :Inputs: n_outputs
+
     .. versionadded:: 2.2
 
     Estimate whether an electrode belongs to the seizure onset zone from

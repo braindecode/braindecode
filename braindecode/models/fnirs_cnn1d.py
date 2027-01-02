@@ -22,6 +22,12 @@ class FNIRSCNN1D(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs
+    :Example: ``FNIRSCNN1D(n_chans=40, n_outputs=2, n_times=60, sfreq=5.0)``
+
     .. figure:: ../_static/model/fnirs_cnn1d_arch.png
        :align: center
        :alt: FNIRSCNN1D architecture
