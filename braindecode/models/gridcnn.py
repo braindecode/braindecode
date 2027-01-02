@@ -25,6 +25,12 @@ class STNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     STNet classifies raw EEG windows using the spatial-temporal network
@@ -186,6 +192,12 @@ class CCNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: precomputed
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     The continuous convolutional neural network classifies electrode
@@ -332,6 +344,12 @@ class FBCCNN(EEGModuleMixin, nn.Module, license="mit"):
     r"""FBCCNN from Pan and Zheng (2021) [fbccnn]_.
 
     :bdg-success:`Convolution`
+
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: precomputed
+    :Inputs: n_chans, n_outputs, n_times
 
     .. versionadded:: 2.2
 

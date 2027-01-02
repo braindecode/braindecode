@@ -30,6 +30,8 @@
    {% endblock %}
    {% endif %}
 
+.. footbibliography::
+
 .. include:: {{fullname}}.examples
 
 .. raw:: html

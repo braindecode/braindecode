@@ -43,6 +43,12 @@ class PBT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``PBT(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     This implementation was based in https://github.com/timonkl/PatchedBrainTransformer/
 
     .. figure:: https://raw.githubusercontent.com/timonkl/PatchedBrainTransformer/refs/heads/main/PBT_sketch.png

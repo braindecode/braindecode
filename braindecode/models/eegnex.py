@@ -21,6 +21,12 @@ class EEGNeX(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 125 Hz
+    :Example: ``EEGNeX(n_chans=22, n_outputs=4, n_times=500)``
+
     .. figure:: ../_static/model/eegnex.jpg
         :align: center
         :alt: EEGNeX Architecture
