@@ -19,6 +19,12 @@ class SPARCNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SPARCNet(n_chans=16, n_outputs=6, n_times=2000, sfreq=200)``
+
     .. figure:: ../_static/model/sparcnet_arch.png
        :align: center
        :alt: SPaRCNet architecture

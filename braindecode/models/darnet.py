@@ -31,6 +31,12 @@ class DARNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Auditory Attention
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 64 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/darnet_arch.png
        :align: center
        :alt: DARNet architecture
