@@ -70,6 +70,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/megxl.py`
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
+- `braindecode/models/cdcn.py` from `XJTU-EEG/LibEER` (dddff9776dbdae21195fe320dff0a5ba61628a18)
 - `braindecode/models/atms.py`
 - `docs/_static/model/atms_arch.png` (dongyangli-del/EEG_Image_decode@773f0ccb85 `imgs/encoder.png`, two label typos corrected)
 - `braindecode/models/fnirs_t.py`
@@ -138,6 +139,32 @@ The `linear_attention.py` module is the part of
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
+
+The CDCN implementation uses the following license from XJTU-EEG/LibEER.
+
+- `docs/_static/model/cdcn_arch.png` (Gao et al., IEEE TCDS 2021, Fig. 1, cropped; © 2020 IEEE)
+
+MIT License
+
+Copyright (c) 2024 xjtu-eeg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ### Apache-2.0 Licensed Files
 
