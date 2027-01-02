@@ -633,11 +633,10 @@ class _RegionDualProjector(nn.Module):
         x_calc = x_flat.to(dtype=compute_dtype)
 
         # Real cosine/sine basis matching torch.fft.rfft(x, dim=-1): (n_freqs, n_times)
-        freq_idx = torch.arange(n_freqs, device=x_flat.device, dtype=torch.int64)
-        sample_idx = torch.arange(n_times, device=x_flat.device, dtype=torch.int64)
-        phase = ((freq_idx.unsqueeze(1) * sample_idx.unsqueeze(0)) % n_times).to(
-            dtype=compute_dtype
-        )
+        freq_idx = torch.arange(n_freqs, device=x_flat.device, dtype=compute_dtype)
+        sample_idx = torch.arange(n_times, device=x_flat.device, dtype=compute_dtype)
+        prod = freq_idx.unsqueeze(1) * sample_idx.unsqueeze(0)
+        phase = prod - torch.floor(prod / n_times) * n_times
         angles = (2.0 * math.pi) * phase / n_times
         real_part = torch.matmul(x_calc, angles.cos().transpose(0, 1))
         imag_part = -torch.matmul(x_calc, angles.sin().transpose(0, 1))
@@ -645,7 +644,7 @@ class _RegionDualProjector(nn.Module):
         power_spectrum = real_part.square() + imag_part.square()
 
         # Vectorized mean power per frequency band (0 for empty bands): (n_bands, n_freqs)
-        freqs_hz = freq_idx.to(dtype=compute_dtype) * self.sfreq / n_times
+        freqs_hz = freq_idx * self.sfreq / n_times
         edges = self.freq_bands.to(dtype=compute_dtype, device=x_flat.device)
         in_band = (freqs_hz.unsqueeze(0) >= edges[:-1].unsqueeze(1)) & (
             freqs_hz.unsqueeze(0) < edges[1:].unsqueeze(1)
