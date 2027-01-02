@@ -337,6 +337,9 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    # Hyser HD-sEMG: 256 electrodes (16x16 grid) at 2048 Hz with 4 time-domain
+    # features per electrode (step0_main_code.py default unslice_features_half).
+    "HandDisentanglement": {"n_chans": 256, "n_times": 4, "sfreq": 2048.0},
 }
 
 

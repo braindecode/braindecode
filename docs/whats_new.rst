@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.HandDisentanglement`, a dual-encoder pattern/subject
+  disentanglement CNN for HD-sEMG hand gesture recognition from Yuan et al. (2024, 2025)
+  (:gh:`1397` by `Bruno Aristimunha`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
