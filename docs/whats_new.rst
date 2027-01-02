@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NeurDuoEEG`, a causal long-sequence EEG foundation model
+  with dual-timescale Mamba-1 streams, persistent state, and explicit memory retrieval
+  (Wang et al., 2026; :gh:`1943`).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model

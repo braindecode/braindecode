@@ -337,6 +337,18 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "NeurDuoEEG": {
+        "n_times": 1024,
+        "sfreq": 256.0,
+        "embed_dim": 32,
+        "slow_dim": 24,
+        "patch_hidden_dim": 16,
+        "metadata_hidden_dim": 16,
+        "n_layers": 2,
+        "slow_n_layers": 1,
+        "fast_d_state": 4,
+        "slow_d_state": 4,
+    },
 }
 
 
