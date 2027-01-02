@@ -27,6 +27,12 @@ class MEDFormer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: https://raw.githubusercontent.com/DL4mHealth/Medformer/refs/heads/main/figs/medformer_architecture.png
         :align: center
         :alt: MEDFormer Architecture.

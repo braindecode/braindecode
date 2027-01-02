@@ -53,6 +53,11 @@ class TFMTokenizer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Pretraining, Tokenization
+    :Example: ``TFMTokenizer(n_chans=3, n_outputs=2, n_times=1000, sfreq=200)``
+
     .. figure:: https://arxiv.org/html/2502.16060v5/Method_Overview_Figure_New.png
         :align: center
         :alt: TFM-Tokenizer overview (Pradeepkumar et al., 2026, Fig. 2).

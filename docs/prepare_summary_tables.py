@@ -7,30 +7,24 @@ unchanged and do not require ``pandas`` or ``plotly`` at build time.
 
 from __future__ import annotations
 
+import ast
 import csv
 import html
 import json
+import math
+import re
 from argparse import ArgumentParser
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
 _DOCS_DIR = Path(__file__).resolve().parent
+_PAPERS = _DOCS_DIR / "sphinxext/model_citations.json"
+_HUBS = _DOCS_DIR / "sphinxext/model_hubs.json"
 _DEFAULT_OUT_HTML = "_static/model/models_analysis.html"
 _PLOTLY_CDN = "https://cdn.plot.ly/plotly-2.35.2.min.js"
 _FONT_FAMILY = (
     "Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-)
-
-_TABLE_COLUMNS = (
-    "Model",
-    "Application",
-    "Modality",
-    "Type",
-    "Categorization",
-    "Sampling Frequency (Hz)",
-    "#Parameters",
-    "Hyperparameters",
 )
 
 
@@ -305,130 +299,181 @@ def gen_models_visualization(
     return str(out_path)
 
 
-def wrap_tags(paradigm_cell: Any) -> str:
-    if _is_missing(paradigm_cell):
-        return ""
-    paradigms = [
-        f'<span class="tag">{html.escape(p.strip())}</span>'
-        for p in str(paradigm_cell).split(",")
-        if p.strip()
-    ]
-    return " ".join(paradigms)
+def _compact_params(count: int) -> str:
+    """Round to one decimal and promote values like 999.99k to 1M."""
+    value = float(count)
+    for unit in ("", "k", "M", "B"):
+        if round(value, 1) < 1000 or unit == "B":
+            break
+        value /= 1000
+    return f"{value:.1f}".removesuffix(".0") + unit
 
 
-def wrap_model_name(name: str) -> str:
-    clean = str(name).strip()
-    escaped = html.escape(clean)
-    url = f"../generated/braindecode.models.{escaped}.html"
-    return f'<a href="{url}">{escaped}</a>'
+def _render_summary_table(rows, sources):
+    """Read the cited year from the model introduction without importing torch."""
+    years = {}
+    for path in sources:
+        for node in ast.parse(path.read_bytes()).body:
+            if isinstance(node, ast.ClassDef):
+                intro = (ast.get_docstring(node) or "").partition("\n")[0]
+                if match := re.search(r"\(((?:19|20)\d{2})\)", intro):
+                    years[node.name] = match[1]
 
-
-def wrap_hyperparameters(spec: str) -> str:
-    """Turn 'n_chans, n_outputs, n_times,sfreq' into HTML with Font Awesome icons."""
-    if _is_missing(spec):
-        return ""
-
+    papers = json.loads(_PAPERS.read_text(encoding="utf8"))
+    hubs = json.loads(_HUBS.read_text(encoding="utf8"))
+    signals = Counter(
+        value.strip() for row in rows for value in row["Modality"].split(",")
+    )
     icons = {
-        "n_chans": ("wave-square", "n_chans"),
-        "n_times": ("clock", "n_times"),
-        "n_outputs": ("shapes", "n_outputs"),
-        "sfreq": ("signal", "freq&nbsp;(Hz)"),
-        "chs_info": ("circle-info", "chs_info"),
+        "": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        "EEG": "M2 12h3l2-6 3 14 4-17 3 13 2-4h3",
+        "MEG": "M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4z M4 9h5 M15 9h5",
+        "iEEG": "M4 4l16 16 M20 4 4 20 M3 3h3v3H3z M18 3h3v3h-3z M3 18h3v3H3z M18 18h3v3h-3z",
+        "fNIRS": "M3 6h5v4H3z M16 6h5v4h-5z M5 10a7 9 0 0 0 14 0 M8 10a4 5 0 0 0 8 0",
+        "sEMG": "M2 12h2 M7 8v8 M10 3v18 M13 7v10 M16 5v14 M19 10v4 M22 12h-1",
+        "fMRI": "M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5",
     }
-
-    def fa(icon: str) -> str:
-        return f'<span class="fa-solid fa-{icon}" aria-hidden="true"></span>'
-
-    tokens = [t.strip() for t in str(spec).split(",") if t.strip()]
-
-    seen: set[str] = set()
-    lines: list[str] = []
-    for t in tokens:
-        if t in seen:
-            continue
-        seen.add(t)
-        if t in icons:
-            icon, label = icons[t]
-            lines.append(f"{fa(icon)}&nbsp;<strong>{label}</strong>")
-        else:
-            lines.append(f"<strong>{html.escape(t)}</strong>")
-
-    return "<br/>".join(lines)
-
-
-def wrap_categorization(spec: str, sep: str = "<br/>") -> str:
-    """Render 'Convolution, Recurrent, Attention/Transformer' as colored pills."""
-    if _is_missing(spec):
-        return ""
-    palette = {
-        "Convolution": "success",
-        "Recurrent": "secondary",
-        "Attention/Transformer": "info",
-        "Filterbank": "primary",
-        "Interpretability": "warning",
-        "SPD": "dark",
-        "Foundation Model": "danger",
-        "Graph Neural Network": "light",
-        "Channel": "dark-line",
-    }
-
-    tokens = [t.strip() for t in str(spec).split(",") if t.strip()]
-    seen: set[str] = set()
-    out: list[str] = []
-    for t in tokens:
-        if t in seen:
-            continue
-        seen.add(t)
-        tone = palette.get(t, "secondary")
-        out.append(f'<span class="tag tag-{tone}">{html.escape(t)}</span>')
-    return sep.join(out)
-
-
-def _format_params_td(raw_val: Any) -> str:
-    cleaned = str(raw_val or "").strip()
-    if not cleaned:
-        return "<td></td>"
-    plain = cleaned.replace(",", "")
-    try:
-        num = int(float(plain))
-        return f'<td data-order="{num}">{num:,}</td>'
-    except ValueError:
-        return f"<td>{html.escape(cleaned)}</td>"
-
-
-def _render_summary_table(rows: list[dict[str, str]]) -> str:
-    header_cells = "".join(
-        f"      <th>{html.escape(col)}</th>\n" for col in _TABLE_COLUMNS
+    modalities = "".join(
+        f'<label><input type="radio" name="signal" value="{html.escape(signal)}" {"checked" if not signal else ""}>'
+        f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="{icons.get(signal, icons[""])}"/></svg>'
+        f"<span>{html.escape(signal) or 'All <span>models</span>'}</span> <b>{count}</b></label>"
+        for signal, count in [("", len(rows)), *signals.most_common()]
     )
-    body_rows: list[str] = []
-    for row in rows:
-        lead_cells = [
-            wrap_model_name(row.get("Model", "")),
-            wrap_tags(row.get("Application", "")),
-            wrap_tags(row.get("Modality", "")),
-            wrap_tags(row.get("Type", "")),
-            wrap_tags(row.get("Categorization", "")),
-            html.escape(str(row.get("Sampling Frequency (Hz)") or "").strip()),
-        ]
-        rendered_cells = (
-            "".join(f"      <td>{cell}</td>\n" for cell in lead_cells)
-            + f"      {_format_params_td(row.get('#Parameters', ''))}\n"
-            + f"      <td>{wrap_hyperparameters(row.get('Hyperparameters', ''))}</td>\n"
+    filters = "".join(
+        f'<select name="{key}" aria-label="{label}"><option value="">{label}</option></select>'
+        for key, label in (
+            ("app", "Application"),
+            ("arch", "Architecture"),
+            ("task", "Task"),
         )
-        body_rows.append(f"    <tr>\n{rendered_cells}    </tr>\n")
-
-    return (
-        '<table border="1" class="dataframe sd-table sortable">\n'
-        "  <thead>\n"
-        "    <tr>\n"
-        f"{header_cells}"
-        "    </tr>\n"
-        "  </thead>\n"
-        "  <tbody>\n"
-        f"{''.join(body_rows)}"
-        "  </tbody>\n"
-        "</table>"
     )
+    capabilities = {
+        "adapt_input": "Adapt input",
+        "reset_head": "Reset head",
+        "return_features": "Features",
+        "Cropped decoding": "Cropped",
+    }
+    headings = "".join(
+        f'<th class="cap" data-method="{key}">{label}</th>'
+        for key, label in capabilities.items()
+    )
+    parts = [
+        f"""
+<section id="model-catalog" aria-label="Model catalogue">
+<form hidden>
+  <div class="signals" role="group" aria-label="Signal type">{modalities}</div>
+  <div class="filters">
+    <input type="search" name="model" aria-label="Search models" placeholder="Search models or papers">
+    <label class="refine"><input type="checkbox" name="refine">Filters</label>
+    {filters}<label><input type="checkbox" name="weights"> Pretrained</label>
+  </div>
+  <div class="tools">
+    <div class="views" role="group" aria-label="Compare models by">
+      <label><input type="radio" name="view" checked>Overview</label>
+      <label><input type="radio" name="view" value="capabilities">Capabilities</label>
+    </div>
+    <output aria-live="polite"></output><button type="reset" hidden>Reset</button>
+    <select name="sort" aria-label="Sort by">
+      <option value="name">Name A–Z</option><option value="year">Newest first</option>
+      <option value="cites">Most cited</option><option value="count">Smallest first</option>
+      <option value="large">Largest first</option><option value="rate">Sampling rate</option>
+    </select>
+  </div>
+</form>
+<details class="guide"><summary>Table guide</summary>
+<p><strong>Overview.</strong> Select a model for its API or expand it for the example.
+Hover over, focus or tap a parameter count to see the exact total for that example.
+Bars use a log scale (100 to 1 billion). Years indicate when models were introduced.
+Citations are dated snapshots. Weights links open listed checkpoints. A dash means no data.</p>
+<p><strong>Capabilities.</strong> Window and Channels show whether the input length and
+channel count are fixed or free to vary. Dense models give more predictions for longer inputs.
+The remaining columns show support for input adaptation, head resets, feature extraction
+and cropped decoding. Sampling rates sort by the lowest listed value.</p>
+</details>
+<p hidden>No models match. Try a different search or reset the filters.</p>
+<table aria-label="Braindecode models">
+<thead><tr><th>Model</th>
+<th class="overview arch">Architecture</th><th class="overview task">Task</th>
+<th class="overview year">Year</th><th class="rate">Hz</th>
+<th class="overview size">Parameters</th><th class="overview cites">Citations</th>
+<th class="overview weights">Weights</th>
+<th class="cap axis">Window</th><th class="cap axis">Channels</th>{headings}</tr></thead>"""
+    ]
+    for row in sorted(rows, key=lambda r: r["Model"].casefold()):
+        name = row["Model"]
+        paper = papers.get(name, {})
+        cited = paper.get("citations")
+        source = "Semantic Scholar" if paper.get("source") == "s2" else "OpenAlex"
+        reference = (
+            f"{paper['paper']} · {source}, {paper['retrieved']}"
+            if paper
+            else "Citation data unavailable"
+        )
+        year = years.get(name, "")
+        count = int(row["#Parameters"].replace(",", ""))
+        r = {k: html.escape(v) for k, v in row.items()}
+        model = r["Model"]
+        arch = (
+            r["Categorization"]
+            .replace("Attention/Transformer", "Attention")
+            .replace("Foundation Model", "Foundation")
+            .split(",")
+        )
+        weights = (
+            f'<a href="https://huggingface.co/{html.escape(hubs[name])}" aria-label="Hub weights for {model}">Hub ↗</a>'
+            if name in hubs
+            else "—"
+        )
+        fields = "".join(
+            f"<div><dt>{label}</dt><dd>{r[key]}</dd></div>"
+            for label, key in (
+                ("Required inputs", "Hyperparameters"),
+                ("Output shape", "Output"),
+                ("Time axis", "Time axis"),
+                ("Channel axis", "Channel axis"),
+                ("Cropped decoding", "Cropped decoding"),
+            )
+        )
+        methods = ", ".join(
+            k for k in ("adapt_input", "reset_head", "return_features") if r[k] == "yes"
+        )
+        setup = (
+            "# Supply chs_info from your recording.\n"
+            if "chs_info=chs_info" in r["get_#Parameters"]
+            else ""
+        )
+        support = "".join(
+            f'<td class="cap" data-method="{key}"><span data-support="{r[key]}">{r[key]}</span></td>'
+            for key in capabilities
+        )
+        task = ", ".join(part.strip() for part in r["Type"].split(","))
+        rate = r["Sampling Frequency (Hz)"]
+        citations = f"{cited:,}" if cited is not None else "—"
+        parts.append(f"""
+<tbody data-count="{count}" data-rate="{min(rate.split(","), key=float).strip()}" data-year="{year}" data-cites="{cited if cited is not None else ""}"
+ data-app="{r["Application"]}" data-signal="{r["Modality"]}" data-arch="{r["Categorization"]}" data-task="{r["Type"]}">
+<tr>
+<th scope="row">
+  <details><summary aria-label="Details for {model}" aria-controls="info-{model}"></summary></details>
+  <a href="../generated/braindecode.models.{model}.html">{model}</a>
+  <small>{r["Modality"]} · {r["Application"]}</small>
+</th>
+<td class="overview arch">{", ".join(arch)}</td><td class="overview task">{task}</td>
+<td class="overview year">{year or "—"}</td><td class="rate">{rate}</td>
+<td class="overview size"><button type="button" aria-description="{count:,} parameters"
+ style="--size:{100 * (math.log10(count) - 2) / 7:.2f}%">{_compact_params(count)}</button></td>
+<td class="overview cites">{citations}</td><td class="overview weights">{weights}</td>
+<td class="cap axis" data-label="Window">{r["Time axis"]}</td>
+<td class="cap axis" data-label="Channels">{r["Channel axis"]}</td>{support}
+</tr><tr id="info-{model}"><td colspan="14">
+<strong>{task} · {rate} Hz · {count:,} parameters</strong> {weights if name in hubs else ""}
+<small>{" · ".join(arch)} · {year or "—"} · {citations} citations</small>
+<dl>{fields}</dl>
+<pre><code>from braindecode.models import {model}
+{setup}model = {r["get_#Parameters"]}</code></pre>
+{html.escape(reference)}<small>{"Methods · " + methods if methods else ""}</small>
+</td></tr></tbody>""")
+    return "".join(parts) + "</table></section>"
 
 
 def main(
@@ -439,23 +484,42 @@ def main(
 ) -> None:
     target_path = Path(target_dir)
     target_path.mkdir(parents=True, exist_ok=True)
-    csv_files = sorted(Path(source_dir).glob("*.csv"))
-    if not csv_files:
-        return
+    source_path = Path(source_dir)
+    csv_files = sorted(source_path.glob("*.csv"))
 
     table_path = target_path / "models_summary_table.html"
     analysis_path = (
         _DOCS_DIR / out_html if out_html == _DEFAULT_OUT_HTML else Path(out_html)
     )
+    generated_csv = target_path / "summary.csv"
 
-    if not force and table_path.is_file() and analysis_path.is_file():
+    sources = list(source_path.glob("*.py"))
+    # Always keep generated/_models_api.inc in sync for Sphinx builds.
+    try:
+        from sphinxext.auto_model_api import write_generated_api_list
+    except ImportError:
+        import sys
+
+        sys.path.insert(0, str(_DOCS_DIR / "sphinxext"))
+        from auto_model_api import write_generated_api_list
+
+    write_generated_api_list(target_path, models_dir=source_path)
+
+    has_csv = bool(csv_files) or generated_csv.is_file()
+    if not force and has_csv and table_path.is_file() and analysis_path.is_file():
         newest_input = max(
-            *(f.stat().st_mtime for f in csv_files),
+            *(f.stat().st_mtime for f in [*csv_files, *sources, _PAPERS, _HUBS]),
             Path(__file__).stat().st_mtime,
         )
         oldest_output = min(table_path.stat().st_mtime, analysis_path.stat().st_mtime)
         if oldest_output >= newest_input:
             return
+
+    if not csv_files:
+        from braindecode.models._summary import update_summary_csv
+
+        update_summary_csv(csv_path=generated_csv)
+        csv_files = [generated_csv]
 
     for csv_path in csv_files:
         print(f"Processing {csv_path} -> {table_path}")
@@ -470,7 +534,7 @@ def main(
                 for row in reader
             ]
         gen_models_visualization(rows, out_html=str(analysis_path))
-        table_path.write_text(_render_summary_table(rows), encoding="utf-8")
+        table_path.write_text(_render_summary_table(rows, sources), encoding="utf-8")
 
 
 if __name__ == "__main__":

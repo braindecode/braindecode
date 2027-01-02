@@ -35,6 +35,13 @@ class Labram(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``Labram(n_chans=128, chs_info=labram_chs_info, n_outputs=4, n_times=1000)``
+
     .. figure:: https://arxiv.org/html/2405.18765v1/x1.png
         :align: center
         :alt: Labram Architecture.

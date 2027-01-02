@@ -35,6 +35,13 @@ class LoBrAMamba(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction
+    :Sampling rate: 10 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``LoBrAMamba(n_chans=72, n_outputs=2, n_times=30)``
+
     .. figure:: ../_static/model/lobramamba_arch.png
        :align: center
        :alt: LoBrAMamba architecture
