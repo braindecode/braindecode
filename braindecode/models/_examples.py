@@ -337,6 +337,17 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "HSLT": {
+        "chs_info": [
+            {"ch_name": ch, "kind": "eeg"}
+            for ch in (
+                "Fp1 AF3 F3 F7 FC5 FC1 C3 T7 CP5 CP1 P3 P7 PO3 O1 Oz Pz "
+                "Fp2 AF4 Fz F4 F8 FC6 FC2 Cz C4 T8 CP6 CP2 P4 P8 PO4 O2"
+            ).split()
+        ],
+        "n_times": 5,
+        "n_outputs": 2,
+    },
 }
 
 
