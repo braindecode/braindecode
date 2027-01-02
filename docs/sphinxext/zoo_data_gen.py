@@ -283,26 +283,9 @@ CATEGORY_PREVIEWS: dict[str, tuple[str, str]] = {
     ),
 }
 
-HUB_REPO_HINTS: dict[str, str] = {
-    "EEGPT": "braindecode/eegpt-pretrained",
-    "Labram": "braindecode/labram-pretrained",
-    "REVE": "brain-bzh/reve-base",
-    "CBraMod": "braindecode/cbramod-pretrained",
-    "SAMBA": "braindecode/samba-2s-pretrained",
-    "DuIN": "braindecode/duin-pretrained",
-    "MEGXL": "braindecode/megxl-pretrained",
-    "GeoNIRS": "braindecode/geonirs-base-pretrained",
-    "BrainBERT": "braindecode/brainbert-pretrained",
-    "BIOT": "braindecode/biot-pretrained-six-datasets-18chs",
-    "BENDR": "braindecode/braindecode-bendr",
-    "LUNA": "PulpBio/LUNA",
-    "PopulationTransformer": "braindecode/popt-pretrained",
-    "Brant": "braindecode/brant-pretrained",
-    "BrainOmni": "braindecode/brainomni-base-pretrained",
-    "CodeBrain": "braindecode/codebrain-pretrained",
-    "VEMG2Pose": "braindecode/VEMG2Pose-emg2pose",
-    "TinyMyo": "braindecode/tinymyo-pretrained",
-}
+HUBS_PATH = op.join(op.dirname(__file__), "model_hubs.json")
+with open(HUBS_PATH, encoding="utf-8") as _fh:
+    HUB_REPO_HINTS = json.load(_fh)
 
 
 def _load_init_signatures(models_dir: str) -> dict[str, str]:
@@ -568,7 +551,7 @@ def generate_zoo_data(app, *_args) -> None:
     if op.exists(out_path):
         out_mtime = op.getmtime(out_path)
         if out_mtime >= max(
-            op.getmtime(p) for p in (csv_path, __file__, CITATIONS_PATH)
+            op.getmtime(p) for p in (csv_path, __file__, CITATIONS_PATH, HUBS_PATH)
         ):
             return
 

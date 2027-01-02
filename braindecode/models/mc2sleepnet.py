@@ -38,6 +38,13 @@ class MC2SleepNet(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``MC2SleepNet(n_chans=1, n_outputs=5, n_times=63000, sfreq=100)``
+
     .. figure:: ../_static/model/mc2sleepnet_arch.png
        :align: center
        :alt: MC2SleepNet architecture

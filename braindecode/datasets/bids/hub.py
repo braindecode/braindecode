@@ -47,7 +47,6 @@ from mne.utils import _soft_import
 import braindecode
 
 # Import registry for dynamic class lookup (avoids circular imports)
-from .. import base
 from ..registry import get_dataset_class, get_dataset_type
 
 # Hub format and validation utilities
@@ -140,7 +139,7 @@ class HubDatasetMixin:
     >>> dataset = BaseConcatDataset.pull_from_hub("username/nmt-dataset")
     """
 
-    datasets: List[base.RecordDataset]  # Attribute provided by inheriting class
+    datasets: List[braindecode.datasets.RecordDataset]
 
     def push_to_hub(
         self,
@@ -442,6 +441,8 @@ class HubDatasetMixin:
         bids_layout : BIDSSourcedataLayout
             BIDS layout object for path generation.
         """
+        from ..base import _metadata_frame
+
         dataset_type = get_dataset_type(self.datasets[0])
 
         for i_ds, ds in enumerate(self.datasets):
@@ -473,7 +474,7 @@ class HubDatasetMixin:
                 recording_duration = n_epochs * epoch_length
             elif dataset_type == "EEGWindowsDataset":
                 info = ds.raw.info
-                metadata = base._metadata_frame(ds.metadata)
+                metadata = _metadata_frame(ds.metadata)
                 sfreq = info["sfreq"]
                 # EEGWindowsDataset has continuous raw with window metadata
                 recording_type = "epoched"
@@ -524,7 +525,7 @@ class HubDatasetMixin:
         force_download: bool = False,
         revision: str | None = None,
         **kwargs: Any,
-    ) -> base.BaseConcatDataset:
+    ) -> braindecode.datasets.BaseConcatDataset:
         """
         Load a dataset from the Hugging Face Hub.
 
@@ -726,6 +727,8 @@ class HubDatasetMixin:
     ) -> None:
         """Convert dataset to Zarr format (inline implementation)."""
 
+        from ..base import _metadata_frame
+
         zarr = _get_zarr()
         if zarr is False:
             raise ImportError("Local Zarr storage requires zarr>=3.1.")
@@ -834,7 +837,7 @@ class HubDatasetMixin:
                 _save_eegwindows_to_zarr(
                     grp,
                     ds.raw,
-                    base._metadata_frame(ds.metadata),
+                    _metadata_frame(ds.metadata),
                     ds.targets_from,
                     ds.last_target_only,
                     compressor,

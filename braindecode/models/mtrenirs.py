@@ -39,6 +39,12 @@ class MtReNIRS(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction, Embedding
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``MtReNIRS(n_chans=20, chs_info=fnirs_chs_info, n_outputs=2, n_times=100, sfreq=10.0)``
+
     .. versionadded:: 2.1
 
     .. figure:: ../_static/model/mtrenirs.png
