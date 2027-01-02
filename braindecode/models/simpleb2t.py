@@ -38,6 +38,12 @@ class SimpleB2T(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Speech Decoding
+    :Modality: EEG, MEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 50 Hz
+    :Inputs: chs_info, n_outputs
+
     .. versionadded:: 2.2
 
     SimpleB2T (``ClinicalCNN`` paired with ``SimpleConvTimeAgg``, the ``"ours"``
