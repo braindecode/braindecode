@@ -195,110 +195,84 @@ function initZoo(root) {
   bindSlashShortcut(searchInput);
 }
 
-function setActiveVenueDot(dots, activeIdx) {
-  dots.forEach((dot, idx) => {
-    dot.toggleAttribute("data-active", idx === activeIdx);
-    dot.setAttribute("aria-selected", idx === activeIdx ? "true" : "false");
-  });
-}
-
-function scrollTrackToIndex(track, cards, idx) {
-  const target = cards.at(idx);
-  if (!target) {
-    return;
+function prefersReducedMotion() {
+  if (!window.matchMedia) {
+    return false;
   }
-  const offset = target.offsetLeft - track.offsetLeft - 32;
-  track.scrollTo({ left: Math.max(0, offset), behavior: "smooth" });
-}
-
-function computeActiveCardIndex(track, cards) {
-  const scrollEdge = track.scrollLeft + 96;
-  let best = 0;
-  cards.forEach((card, idx) => {
-    if (card.offsetLeft - track.offsetLeft <= scrollEdge) {
-      best = idx;
-    }
-  });
-  return best;
-}
-
-function bindCarouselButtons(wrap, track, cards, dots) {
-  const prevBtn = wrap.querySelector("[data-venue-prev]");
-  const nextBtn = wrap.querySelector("[data-venue-next]");
-  if (prevBtn) {
-    prevBtn.addEventListener("click", () => {
-      const next = Math.max(0, computeActiveCardIndex(track, cards) - 1);
-      scrollTrackToIndex(track, cards, next);
-    });
-  }
-  if (nextBtn) {
-    nextBtn.addEventListener("click", () => {
-      const next = Math.min(cards.length - 1, computeActiveCardIndex(track, cards) + 1);
-      scrollTrackToIndex(track, cards, next);
-    });
-  }
-  dots.forEach((dot, idx) => {
-    dot.addEventListener("click", () => {
-      scrollTrackToIndex(track, cards, idx);
-    });
-  });
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function initVenueCarousel(root) {
   const wrap = root.querySelector(".venue-showcase");
-  if (!wrap) {
-    return;
-  }
-  const track = wrap.querySelector(".venue-track");
+  const track = wrap?.querySelector(".venue-track");
   if (!track) {
     return;
   }
   const cards = [...track.querySelectorAll(".venue-card")];
-  const dots = [...wrap.querySelectorAll(".venue-dot")];
-  bindCarouselButtons(wrap, track, cards, dots);
-  track.addEventListener(
-    "scroll",
-    () => {
-      setActiveVenueDot(dots, computeActiveCardIndex(track, cards));
-    },
-    { passive: true }
-  );
+  const dots = wrap.querySelector(".venue-dots");
+  let stops = [];
+  let current = 0;
+  const goTo = (index) => {
+    track.scrollTo({
+      left: stops.at(index),
+      behavior: prefersReducedMotion() ? "instant" : "smooth"
+    });
+  };
+  const sync = () => {
+    const distance = (left) => Math.abs(left - track.scrollLeft);
+    current = stops.reduce((best, left, i) => distance(left) < distance(stops.at(best)) ? i : best, 0);
+    [...dots.children].forEach((dot, i) => {
+      dot.setAttribute("aria-current", String(i === current));
+    });
+  };
+  // Several cards fit on a wide screen. Give each distinct scroll position one button.
+  const resize = () => {
+    const end = track.scrollWidth - track.clientWidth;
+    stops = [...new Set(cards.map((card) => Math.min(card.offsetLeft - cards[0].offsetLeft, end)))];
+    dots.replaceChildren(...stops.map((_, i) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "venue-dot";
+      dot.setAttribute("aria-label", `Show highlights, page ${i + 1} of ${stops.length}`);
+      dot.addEventListener("click", () => goTo(i));
+      return dot;
+    }));
+    sync();
+  };
+  wrap.querySelector("[data-venue-prev]").addEventListener("click", () => goTo(Math.max(0, current - 1)));
+  wrap.querySelector("[data-venue-next]").addEventListener("click", () => goTo(Math.min(stops.length - 1, current + 1)));
+  track.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(resize).observe(track);
 }
 
-function applyDownloadBadge(dlEl, payload) {
-  const raw = payload?.value;
-  if (!raw) {
+function applyDownloads(fields, stats) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(stats.date)) {
     return;
   }
-  const clean = String(raw).replace(/k$/, "K").replace(/m$/, "M");
-  dlEl.textContent = clean.replace(/\+?$/, "+");
-}
-
-function fetchDownloads(dlEl) {
-  fetch("https://img.shields.io/pepy/dt/braindecode.json", { priority: "low" })
-    .then((resp) => (resp.ok ? resp.json() : null))
-    .then((payload) => {
-      applyDownloadBadge(dlEl, payload);
-    })
-    .catch(() => null);
+  const valid = fields.every((field) => {
+    const value = stats[field.dataset.downloads];
+    return Number.isSafeInteger(value) && value >= 0;
+  });
+  if (!valid) {
+    return;
+  }
+  const compact = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+  for (const field of fields) {
+    const value = stats[field.dataset.downloads];
+    field.textContent = compact.format(value);
+    field.title = value.toLocaleString("en") + " · " + stats.date;
+  }
 }
 
 function initDownloads(root) {
-  const dlEl = root.querySelector("#bd-downloads-num");
-  if (!dlEl) {
-    return;
-  }
-  const io = new IntersectionObserver(
-    (entries, obs) => {
-      if (!entries.some((entry) => entry.isIntersecting)) {
-        return;
+  fetch("/metrics/downloads.json", { priority: "low" })
+    .then((response) => response.ok ? response.json() : null)
+    .then((stats) => {
+      if (stats) {
+        applyDownloads([...root.querySelectorAll("[data-downloads]")], stats);
       }
-      obs.disconnect();
-      fetchDownloads(dlEl);
-    },
-    { rootMargin: "200px" }
-  );
-  io.observe(dlEl);
+    })
+    .catch(() => null); // Offline previews use the bundled totals.
 }
 
 function placeApiPop(pop, anchor) {
@@ -369,13 +343,6 @@ function runCountUp(nodes, target) {
     }
   };
   requestAnimationFrame(step);
-}
-
-function prefersReducedMotion() {
-  if (!window.matchMedia) {
-    return false;
-  }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function initCountUp(root) {

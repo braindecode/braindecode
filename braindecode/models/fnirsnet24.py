@@ -28,6 +28,12 @@ class FNIRSNet24(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Auditory events
+    :Modality: fNIRS
+    :Task: Classification
+    :Sampling rate: 10 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Classify paired fNIRS responses using the two views in

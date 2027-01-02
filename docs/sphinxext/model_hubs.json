@@ -1,0 +1,20 @@
+{
+    "EEGPT": "braindecode/eegpt-pretrained",
+    "Labram": "braindecode/labram-pretrained",
+    "REVE": "brain-bzh/reve-base",
+    "CBraMod": "braindecode/cbramod-pretrained",
+    "SAMBA": "braindecode/samba-2s-pretrained",
+    "DuIN": "braindecode/duin-pretrained",
+    "MEGXL": "braindecode/megxl-pretrained",
+    "GeoNIRS": "braindecode/geonirs-base-pretrained",
+    "BrainBERT": "braindecode/brainbert-pretrained",
+    "BIOT": "braindecode/biot-pretrained-six-datasets-18chs",
+    "BENDR": "braindecode/braindecode-bendr",
+    "LUNA": "PulpBio/LUNA",
+    "PopulationTransformer": "braindecode/popt-pretrained",
+    "Brant": "braindecode/brant-pretrained",
+    "BrainOmni": "braindecode/brainomni-base-pretrained",
+    "CodeBrain": "braindecode/codebrain-pretrained",
+    "VEMG2Pose": "braindecode/VEMG2Pose-emg2pose",
+    "TinyMyo": "braindecode/tinymyo-pretrained"
+}

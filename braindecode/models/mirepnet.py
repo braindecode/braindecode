@@ -44,6 +44,13 @@ class MIRepNet(EEGModuleMixin, nn.Module, license="mit"):
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
     :bdg-danger:`Foundation Model`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``MIRepNet(n_chans=45, n_outputs=4, n_times=1000)``
+
     .. figure:: ../_static/model/mirepnet.png
        :align: center
        :alt: MIRepNet architecture
