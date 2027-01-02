@@ -23,6 +23,12 @@ class TIDNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: https://content.cld.iop.org/journals/1741-2552/17/5/056008/revision3/jneabb7a7f1_hr.jpg
         :align: center
         :alt: TIDNet Architecture

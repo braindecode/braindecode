@@ -21,6 +21,13 @@ class REDv2Time(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Sleep Events
+    :Modality: EEG
+    :Task: Event Detection
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``REDv2Time(n_chans=1, n_outputs=2, n_times=5040)``
+
     .. versionadded:: 2.2
 
     The Sleep EEG Event Detector (SEED) [redcode]_ uses a separate binary

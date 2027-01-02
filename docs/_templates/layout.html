@@ -21,6 +21,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
   <script src="{{ pathto('_static/cite.js', 1) }}" defer></script>
+  <script src="{{ pathto('_static/navigation.js', 1) }}" defer></script>
+
+  {% if pagename == 'models/models_table' %}
+  <link rel="stylesheet" href="{{ pathto('_static/model-catalog.css', 1) }}">
+  <script defer src="{{ pathto('_static/model-catalog.js', 1) }}"></script>
+  {% endif %}
 
   {% if pagename == 'index' %}
   {# Landing-only styles and progressive-enhancement module. #}
@@ -71,11 +77,17 @@
    above honors. The GTM container's value comes from JS-driven events,
    so the fallback is low-signal anyway. #}
 <div>
-  {% block body %} {% endblock %}
+  {# Docutils emits a deprecated role for children of citation lists. #}
+  {% filter replace('role="doc-biblioentry"', 'role="listitem"') %}
+    {% block body %} {% endblock %}
+  {% endfilter %}
 </div>
 {% endblock %}
 
 {%- block scripts_end %}
     {{ super() }}
+    {% if 'sphx-glr-thumbcontainer' in body|default('') %}
+    <script src="{{ pathto('_static/gallery.js', 1) }}" defer></script>
+    {% endif %}
     <script src="https://braindecode.org/versionwarning.js" defer></script>
 {%- endblock %}
