@@ -12,29 +12,50 @@ import difflib
 import functools
 import inspect
 import io
-import re
 import sys
 import warnings
 from collections.abc import Iterable, Sequence
-from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from braindecode.models._catalog import (
+    parse_catalog_fields as _catalog_fields,
+)
+from braindecode.models._catalog import (
+    parse_categorization as _parse_categorization_doc,
+)
+from braindecode.models._catalog import (
+    parse_example_kwargs as _example_kwargs,
+)
 from braindecode.models.base import _can_reset_head
 
 if TYPE_CHECKING:
     from braindecode.models.base import EEGModuleMixin
 
 
-def get_summary_table(dir_name: str | Path | None = None) -> pd.DataFrame:
-    """Read the packaged model summary or the table in dir_name."""
+@functools.lru_cache(maxsize=1)
+def _cached_summary_rows() -> tuple[dict[str, str], ...]:
+    return tuple(generate_summary_rows())
 
-    # Package data rather than a file path, so a zip archive works too.
-    root = files(__package__) if dir_name is None else Path(dir_name)
-    with root.joinpath("summary.csv").open("rb") as table:
-        return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+
+@functools.lru_cache(maxsize=None)
+def get_summary_row(name: str) -> dict[str, str]:
+    """Compute and cache the canonical summary metadata row for a single model."""
+    return generate_summary_rows(names=[name])[0]
+
+
+def get_summary_table(dir_name: str | Path | None = None) -> pd.DataFrame:
+    """Return the model summary table, reading ``dir_name/summary.csv`` or generating it dynamically."""
+    if dir_name is not None:
+        with (Path(dir_name) / "summary.csv").open("rb") as table:
+            return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+    return pd.read_csv(
+        io.StringIO(_serialize_csv(_cached_summary_rows())),
+        index_col="Model",
+        skipinitialspace=True,
+    )
 
 
 SUMMARY_CSV_PATH = Path(__file__).resolve().with_name("summary.csv")
@@ -58,30 +79,18 @@ SUMMARY_COLUMNS: tuple[str, ...] = (
     "return_features",
 )
 
-EDITORIAL_COLUMNS: tuple[str, ...] = (
-    "Application",
-    "Type",
-    "Sampling Frequency (Hz)",
-    "Modality",
-)
-
-_BADGE_TO_CATEGORY: dict[str, str] = {
-    ":bdg-success:`Convolution`": "Convolution",
-    ":bdg-secondary:`Recurrent`": "Recurrent",
-    ":bdg-info:`Attention/Transformer`": "Attention/Transformer",
-    ":bdg-primary:`Filterbank`": "Filterbank",
-    ":bdg-warning:`Interpretability`": "Interpretability",
-    ":bdg-danger:`Foundation Model`": "Foundation Model",
-    ":bdg-dark-line:`Channel`": "Channel",
-    ":bdg-light:`Graph Neural Network`": "Graph Neural Network",
-}
-_BADGE_RE = re.compile(r":bdg-[\w-]+:`[^`]+`")
-
 _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
-    {"CareSleepNet", "DeepSOZ", "LFADS", "NDT", "SeizureTransformer", "SleepFMStager"}
+    {
+        "CareSleepNet",
+        "DeepSOZ",
+        "LFADS",
+        "NDT",
+        "SeizureTransformer",
+        "SleepFMStager",
+    }
 )
 _OUTPUT_B_TIME_OUT: frozenset[str] = frozenset(
     {
@@ -116,7 +125,9 @@ _CPU_SUMMARY_MODELS: frozenset[str] = frozenset(
     }
 )
 
-_ALL_MODELS_FILES: frozenset[str] = frozenset({"__init__", "_summary", "base", "util"})
+_ALL_MODELS_FILES: frozenset[str] = frozenset(
+    {"__init__", "_summary", "_examples", "base", "util"}
+)
 _TEN_TWENTY_19: tuple[str, ...] = (
     "Fp1",
     "Fp2",
@@ -138,293 +149,6 @@ _TEN_TWENTY_19: tuple[str, ...] = (
     "O1",
     "O2",
 )
-
-# Canonical constructor kwargs for summary.csv parameter counts (using released
-# model depths rather than CI-shrunk test depths). A sentinel tuple
-# ("_chs", kind, n_chans) builds deterministic channel metadata of length n_chans
-# and renders cleanly as ``chs_info=chs_info`` in ``get_#Parameters``.
-_SUMMARY_KWARGS: dict[str, dict[str, Any]] = {
-    "AXON": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "eeg", 22),
-        "n_outputs": 4,
-        "n_times": 1000,
-    },
-    "BaRISTA": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "seeg", 22),
-        "n_outputs": 4,
-        "n_times": 6144,
-        "sfreq": 2048,
-    },
-    "BDTCN": {
-        "n_chans": 21,
-        "n_outputs": 2,
-        "n_times": 6000,
-        "n_blocks": 5,
-        "n_filters": 55,
-        "kernel_size": 16,
-    },
-    "BIOT": {"n_chans": 2, "n_outputs": 5, "n_times": 6000, "sfreq": 200},
-    "BrainBERT": {"n_chans": 2, "n_outputs": 5, "n_times": 2048},
-    "CBraMod": {"n_chans": 19, "n_outputs": 2, "n_times": 1000},
-    "CodeBrain": {"n_chans": 19, "n_outputs": 2, "n_times": 6000},
-    "CSBrain": {"n_chans": 19, "n_outputs": 2, "n_times": 1000},
-    "ContraWR": {
-        "n_chans": 2,
-        "n_outputs": 5,
-        "n_times": 3750,
-        "embed_dim": 256,
-        "sfreq": 125,
-    },
-    "CTNet": {
-        "n_chans": 22,
-        "n_outputs": 4,
-        "n_times": 1000,
-        "n_filters_time": 8,
-        "kernel_size": 16,
-        "num_heads": 2,
-        "embed_dim": 16,
-    },
-    "DeepSleepNet": {"n_chans": 1, "n_outputs": 5, "n_times": 7680, "sfreq": 256},
-    "EEGCLIP": {"n_chans": 21, "n_outputs": 64, "n_times": 1000},
-    "EEGPT": {
-        "n_chans": 58,
-        "chs_info": ("_chs", "eeg", 58),
-        "n_outputs": 4,
-        "n_times": 1024,
-    },
-    "EEGInceptionERP": {"n_chans": 8, "n_outputs": 2, "n_times": 128, "sfreq": 128},
-    "EEGInceptionMI": {
-        "n_chans": 22,
-        "n_outputs": 4,
-        "n_times": 1000,
-        "sfreq": 250,
-        "n_convs": 5,
-        "n_filters": 12,
-    },
-    "EEGITNet": {"n_chans": 22, "n_outputs": 4, "n_times": 500},
-    "EEGNet": {"n_chans": 22, "n_outputs": 4, "n_times": 512},
-    "EEGNeX": {"n_chans": 22, "n_outputs": 4, "n_times": 500},
-    "EEGX": {"n_chans": 14, "n_outputs": 2, "n_times": 256, "sfreq": 128},
-    "EEGMiner": {"n_chans": 62, "n_outputs": 2, "n_times": 2560, "sfreq": 128},
-    "EEGSimpleConv": {"n_chans": 22, "n_outputs": 4, "n_times": 320, "sfreq": 80},
-    "EEGTCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "kern_length": 32},
-    "Labram": {
-        "n_chans": 128,
-        "chs_info": ("_chs", "labram", 128),
-        "n_outputs": 4,
-        "n_times": 1000,
-    },
-    "SCCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 125},
-    "SignalJEPA": {
-        "n_chans": 62,
-        "chs_info": ("_chs", "eeg", 62),
-        "n_times": 512,
-    },
-    "SignalJEPA_Contextual": {
-        "n_chans": 62,
-        "chs_info": ("_chs", "eeg", 62),
-        "n_outputs": 2,
-        "n_times": 536,
-        "sfreq": 128,
-    },
-    "SignalJEPA_PostLocal": {
-        "n_chans": 62,
-        "n_outputs": 2,
-        "n_times": 536,
-        "sfreq": 128,
-    },
-    "SignalJEPA_PreLocal": {
-        "n_chans": 62,
-        "n_outputs": 2,
-        "n_times": 536,
-        "sfreq": 128,
-    },
-    "SincShallowNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "ShallowFBCSPNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "SleepFM": {"n_chans": 4, "n_outputs": 5, "n_times": 3840, "sfreq": 128},
-    "SleepFMStager": {"n_chans": 4, "n_outputs": 5, "n_times": 3840, "sfreq": 128},
-    "SleepStagerBlanco2020": {
-        "n_chans": 2,
-        "n_outputs": 5,
-        "n_times": 3000,
-        "sfreq": 100,
-    },
-    "SleepStagerChambon2018": {
-        "n_chans": 2,
-        "n_outputs": 5,
-        "n_times": 3840,
-        "sfreq": 128,
-    },
-    "AttnSleep": {"n_chans": 1, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
-    "SPARCNet": {"n_chans": 16, "n_outputs": 6, "n_times": 2000, "sfreq": 200},
-    "SyncNet": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
-    "TSception": {"n_chans": 62, "n_outputs": 3, "n_times": 5120, "sfreq": 256},
-    "USleep": {"n_chans": 2, "n_outputs": 5, "n_times": 3000, "sfreq": 100},
-    "CareSleepNet": {"n_chans": 8, "n_outputs": 5, "n_times": 60000, "sfreq": 100},
-    "FBCNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "FBMSNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "MetaNeuromotorHand": {
-        "n_chans": 16,
-        "n_outputs": 100,
-        "n_times": 32000,
-        "sfreq": 2000,
-    },
-    "EMG2QwertyNet": {"n_chans": 32, "n_outputs": 99, "n_times": 8000, "sfreq": 2000},
-    "TCCNet": {"n_chans": 10, "n_outputs": 53},
-    "TinyMyo": {"n_chans": 16, "n_outputs": 53, "n_times": 1000},
-    "VEMG2Pose": {"n_chans": 16, "n_outputs": 20, "n_times": 11790, "sfreq": 2000},
-    "NeuroPose": {"n_chans": 16, "n_outputs": 20, "n_times": 10000, "sfreq": 2000},
-    "SensingDynamics": {"n_chans": 16, "n_outputs": 20, "n_times": 480, "sfreq": 2000},
-    # binned spike counts: the NDT paper's maze (10 ms bins) and chaotic RNN cells
-    "NDT": {"n_chans": 192, "n_outputs": 192, "n_times": 70, "sfreq": 100},
-    "LFADS": {"n_chans": 50, "n_outputs": 50, "n_times": 100, "sfreq": 100},
-    "FBLightConvNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "IFNet": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "BrainModule": {"n_chans": 64, "n_outputs": 29, "n_times": 160, "sfreq": 1000},
-    "Brant": {"n_chans": 16, "n_outputs": 2, "n_times": 3000, "sfreq": 250},
-    "EpiNT": {"n_chans": 17, "n_outputs": 2, "n_times": 3072, "sfreq": 256},
-    "PBT": {"n_chans": 22, "n_outputs": 4, "n_times": 1000, "sfreq": 250},
-    "PopulationTransformer": {"n_chans": 8, "n_outputs": 2, "n_times": 768},
-    "Pratibha2": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "eeg", 22),
-        "n_outputs": 4,
-        "n_times": 1000,
-    },
-    "BENDR": {"n_chans": 22, "n_outputs": 4, "n_times": 1000},
-    "LISA": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "eeg", 22),
-        "n_outputs": 4,
-        "n_times": 400,
-        "sfreq": 100,
-    },
-    "LUNA": {"n_chans": 22, "n_outputs": 4, "n_times": 512, "sfreq": 128},
-    "MAPA": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "seeg", 22),
-        "n_outputs": 4,
-        "n_times": 2048,
-        "sfreq": 2048,
-    },
-    "MEGGPT": {"n_chans": 52, "n_outputs": 4, "n_times": 1000},
-    "REVE": {
-        "n_chans": 19,
-        "chs_info": ("_chs", "eeg", 19),
-        "n_outputs": 4,
-        "n_times": 1000,
-    },
-    "DGCNN": {
-        "n_chans": 62,
-        "chs_info": ("_chs", "eeg", 62),
-        "n_outputs": 4,
-        "n_times": 128,
-    },
-    "DIVER1": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "seeg", 22),
-        "n_outputs": 4,
-        "n_times": 1000,
-        "sfreq": 500,
-    },
-    "DuIN": {"n_chans": 10, "n_outputs": 61, "n_times": 3000, "sfreq": 1000},
-    "BrainOmni": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "eeg", 22),
-        "n_outputs": 4,
-        "n_times": 1024,
-        "sfreq": 256.0,
-    },
-    "MEGXL": {
-        "n_chans": 306,
-        "chs_info": ("_chs", "meg", 306),
-        "n_outputs": 4,
-        "n_times": 7500,
-        "sfreq": 50.0,
-    },
-    "BrainTokenizer": {
-        "n_chans": 22,
-        "chs_info": ("_chs", "eeg", 22),
-        "n_times": 1024,
-        "sfreq": 256.0,
-    },
-    "TFMTokenizer": {"n_chans": 3, "n_outputs": 2, "n_times": 1000, "sfreq": 200},
-    "EEGDINO": {"n_chans": 19, "n_outputs": 4, "n_times": 1000},
-    "DANCE": {
-        "n_chans": 19,
-        "chs_info": ("_chs", "eeg", 19),
-        "n_outputs": 4,
-        "n_times": 6400,
-        "sfreq": 200,
-    },
-    "CORTEG": {
-        "n_chans": 16,
-        "chs_info": ("_chs", "ecog", 16),
-        "n_outputs": 4,
-        "n_times": 128,
-    },
-    "MVPFormer": {"n_chans": 22, "n_outputs": 4, "n_times": 2000, "sfreq": 100},
-    "ZUNA": {
-        "n_chans": 19,
-        "chs_info": ("_chs", "eeg", 19),
-        "n_outputs": 4,
-        "n_times": 1280,
-    },
-    "MIRepNet": {"n_chans": 45, "n_outputs": 4, "n_times": 1000},
-    "NeuroRVQ": {"n_chans": 64, "n_outputs": 4, "n_times": 800, "sfreq": 200},
-    "SeizureTransformer": {"n_chans": 19, "n_outputs": 1, "n_times": 15360},
-    "DeepSOZ": {"n_chans": 19, "n_outputs": 2, "n_times": 153600},
-    "NeuroRVQTokenizer": {
-        "n_chans": 3,
-        "chs_info": ("_chs", "eeg", 3),
-        "n_outputs": 2,
-        "n_times": 200,
-        "sfreq": 200,
-    },
-    "UniversalBrainModel": {
-        "n_chans": 60,
-        "n_times": 200,
-        "sfreq": 200.0,
-        "n_outputs": 4,
-    },
-    "Guetschel2026": {
-        "n_chans": 19,
-        "chs_info": ("_chs", "eeg", 19),
-        "n_outputs": 4,
-        "n_times": 1000,
-        "sfreq": 200,
-    },
-    "GCNsNet": {"n_chans": 64, "n_outputs": 4, "n_times": 640},
-    "NICE": {"n_chans": 63, "n_outputs": 200, "n_times": 250},
-    "FNIRSNet": {"n_chans": 72, "n_outputs": 2, "n_times": 30},
-    "FNIRS4D": {"n_chans": 72, "n_outputs": 2, "n_times": 30},
-    "FNIRST": {"n_chans": 72, "n_outputs": 2, "n_times": 200},
-    "FNIRSPreT": {"n_chans": 72, "n_outputs": 2, "n_times": 200},
-    "GeoNIRS": {
-        "n_chans": 40,
-        "chs_info": ("_chs", "fnirs", 40),
-        "n_outputs": 2,
-        "n_times": 150,
-        "sfreq": 5.0,
-    },
-    "MtReNIRS": {
-        "n_chans": 20,
-        "chs_info": ("_chs", "fnirs", 20),
-        "n_outputs": 2,
-        "n_times": 100,
-        "sfreq": 10.0,
-    },
-    "JungMAE": {"n_chans": 40, "n_outputs": 2, "n_times": 150, "sfreq": 5.0},
-    "FNIRSCNN1D": {"n_chans": 40, "n_outputs": 2, "n_times": 60, "sfreq": 5.0},
-    "SAMBA": {
-        "n_chans": 94,
-        "chs_info": ("_chs", "eeg", 94),
-        "n_outputs": 4,
-        "n_times": 256,
-    },
-}
 
 
 @functools.lru_cache(maxsize=None)
@@ -525,9 +249,19 @@ def _fallback_kwargs(
 def _resolve_kwargs(
     name: str, required_params: Sequence[str], signal_params: Any
 ) -> tuple[dict[str, Any], str, tuple[int, int]]:
-    spec = dict(
-        _SUMMARY_KWARGS.get(name) or _fallback_kwargs(required_params, signal_params)
+    from .util import _get_model_class
+
+    fields = _catalog_fields(_get_model_class(name).__doc__ or "")
+    return _prepare_kwargs(
+        name,
+        _example_kwargs(name, fields.get("Example", ""))
+        or _fallback_kwargs(required_params, signal_params),
     )
+
+
+def _prepare_kwargs(
+    name: str, spec: dict[str, Any]
+) -> tuple[dict[str, Any], str, tuple[int, int]]:
     init_kwargs: dict[str, Any] = {}
     parts: list[str] = []
     for key, val in spec.items():
@@ -549,15 +283,7 @@ def _resolve_kwargs(
 
 
 def _parse_categorization(name: str, cls: type[EEGModuleMixin]) -> str:
-    doc = cls.__doc__ or ""
-    found: list[str] = []
-    for badge in _BADGE_RE.findall(doc):
-        category = _BADGE_TO_CATEGORY.get(badge)
-        if category is not None and category not in found:
-            found.append(category)
-    if not found:
-        raise ValueError(f"{name} has no categorization badges in its docstring.")
-    return ",".join(found)
+    return _parse_categorization_doc(name, cls.__doc__ or "")
 
 
 def _output_kind(name: str) -> str:
@@ -640,34 +366,53 @@ def generate_summary_rows(
     csv_path: Path = SUMMARY_CSV_PATH,
 ) -> list[dict[str, str]]:
     """Compute canonical ``summary.csv`` rows for registered models."""
-    from braindecode.models.util import models_dict, models_mandatory_parameters
+    from ._examples import _SIGNAL_PARAMS
+    from .util import _EEG_PARAMS, models_dict
 
-    existing = {row["Model"]: row for row in _read_rows(csv_path)}
-    mandatory = {name: (req, sp) for name, req, sp in models_mandatory_parameters}
     if names is None:
-        # Keep the committed order; new models go last, in registry order.
-        names = [n for n in existing if n in mandatory]
-        names += [n for n in mandatory if n not in existing]
+        # Preserve published row order, never use existing cells as model metadata.
+        names = list(
+            dict.fromkeys(
+                r["Model"] for r in _read_rows(csv_path) if r["Model"] in models_dict
+            )
+        )
+        names += sorted(models_dict.keys() - set(names))
 
     generated: list[dict[str, str]] = []
     for name in names:
         cls = models_dict[name]
         if cls._time_axis is None or cls._channel_axis is None:
             raise ValueError(f"{name} must declare _time_axis and _channel_axis.")
-        req, sp = mandatory[name]
-        init_kwargs, expr, probe_shape = _resolve_kwargs(name, req, sp)
-        editorial = dict(existing.get(name, {}))
-        # An empty Sampling Frequency cell takes the constructor default of sfreq.
-        sfreq = inspect.signature(cls.__init__).parameters["sfreq"].default
-        if not editorial.get("Sampling Frequency (Hz)") and sfreq is not None:
-            editorial["Sampling Frequency (Hz)"] = f"{sfreq:g}"
-        for col in EDITORIAL_COLUMNS:
-            if not editorial.get(col):
-                raise ValueError(f"{name} is missing editorial column {col!r}.")
+        fields = _catalog_fields(cls.__doc__ or "")
+        spec = _example_kwargs(name, fields.get("Example", ""))
+        req = (
+            [v.strip() for v in fields["Inputs"].split(",")]
+            if "Inputs" in fields
+            else list(spec)
+        )
+        if not req or set(req) - _EEG_PARAMS or len(req) != len(set(req)):
+            raise ValueError(f"{name} needs valid :Inputs: or a signal-only :Example:")
+        init_kwargs, expr, probe_shape = _prepare_kwargs(
+            name, spec or _fallback_kwargs(req, _SIGNAL_PARAMS.get(name))
+        )
+        sfreq = spec.get(
+            "sfreq", inspect.signature(cls.__init__).parameters["sfreq"].default
+        )
+        rate = fields.get("Sampling rate", "").removesuffix(" Hz")
+        if not rate and sfreq is not None:
+            rate = f"{sfreq:g}"
+        for key in ("Application", "Task", "Modality"):
+            if not fields.get(key):
+                raise ValueError(f"{name} is missing :{key}:")
+        if not rate:
+            raise ValueError(f"{name} needs a sampling rate")
         n_params, model = _count_parameters(name, cls, init_kwargs, probe_shape)
         generated.append(
             {
-                **{col: editorial[col] for col in EDITORIAL_COLUMNS},
+                "Application": fields["Application"],
+                "Type": fields["Task"],
+                "Modality": fields["Modality"],
+                "Sampling Frequency (Hz)": rate,
                 "Model": name,
                 "Hyperparameters": ", ".join(req),
                 "#Parameters": str(n_params),
@@ -676,7 +421,7 @@ def generate_summary_rows(
                 "Time axis": cls._time_axis,
                 "Channel axis": cls._channel_axis,
                 "Output": _output_kind(name),
-                **_capabilities(name, cls, editorial["Modality"], model),
+                **_capabilities(name, cls, fields["Modality"], model),
             }
         )
     return generated
@@ -702,9 +447,8 @@ def check_summary_csv(csv_path: Path = SUMMARY_CSV_PATH) -> list[str]:
 def _models_for_files(files: Sequence[str]) -> list[str] | None:
     """Return model names affected by ``files``, ``[]`` if none, or ``None`` for all."""
     from braindecode import models as bd_models
-    from braindecode.models.util import models_mandatory_parameters
+    from braindecode.models.util import models_dict
 
-    registered = {name for name, _, _ in models_mandatory_parameters}
     models_dir = SUMMARY_CSV_PATH.parent
     selected: list[str] = []
     for raw_file in files:
@@ -720,7 +464,7 @@ def _models_for_files(files: Sequence[str]) -> list[str] | None:
         selected += [
             sym
             for sym, module in bd_models._LAZY.items()
-            if module == path.stem and sym in registered and sym not in selected
+            if module == path.stem and sym in models_dict and sym not in selected
         ]
     return selected
 

@@ -21,6 +21,13 @@ class NDT(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer`
 
+    :Application: Neural population dynamics (spikes)
+    :Modality: Spikes
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``NDT(n_chans=192, n_outputs=192, n_times=70, sfreq=100)``
+
     .. figure:: ../_static/model/ndt_arch.png
        :align: center
        :alt: NDT architecture
