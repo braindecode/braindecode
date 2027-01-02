@@ -23,6 +23,12 @@ class MedGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-light:`Graph Neural Network` :bdg-dark-line:`Channel`
 
+    :Application: ERP
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Classify a fixed EEG window with a separate electrode graph for each
