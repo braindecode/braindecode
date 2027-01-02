@@ -145,443 +145,219 @@ def _fnirs_chs_info(n_pairs: int, interleaved: bool = False) -> list[dict]:
 
 _barista_rng = np.random.default_rng(12)
 
-models_mandatory_parameters: list[
-    tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
-] = [
-    ("ATCNet", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "AXON",
-        ["chs_info", "n_outputs"],
-        {"sfreq": 200.0, "n_times": 1000, "depth": 2},
-    ),
-    (
-        "Pratibha2",
-        ["chs_info", "n_outputs"],
-        {"sfreq": 200.0, "n_times": 1000, "depth": 2},  # 2 of 22 blocks
-    ),
-    (
-        "BaRISTA",
-        ["chs_info", "n_outputs", "n_times"],
-        {
-            "n_times": 6144,
-            "sfreq": 2048.0,
-            "chs_info": [
-                {
-                    "ch_name": f"E{i + 1}",
-                    "kind": "seeg",
-                    "loc": np.concatenate(
-                        [0.06 * (2 * _barista_rng.random(3) - 1), np.zeros(9)]
-                    ),
-                }
-                for i in range(8)
-            ],
-        },
-    ),
-    ("BDTCN", ["n_chans", "n_outputs"], None),
-    ("Deep4Net", ["n_chans", "n_outputs", "n_times"], None),
-    ("DeepSleepNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("EEGConformer", ["n_chans", "n_outputs", "n_times"], None),
-    ("EEGCLIP", ["n_chans", "n_outputs", "n_times"], None),
-    ("EEGInceptionERP", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
-    ("EEGInceptionMI", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
-    ("EEGITNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("EEGNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("EEGPT", ["n_chans", "n_outputs", "n_times", "chs_info"], None),
-    ("ShallowFBCSPNet", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "SleepStagerBlanco2020",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_chans": 4},  # n_chans dividable by n_groups=2
-    ),
-    ("SleepStagerChambon2018", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
-    (
-        "SleepFM",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {"n_chans": 3, "n_times": 640, "sfreq": 128.0},
-    ),
-    (
-        "SleepFMStager",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {"n_chans": 3, "n_times": 640, "sfreq": 128.0},
-    ),
-    (
-        "AttnSleep",
-        ["n_outputs", "n_times", "sfreq"],
-        {
-            "sfreq": 100.0,
-            "n_times": 3000,
-            "chs_info": [{"ch_name": "C1", "kind": "eeg"}],
-        },
-    ),  # 1 channel
-    ("TIDNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("USleep", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 128.0}),
-    ("BIOT", ["n_chans", "n_outputs", "sfreq", "n_times"], None),
-    (
-        "BrainBERT",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_times": 2048, "sfreq": 2048.0},  # the pretraining rate, 1 s windows
-    ),
-    ("PopulationTransformer", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "DuIN",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_times": 3000, "sfreq": 1000.0},  # the downstream 3 s windows at 1 kHz
-    ),
-    ("AttentionBaseNet", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "Labram",
-        ["chs_info", "n_outputs", "n_times"],
-        lambda: {
-            "chs_info": _canonical_example_channels(
-                __import__(
-                    "braindecode.models.labram", fromlist=["LABRAM_TARGET_CHS_INFO"]
-                ).LABRAM_TARGET_CHS_INFO
+# Small training fixtures can differ from the full-size catalogue examples.
+_SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
+    "AXON": {"sfreq": 200.0, "n_times": 1000, "depth": 2},
+    "Pratibha2": {"sfreq": 200.0, "n_times": 1000, "depth": 2},  # 2 of 22 blocks
+    "BaRISTA": {
+        "n_times": 6144,
+        "sfreq": 2048.0,
+        "chs_info": [
+            {
+                "ch_name": f"E{i + 1}",
+                "kind": "seeg",
+                "loc": np.concatenate(
+                    [0.06 * (2 * _barista_rng.random(3) - 1), np.zeros(9)]
+                ),
+            }
+            for i in range(8)
+        ],
+    },
+    "SleepStagerBlanco2020": {"n_chans": 4},  # n_chans dividable by n_groups=2
+    "SleepFM": {"n_chans": 3, "n_times": 640, "sfreq": 128.0},
+    "SleepFMStager": {"n_chans": 3, "n_times": 640, "sfreq": 128.0},
+    "AttnSleep": {
+        "sfreq": 100.0,
+        "n_times": 3000,
+        "chs_info": [{"ch_name": "C1", "kind": "eeg"}],
+    },
+    "USleep": {"sfreq": 128.0},
+    "BrainBERT": {
+        "n_times": 2048,
+        "sfreq": 2048.0,
+    },  # the pretraining rate, 1 s windows
+    "DuIN": {"n_times": 3000, "sfreq": 1000.0},  # the downstream 3 s windows at 1 kHz
+    "Labram": lambda: {
+        "chs_info": _canonical_example_channels(
+            __import__(
+                "braindecode.models.labram", fromlist=["LABRAM_TARGET_CHS_INFO"]
+            ).LABRAM_TARGET_CHS_INFO
+        )
+    },
+    "ContraWR": {"sfreq": 200.0},
+    "EEGX": lambda: {
+        "chs_info": [
+            {"ch_name": name, "kind": "eeg"}
+            for name in __import__(
+                "braindecode.models.util", fromlist=["_get_model_class"]
             )
-        },
-    ),
-    ("EEGSimpleConv", ["n_chans", "n_outputs", "sfreq"], None),
-    ("SPARCNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("ContraWR", ["n_chans", "n_outputs", "sfreq", "n_times"], {"sfreq": 200.0}),
-    ("EEGNeX", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "EEGX",
-        ["n_outputs"],
-        lambda: {
-            "chs_info": [
-                {"ch_name": name, "kind": "eeg"}
-                for name in __import__(
-                    "braindecode.models.util", fromlist=["_get_model_class"]
-                )
-                ._get_model_class("EEGX")
-                .EPOC_CHANNELS
-            ],
-            "n_times": 256,
-            "sfreq": 128.0,
-        },
-    ),
-    ("EEGSym", ["chs_info", "n_chans", "n_outputs", "n_times", "sfreq"], None),
-    ("TSception", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    ("EEGTCNet", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "TCCNet",
-        ["n_chans", "n_outputs"],
-        {"n_chans": 10, "n_times": 300, "sfreq": 100.0},
-    ),
-    (
-        "CareSleepNet",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_times": 6000, "sfreq": 100.0},
-    ),
-    ("SyncNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("MSVTNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("NICE", ["n_chans", "n_outputs", "n_times"], None),
-    ("ATMS", ["n_chans", "n_outputs", "n_times"], None),
-    ("EEGMiner", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    ("CTNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("MSCFormer", ["n_chans", "n_outputs", "n_times"], None),
-    ("ResBiLSTM", ["n_chans", "n_outputs", "n_times"], None),
-    ("TMSANet", ["n_chans", "n_outputs", "n_times"], None),
-    ("TCFormer", ["n_chans", "n_outputs", "n_times"], None),
-    ("SincShallowNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 250.0}),
-    ("SCCNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    ("SignalJEPA", ["chs_info"], None),
-    ("SignalJEPA_Contextual", ["chs_info", "n_times", "n_outputs"], None),
-    ("SignalJEPA_PostLocal", ["n_chans", "n_times", "n_outputs"], None),
-    ("SignalJEPA_PreLocal", ["n_chans", "n_times", "n_outputs"], None),
-    ("FBCNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    ("FBMSNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    (
-        "MetaNeuromotorHand",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {
-            "n_chans": 16,
-            "n_times": 32000,
-            "sfreq": 2000.0,
-            "input_window_seconds": 16.0,
-            "n_outputs": 100,
-        },
-    ),
-    (
-        "EMG2QwertyNet",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {
-            "n_chans": 32,
-            "n_times": 8000,
-            "sfreq": 2000.0,
-            "input_window_seconds": 4.0,
-            "n_outputs": 99,
-        },
-    ),
-    (
-        "VEMG2Pose",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {
-            "n_chans": 16,
-            "n_times": 11790,
-            "sfreq": 2000.0,
-            "input_window_seconds": 5.895,
-            "n_outputs": 20,
-        },
-    ),
-    (
-        "NeuroPose",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {
-            "n_chans": 16,
-            "n_times": 10000,
-            "sfreq": 2000.0,
-            "input_window_seconds": 5.0,
-            "n_outputs": 20,
-        },
-    ),
-    (
-        "SensingDynamics",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {
-            "n_chans": 16,
-            "n_times": 480,
-            "sfreq": 2000.0,
-            "input_window_seconds": 480 / 2000.0,
-            "n_outputs": 20,
-        },
-    ),
-    (
-        "TinyMyo",
-        ["n_chans", "n_outputs", "n_times"],
-        {
-            "n_chans": 8,
-            "n_times": 1000,
-            "sfreq": 2000.0,
-            "input_window_seconds": 0.5,
-            "depth": 2,
-            "num_heads": 2,
-        },
-    ),
-    ("FBLightConvNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    ("IFNet", ["n_chans", "n_outputs", "n_times", "sfreq"], {"sfreq": 200.0}),
-    ("PBT", ["n_chans", "n_outputs", "n_times"], None),
-    ("SSTDPN", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
-    ("BrainModule", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
-    ("Brant", ["n_chans", "n_outputs", "n_times", "sfreq"], None),
-    ("EpiNT", ["n_chans", "n_outputs", "n_times"], {"n_times": 3072, "sfreq": 256.0}),
-    (
-        "BENDR",
-        ["n_chans", "n_outputs", "n_times"],
-        lambda: {
-            "chs_info": _canonical_example_channels(
-                __import__(
-                    "braindecode.models.bendr", fromlist=["BENDR_TARGET_CHS_INFO"]
-                ).BENDR_TARGET_CHS_INFO
-            ),
-            "encoder_h": 64,
-            "contextualizer_hidden": 128,
-            "transformer_layers": 2,
-        },
-    ),
-    ("LUNA", ["n_chans", "n_times", "n_outputs"], None),
-    (
-        "MAPA",
-        ["chs_info", "n_outputs", "n_times"],
-        {
-            "n_times": 2048,
-            "sfreq": 2048.0,
-            "chs_info": [
-                {"ch_name": name, "kind": "seeg"}
-                for name in ("LA1", "LA2", "LA5", "LB3", "LB7")
-            ],
-        },
-    ),
-    ("SAMBA", ["chs_info", "n_outputs"], {"n_times": 128, "sfreq": 128.0}),
-    ("MEDFormer", ["n_chans", "n_outputs", "n_times"], None),
-    ("MEGGPT", ["n_chans", "n_outputs"], None),
-    ("MIRepNet", ["n_chans", "n_outputs"], None),
-    (
-        "TFMTokenizer",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {"sfreq": 200.0, "n_times": 1000},
-    ),
-    ("STEEGFormer", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "CORTEG",
-        ["chs_info", "n_outputs", "n_times"],
-        {"n_times": 128, "sfreq": 128.0, "depth": 2, "n_merge_blocks": 1},
-    ),
-    (
-        "MVPFormer",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {"sfreq": 100.0, "n_times": 2000},
-    ),
-    (
-        "REVE",
-        ["n_times", "n_outputs", "n_chans", "chs_info"],
-        {
-            "sfreq": 200.0,
-            "n_chans": 19,
-            "n_times": 1_000,
-            "depth": 2,
-            "chs_info": [{"ch_name": f"E{i + 1}", "kind": "eeg"} for i in range(19)],
-        },
-    ),
-    ("CBraMod", ["n_outputs"], {"n_chans": 3, "n_times": 1000}),
-    (
-        "CSBrain",
-        ["n_outputs"],
-        {"n_chans": 3, "n_times": 1000, "head_hidden_dim": 800},
-    ),
-    (
-        "CodeBrain",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_chans": 19, "n_times": 1000},
-    ),
-    ("DGCNN", ["n_chans", "n_outputs", "n_times", "chs_info"], None),
-    ("GCNsNet", ["n_chans", "n_outputs", "n_times"], None),
-    ("BrainOmni", ["chs_info", "n_outputs", "n_times", "sfreq"], None),
-    (
-        "BrainOF",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_chans": 19, "n_times": 2000, "sfreq": 200.0},
-    ),
-    (
-        "BBL",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {"n_times": 125, "sfreq": 250.0},
-    ),
-    ("BrainTokenizer", ["chs_info", "n_times", "sfreq"], None),
-    ("LISA", ["chs_info", "n_outputs"], None),
-    (
-        "MEGXL",
-        ["chs_info", "n_outputs", "n_times"],
-        {"sfreq": 50.0, "n_times": 500, "n_layers": 2},
-    ),
-    (
-        "DIVER1",
-        ["chs_info", "n_outputs", "n_times"],
-        {"sfreq": 500.0},
-    ),
-    ("EEGDINO", ["n_chans", "n_outputs", "n_times"], None),
-    (
-        "NeuroRVQ",
-        ["n_chans", "n_outputs", "n_times", "sfreq"],
-        {
-            "n_chans": 3,
-            "n_times": 600,
-            "sfreq": 200.0,
-            "chs_info": [
-                {"ch_name": name, "kind": "eeg"} for name in ("F3", "F4", "Cz")
-            ],
-        },
-    ),
-    (
-        "NeuroRVQTokenizer",
-        ["n_chans", "n_outputs", "n_times", "sfreq", "chs_info"],
-        {
-            "n_chans": 3,
-            "n_times": 200,
-            "sfreq": 200.0,
-            "encoder_depth": 2,
-            "decoder_depth": 2,
-            "chs_info": [
-                {"ch_name": name, "kind": "eeg"} for name in ("F3", "F4", "Cz")
-            ],
-        },
-    ),
-    (
-        "DANCE",
-        ["n_outputs", "n_chans", "n_times", "sfreq", "chs_info"],
-        lambda: {
-            "n_chans": 19,
-            "n_times": 200,
-            "sfreq": 200.0,
-            "input_window_seconds": 1.0,
-            "n_outputs": 4,
-            "chs_info": _draw_chs_info(19, np.random.default_rng(19)),
-            "conv_depth": 6,
-            "perceiver_depth": 1,
-            "decoder_depth": 1,
-        },
-    ),
-    (
-        "ZUNA",
-        ["chs_info", "n_outputs", "n_times"],
-        {
-            "n_times": 256,
-            "sfreq": 256.0,
-            "input_window_seconds": 1.0,
-            "dim": 128,
-            "n_layers": 2,
-            "n_heads": 2,
-        },
-    ),
-    (
-        "SeizureTransformer",
-        ["n_chans", "n_outputs", "n_times"],
-        {
-            "n_chans": 19,
-            "n_times": 1024,
-            "sfreq": 256.0,
-            "n_layers": 2,
-        },
-    ),
-    (
-        "DeepSOZ",
-        ["n_chans", "n_outputs"],
-        {"n_chans": 19, "n_times": 2560, "sfreq": 256.0},
-    ),
-    (
-        "UniversalBrainModel",
-        ["n_chans", "n_outputs"],
-        {"sfreq": 200.0, "n_layers": 1},
-    ),
-    ("Guetschel2026", ["chs_info", "n_outputs", "n_times"], {"sfreq": 200.0}),
-    (
-        "FNIRSNet",
-        ["n_chans", "n_outputs", "n_times"],
-        {"n_chans": 4, "n_times": 60, "sfreq": 5.0},
-    ),
-    (
-        "FNIRSCNN1D",
-        ["n_chans", "n_outputs"],
-        {"n_chans": 4, "n_times": 60, "sfreq": 5.0},
-    ),
-    (
-        "FNIRS4D",
-        ["n_chans", "n_outputs", "n_times"],
-        lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 60, "sfreq": 5.0},
-    ),
-    (
-        "FNIRST",
-        ["n_chans", "n_outputs", "n_times"],
-        lambda: {"chs_info": _fnirs_chs_info(5), "n_times": 60, "sfreq": 5.0},
-    ),
-    (
-        "FNIRSPreT",
-        ["n_chans", "n_outputs", "n_times"],
-        lambda: {"chs_info": _fnirs_chs_info(5), "n_times": 60, "sfreq": 5.0},
-    ),
-    (
-        "GeoNIRS",
-        ["chs_info", "n_outputs", "n_times"],
-        lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
-    ),
-    (
-        "MtReNIRS",
-        ["chs_info", "n_outputs", "n_times"],
-        lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
-    ),
-    (
-        "JungMAE",
-        ["n_chans", "n_outputs", "n_times"],
-        lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
-    ),
-    (
-        "NeuroGPT",
-        ["n_chans", "n_outputs"],
-        {
-            "n_chans": 22,
-            "n_times": 1000,
-            "sfreq": 250.0,
-            "encoder_layers": 2,
-            "n_layers": 2,
-        },
-    ),
-]
+            ._get_model_class("EEGX")
+            .EPOC_CHANNELS
+        ],
+        "n_times": 256,
+        "sfreq": 128.0,
+    },
+    "TSception": {"sfreq": 200.0},
+    "TCCNet": {"n_chans": 10, "n_times": 300, "sfreq": 100.0},
+    "CareSleepNet": {"n_times": 6000, "sfreq": 100.0},
+    "EEGMiner": {"sfreq": 200.0},
+    "SincShallowNet": {"sfreq": 250.0},
+    "SCCNet": {"sfreq": 200.0},
+    "FBCNet": {"sfreq": 200.0},
+    "FBMSNet": {"sfreq": 200.0},
+    "MetaNeuromotorHand": {
+        "n_chans": 16,
+        "n_times": 32000,
+        "sfreq": 2000.0,
+        "input_window_seconds": 16.0,
+        "n_outputs": 100,
+    },
+    "EMG2QwertyNet": {
+        "n_chans": 32,
+        "n_times": 8000,
+        "sfreq": 2000.0,
+        "input_window_seconds": 4.0,
+        "n_outputs": 99,
+    },
+    "VEMG2Pose": {
+        "n_chans": 16,
+        "n_times": 11790,
+        "sfreq": 2000.0,
+        "input_window_seconds": 5.895,
+        "n_outputs": 20,
+    },
+    "NeuroPose": {
+        "n_chans": 16,
+        "n_times": 10000,
+        "sfreq": 2000.0,
+        "input_window_seconds": 5.0,
+        "n_outputs": 20,
+    },
+    "SensingDynamics": {
+        "n_chans": 16,
+        "n_times": 480,
+        "sfreq": 2000.0,
+        "input_window_seconds": 480 / 2000.0,
+        "n_outputs": 20,
+    },
+    "TinyMyo": {
+        "n_chans": 8,
+        "n_times": 1000,
+        "sfreq": 2000.0,
+        "input_window_seconds": 0.5,
+        "depth": 2,
+        "num_heads": 2,
+    },
+    "FBLightConvNet": {"sfreq": 200.0},
+    "IFNet": {"sfreq": 200.0},
+    "EpiNT": {"n_times": 3072, "sfreq": 256.0},
+    "BENDR": lambda: {
+        "chs_info": _canonical_example_channels(
+            __import__(
+                "braindecode.models.bendr", fromlist=["BENDR_TARGET_CHS_INFO"]
+            ).BENDR_TARGET_CHS_INFO
+        ),
+        "encoder_h": 64,
+        "contextualizer_hidden": 128,
+        "transformer_layers": 2,
+    },
+    "MAPA": {
+        "n_times": 2048,
+        "sfreq": 2048.0,
+        "chs_info": [
+            {"ch_name": name, "kind": "seeg"}
+            for name in ("LA1", "LA2", "LA5", "LB3", "LB7")
+        ],
+    },
+    "SAMBA": {"n_times": 128, "sfreq": 128.0},
+    "TFMTokenizer": {"sfreq": 200.0, "n_times": 1000},
+    "CORTEG": {"n_times": 128, "sfreq": 128.0, "depth": 2, "n_merge_blocks": 1},
+    "MVPFormer": {"sfreq": 100.0, "n_times": 2000},
+    "REVE": {
+        "sfreq": 200.0,
+        "n_chans": 19,
+        "n_times": 1_000,
+        "depth": 2,
+        "chs_info": [{"ch_name": f"E{i + 1}", "kind": "eeg"} for i in range(19)],
+    },
+    "CBraMod": {"n_chans": 3, "n_times": 1000},
+    "CSBrain": {"n_chans": 3, "n_times": 1000, "head_hidden_dim": 800},
+    "CodeBrain": {"n_chans": 19, "n_times": 1000},
+    "BrainOF": {"n_chans": 19, "n_times": 2000, "sfreq": 200.0},
+    "BBL": {"n_times": 125, "sfreq": 250.0},
+    "MEGXL": {"sfreq": 50.0, "n_times": 500, "n_layers": 2},
+    "DIVER1": {"sfreq": 500.0},
+    "NeuroRVQ": {
+        "n_chans": 3,
+        "n_times": 600,
+        "sfreq": 200.0,
+        "chs_info": [{"ch_name": name, "kind": "eeg"} for name in ("F3", "F4", "Cz")],
+    },
+    "NeuroRVQTokenizer": {
+        "n_chans": 3,
+        "n_times": 200,
+        "sfreq": 200.0,
+        "encoder_depth": 2,
+        "decoder_depth": 2,
+        "chs_info": [{"ch_name": name, "kind": "eeg"} for name in ("F3", "F4", "Cz")],
+    },
+    "DANCE": lambda: {
+        "n_chans": 19,
+        "n_times": 200,
+        "sfreq": 200.0,
+        "input_window_seconds": 1.0,
+        "n_outputs": 4,
+        "chs_info": _draw_chs_info(19, np.random.default_rng(19)),
+        "conv_depth": 6,
+        "perceiver_depth": 1,
+        "decoder_depth": 1,
+    },
+    "ZUNA": {
+        "n_times": 256,
+        "sfreq": 256.0,
+        "input_window_seconds": 1.0,
+        "dim": 128,
+        "n_layers": 2,
+        "n_heads": 2,
+    },
+    "SeizureTransformer": {
+        "n_chans": 19,
+        "n_times": 1024,
+        "sfreq": 256.0,
+        "n_layers": 2,
+    },
+    "DeepSOZ": {"n_chans": 19, "n_times": 2560, "sfreq": 256.0},
+    "UniversalBrainModel": {"sfreq": 200.0, "n_layers": 1},
+    "Guetschel2026": {"sfreq": 200.0},
+    "FNIRSNet": {"n_chans": 4, "n_times": 60, "sfreq": 5.0},
+    "FNIRSCNN1D": {"n_chans": 4, "n_times": 60, "sfreq": 5.0},
+    "FNIRS4D": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 60, "sfreq": 5.0},
+    "FNIRST": lambda: {"chs_info": _fnirs_chs_info(5), "n_times": 60, "sfreq": 5.0},
+    "FNIRSPreT": lambda: {"chs_info": _fnirs_chs_info(5), "n_times": 60, "sfreq": 5.0},
+    "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
+    "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "NeuroGPT": {
+        "n_chans": 22,
+        "n_times": 1000,
+        "sfreq": 250.0,
+        "encoder_layers": 2,
+        "n_layers": 2,
+    },
+}
+
+
+def _model_cases() -> list[
+    tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
+]:
+    # Read docstring-declared inputs via pure-stdlib AST without importing models or pandas.
+    from ._catalog import discover_catalog_metadata
+
+    return [
+        (
+            name,
+            list(info["required_params"]),
+            _SIGNAL_PARAMS.get(name),
+        )
+        for name, info in discover_catalog_metadata().items()
+    ]

@@ -34,6 +34,13 @@ class NeuroGPT(EEGModuleMixin, nn.Module):
     r"""NeuroGPT from Cui et al. (2024) [cui2024neurogpt]_.
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution`
+
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``NeuroGPT(n_chans=22, n_outputs=4, n_times=1000, sfreq=250.0)``
     :bdg-info:`Attention/Transformer`
 
     .. figure:: ../_static/model/neurogpt_arch.png
