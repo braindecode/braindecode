@@ -48,6 +48,11 @@ class VEMG2Pose(
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Hand pose (sEMG)
+    :Modality: sEMG
+    :Task: Sequence Regression
+    :Example: ``VEMG2Pose(n_chans=16, n_outputs=20, n_times=11790, sfreq=2000)``
+
     .. figure:: https://arxiv.org/html/2412.02725v1/figures/fig1_clip.png
        :align: center
        :alt: emg2pose wristband and predicted hand pose

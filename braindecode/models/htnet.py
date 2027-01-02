@@ -24,6 +24,13 @@ class HTNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG, iEEG
+    :Task: Prediction
+    :Sampling rate: 500 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``HTNet(n_chans=16, n_outputs=2, n_times=500, sfreq=500.0)``
+
     .. versionadded:: 2.2
 
     The iMINDBench single-session decoder [htnetbench]_ learns spatial

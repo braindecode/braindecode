@@ -17,6 +17,11 @@ class SleepStagerChambon2018(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``SleepStagerChambon2018(n_chans=2, n_outputs=5, n_times=3840, sfreq=128)``
+
     .. figure:: ../_static/model/SleepStagerChambon2018.jpg
         :align: center
         :alt: SleepStagerChambon2018 Architecture
