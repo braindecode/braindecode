@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.Neuro2Semantic`, a bidirectional LSTM encoder for
+  semantic language decoding from intracranial EEG (Shams et al., Interspeech 2025)
+  (:gh:`1393` by `Bruno Aristimunha`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model

@@ -337,6 +337,14 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    # 2 s @ 100 Hz high-gamma iEEG envelope; reduced BiLSTM width in generic
+    # CI contracts (paper defaults: hidden_dim=1024, embed_dim=1536).
+    "Neuro2Semantic": {
+        "n_times": 200,
+        "sfreq": 100.0,
+        "hidden_dim": 64,
+        "embed_dim": 128,
+    },
 }
 
 

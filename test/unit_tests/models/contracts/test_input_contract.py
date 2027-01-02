@@ -1104,6 +1104,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "MSCFormer": "Constraints violated (time)",
     "MtReNIRS": "Constraints violated (time)",
     "MVPFormer": "Constraints violated (time)",
+    "Neuro2Semantic": "Constraints violated (time)",  # PyTorch nn.LSTM unrolls time during export
     "NeuroPose": "Constraints violated (time)",
     "NeuroRVQTokenizer": "Could not guard on data-dependent expression zuf0",
     "Pratibha2": "Constraints violated (time)",
