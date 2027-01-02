@@ -4,6 +4,9 @@
 Loading and Adapting Pretrained Foundation Models
 =================================================
 
+Load pretrained weights from the Hugging Face Hub and adapt a foundation
+model to your EEG dataset.
+
 .. raw:: html
 
    <div style="display: flex; align-items: center; justify-content: center;

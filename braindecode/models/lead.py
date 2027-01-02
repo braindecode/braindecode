@@ -29,6 +29,12 @@ class LEAD(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 200, 100, 50 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/lead_arch.png
        :align: center
        :alt: LEAD architecture diagram
