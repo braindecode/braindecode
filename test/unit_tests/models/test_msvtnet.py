@@ -9,6 +9,7 @@ from torch import nn
 
 from braindecode.models import MSVTNet
 from braindecode.models.msvtnet import _TSConv
+from braindecode.modules.convolution import _spatial_first
 
 
 def test_msvtnet_branch_is_its_layers_in_order():
@@ -42,7 +43,7 @@ def test_msvtnet_spatial_first_is_layers_0_to_2(n_times, kernel, momentum):
     for training in (True, True, False):
         a.train(training)
         b.train(training)
-        out = a._spatial_first(x)
+        out = _spatial_first(x, a[0], a[1], a[2])
         ref = b[2](b[1](b[0](x)))
         torch.testing.assert_close(out, ref)
         out.square().sum().backward()
