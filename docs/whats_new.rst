@@ -84,6 +84,8 @@ Enhancements
 - AXON, BrainBERT, BrainOF and Pratibha2 share :func:`braindecode.functional.zscore` with bitwise-equal outputs, except
   that BrainOF no longer rescales windows whose range overflows float32. :class:`braindecode.modules.ChannelScaler` takes
   ``zscore`` or :func:`braindecode.functional.robust_scale` in place of a method name (:gh:`1885` by `Bruno Aristimunha`_).
+- Add the signal-only variant of :class:`braindecode.models.SimpleSleepNet` for
+  sleep staging with learned channel mixing and bidirectional GRUs.
 - :class:`braindecode.models.BrainModule` adds a 3-D sensor merger and learned temporal pooling.
   :class:`braindecode.models.MEGXL` supports mixed sensor layouts during encoding and can load the
   original paper weights from the Hub (:gh:`1900` by `Bruno Aristimunha`_).
