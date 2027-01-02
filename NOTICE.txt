@@ -143,6 +143,7 @@ whose average-over-time and context-attention layers come from
 
 The following components are licensed under the Apache License 2.0:
 
+- `braindecode/models/atdgnn.py`
 - `braindecode/models/axon.py`
 - `braindecode/models/brainof.py`
 - `braindecode/models/pratibha2.py`
@@ -162,6 +163,8 @@ The following components are licensed under the Apache License 2.0:
 The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and rewrites in
 PyTorch the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
 Tri Dao, Albert Gu).
+
+The `atdgnn.py` file adapts `xmh1011/AT-DGNN` (Apache-2.0, Xiao et al., IEEE BIBM 2024).
 
 ### CC BY 4.0 Licensed Files
 
