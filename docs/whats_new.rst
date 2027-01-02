@@ -74,6 +74,7 @@ Enhancements
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
   :func:`braindecode.preprocessing.create_windows_from_events` infers no longer numbers ``BAD`` and ``EDGE`` annotations, so
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.MyoCrossUser` for discrete sEMG gestures with overlapping windows and a GRU.
 - Document how to keep both sessions of the same patient together when splitting
   :class:`braindecode.datasets.CHBMIT` (by `Bruno Aristimunha`_).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
