@@ -28,6 +28,12 @@ class LISA(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution` :bdg-warning:`Interpretability` :bdg-dark-line:`Channel`
 
+    :Application: Speech Decoding
+    :Modality: EEG, MEG
+    :Task: Prediction
+    :Inputs: chs_info, n_outputs
+    :Example: ``LISA(n_chans=22, chs_info=eeg_chs_info, n_outputs=4, n_times=400, sfreq=100)``
+
     .. versionadded:: 2.2
 
     LISA :footcite:`semenkov2026lisa` is a compact decoder with an affine front

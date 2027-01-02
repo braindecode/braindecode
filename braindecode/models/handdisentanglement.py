@@ -21,6 +21,12 @@ class HandDisentanglement(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution` :bdg-warning:`Interpretability`
 
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Prediction, Embedding
+    :Sampling rate: 2048 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Dual-branch convolutional disentanglement network for high-density surface
