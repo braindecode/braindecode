@@ -137,6 +137,13 @@ class DGCNN(EEGModuleMixin, nn.Module):
 
     :bdg-light:`Graph Neural Network` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times, chs_info
+    :Example: ``DGCNN(n_chans=62, chs_info=eeg_chs_info, n_outputs=4, n_times=128)``
+
     .. figure:: ../_static/model/DGCNN.gif
         :align: center
         :alt: DGCNN Architecture

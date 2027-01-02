@@ -31,6 +31,13 @@ class SSTEmotionNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``SSTEmotionNet(n_chans=22, n_outputs=4, n_times=256, sfreq=128.0)``
+
     .. versionadded:: 2.2
 
     Spatial-Spectral-Temporal based Attention 3-D Dense Network

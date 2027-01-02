@@ -38,6 +38,11 @@ class IFNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-primary:`Filterbank`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``IFNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     .. figure:: https://raw.githubusercontent.com/Jiaheng-Wang/IFNet/main/IFNet.png
         :align: center
         :alt: IFNetV2 Architecture
