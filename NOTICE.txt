@@ -12,6 +12,11 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+`braindecode/models/sleepeegnet.py` is an independent clean-room PyTorch
+implementation from Mousavi et al. (*PLOS ONE* 2019, CC BY 4.0;
+doi:10.1371/journal.pone.0216456), and `docs/_static/model/sleepeegnet_arch.png`
+is an original Braindecode architecture illustration licensed under BSD-3-Clause.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:

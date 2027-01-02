@@ -1111,6 +1111,7 @@ _EXPORT_STATIC_TIME: dict[str, str] = {
     "SeizureTransformer": "Constraints violated (time)",
     "SensingDynamics": "Constraints violated (time)",
     "SignalJEPA": "Constraints violated (time)",
+    "SleepEEGNet": "Constraints violated (time)",
     "SleepFM": "Constraints violated (time)",
     "SleepFMStager": "Constraints violated (time)",
     "SPARCNet": "Constraints violated (time)",
