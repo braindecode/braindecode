@@ -186,7 +186,7 @@ class NMT(BaseConcatDataset):
         raw = mne.io.read_raw_edf(d.path, preload=preload)
         d["n_samples"] = raw.n_times
         d["sfreq"] = raw.info["sfreq"]
-        d["train"] = "train" in d.path.split(os.sep)
+        d["train"] = Path(d.path).parent.name == "train"
         base_dataset = RawDataset(raw, d, target_name)
         return base_dataset
 

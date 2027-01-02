@@ -32,6 +32,12 @@ class FNIRS4D(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction
+    :Sampling rate: 10 Hz
+    :Example: ``FNIRS4D(n_chans=72, n_outputs=2, n_times=30)``
+
     .. versionadded:: 2.1
 
     .. figure:: ../_static/model/fnirs4d.png

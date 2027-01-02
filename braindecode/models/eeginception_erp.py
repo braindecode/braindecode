@@ -21,6 +21,11 @@ class EEGInceptionERP(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution`
 
+    :Application: ERP, SSVEP
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``EEGInceptionERP(n_chans=8, n_outputs=2, n_times=128, sfreq=128)``
+
     .. figure:: ../_static/model/eeginceptionerp.jpg
         :align: center
         :alt: EEGInceptionERP Architecture

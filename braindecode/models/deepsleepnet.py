@@ -20,6 +20,12 @@ class DeepSleepNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``DeepSleepNet(n_chans=1, n_outputs=5, n_times=7680, sfreq=256)``
+
     .. figure:: https://raw.githubusercontent.com/akaraspt/deepsleepnet/master/img/deepsleepnet.png
         :align: center
         :alt: DeepSleepNet Architecture

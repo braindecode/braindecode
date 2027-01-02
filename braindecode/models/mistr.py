@@ -34,6 +34,12 @@ class MiSTR(EEGModuleMixin, nn.Module):
 
     :bdg-primary:`Filterbank` :bdg-info:`Attention/Transformer`
 
+    :Application: Speech Decoding
+    :Modality: iEEG
+    :Task: Prediction
+    :Sampling rate: 1024 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/mistr_arch.png
        :align: center
        :alt: MiSTR Architecture
