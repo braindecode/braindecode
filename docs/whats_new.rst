@@ -71,6 +71,8 @@ Enhancements
   across a missing interval.
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
+- Add :class:`braindecode.models.EEGWaveNet` for EEG seizure classification
+  from multiple temporal scales (:gh:`1994` by `Bruno Aristimunha`_).
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
   :func:`braindecode.preprocessing.create_windows_from_events` infers no longer numbers ``BAD`` and ``EDGE`` annotations, so
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).

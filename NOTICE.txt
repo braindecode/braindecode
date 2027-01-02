@@ -173,6 +173,13 @@ cites the paper):
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 
+### Paper and Repository Architecture Figures
+
+The following architecture figure is reproduced from the cited paper and
+public author repository for scholarly documentation:
+
+- `docs/_static/model/eegwavenet_arch.png` (Thuwajit et al., IEEE TII 2022; IoBT-VISTEC/EEGWaveNet@3b1909873f `eegwavenet_fig.png`)
+
 ### USC Academic License Files
 
 [License](https://github.com/ShanechiLab/BaRISTA/blob/master/LICENSE.md)
