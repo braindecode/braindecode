@@ -156,6 +156,7 @@ The following components are licensed under the Apache License 2.0:
 - `braindecode/models/mscformer.py`
 - `braindecode/models/fnirsnet.py`
 - `braindecode/models/fnirs4d.py`
+- `braindecode/models/htnet.py` adapted from `imindbench/iMINDBench` (3a2125aa6990b7a206659ab42407f24c0b66ada0)
 - `braindecode/models/samba.py`
 - `docs/_static/model/fnirs4d.png` (wzhlearning/fNIRS4D `fig/fig2.png`, resized)
 
@@ -169,6 +170,7 @@ The following figures are reproduced from open-access papers under the
 Creative Commons Attribution 4.0 International License (each docstring
 cites the paper):
 
+- `docs/_static/model/htnet_arch.png` (Peterson et al., J. Neural Eng. 2021, Fig. 1A)
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
