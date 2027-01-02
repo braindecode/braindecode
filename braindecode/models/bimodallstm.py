@@ -18,6 +18,13 @@ class BimodalLSTM(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 1 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``BimodalLSTM(n_chans=208, n_outputs=2, n_times=5, sfreq=1.0)``
+
     .. versionadded:: 2.2
 
     Two independent recurrent networks encode precomputed, aligned EEG

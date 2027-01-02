@@ -57,6 +57,12 @@ class EEGCLIP(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Embedding, Prediction
+    :Sampling rate: 250 Hz
+    :Example: ``EEGCLIP(n_chans=21, n_outputs=64, n_times=1000)``
+
     .. figure:: https://www.frontiersin.org/files/Articles/1625731/frobt-12-1625731-HTML/image_m/frobt-12-1625731-g001.jpg
         :align: center
         :alt: EEG-CLIP overview (N'dir et al., 2025, Fig. 1).
