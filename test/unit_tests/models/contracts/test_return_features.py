@@ -38,6 +38,7 @@ _HAS_CLS_TOKEN = {
     "EpiNT",
     "FNIRSPreT",
     "FNIRST",
+    "HEAR",
     "Labram",
     "MSVTNet",
     "PopulationTransformer",
