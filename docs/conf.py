@@ -98,6 +98,7 @@ print(f"--- Sphinx is using sphinx_design version: {sphinx_design.__version__} -
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
+    "auto_model_api",
     "sphinx_markdown_builder",
     "agent_markdown",
     "sphinx.ext.autodoc",
@@ -322,6 +323,7 @@ _gallery_jobs = int(os.environ.get("BRAINDECODE_DOCS_JOBS", "1"))
 sphinx_gallery_conf = {
     "examples_dirs": ["../examples"],
     "gallery_dirs": ["auto_examples"],
+    "default_thumb_file": op.join(curdir, "_static", "braindecode.png"),
     "doc_module": ("braindecode", "mne"),
     "backreferences_dir": "generated",
     "parallel": _gallery_jobs,
@@ -532,7 +534,7 @@ html_context["is_stable_build"] = _deploy_url == _canonical_base
 sitemap_filename = "sitemap.xml"
 # Flat URLs (no /en/{version}/) — same pattern as MOABB.
 sitemap_url_scheme = "{link}"
-sitemap_excludes = [
+html_context["sitemap_excludes"] = sitemap_excludes = [
     "search.html",
     "genindex.html",
     "py-modindex.html",
@@ -541,6 +543,13 @@ sitemap_excludes = [
 ]
 
 html_redirects = {
+    "universal_brain_modalities.html": (
+        "auto_examples/advanced_training/plot_universal_brain_modalities.html"
+        "#extract-universal-brain-features-from-five-recording-modalities"
+    ),
+    "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html": (
+        "../../api.html#wrappers"
+    ),
     "auto_examples/datasets_io/plot_hub_integration.html": "hub_integration.html",
     "user_guide/channel_strategies.html": "../models/channel_strategies.html",
     "auto_examples/applied_examples/bcic_iv_4_ecog_trial.html": (

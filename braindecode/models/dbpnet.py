@@ -38,6 +38,12 @@ class DBPNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-primary:`Filterbank` :bdg-dark-line:`Channel`
 
+    :Application: Auditory Attention Detection
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/dbpnet_arch.png
        :align: center
        :alt: DBPNet Architecture
