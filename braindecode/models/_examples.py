@@ -337,6 +337,18 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "DeepSyncNet": {
+        "n_chans": 6,
+        "n_times": 24,
+        "sfreq": 120.0,
+        "fnirs_stride": 4,
+        "grid_size": 4,
+        "embed_dim": 16,
+        "eeg_pool_depth": 4,
+        "fused_pool_depth": 4,
+        "eeg_head_dims": (16, 8, 4),
+        "fused_head_dims": (16, 8, 4),
+    },
 }
 
 
