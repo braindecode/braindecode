@@ -42,6 +42,12 @@ class LuMamba(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_times, n_outputs
+
     .. figure:: ../_static/model/lumamba_arch.png
         :align: center
         :alt: LuMamba architecture

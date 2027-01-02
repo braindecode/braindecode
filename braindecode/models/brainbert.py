@@ -36,6 +36,12 @@ class BrainBERT(EEGModuleMixin, nn.Module, license="unknown"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 2048 Hz
+    :Example: ``BrainBERT(n_chans=2, n_outputs=5, n_times=2048)``
+
     .. figure:: https://arxiv.org/html/2302.14367v1/figures/model.png
        :align: center
        :alt: BrainBERT architecture
