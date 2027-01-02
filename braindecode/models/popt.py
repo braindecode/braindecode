@@ -32,6 +32,12 @@ class PopulationTransformer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 2048 Hz
+    :Example: ``PopulationTransformer(n_chans=8, n_outputs=2, n_times=768)``
+
     .. figure:: ../_static/model/popt_arch.png
        :align: center
        :alt: PopulationTransformer architecture

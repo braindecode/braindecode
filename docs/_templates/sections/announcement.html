@@ -9,11 +9,12 @@
 {% set cite_href = '#cite' if pagename == 'cite' else pathto('cite') %}
 <aside class="bd-header-announcement" aria-label="{{ _('Cite Braindecode') }}">
   <div class="bd-header-announcement__content">
-    <strong class="bd-announcement-lead">Using Braindecode in academic, clinical, or benchmark work?</strong>
-    <a class="braindecode-announcement-cta" href="{{ cite_href }}">Cite Braindecode</a>
+    <span class="bd-announcement-lead">Using Braindecode in academic, clinical, or benchmark work?</span>
+    <a class="braindecode-announcement-cta" href="{{ cite_href }}">
+      <i class="fa-solid fa-quote-left" aria-hidden="true"></i>Cite Braindecode
+    </a>
     <span class="braindecode-announcement-secondary">
-      Zenodo DOI:
-      <a href="https://doi.org/10.5281/zenodo.8214376" target="_blank" rel="noopener">10.5281/zenodo.8214376</a>
+      DOI <a href="https://doi.org/10.5281/zenodo.8214376" target="_blank" rel="noopener">10.5281/zenodo.8214376</a>
     </span>
     <span class="bd-announcement-exports" role="group" aria-label="One-click citation export">
       <button type="button" class="bd-cite-quick-btn" data-bd-cite-copy="zenodo-bibtex" title="Copy Zenodo software BibTeX in one click">Copy BibTeX</button>

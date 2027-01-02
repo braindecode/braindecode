@@ -26,6 +26,12 @@ class SingLEM(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     This implementation follows the authors' downstream EEGEncoder with
