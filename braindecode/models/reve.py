@@ -41,6 +41,13 @@ class REVE(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 200 Hz
+    :Inputs: n_times, n_outputs, n_chans, chs_info
+    :Example: ``REVE(n_chans=19, chs_info=eeg_chs_info, n_outputs=4, n_times=1000)``
+
     .. figure:: https://brain-bzh.github.io/reve/static/images/architecture.png
         :align: center
         :alt:  REVE Training pipeline overview

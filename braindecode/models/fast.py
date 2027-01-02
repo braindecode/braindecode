@@ -28,6 +28,13 @@ class FAST(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Speech Decoding
+    :Modality: EEG, iEEG
+    :Task: Prediction
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``FAST(n_chans=22, n_outputs=4, n_times=300, sfreq=200.0)``
+
     .. figure:: ../_static/model/fast_arch.png
        :align: center
        :alt: FAST Architecture
