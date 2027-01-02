@@ -28,6 +28,13 @@ class DeepSyncNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Motor Imagery, Mental Arithmetic
+    :Modality: EEG, fNIRS
+    :Task: Prediction
+    :Sampling rate: 10, 120 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``DeepSyncNet(n_chans=66, n_outputs=2, n_times=360, sfreq=120.0)``
+
     .. figure:: ../_static/model/deepsyncnet_arch.png
        :align: center
        :alt: DeepSyncNet Architecture
