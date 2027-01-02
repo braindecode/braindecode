@@ -19,6 +19,13 @@ class BDTCN(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Normal Abnormal
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``BDTCN(n_chans=21, n_outputs=2, n_times=6000, n_blocks=5, n_filters=55, kernel_size=16)``
+
     .. figure:: https://ars.els-cdn.com/content/image/1-s2.0-S1053811920305073-gr3_lrg.jpg
        :align: center
        :alt: Braindecode TCN Architecture

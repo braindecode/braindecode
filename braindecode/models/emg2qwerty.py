@@ -31,6 +31,11 @@ class EMG2QwertyNet(EEGModuleMixin, nn.Module, license="cc-by-nc-sa-4.0"):
 
     :bdg-success:`Convolution`
 
+    :Application: Touch typing (sEMG)
+    :Modality: sEMG
+    :Task: CTC Sequence
+    :Example: ``EMG2QwertyNet(n_chans=32, n_outputs=99, n_times=8000, sfreq=2000)``
+
     .. figure:: ../_static/model/emg2qwerty_arch.png
        :align: center
        :alt: EMG2QwertyNet architecture

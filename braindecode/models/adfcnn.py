@@ -26,6 +26,12 @@ class ADFCNN(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/adfcnn_arch.png
        :align: center
        :alt: ADFCNN architecture

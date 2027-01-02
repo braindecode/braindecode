@@ -37,6 +37,12 @@ class TCFormer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/tcformer.png
         :align: center
         :alt: TCFormer Architecture
