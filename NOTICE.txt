@@ -65,6 +65,9 @@ The following components are licensed under the MIT License:
 - `braindecode/models/tmsanet.py`
 - `braindecode/models/epint.py`
 - `braindecode/models/gcnsnet.py`
+- `braindecode/models/rgnn.py` from `XJTU-EEG/LibEER` (dddff9776dbdae21195fe320dff0a5ba61628a18)
+  Copyright (c) 2024 xjtu-eeg
+- `docs/_static/model/rgnn_arch.png` (Zhong et al., IEEE TAFFC 2022 / arXiv:1907.07835, Fig. 1, cropped)
 - `braindecode/models/corteg.py`
 - `braindecode/models/meggpt.py`
 - `braindecode/models/megxl.py`
