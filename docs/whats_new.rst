@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NDT2` (Ye et al., NeurIPS 2023), a masked autoencoder of binned spike counts from many
+  sessions, tuned to decode behavior (:gh:`1973` by `Julien Gadonneix`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model

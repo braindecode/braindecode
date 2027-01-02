@@ -208,6 +208,7 @@ _UNUSED_IN_FORWARD = {
     "DANCE": r"^decoder\.",  # event decoder of detect()
     "DeepSOZ": r"^soz_layer\.",  # onset zone head (return_soz=True)
     "EEGCLIP": r"^(text_projection\.|logit_scale$)",  # text side, trained via forward_paired()
+    "NDT2": r"^(mask_token$|rate_decoder\.|rate_layer\.)",  # masked autoencoding, reconstruct()
     "MSVTNet": r"^branch_head\.",  # auxiliary branch heads (return_features)
     "PopulationTransformer": r"^spec_prediction_head\.",  # pretraining head
     "SignalJEPA": r"^transformer\.decoder\.",  # pretraining decoder
@@ -218,8 +219,12 @@ _UNUSED_IN_FORWARD = {
 
 
 @pytest.mark.parametrize("silent", [False, True], ids=["random", "mixed-silence"])
-@pytest.mark.parametrize("model_name,required_params,signal_params", models_mandatory_parameters)
-def test_registered_model_training_contract(model_name, required_params, signal_params, silent):
+@pytest.mark.parametrize(
+    "model_name,required_params,signal_params", models_mandatory_parameters
+)
+def test_registered_model_training_contract(
+    model_name, required_params, signal_params, silent
+):
     """A model used under ``torch.inference_mode`` still trains, then evaluates."""
     model, x = _build_case(model_name, required_params, signal_params)
     _materialize(model, x)
@@ -228,7 +233,11 @@ def test_registered_model_training_contract(model_name, required_params, signal_
 
     train_x = x
     if silent:
-        train_x = torch.poisson(torch.ones_like(x)) if _summary_table.at[model_name, "Modality"] == "Spikes" else x.clone()
+        train_x = (
+            torch.poisson(torch.ones_like(x))
+            if _summary_table.at[model_name, "Modality"] == "Spikes"
+            else x.clone()
+        )
         train_x[0].zero_()
     model.train()
     leaves = [t for t in _tensor_leaves(model(train_x)) if t.requires_grad]
@@ -617,8 +626,9 @@ _CH_MASK_EXTRAS = {
     "Labram": ("ch_names", lambda i, n: LABRAM_CHANNEL_ORDER[:n]),
     "CORTEG": (
         "pos",
-        lambda i, n: 0.1
-        * torch.rand((n, 3), generator=torch.Generator().manual_seed(i)),
+        lambda i, n: (
+            0.1 * torch.rand((n, 3), generator=torch.Generator().manual_seed(i))
+        ),
     ),
     "MAPA": (
         "sensor_indices",
@@ -636,6 +646,8 @@ _CH_MASK_SLOTS = {
     "SleepFMStager": "channels are grouped by channel_modalities slot",
     "JungMAE": "a padded channel is a missing (NaN) slot of a fixed HbO/HbR montage",
 }
+# Models that embed integer counts: no gradient reaches their input.
+_COUNT_INPUTS = {"NDT2"}
 
 
 def _ch_mask_case(model_name, required_params, signal_params):
@@ -704,7 +716,10 @@ def test_registered_model_ch_mask_contract(model_name, required_params, signal_p
         return
     batched = _batched_tensor_leaves(out, 2)
     sum(t.sum() for t in batched if t.requires_grad).backward()
-    assert torch.equal(x.grad[~mask], torch.zeros_like(x.grad[~mask]))
+    if model_name in _COUNT_INPUTS:
+        assert x.grad is None
+    else:
+        assert torch.equal(x.grad[~mask], torch.zeros_like(x.grad[~mask]))
     with torch.no_grad():
         for i, (xi, kwargs) in enumerate(zip(xs, alone_kwargs)):
             alone = _batched_tensor_leaves(model(xi, **kwargs), 1)
