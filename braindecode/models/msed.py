@@ -25,6 +25,13 @@ class MSED(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Events
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+    :Example: ``MSED(n_chans=10, n_outputs=4, n_times=15360, sfreq=128)``
+
     .. versionadded:: 2.2
 
     Split-stream detector for arousals, leg movements and sleep-disordered

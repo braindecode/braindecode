@@ -560,39 +560,33 @@ _VALID_OUTPUT_TAGS = {
 }
 
 
-def test_summary_csv_matches_generator():
-    from braindecode.models._summary import check_summary_csv
-
-    diffs = check_summary_csv()
-    assert diffs == [], "\n".join(diffs)
-
-
-def test_summary_csv_declares_axes():
-    for name, cls in models_dict.items():
-        row = _summary_row(name)
-        assert row["Time axis"] == cls._time_axis, name
-        assert row["Channel axis"] == cls._channel_axis, name
-        if name == "MSED":
-            assert row["Output"] == "(batch, anchors, outputs), (batch, anchors, 2)"
-        else:
-            assert row["Output"] in _VALID_OUTPUT_TAGS, name
-        for cap_col in (
-            "Cropped decoding",
-            "adapt_input",
-            "reset_head",
-            "return_features",
-        ):
-            assert row[cap_col] in {"yes", "no"}, (name, cap_col)
+@pytest.mark.parametrize("model_name", sorted(models_dict))
+def test_summary_csv_declares_axes(model_name):
+    cls = models_dict[model_name]
+    row = _summary_row(model_name)
+    assert row["Model"] == model_name
+    assert int(row["#Parameters"]) > 0
+    assert row["Time axis"] == cls._time_axis, model_name
+    assert row["Channel axis"] == cls._channel_axis, model_name
+    if model_name == "MSED":
+        assert row["Output"] == "(batch, anchors, outputs), (batch, anchors, 2)"
+    else:
+        assert row["Output"] in _VALID_OUTPUT_TAGS, model_name
+    for cap_col in (
+        "Cropped decoding",
+        "adapt_input",
+        "reset_head",
+        "return_features",
+    ):
+        assert row[cap_col] in {"yes", "no"}, (model_name, cap_col)
 
 
 def test_summary_generator_subset_and_cli(tmp_path):
-    import shutil
-
     from braindecode.models._summary import (
-        SUMMARY_CSV_PATH,
         check_summary_csv,
         generate_summary_rows,
         main,
+        update_summary_csv,
     )
 
     rows = generate_summary_rows(names=["EEGNet"])
@@ -602,7 +596,7 @@ def test_summary_generator_subset_and_cli(tmp_path):
     assert rows[0]["Time axis"] == models_dict["EEGNet"]._time_axis
 
     temp_csv = tmp_path / "summary.csv"
-    shutil.copyfile(SUMMARY_CSV_PATH, temp_csv)
+    assert update_summary_csv(csv_path=temp_csv) is True
     assert main(["--check", "--csv", str(temp_csv)]) == 0
 
     text = temp_csv.read_text(encoding="utf-8")
@@ -627,23 +621,32 @@ def test_summary_generator_subset_and_cli(tmp_path):
         + "\n",
         encoding="utf-8",
     )
-    with pytest.raises(
-        ValueError, match="EEGNet is missing editorial column 'Application'"
-    ):
-        generate_summary_rows(names=["EEGNet"], csv_path=missing_editorial_csv)
-
-    # TFMTokenizer's hand-written 200 Hz is blank; the constructor default fills it.
-    blank_sfreq_csv = tmp_path / "blank_sfreq.csv"
-    blank_sfreq_csv.write_text(
-        text.replace(
-            'TFMTokenizer,General,"Pretraining, Tokenization",200,',
-            'TFMTokenizer,General,"Pretraining, Tokenization",,',
-            1,
-        ),
-        encoding="utf-8",
+    assert (
+        generate_summary_rows(names=["EEGNet"], csv_path=missing_editorial_csv) == rows
     )
-    (row,) = generate_summary_rows(names=["TFMTokenizer"], csv_path=blank_sfreq_csv)
+    assert (
+        generate_summary_rows(names=["EEGNet"], csv_path=tmp_path / "absent.csv")
+        == rows
+    )
+    (row,) = generate_summary_rows(
+        names=["TFMTokenizer"], csv_path=tmp_path / "absent.csv"
+    )
     assert row["Sampling Frequency (Hz)"] == "200"
+
+
+def test_catalog_rejects_ambiguous_or_executable_examples():
+    from braindecode.models._summary import _catalog_fields, _example_kwargs
+
+    with pytest.raises(ValueError, match="Duplicate"):
+        _catalog_fields(":Task: Prediction\n:Task: Embedding")
+    for example in (
+        "Other(n_chans=2)",
+        "Model(2)",
+        "Model(n_chans=compute())",
+        "Model(**options)",
+    ):
+        with pytest.raises(ValueError):
+            _example_kwargs("Model", example)
 
 
 @PARAMS
