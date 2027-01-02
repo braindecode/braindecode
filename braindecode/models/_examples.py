@@ -337,6 +337,17 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "MtM": {  # narrow: the default model has 13M parameters
+        "n_chans": 20,
+        "n_outputs": 2,
+        "n_times": 30,
+        "sfreq": 50.0,
+        "embed_dim": 32,
+        "n_layers": 2,
+        "n_heads": 4,
+        "read_in_dim": 24,
+    },
+    "STNDT": {"n_chans": 20, "n_outputs": 20, "n_times": 30, "sfreq": 200.0},
 }
 
 

@@ -128,6 +128,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("sparcnet", "_DenseBlock"),
     ("sstdpn", "_SpatSpectralAttn"),
     ("steegformer", "_TemporalPositionalEncoding"),
+    ("stndt", "_SpatialAttentionMap"),  # attention weights only, no values
     ("tcformer", "_GroupedQueryAttention"),
     ("tcformer", "_TransformerBlock"),
     ("tcformer", "_ChannelGroupAttention"),

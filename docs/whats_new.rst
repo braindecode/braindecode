@@ -28,6 +28,10 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.MtM` (Zhang et al., NeurIPS 2024), the NDT1-stitch and NDT2 transformers over binned spike
+  counts with multi-task-masking: neurons, time and brain regions (:gh:`2112` by `Julien Gadonneix`_).
+- Add :class:`braindecode.models.STNDT` (Le and Shlizerman, NeurIPS 2022): firing rates from binned spike counts, with
+  attention over time bins and over neurons (:gh:`2112` by `Julien Gadonneix`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
