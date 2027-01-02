@@ -283,26 +283,9 @@ CATEGORY_PREVIEWS: dict[str, tuple[str, str]] = {
     ),
 }
 
-HUB_REPO_HINTS: dict[str, str] = {
-    "EEGPT": "braindecode/eegpt-pretrained",
-    "Labram": "braindecode/labram-pretrained",
-    "REVE": "brain-bzh/reve-base",
-    "CBraMod": "braindecode/cbramod-pretrained",
-    "SAMBA": "braindecode/samba-2s-pretrained",
-    "DuIN": "braindecode/duin-pretrained",
-    "MEGXL": "braindecode/megxl-pretrained",
-    "GeoNIRS": "braindecode/geonirs-base-pretrained",
-    "BrainBERT": "braindecode/brainbert-pretrained",
-    "BIOT": "braindecode/biot-pretrained-six-datasets-18chs",
-    "BENDR": "braindecode/braindecode-bendr",
-    "LUNA": "PulpBio/LUNA",
-    "PopulationTransformer": "braindecode/popt-pretrained",
-    "Brant": "braindecode/brant-pretrained",
-    "BrainOmni": "braindecode/brainomni-base-pretrained",
-    "CodeBrain": "braindecode/codebrain-pretrained",
-    "VEMG2Pose": "braindecode/VEMG2Pose-emg2pose",
-    "TinyMyo": "braindecode/tinymyo-pretrained",
-}
+HUBS_PATH = op.join(op.dirname(__file__), "model_hubs.json")
+with open(HUBS_PATH, encoding="utf-8") as _fh:
+    HUB_REPO_HINTS = json.load(_fh)
 
 
 def _load_init_signatures(models_dir: str) -> dict[str, str]:
@@ -363,46 +346,55 @@ def _badge_tone(cid: str) -> str:
     }.get(cid, "slate")
 
 
-def parse_summary_csv(csv_path: str) -> list[dict]:
-    """Read ``summary.csv`` and return structured model records."""
+def parse_summary_csv(csv_path: str | None = None) -> list[dict]:
+    """Read ``summary.csv`` if present or generate summary rows dynamically."""
     by_name: dict[str, dict] = {}
     ordered_names: list[str] = []
-    sigs = _load_init_signatures(op.dirname(op.abspath(csv_path)))
+    models_dir = op.normpath(
+        op.join(op.dirname(op.abspath(__file__)), "..", "..", "braindecode", "models")
+    )
+    sigs = _load_init_signatures(models_dir)
 
-    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f, skipinitialspace=True)
-        for row in reader:
-            name = (row.get("Model") or "").strip()
-            if not name:
-                continue
-            cat_field = (row.get("Categorization") or "").strip()
-            mod_field = (row.get("Modality") or "").strip()
-            app_field = (row.get("Application") or "").strip()
-            type_field = (row.get("Type") or "").strip()
+    if csv_path and op.isfile(csv_path):
+        with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f, skipinitialspace=True))
+    else:
+        from braindecode.models._summary import _cached_summary_rows
 
-            cid, clabel, all_cats = _extract_categories(cat_field)
-            mod_tokens, mod_display = _normalize_modalities(mod_field)
-            params = _format_params(row.get("#Parameters") or "")
-            sfreq = _format_sfreq(row.get("Sampling Frequency (Hz)") or "")
-            desc = _build_description(
-                mod_tokens, mod_display, cat_field, app_field, type_field
-            )
+        rows = list(_cached_summary_rows())
 
-            record = {
-                "name": name,
-                "cat": cid,
-                "cat_label": clabel,
-                "cats": all_cats,
-                "mods": mod_tokens,
-                "mod_display": mod_display,
-                "params": params,
-                "sfreq": sfreq,
-                "desc": desc,
-                "featured": name in FEATURED_MODELS,
-                "sig": sigs.get(name, "n_chans, n_outputs, n_times"),
-            }
-            by_name[name] = record
-            ordered_names.append(name)
+    for row in rows:
+        name = (row.get("Model") or "").strip()
+        if not name:
+            continue
+        cat_field = (row.get("Categorization") or "").strip()
+        mod_field = (row.get("Modality") or "").strip()
+        app_field = (row.get("Application") or "").strip()
+        type_field = (row.get("Type") or "").strip()
+
+        cid, clabel, all_cats = _extract_categories(cat_field)
+        mod_tokens, mod_display = _normalize_modalities(mod_field)
+        params = _format_params(row.get("#Parameters") or "")
+        sfreq = _format_sfreq(row.get("Sampling Frequency (Hz)") or "")
+        desc = _build_description(
+            mod_tokens, mod_display, cat_field, app_field, type_field
+        )
+
+        record = {
+            "name": name,
+            "cat": cid,
+            "cat_label": clabel,
+            "cats": all_cats,
+            "mods": mod_tokens,
+            "mod_display": mod_display,
+            "params": params,
+            "sfreq": sfreq,
+            "desc": desc,
+            "featured": name in FEATURED_MODELS,
+            "sig": sigs.get(name, "n_chans, n_outputs, n_times"),
+        }
+        by_name[name] = record
+        ordered_names.append(name)
 
     # Most cited first, ties by name; featured cards stay ahead of the rest.
     def by_citations(name: str) -> tuple[int, str]:
@@ -551,24 +543,22 @@ def render_zoo_html(models: list[dict]) -> str:
 
 def generate_zoo_data(app, *_args) -> None:
     """Sphinx ``builder-inited`` hook writing ``generated/zoo_browser.html``."""
-    here = op.dirname(op.abspath(__file__))
-    csv_path = op.normpath(
-        op.join(here, "..", "..", "braindecode", "models", "summary.csv")
-    )
     out_dir = op.join(app.srcdir, "generated")
     out_path = op.join(out_dir, "zoo_browser.html")
     os.makedirs(out_dir, exist_ok=True)
 
+    csv_path: str | None = op.join(out_dir, "summary.csv")
     if not op.exists(csv_path):
-        logger.warning("zoo_data_gen: %s not found, writing empty fallback", csv_path)
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(render_zoo_html([]))
-        return
+        here = op.dirname(op.abspath(__file__))
+        fallback = op.normpath(
+            op.join(here, "..", "..", "braindecode", "models", "summary.csv")
+        )
+        csv_path = fallback if op.exists(fallback) else None
 
-    if op.exists(out_path):
+    if csv_path and op.exists(out_path):
         out_mtime = op.getmtime(out_path)
         if out_mtime >= max(
-            op.getmtime(p) for p in (csv_path, __file__, CITATIONS_PATH)
+            op.getmtime(p) for p in (csv_path, __file__, CITATIONS_PATH, HUBS_PATH)
         ):
             return
 

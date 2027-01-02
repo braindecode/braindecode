@@ -31,6 +31,13 @@ class ZUNA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 256 Hz
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``ZUNA(n_chans=19, chs_info=eeg_chs_info, n_outputs=4, n_times=1280)``
+
     .. versionadded:: 1.7
 
     .. figure:: ../_static/model/zuna_arch.png

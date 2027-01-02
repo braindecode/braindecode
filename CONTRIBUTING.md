@@ -315,7 +315,29 @@ Let's demonstrate how to implement a model for braindecode. Suppose we want to a
 
 First, we create a new file called `my_new_model.py` in the `braindecode/models` directory.
 
-The template below is the minimum the tests need. A model merged into braindecode also
+Describe application, modality and task in the class docstring. Use the existing
+architecture badges. Give a representative constructor call in `:Example:`.
+The generator reads literal keyword values without running the example. It infers the
+required signal parameters from the keyword names. When the example has extra
+arguments or a different input contract, list the required names in `:Inputs:`
+separated by commas. For example, LISA uses `:Inputs: chs_info, n_outputs`.
+The sampling rate comes from the example or constructor default. Supply
+`:Sampling rate: 250 Hz` when neither specifies it or the published rate differs.
+For models with sensor positions, put `n_chans` before `chs_info=eeg_chs_info`
+in the example. Other fixtures include `meg`, `seeg`, `ecog`, `fnirs` and `labram`
+with the same `_chs_info` suffix.
+
+Exports (`braindecode.models.__all__`), test/config registries, the API reference
+listing (`docs/api.rst`), and model summary metadata are discovered automatically
+from the class docstring — no manual edits to `braindecode/models/__init__.py`,
+`docs/api.rst`, or `summary.csv` are needed. Only models that need a special
+training fixture require an entry in `models/_examples.py`. The shared contract
+and parameter-range test suites (`test/unit_tests/models/contracts/`) automatically
+cover every discovered model, so an individual `test_<model>.py` file is only
+needed for non-standard model-specific behavior. Keep references, architecture
+figures, and license attribution with the contribution.
+
+The template below illustrates these fields. A model merged into braindecode also
 follows [AGENTS.md](AGENTS.md): a number that configures the model is a keyword-only parameter,
 after `*` (section 3), and the docstring follows the rubric of section 5.
 
@@ -329,6 +351,13 @@ from braindecode.models.base import EEGModuleMixin
 class MyNewModel(EEGModuleMixin, nn.Module):
     '''
     My new model.
+
+    :bdg-success:`Convolution`
+
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Classification
+    :Example: ``MyNewModel(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
 
     Model described in [1]_.
 

@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tomllib
 from importlib.metadata import packages_distributions
-from importlib.resources import files
 from pathlib import Path
 
 import mne
@@ -296,6 +295,8 @@ def test_downstream_ecosystem_contracts(tmp_path):
     clf.fit(X, y)
     assert clf.predict(X).shape == (8,)
 
-    # 4. neuralbench summary.csv package resource
-    summary_text = files("braindecode.models").joinpath("summary.csv").read_text("utf-8")
-    assert "Model," in summary_text and "EEGNet," in summary_text
+    # 4. dynamic model catalog discovery works without committed summary.csv
+    from braindecode.models._catalog import discover_catalog_metadata
+
+    catalog = discover_catalog_metadata()
+    assert "EEGNet" in catalog and catalog["EEGNet"]["Modality"] == "EEG"
