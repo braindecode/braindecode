@@ -327,12 +327,15 @@ For models with sensor positions, put `n_chans` before `chs_info=eeg_chs_info`
 in the example. Other fixtures include `meg`, `seeg`, `ecog`, `fnirs` and `labram`
 with the same `_chs_info` suffix.
 
-From the repository root, run `python -m scripts.generate_model_catalog`.
-Commit the generated exports, summary CSV, API listing and release entry with the
-source. The test and config registries read the generated inputs. Only models that
-need a special training fixture require an entry in `models/_examples.py`.
-Keep model-specific correctness tests, references, figures and license information
-with the contribution.
+Exports (`braindecode.models.__all__`), test/config registries, the API reference
+listing (`docs/api.rst`), and model summary metadata are discovered automatically
+from the class docstring — no manual edits to `braindecode/models/__init__.py`,
+`docs/api.rst`, or `summary.csv` are needed. Only models that need a special
+training fixture require an entry in `models/_examples.py`. The shared contract
+and parameter-range test suites (`test/unit_tests/models/contracts/`) automatically
+cover every discovered model, so an individual `test_<model>.py` file is only
+needed for non-standard model-specific behavior. Keep references, architecture
+figures, and license attribution with the contribution.
 
 The template below illustrates these fields. A model merged into braindecode also
 follows [AGENTS.md](AGENTS.md): a number that configures the model is a keyword-only parameter,
