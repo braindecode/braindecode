@@ -42,6 +42,7 @@ _HAS_CLS_TOKEN = {
     "MSVTNet",
     "PopulationTransformer",
     "STEEGFormer",
+    "ViTHGR",
 }
 
 
