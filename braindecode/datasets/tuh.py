@@ -555,7 +555,8 @@ class TUHAbnormal(TUH):
     @staticmethod
     def _parse_additional_description_from_file_path(file_path):
         file_path = os.path.normpath(file_path)
-        tokens = file_path.split(os.sep)
+        # below the last "edf" folder: a parent folder may be named "abnormal"
+        tokens = file_path.rpartition(f"{os.sep}edf{os.sep}")[2].split(os.sep)
         # expect paths as version/file type/data_split/pathology status/
         #                     reference/subset/subject/recording session/file
         # e.g.            v2.0.0/edf/train/normal/01_tcp_ar/000/00000021/

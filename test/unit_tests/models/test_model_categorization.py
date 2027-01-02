@@ -4,11 +4,9 @@
 
 """Test that all models have categorization badges in their docstrings."""
 
-import csv
-from pathlib import Path
-
 import pytest
 
+from braindecode.models._catalog import discover_catalog_metadata
 from braindecode.models.util import models_dict
 
 all_models_dict = dict(models_dict)
@@ -28,20 +26,11 @@ CATEGORIZATION_BADGES = {
 
 
 def load_model_categorizations():
-    """Load model categorizations from summary.csv."""
-    csv_path = Path(__file__).parents[3] / "braindecode" / "models" / "summary.csv"
-
-    model_categorizations = {}
-    with open(csv_path, "r", encoding="utf-8-sig") as f:  # utf-8-sig handles BOM
-        reader = csv.DictReader(f)
-        for row in reader:
-            model_name = row["Model"]
-            categorization = row["Categorization"]
-            # Split by comma and strip whitespace
-            categories = [cat.strip() for cat in categorization.split(",")]
-            model_categorizations[model_name] = categories
-
-    return model_categorizations
+    """Load model categorizations directly from docstring catalog metadata."""
+    return {
+        name: list(info["categories"])
+        for name, info in discover_catalog_metadata().items()
+    }
 
 
 # Load the categorizations

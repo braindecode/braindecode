@@ -31,6 +31,13 @@ class MHANet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Auditory Attention
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``MHANet(n_chans=64, n_outputs=4, n_times=128, sfreq=128.0)``
+
     .. figure:: ../_static/model/mhanet_arch.png
         :align: center
         :alt: MHANet architecture
