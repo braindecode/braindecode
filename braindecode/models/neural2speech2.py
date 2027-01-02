@@ -28,6 +28,12 @@ class Neural2Speech2(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
+    :Application: Speech Decoding
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/neural2speech2_arch.png
        :align: center
        :alt: Neural2Speech2 Architecture

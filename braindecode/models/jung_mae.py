@@ -37,6 +37,12 @@ class JungMAE(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction, Embedding
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``JungMAE(n_chans=40, n_outputs=2, n_times=150, sfreq=5.0)``
+
     .. figure:: ../_static/model/jung_mae_arch.png
        :align: center
        :alt: JungMAE pre-training and fine-tuning

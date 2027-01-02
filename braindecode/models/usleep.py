@@ -19,6 +19,12 @@ class USleep(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Example: ``USleep(n_chans=2, n_outputs=5, n_times=3000, sfreq=100)``
+
     .. figure:: https://media.springernature.com/full/springer-static/image/art%3A10.1038%2Fs41746-021-00440-5/MediaObjects/41746_2021_440_Fig2_HTML.png
         :align: center
         :alt: USleep Architecture
