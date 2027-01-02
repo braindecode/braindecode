@@ -136,12 +136,18 @@ def test_real_sphinx_builder_on_canonical_install_page(tmp_path):
 def test_critical_pages_have_canonical_sources():
     """Catch drift in curated paths before the full gallery build."""
     docs = Path(__file__).parents[1]
+    api_spec = importlib.util.spec_from_file_location(
+        "auto_model_api", docs / "sphinxext" / "auto_model_api.py"
+    )
+    auto_model_api = importlib.util.module_from_spec(api_spec)
+    api_spec.loader.exec_module(auto_model_api)
+    rendered_api = auto_model_api.render_models_api_rst(
+        docs.parent / "braindecode" / "models"
+    )
     for name in agent_docs.CRITICAL_PAGES:
         if name.startswith("generated/"):
             model = name.removeprefix("generated/braindecode.models.")
-            assert re.search(
-                r"^ +" + model + r"$", (docs / "api.rst").read_text(), re.M
-            )
+            assert re.search(r"^ +" + model + r"$", rendered_api, re.M)
         elif name == "auto_examples/index":
             assert (docs.parent / "examples" / "README.rst").is_file()
         elif name.startswith("auto_examples/"):

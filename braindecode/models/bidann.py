@@ -29,6 +29,12 @@ class BiDANN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: RNN
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+
     .. versionadded:: 2.2
 
     Bi-Hemisphere Domain Adversarial Neural Network (BiDANN) is an EEG emotion
