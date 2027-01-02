@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.SACM`, the dilated GLU convolutional sEEG speech
+  encoder from Wang et al. (*IEEE TBME*, 2026) for speech decoding and feature extraction.
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
