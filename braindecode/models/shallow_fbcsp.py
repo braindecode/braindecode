@@ -30,6 +30,12 @@ class ShallowFBCSPNet(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``ShallowFBCSPNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     .. figure:: https://onlinelibrary.wiley.com/cms/asset/221ea375-6701-40d3-ab3f-e411aad62d9e/hbm23730-fig-0002-m.jpg
         :align: center
         :alt: ShallowNet Architecture

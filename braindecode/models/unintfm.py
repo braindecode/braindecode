@@ -32,6 +32,12 @@ class UniNTFM(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/unintfm_arch.png
        :align: center
        :alt: UniNTFM Architecture
