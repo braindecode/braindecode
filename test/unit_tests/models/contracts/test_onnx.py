@@ -19,7 +19,7 @@ from braindecode import models
 from braindecode.models import export_onnx, util
 from braindecode.models._summary import _TOKENIZERS, _resolve_kwargs
 from braindecode.modules import FilterBankLayer
-from test.unit_tests.models import _onnx, test_biocodec, test_brainomni, test_models
+from test.unit_tests.models import _onnx, test_brainomni, test_models
 from test.unit_tests.models._fixtures import (
     _architecture_kwargs,
     _build_case,
@@ -189,7 +189,16 @@ def _small_case(name):
     elif name == "BrainOmni":
         model = test_brainomni._small_brainomni()
     elif name == "BioCodec":
-        model = test_biocodec._biocodec(n_chans=2, n_times=100)
+        model = models.BioCodec(
+            n_chans=2,
+            n_times=100,
+            sfreq=250.0,
+            latent_dim=16,
+            n_filters=4,
+            n_q=2,
+            codebook_size=8,
+            codebook_dim=4,
+        )
     elif name == "BrainTokenizer":
         model = test_brainomni._small_tokenizer()
     elif name == "NeuroRVQTokenizer":

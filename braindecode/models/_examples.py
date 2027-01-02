@@ -285,7 +285,6 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "CodeBrain": {"n_chans": 19, "n_times": 1000},
     "BrainOF": {"n_chans": 19, "n_times": 2000, "sfreq": 200.0},
     "BBL": {"n_times": 125, "sfreq": 250.0},
-    "BioCodec": {"sfreq": 250.0},
     "MEGXL": {"sfreq": 50.0, "n_times": 500, "n_layers": 2},
     "DIVER1": {"sfreq": 500.0},
     "NeuroRVQ": {
@@ -338,22 +337,21 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "BioCodec": {"sfreq": 250.0},
 }
 
 
 def _model_cases() -> list[
     tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
 ]:
-    # Read the generated inputs without importing all models or pandas.
-    from csv import DictReader
-    from importlib.resources import files
+    # Read docstring-declared inputs via pure-stdlib AST without importing models or pandas.
+    from ._catalog import discover_catalog_metadata
 
-    with files(__package__).joinpath("summary.csv").open(encoding="utf-8") as f:
-        return [
-            (
-                row["Model"],
-                row["Hyperparameters"].split(", "),
-                _SIGNAL_PARAMS.get(row["Model"]),
-            )
-            for row in DictReader(f)
-        ]
+    return [
+        (
+            name,
+            list(info["required_params"]),
+            _SIGNAL_PARAMS.get(name),
+        )
+        for name, info in discover_catalog_metadata().items()
+    ]
