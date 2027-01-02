@@ -83,7 +83,13 @@ _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
 )
 _OUTPUT_B_OUT_TIME: frozenset[str] = frozenset(
-    {"CareSleepNet", "DeepSOZ", "SeizureTransformer", "SleepFMStager"}
+    {
+        "CareSleepNet",
+        "DeepSOZ",
+        "SUMO",
+        "SeizureTransformer",
+        "SleepFMStager",
+    }
 )
 _OUTPUT_B_TIME_OUT: frozenset[str] = frozenset(
     {

@@ -56,6 +56,8 @@ The following components are licensed under the MIT License:
 - `braindecode/models/tfm_tokenizer.py`
 - `braindecode/models/brainomni.py`
 - `braindecode/models/bbl.py`
+- `braindecode/models/sumo.py` from `dslaborg/sumo` (1f1a61c1f576245cb82be39e7548fba4fda79db5)
+  Copyright (c) 2022 Lars Kaulen, Justus T. C. Schwabedal, Stephan Bialonski
 - `braindecode/modules/quantization.py`
 - `braindecode/modules/seanet.py`
 - `braindecode/modules/linear_attention.py`
@@ -170,6 +172,7 @@ Creative Commons Attribution 4.0 International License (each docstring
 cites the paper):
 
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
+- `docs/_static/model/sumo_arch.png` (Kaulen et al., Sci. Rep. 2022, doi:10.1038/s41598-022-11210-y, Fig. 1, cropped; CC BY 4.0)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 
