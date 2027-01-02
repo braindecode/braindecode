@@ -48,6 +48,9 @@ The following components are licensed under the MIT License:
 - `braindecode/models/ctnet.py`
 - `braindecode/models/dance.py`
 - `braindecode/models/duin.py`
+- `braindecode/models/eegdeformer.py` from `Dingkun0817/EEG-FM-Benchmark` (08526700c97c62d77ded15974a715ee22b6b75a1)
+  Copyright (c) 2026 Dingkun_Liu
+- `docs/_static/model/eegdeformer_arch.png` (Ding et al., IEEE JBHI 2025 / arXiv:2405.00719, Fig. 2, cropped)
 - `braindecode/models/medformer.py`
 - `braindecode/models/tcformer.py`
 - `braindecode/models/ifnet.py`

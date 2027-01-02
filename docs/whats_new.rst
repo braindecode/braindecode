@@ -69,6 +69,8 @@ Enhancements
 - Show how to :doc:`sample continuous sequences
   <auto_examples/datasets_io/plot_sequences_with_gaps>` without joining windows
   across a missing interval.
+- Add :class:`braindecode.models.EEGDeformer`, which combines attention across
+  learned filters with temporal convolutions and log power at multiple scales (:gh:`1991` by `Bruno Aristimunha`_).
 - Ship package-wide public API type annotations and the PEP 561 marker so installed Braindecode
   signatures are visible to static type checkers (:gh:`708`).
 - :class:`braindecode.datasets.MOABBDataset` takes ``keep_bad_annotations=True`` to keep MOABB's ``BAD`` annotations. The mapping that
