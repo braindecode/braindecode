@@ -189,6 +189,7 @@ def _small_case(name):
     elif name == "BrainOmni":
         model = test_brainomni._small_brainomni()
     elif name == "BioCodec":
+        torch.manual_seed(0)
         model = models.BioCodec(
             n_chans=2,
             n_times=100,
@@ -199,6 +200,8 @@ def _small_case(name):
             codebook_size=8,
             codebook_dim=4,
         )
+        for level in model.quantizer.layers:
+            level.codebook.normal_()
     elif name == "BrainTokenizer":
         model = test_brainomni._small_tokenizer()
     elif name == "NeuroRVQTokenizer":
