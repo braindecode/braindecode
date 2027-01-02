@@ -100,7 +100,7 @@ What the gates enforce:
 | The output layer is named `final_layer`, among the last two children | `test_integration.py` |
 | An `activation` parameter whose default is a class, and a `drop_prob` parameter, unless the model is on a skip list; a docstring `.. figure::`/`.. image::` directive with verified local file under `docs/` | `test_integration.py` |
 | `(batch, n_chans, n_times) -> (batch, n_outputs)`; foundation models return `{"features", "cls_token"}` with `return_features=True`; `reset_head` works | `test_return_features.py`, `test_integration.py` |
-| One import line in the `if TYPE_CHECKING:` block of `braindecode/models/__init__.py`, which also gives `__all__`; a `models_mandatory_parameters` entry; a `summary.csv` row; a docstring badge for each category | `test_completeness__models_test_cases`, `test_all_models_in_summary_csv`, `test_model_has_categorization_badges` |
+| Docstring metadata (`:Application:`, `:Modality:`, `:Task:`, `:Inputs:`/`:Example:`, and a `:bdg-*:` badge for each category) — exports (`__init__.py`), API listing (`docs/api.rst`), and summary metadata are discovered automatically | `test_generated_catalog_matches_sources`, `test_summary_csv_declares_axes`, `test_model_has_categorization_badges` |
 | Constructor parameters are JSON-serializable or a `type`, such as an activation class; config and Hugging Face round trips reproduce the outputs | `test_config.py`, `test_huggingface.py` |
 | `torch.export`, TorchScript and `torch.compile` pass, unless the model is on a skip list | `test_integration.py` |
 | A model that changes `embed_dim` alone still builds and runs | `test_integration.py::test_if_models_with_embedding_parameter` |
