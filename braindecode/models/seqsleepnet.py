@@ -1,0 +1,226 @@
+# Authors: Braindecode contributors
+# License: MIT
+# SeqSleepNet from Phan et al., with the recurrent architecture of PhysioEx
+# (Copyright 2023 Guido Gagliardi, MIT, https://github.com/guidogagl/physioex).
+"""Hierarchical recurrent sleep staging with learned spectral filters."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+import torch
+from pydantic import Field, PositiveFloat, PositiveInt
+from torch import nn
+
+from braindecode._validation import Fraction, check_bounds, check_divisible
+from braindecode.models.base import EEGModuleMixin
+from braindecode.modules._seqsleepnet import (
+    _frame_attention,
+    _init_frame_parameters,
+    _sleep_filterbank,
+)
+from braindecode.modules._sleep_spectrum import _SleepSpectrum
+
+
+class SeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
+    r"""SeqSleepNet from Phan et al. (2019) [seqsleepnet]_.
+
+    :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-primary:`Filterbank`
+
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SeqSleepNet(n_chans=1, n_outputs=5, n_times=63000, sfreq=100)``
+
+    .. versionadded:: 2.2
+
+    SeqSleepNet assigns a sleep stage to each consecutive 30-second epoch.
+    This implementation uses the PhysioEx variant [seqsleepnetphysioex]_
+    with a bidirectional LSTM within epochs and a bidirectional GRU across
+    epochs. Both past and future signals contribute to a prediction.
+
+    Supply signals in microvolts. Multiply MNE data in volts by ``1e6``
+    before calling the model. In volts, typical EEG power densities fall
+    below the fixed noise floor used before conversion to decibels.
+
+    .. figure:: ../_static/model/seqsleepnet_arch.png
+        :align: center
+        :alt: SeqSleepNet Architecture
+        :width: 100%
+
+    .. rubric:: Architecture Overview
+
+    For a batch of B windows with C channels and E epochs, the default
+    spectral and recurrent dimensions give::
+
+        Input at 100 Hz               (B, C, E * 3000)
+        Log power density             (B, E, C, 29, 129)
+        Learned spectral filters      (B, E, C, 29, 32)
+        Join channels and filters     (B * E, 29, C * 32)
+        Epoch LSTM                    (B * E, 29, 128)
+        Frame attention and pooling   (B, E, 128)
+        Sequence GRU                  (B, E, 128)
+        Class logits                  (B, n_outputs, E)
+
+    .. rubric:: Macro Components
+
+    ``SeqSleepNet.spectrum`` and ``SeqSleepNet.filter_weights``
+        **Operations.** Estimate the one-sided power spectral density in dB,
+        then multiply by triangular filters with learned sigmoid gains.
+        **Role.** Summarize each frame using channel-specific frequency bands.
+    ``SeqSleepNet.epoch_encoder`` and ``SeqSleepNet.attention``
+        **Operations.** A bidirectional LSTM encodes the frames. Two linear
+        maps separated by a tanh score each frame. A softmax over frames
+        weights the sum of LSTM states. **Role.** Produce one vector per epoch.
+    ``SeqSleepNet.sequence_encoder`` and ``SeqSleepNet.final_layer``
+        **Operations.** A bidirectional GRU processes the sequence of vectors
+        and a linear layer maps each state to logits. **Role.** Use context
+        from surrounding epochs to classify each epoch.
+
+    .. rubric:: Temporal, Spatial, and Spectral Encoding
+
+    - **Temporal.** Two-second Hamming windows advance by one second within
+      each epoch. The frame LSTM starts afresh at every epoch boundary.
+    - **Spatial.** The LSTM receives all filtered channels in input order.
+      Keep channel order fixed across windows.
+    - **Spectral.** For a log spectrum :math:`X_c`, the filtered features
+      are :math:`X_c (S \odot \sigma(W_c))`. The triangular bank :math:`S`
+      has linearly spaced knots from DC to Nyquist and zero endpoint gains.
+
+    .. rubric:: Additional Mechanisms
+
+    Supply complete, contiguous epochs at 100 Hz. Apply any modality-specific
+    bandpass filtering before calling the model. Unlike the spectrogram input
+    of [seqsleepnetphysioex]_, this model takes signals, computes the spectra
+    internally and returns logits with the class dimension before the epoch
+    dimension.
+
+    Parameters
+    ----------
+    n_fft : int, default=256
+        Even FFT length of at least 200 samples (``nfft`` in PhysioEx).
+    n_filters : int, default=32
+        Triangular filters per channel (``D``), fewer than ``n_fft // 2``.
+    epoch_hidden_size : int, default=64
+        LSTM units per direction (``seqnhidden1``).
+    epoch_layers : int, default=4
+        Number of stacked LSTM layers (``seqnlayer1``).
+    attention_size : int, default=32
+        Hidden width of the frame scorer (``attentionsize``).
+    sequence_hidden_size : int, default=64
+        GRU units per direction (``seqnhidden2``).
+    sequence_layers : int, default=4
+        Number of stacked GRU layers (``seqnlayer2``).
+    activation : type[nn.Module], default=nn.Tanh
+        Hidden activation of the frame scorer.
+    attention_init_std : float, default=0.1
+        Standard deviation of the normal initialization of the frame scorer.
+    drop_prob : float, default=0.0
+        Dropout probability before the classifier.
+
+    References
+    ----------
+    .. [seqsleepnet] Phan, H., Andreotti, F., Cooray, N., Chén, O. Y.,
+       & De Vos, M. (2019). SeqSleepNet: End-to-End Hierarchical Recurrent
+       Neural Network for Sequence-to-Sequence Automatic Sleep Staging.
+       IEEE Transactions on Neural Systems and Rehabilitation Engineering,
+       27(3), 400–410. https://doi.org/10.1109/TNSRE.2019.2896659
+    .. [seqsleepnetphysioex] Gagliardi, G. PhysioEx, SeqSleepNet variant (MIT).
+       https://github.com/guidogagl/physioex/blob/3ae757acc558b7f7d9aaabd1f3cf699283db0553/physioex/models/seqsleepnet.py
+    """
+
+    _channel_axis = "fixed"  # One gain matrix per input channel.
+    _time_axis = "fixed"  # A window holds a whole number of sleep epochs.
+
+    def __init__(
+        self,
+        n_outputs: PositiveInt | None = None,
+        n_chans: int | None = None,
+        chs_info: list[dict] | None = None,
+        n_times: int | None = None,
+        input_window_seconds: float | None = None,
+        sfreq: float | None = None,
+        *,
+        n_fft: Annotated[int, Field(ge=200, multiple_of=2)] = 256,
+        n_filters: PositiveInt = 32,
+        epoch_hidden_size: PositiveInt = 64,
+        epoch_layers: PositiveInt = 4,
+        attention_size: PositiveInt = 32,
+        sequence_hidden_size: PositiveInt = 64,
+        sequence_layers: PositiveInt = 4,
+        activation: type[nn.Module] = nn.Tanh,
+        attention_init_std: Annotated[PositiveFloat, Field(allow_inf_nan=False)] = 0.1,
+        drop_prob: Fraction = 0.0,
+    ) -> None:
+        super().__init__(
+            n_outputs=n_outputs,
+            n_chans=n_chans,
+            chs_info=chs_info,
+            n_times=n_times,
+            input_window_seconds=input_window_seconds,
+            sfreq=sfreq,
+        )
+        del n_outputs, n_chans, chs_info, n_times, input_window_seconds, sfreq
+
+        rate = self._signal_param("sfreq")
+        if rate is not None and rate != 100:
+            raise ValueError(f"sfreq={rate} must be 100 Hz.")
+        # The sleep protocol fixes 30 seconds at 100 Hz per epoch.
+        self.on_non_divisible = "error"
+        check_divisible(n_times=self.n_times, epoch_samples=3000)
+        check_bounds(n_filters=n_filters, half_n_fft=n_fft // 2, strict=True)
+        if not isinstance(activation, type) or not issubclass(activation, nn.Module):
+            raise ValueError(f"activation={activation!r} must be an nn.Module class.")
+
+        self.spectrum = _SleepSpectrum(n_fft=n_fft)
+        self.register_buffer("triangles", _sleep_filterbank(n_fft, n_filters))
+        n_bins = n_fft // 2 + 1
+        self.filter_weights = nn.Parameter(torch.empty(self.n_chans, n_bins, n_filters))
+        self.epoch_encoder = nn.LSTM(
+            self.n_chans * n_filters,
+            epoch_hidden_size,
+            num_layers=epoch_layers,
+            batch_first=True,
+            bidirectional=True,
+        )
+        self.attention = _frame_attention(
+            2 * epoch_hidden_size, attention_size, activation
+        )
+        self.sequence_encoder = nn.GRU(
+            2 * epoch_hidden_size,
+            sequence_hidden_size,
+            num_layers=sequence_layers,
+            batch_first=True,
+            bidirectional=True,
+        )
+        self.dropout = nn.Dropout(float(drop_prob))
+        self.final_layer = nn.Linear(2 * sequence_hidden_size, self.n_outputs)
+        self.attention_init_std = attention_init_std
+        self._init_parameters()
+
+    def _init_parameters(self) -> None:
+        _init_frame_parameters(
+            self.filter_weights, self.attention, self.attention_init_std
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # Split into epochs and compute log spectra (B, E, C, 29, bins).
+        spectra = self.spectrum(x)
+        # Restrict each learned gain to its triangular support (C, bins, filters).
+        filters = self.triangles * self.filter_weights.sigmoid()
+        # Filter each channel independently (B, E, C, 29, filters).
+        bands = spectra @ filters
+        # Group all channel features per frame (B * E, 29, C * filters).
+        frames = bands.flatten(0, 1).transpose(1, 2).flatten(2)
+        # Encode frames independently within each epoch (B * E, 29, 2H).
+        states, _ = self.epoch_encoder(frames)
+        # Weight and sum the frame states (B * E, 2H).
+        pooled = (states * self.attention(states)).sum(dim=1)
+        # Restore the sequence of epochs (B, E, 2H).
+        epochs = pooled.unflatten(0, (x.size(0), -1))
+        # Combine past and future epochs (B, E, 2H_sequence).
+        sequence, _ = self.sequence_encoder(epochs)
+        # Classify each epoch, keeping classes on axis one (B, outputs, E).
+        return self.final_layer(self.dropout(sequence)).transpose(1, 2)

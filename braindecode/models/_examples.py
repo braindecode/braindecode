@@ -337,6 +337,10 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "LSeqSleepNet": {"n_chans": 1, "n_times": 60000, "sfreq": 100.0},
+    "SeqSleepNet": {"n_times": 6000, "sfreq": 100.0},
+    "SleepTransformer": {"n_chans": 1, "n_times": 6000, "sfreq": 100.0},
+    "CoReSleep": {"n_chans": 2, "n_times": 6000, "sfreq": 100.0},
 }
 
 
