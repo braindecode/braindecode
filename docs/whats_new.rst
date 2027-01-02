@@ -87,6 +87,8 @@ Enhancements
 - :class:`braindecode.models.BrainModule` adds a 3-D sensor merger and learned temporal pooling.
   :class:`braindecode.models.MEGXL` supports mixed sensor layouts during encoding and can load the
   original paper weights from the Hub (:gh:`1900` by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.SSVEPNet`, a CNN with a bidirectional LSTM for SSVEP
+  frequency recognition from Pan et al. (2022) (:gh:`2027` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.BrainOF` (Guo et al., NeurIPS 2026) for EEG, MEG and fMRI windows of any channel count and length.
   The pretrained Base encoder is on the Hugging Face Hub at ``braindecode/brainof-base-pretrained``.
   :class:`braindecode.modules.ChannelScaler` provides robust and z-score scaling (:gh:`1881` by `Bruno Aristimunha`_).
