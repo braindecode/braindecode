@@ -52,7 +52,7 @@ from braindecode.models._hub import (  # noqa: F401
 )
 from braindecode.models.util import (
     _EEG_PARAMS,
-    _numpy_scalars_to_python,
+    _arrays_to_python,
     build_model_config,
     check_ranges,
     resolve_type_kwargs,
@@ -949,7 +949,7 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         if config is not None:
             for name, value in init_kwargs.items():
                 if name in config:
-                    config[name] = _numpy_scalars_to_python(value)
+                    config[name] = _arrays_to_python(value)
 
     def reset_parameters(self) -> None:
         """Draw new initial weights, the way the constructor does.
