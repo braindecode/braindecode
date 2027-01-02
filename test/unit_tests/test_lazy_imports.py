@@ -260,7 +260,7 @@ def test_generated_catalog_matches_sources():
 
     root = Path(braindecode.__file__).resolve().parents[1]
     api_rst = (root / "docs" / "api.rst").read_text(encoding="utf-8")
-    assert ".. include:: generated/models_api.rst" in api_rst
+    assert ".. start-model-list" in api_rst and ".. end-model-list" in api_rst
 
     spec = importlib.util.spec_from_file_location(
         "auto_model_api", root / "docs" / "sphinxext" / "auto_model_api.py"

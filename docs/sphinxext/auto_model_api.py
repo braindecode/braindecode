@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from braindecode.models._catalog import discover_models
 
 _EXTRA_API_EXPORTS: tuple[str, ...] = ("TFMTokenizerOutput",)
+_MODEL_LIST_RE = re.compile(
+    r"\.\. start-model-list\n.*?\.\. end-model-list",
+    re.DOTALL,
+)
 
 
 def render_models_api_rst(models_dir: Path | None = None) -> str:
@@ -50,6 +55,17 @@ def ensure_generated_summary_csv(out_dir: Path, models_dir: Path | None = None) 
     return csv_path
 
 
+def _on_source_read(app, docname: str, source: list[str]) -> None:
+    """Inject the auto-discovered model autosummary list into ``api.rst`` in memory."""
+    if docname != "api":
+        return
+    models_dir = Path(app.srcdir).resolve().parent / "braindecode" / "models"
+    src_dir = models_dir if models_dir.is_dir() else None
+    rendered = render_models_api_rst(src_dir)
+    replacement = f".. start-model-list\n\n{rendered}\n.. end-model-list"
+    source[0] = _MODEL_LIST_RE.sub(replacement, source[0], count=1)
+
+
 def _on_builder_inited(app) -> None:
     """Populate ``generated/models_api.rst`` and ``generated/summary.csv`` before autosummary."""
     out_dir = Path(app.srcdir) / "generated"
@@ -58,7 +74,7 @@ def _on_builder_inited(app) -> None:
     api_rst = write_generated_api_list(out_dir, models_dir=src_dir)
     ensure_generated_summary_csv(out_dir, models_dir=src_dir)
 
-    # Ensure sphinx.ext.autosummary generates per-class stub pages for the included list.
+    # Ensure sphinx.ext.autosummary generates per-class stub pages for the model list.
     if getattr(app.config, "autosummary_generate", False):
         from sphinx.ext.autosummary.generate import generate_autosummary_docs
 
@@ -77,4 +93,5 @@ def _on_builder_inited(app) -> None:
 def setup(app):
     # Priority 100 runs BEFORE autosummary, zoo_data_gen, and model_seo (default 500).
     app.connect("builder-inited", _on_builder_inited, priority=100)
+    app.connect("source-read", _on_source_read)
     return {"version": "1.0", "parallel_read_safe": True, "parallel_write_safe": True}

@@ -86,9 +86,8 @@ def test_cross_modal_and_links_match_api_reference():
         REPO_ROOT / "braindecode" / "models"
     )
     api_models = set(re.findall(r"^\s+([A-Za-z0-9_]+)\s*$", api_text, re.M))
-    assert ".. include:: generated/models_api.rst" in (DOCS_DIR / "api.rst").read_text(
-        encoding="utf-8"
-    )
+    api_rst = (DOCS_DIR / "api.rst").read_text(encoding="utf-8")
+    assert ".. start-model-list" in api_rst and ".. end-model-list" in api_rst
 
     html = zoo_data_gen.render_zoo_html(models)
     hrefs = re.findall(r'class="zoo-card" href="([^"]+)"', html)

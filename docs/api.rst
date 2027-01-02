@@ -187,8 +187,6 @@ interface for all EEG models and can derive variable names when needed.
 
 .. start-model-list
 
-.. include:: generated/models_api.rst
-
 .. end-model-list
 
 .. _onnx_export:
