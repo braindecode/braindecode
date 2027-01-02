@@ -22,10 +22,17 @@ The following components are licensed under the Creative Commons Attribution-Non
 - `braindecode/models/brainmodule.py`
 - `braindecode/models/neurorvq.py`
 - `braindecode/models/neurorvq_tokenizer.py`
+- `braindecode/models/simpleb2t.py`
 
 The `meta_neuromotor.py` file is a derivative of
 `facebookresearch/generic-neuromotor-interface`, released by Meta Platforms,
 Inc. under CC BY-NC 4.0, and inherits the same noncommercial terms.
+The `simpleb2t.py` file adapts `ClinicalCNN` from
+`neural-processing-lab/SimpleB2T` (MIT, commit `51ef953`) together with its
+`SimpleConvTimeAgg` modules from Meta Platforms, Inc. (CC BY-NC 4.0), and
+inherits the CC BY-NC 4.0 noncommercial terms.
+`docs/_static/model/simpleb2t_arch.png` is an original Braindecode
+illustration licensed under BSD-3-Clause.
 
 ### CC BY-NC-SA 4.0 Licensed Files
 

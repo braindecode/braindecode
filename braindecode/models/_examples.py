@@ -337,6 +337,9 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    # 3 s at 50 Hz (150 samples), the isolated LibriBrain MEG word window;
+    # 1 of the 4 residual MLP blocks keeps TorchScript/compile runs light.
+    "SimpleB2T": {"n_times": 150, "sfreq": 50.0, "mlp_depth": 1},
 }
 
 

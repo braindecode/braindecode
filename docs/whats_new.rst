@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.SimpleB2T`, an isolated-window M/EEG word-embedding
+  decoder from Jayalath and Parker Jones (2026), ported from ``SimpleB2T``
+  (by `Bruno Aristimunha`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
