@@ -30,6 +30,12 @@ class MaskediEEGSSL(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-success:`Convolution`
 
+    :Application: Speech Decoding
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 1000 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/maskedieegssl_arch.png
        :align: center
        :alt: MaskediEEGSSL Architecture

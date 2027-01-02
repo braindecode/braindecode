@@ -49,6 +49,12 @@ class DIVER1(EEGModuleMixin, nn.Module, license="apache-2.0"):
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
     :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``DIVER1(n_chans=22, chs_info=seeg_chs_info, n_outputs=4, n_times=1000, sfreq=500)``
+
     .. figure:: ../_static/model/diver1_arch.png
         :align: center
         :alt: DIVER-1 architecture overview

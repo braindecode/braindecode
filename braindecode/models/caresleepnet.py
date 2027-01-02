@@ -33,6 +33,12 @@ class CareSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``CareSleepNet(n_chans=8, n_outputs=5, n_times=60000, sfreq=100)``
+
     .. figure:: ../_static/model/caresleepnet_arch.png
        :align: center
        :alt: CareSleepNet architecture
