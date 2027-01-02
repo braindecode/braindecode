@@ -337,6 +337,15 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "UniNTFM": {
+        # 2 of 12 stages and 4 of 8 experts keep CI lightweight while keeping
+        # the default embed_dim=256 and n_heads=8 intact.
+        "sfreq": 250.0,
+        "n_times": 1000,
+        "n_layers": 2,
+        "n_experts": 4,
+        "max_electrodes_per_region": 8,
+    },
 }
 
 
