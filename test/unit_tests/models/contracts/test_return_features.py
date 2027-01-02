@@ -41,6 +41,7 @@ _HAS_CLS_TOKEN = {
     "Labram",
     "MSVTNet",
     "PopulationTransformer",
+    "SleepGPT",
     "STEEGFormer",
 }
 
