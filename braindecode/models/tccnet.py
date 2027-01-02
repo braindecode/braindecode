@@ -29,6 +29,12 @@ class TCCNet(EEGModuleMixin, nn.Module, license="mit"):
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
     :bdg-info:`Attention/Transformer`
 
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Example: ``TCCNet(n_chans=10, n_outputs=53)``
+
     .. versionadded:: 2.1
 
     .. figure:: ../_static/model/tccnet.png
