@@ -84,7 +84,7 @@ repository = "https://github.com/braindecode/braindecode"
 documentation = "https://braindecode.org/stable/index.html"
 
 [project.optional-dependencies]
-moabb = ["moabb>=1.4.3"]
+moabb = ["moabb>=1.6.0"]
 eegprep = [
     "eegprep[eeglabio]>=0.2.23",
     # eegprep for Python 3.11 (<= 0.3.0) needs sympy>=1.14, which torch 2.6 rules

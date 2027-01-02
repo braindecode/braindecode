@@ -26,6 +26,13 @@ class MyoCrossUser(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Prediction
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``MyoCrossUser(n_chans=8, n_outputs=2, n_times=250, sfreq=200.0)``
+
     .. versionadded:: 2.2
 
     The LibEMG classifier [myolibemg]_ combines a short-window convolutional
