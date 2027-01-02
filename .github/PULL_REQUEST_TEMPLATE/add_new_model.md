@@ -33,10 +33,9 @@ than marking unrun checks as passing. Suggested title: [models] Add <ModelName>.
 
 ### Registration and documentation
 
-- [ ] Exported in `braindecode/models/__init__.py`: one import line in its `if TYPE_CHECKING:` block, which also gives the lazy import and `__all__`; exports are discovered automatically by `_init_models_dict()`
-- [ ] Test case added to `models_mandatory_parameters` in `braindecode/models/util.py`, with suitable signal parameters; task-specific test exceptions explained if needed
-- [ ] Row added to `braindecode/models/summary.csv`, including `#Parameters` and `get_#Parameters` (`test_completeness_summary_table` checks row presence)
-- [ ] API entry in `docs/api.rst`
+- [ ] Class docstring includes architecture badges, application, modality, task and example or inputs (see CONTRIBUTING.md).
+- [ ] Ran `python -m scripts.generate_model_catalog` and verified the generated exports, constructor, parameter count, API entry and release note.
+- [ ] Explained any specialized training fixture or test exception.
 - [ ] Architecture figure imported in the class docstring (`.. figure:: ../_static/model/<name>_arch.png`, with the image file committed under `docs/_static/model/` and its source/license recorded in `NOTICE.txt`; enforced by `test_integration.py::test_model_has_figure_in_docstring`)
 - [ ] Entry in `docs/whats_new.rst`, at most 3 lines (required by the changelog CI check)
 

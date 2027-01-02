@@ -41,6 +41,12 @@ class BrainTokenizer(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG, MEG
+    :Task: Embedding
+    :Inputs: chs_info, n_times, sfreq
+    :Example: ``BrainTokenizer(n_chans=22, chs_info=eeg_chs_info, n_times=1024, sfreq=256.0)``
+
     .. figure:: ../_static/model/braintokenizer_arch.png
        :align: center
        :alt: BrainTokenizer architecture
@@ -310,6 +316,12 @@ class BrainOmni(EEGModuleMixin, nn.Module, license="mit"):
     r"""BrainOmni from Xiao et al. (2025) [brainomni]_.
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
+
+    :Application: General
+    :Modality: EEG, MEG
+    :Task: Prediction, Embedding
+    :Inputs: chs_info, n_outputs, n_times, sfreq
+    :Example: ``BrainOmni(n_chans=22, chs_info=eeg_chs_info, n_outputs=4, n_times=1024, sfreq=256.0)``
 
     .. figure:: ../_static/model/brainomni_arch.png
        :align: center

@@ -34,6 +34,13 @@ class MEGGPT(EEGModuleMixin, nn.Module, license="mit"):
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
     :bdg-secondary:`Recurrent`
 
+    :Application: General
+    :Modality: MEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``MEGGPT(n_chans=52, n_outputs=4, n_times=1000)``
+
     .. figure:: ../_static/model/meggpt_arch.png
        :align: center
        :alt: MEG-GPT architecture
