@@ -598,7 +598,9 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
             and self._input_window_seconds is not None
             and self._n_times is not None
         ):
-            return float(self._n_times / self._input_window_seconds)
+            sfreq = float(self._n_times / self._input_window_seconds)
+            # 220 / 1.1 is 199.99999999999997: models that call int(sfreq) got 199
+            return float(round(sfreq)) if abs(sfreq - round(sfreq)) <= 1e-6 else sfreq
         elif self._sfreq is None:
             raise ValueError(
                 "sfreq could not be inferred. "
