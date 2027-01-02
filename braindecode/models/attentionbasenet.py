@@ -35,6 +35,12 @@ class AttentionBaseNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: https://content.cld.iop.org/journals/1741-2552/21/3/036020/revision2/jnead48b9f2_hr.jpg
         :align: center
         :alt: AttentionBaseNet Architecture

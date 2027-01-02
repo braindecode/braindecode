@@ -28,6 +28,12 @@ class SEEGNificant(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 400 Hz
+    :Inputs: chs_info, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     ``SEEGNificant`` is a cross-patient stereotactic EEG (sEEG) decoding
