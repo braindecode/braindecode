@@ -24,6 +24,12 @@ class EEGSimpleConv(EEGModuleMixin, torch.nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, sfreq
+    :Example: ``EEGSimpleConv(n_chans=22, n_outputs=4, n_times=320, sfreq=80)``
+
     .. figure:: https://raw.githubusercontent.com/elouayas/EEGSimpleConv/refs/heads/main/architecture.png
         :align: center
         :alt: EEGSimpleConv Architecture

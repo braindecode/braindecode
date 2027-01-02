@@ -24,6 +24,12 @@ class EEGDINO(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 200 Hz
+    :Example: ``EEGDINO(n_chans=19, n_outputs=4, n_times=1000)``
+
     .. figure:: ../_static/model/eegdino.png
         :align: center
         :alt: EEG-DINO Architecture

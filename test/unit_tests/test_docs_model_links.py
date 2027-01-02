@@ -23,14 +23,15 @@ def _load_module(name: str, path: Path):
 
 def test_landing_model_cards_open_filterable_models_table():
     zoo_gen = (REPO_ROOT / "docs/sphinxext/zoo_data_gen.py").read_text(encoding="utf-8")
-    models_table = (REPO_ROOT / "docs/models/models_table.rst").read_text(
-        encoding="utf-8"
-    )
+    layout = (REPO_ROOT / "docs/_templates/layout.html").read_text(encoding="utf-8")
+    catalog = (REPO_ROOT / "docs/_static/model-catalog.js").read_text(encoding="utf-8")
 
     assert 'href = f"generated/braindecode.models.{quote(name)}.html"' in zoo_gen
     assert 'href="models/models_table.html"' in zoo_gen
-    assert "new URLSearchParams(window.location.search).get('model')" in models_table
-    assert "table.search(model).draw()" in models_table
+    assert "_static/model-catalog.js" in layout
+    query = 'model.value = new URLSearchParams(location.search).get("model")'
+    assert query in catalog
+    assert re.search(r"^\s*apply\(\);", catalog.split(query, 1)[1], re.MULTILINE)
 
 
 def test_landing_visible_model_links_go_to_models_table():
@@ -263,6 +264,8 @@ def test_conf_html_redirects_resolve_to_existing_docs():
     assert "html_redirects" in conf_values["extensions"]
     redirects = conf_values["html_redirects"]
     assert set(redirects) == {
+        "universal_brain_modalities.html",
+        "generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html",
         "auto_examples/datasets_io/plot_hub_integration.html",
         "user_guide/channel_strategies.html",
         "auto_examples/applied_examples/bcic_iv_4_ecog_trial.html",

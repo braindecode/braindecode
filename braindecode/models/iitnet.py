@@ -19,6 +19,13 @@ class IITNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``IITNet(n_chans=1, n_outputs=5, n_times=30000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     The intra- and inter-epoch temporal context network scores the final sleep
