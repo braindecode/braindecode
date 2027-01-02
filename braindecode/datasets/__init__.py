@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from .siena import SIENA
     from .sleep_physio_challe_18 import SleepPhysionetChallenge2018
     from .sleep_physionet import SleepPhysionet
+    from .splits import create_grouped_folds, validate_group_disjointness
     from .tuh import TUH, TUHAbnormal, TUHEvents
     from .xy import create_from_X_y
 else:

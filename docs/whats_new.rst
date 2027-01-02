@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :func:`braindecode.datasets.create_grouped_folds` and
+  :func:`braindecode.datasets.validate_group_disjointness` to build and verify
+  group-disjoint cross-validation folds on :class:`braindecode.datasets.BaseConcatDataset`.
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Generate model exports, catalogue entries and API listings from model docstrings

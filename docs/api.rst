@@ -770,6 +770,15 @@ Batch collation
 
      pad_channels_collate
 
+Cross-validation splitting
+==========================
+
+.. autosummary::
+    :toctree: generated/
+
+     create_grouped_folds
+     validate_group_disjointness
+
 Dataset Builders Functions
 ==========================
 
