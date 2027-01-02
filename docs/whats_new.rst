@@ -56,6 +56,7 @@ Enhancements
 - Show how to train with rater vote distributions and evaluate KL divergence in the
   :doc:`MNE epochs tutorial <auto_examples/model_building/plot_basic_training_epochs>`
   (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.STRNN` for recurrent classification of SEED electrode features (:gh:`2000` by `Bruno Aristimunha`_).
 - Add :class:`braindecode.models.ResBiLSTM`, a residual and bidirectional LSTM network
   for epileptic seizure detection from Zhao et al. (2024), ported from the reference
   implementation (:gh:`1959` by `Wang Chenzhang`_).

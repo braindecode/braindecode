@@ -145,7 +145,17 @@ def _fnirs_chs_info(n_pairs: int, interleaved: bool = False) -> list[dict]:
 
 _barista_rng = np.random.default_rng(12)
 
+
 # Small training fixtures can differ from the full-size catalogue examples.
+def _strnn_signal_params() -> dict[str, Any]:
+    from braindecode.models.strnn import STRNN
+
+    return {
+        "chs_info": [{"ch_name": n, "kind": "eeg"} for n in STRNN.channel_names],
+        "n_times": 45,
+    }
+
+
 _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "AXON": {"sfreq": 200.0, "n_times": 1000, "depth": 2},
     "Pratibha2": {"sfreq": 200.0, "n_times": 1000, "depth": 2},  # 2 of 22 blocks
@@ -337,6 +347,7 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "STRNN": _strnn_signal_params,
 }
 
 
