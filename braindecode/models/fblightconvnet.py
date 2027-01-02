@@ -26,6 +26,11 @@ class FBLightConvNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-primary:`Filterbank`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``FBLightConvNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     .. figure:: https://raw.githubusercontent.com/Ma-Xinzhi/LightConvNet/refs/heads/main/network_architecture.png
         :align: center
         :alt: LightConvNet Neural Network

@@ -19,6 +19,13 @@ class SleepEEGNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``SleepEEGNet(n_chans=22, n_outputs=4, n_times=3000, sfreq=100.0)``
+
     .. versionadded:: 2.2
 
     SleepEEGNet is a hybrid convolutional and sequence-to-sequence attention

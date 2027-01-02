@@ -22,6 +22,13 @@ class EEGTCNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``EEGTCNet(n_chans=22, n_outputs=4, n_times=1000, kern_length=32)``
+
     .. figure:: ../_static/model/eegtcnet.jpg
         :align: center
         :alt: EEGTCNet Architecture
