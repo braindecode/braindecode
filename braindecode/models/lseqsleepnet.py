@@ -28,6 +28,13 @@ class LSeqSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer` :bdg-primary:`Filterbank`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``LSeqSleepNet(n_chans=1, n_outputs=5, n_times=600000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     L-SeqSleepNet scores every 30-second sleep epoch in a long window.

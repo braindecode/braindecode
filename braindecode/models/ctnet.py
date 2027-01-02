@@ -34,6 +34,13 @@ class CTNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``CTNet(n_chans=22, n_outputs=4, n_times=1000, n_filters_time=8, kernel_size=16, num_heads=2, embed_dim=16)``
+
      A Convolutional Transformer Network for EEG-Based Motor Imagery Classification
 
      .. figure:: https://raw.githubusercontent.com/snailpt/CTNet/main/architecture.png

@@ -237,3 +237,37 @@ def test_public_signatures_have_annotations():
                         (str(path.relative_to(root)), fn.lineno, fn.name, gaps)
                     )
     assert not missing, missing
+
+
+def test_bids_first_imports():
+    for statement in (
+        "from braindecode.datasets import BIDSDataset, BIDSEpochsDataset",
+        "import sys; from braindecode.datasets.bids.hub import HubDatasetMixin; "
+        "assert 'braindecode.datasets.base' not in sys.modules",
+        "from braindecode.datasets.bids import BIDSIterableDataset",
+    ):
+        _run(statement)
+
+
+def test_generated_catalog_matches_sources():
+    import importlib.util
+
+    from braindecode.models._catalog import discover_models
+    from braindecode.models.util import models_dict
+
+    modules = discover_models()
+    assert modules == {name: models._LAZY[name] for name in models_dict}
+
+    root = Path(braindecode.__file__).resolve().parents[1]
+    api_rst = (root / "docs" / "api.rst").read_text(encoding="utf-8")
+    assert ".. start-model-list" in api_rst and ".. end-model-list" in api_rst
+
+    spec = importlib.util.spec_from_file_location(
+        "auto_model_api", root / "docs" / "sphinxext" / "auto_model_api.py"
+    )
+    assert spec is not None and spec.loader is not None
+    auto_api = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(auto_api)
+    rendered = auto_api.render_models_api_rst(root / "braindecode" / "models")
+    for name in modules:
+        assert f"     {name}\n" in rendered

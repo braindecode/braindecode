@@ -26,6 +26,12 @@ class Deep4Net(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: https://onlinelibrary.wiley.com/cms/asset/fc200ccc-d8c4-45b4-8577-56ce4d15999a/hbm23730-fig-0001-m.jpg
         :align: center
         :alt: Deep4Net Architecture

@@ -22,6 +22,13 @@ class SleepTransformer(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SleepTransformer(n_chans=1, n_outputs=5, n_times=63000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     Predict one sleep stage per 30-second EEG epoch using context from

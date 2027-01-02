@@ -22,6 +22,13 @@ class CoReSleep(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``CoReSleep(n_chans=2, n_outputs=5, n_times=63000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     Predict sleep stages from one EEG channel, optionally paired with one EOG
