@@ -247,3 +247,13 @@ def test_bids_first_imports():
         "from braindecode.datasets.bids import BIDSIterableDataset",
     ):
         _run(statement)
+
+
+def test_generated_catalog_matches_sources():
+    from braindecode.models.util import models_dict
+    from scripts.generate_model_catalog import MODELS, discover, generated_files
+
+    modules = discover(MODELS)
+    assert modules == {name: models._LAZY[name] for name in models_dict}
+    for path, expected in generated_files(modules).items():
+        assert path.read_text(encoding="utf-8") == expected, "Run python -m scripts.generate_model_catalog"

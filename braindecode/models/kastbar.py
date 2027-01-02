@@ -48,6 +48,12 @@ class KASTBAR(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/kastbar_arch.png
        :align: center
        :alt: KASTBAR dual-stream hierarchical attention EEG encoder architecture
