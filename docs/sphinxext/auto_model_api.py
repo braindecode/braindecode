@@ -20,13 +20,18 @@ def render_models_api_rst(models_dir: Path | None = None) -> str:
     discovered = discover_models(models_dir)
     names = sorted([*discovered, *_EXTRA_API_EXPORTS], key=str.casefold)
     listing = "\n".join(f"     {name}" for name in names)
-    return f".. autosummary::\n    :toctree: generated/\n\n{listing}\n"
+    return (
+        ".. currentmodule:: braindecode.models\n\n"
+        ".. autosummary::\n"
+        "    :toctree: generated/\n\n"
+        f"{listing}\n"
+    )
 
 
 def write_generated_api_list(out_dir: Path, models_dir: Path | None = None) -> Path:
-    """Write ``models_api.rst`` into ``out_dir`` if missing or changed."""
+    """Write ``_models_api.inc`` into ``out_dir`` if missing or changed."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / "models_api.rst"
+    target = out_dir / "_models_api.inc"
     content = render_models_api_rst(models_dir)
     if not target.is_file() or target.read_text(encoding="utf-8") != content:
         target.write_text(content, encoding="utf-8")
@@ -67,19 +72,19 @@ def _on_source_read(app, docname: str, source: list[str]) -> None:
 
 
 def _on_builder_inited(app) -> None:
-    """Populate ``generated/models_api.rst`` and ``generated/summary.csv`` before autosummary."""
+    """Populate ``generated/_models_api.inc`` and ``generated/summary.csv`` before autosummary."""
     out_dir = Path(app.srcdir) / "generated"
     models_dir = Path(app.srcdir).resolve().parent / "braindecode" / "models"
     src_dir = models_dir if models_dir.is_dir() else None
-    api_rst = write_generated_api_list(out_dir, models_dir=src_dir)
+    api_inc = write_generated_api_list(out_dir, models_dir=src_dir)
     ensure_generated_summary_csv(out_dir, models_dir=src_dir)
 
-    # Ensure sphinx.ext.autosummary generates per-class stub pages for the model list.
+    # Ensure sphinx.ext.autosummary generates per-class stub pages in docs/generated/.
     if getattr(app.config, "autosummary_generate", False):
         from sphinx.ext.autosummary.generate import generate_autosummary_docs
 
         generate_autosummary_docs(
-            [str(api_rst)],
+            [str(api_inc)],
             output_dir=os.fspath(out_dir),
             suffix=app.config.source_suffix[0]
             if isinstance(app.config.source_suffix, (list, tuple))
