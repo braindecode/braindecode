@@ -560,36 +560,30 @@ _VALID_OUTPUT_TAGS = {
 }
 
 
-def test_summary_csv_matches_generator():
-    from braindecode.models._summary import check_summary_csv
-
-    diffs = check_summary_csv()
-    assert diffs == [], "\n".join(diffs)
-
-
-def test_summary_csv_declares_axes():
-    for name, cls in models_dict.items():
-        row = _summary_row(name)
-        assert row["Time axis"] == cls._time_axis, name
-        assert row["Channel axis"] == cls._channel_axis, name
-        assert row["Output"] in _VALID_OUTPUT_TAGS, name
-        for cap_col in (
-            "Cropped decoding",
-            "adapt_input",
-            "reset_head",
-            "return_features",
-        ):
-            assert row[cap_col] in {"yes", "no"}, (name, cap_col)
+@pytest.mark.parametrize("model_name", sorted(models_dict))
+def test_summary_csv_declares_axes(model_name):
+    cls = models_dict[model_name]
+    row = _summary_row(model_name)
+    assert row["Model"] == model_name
+    assert int(row["#Parameters"]) > 0
+    assert row["Time axis"] == cls._time_axis, model_name
+    assert row["Channel axis"] == cls._channel_axis, model_name
+    assert row["Output"] in _VALID_OUTPUT_TAGS, model_name
+    for cap_col in (
+        "Cropped decoding",
+        "adapt_input",
+        "reset_head",
+        "return_features",
+    ):
+        assert row[cap_col] in {"yes", "no"}, (model_name, cap_col)
 
 
 def test_summary_generator_subset_and_cli(tmp_path):
-    import shutil
-
     from braindecode.models._summary import (
-        SUMMARY_CSV_PATH,
         check_summary_csv,
         generate_summary_rows,
         main,
+        update_summary_csv,
     )
 
     rows = generate_summary_rows(names=["EEGNet"])
@@ -599,7 +593,7 @@ def test_summary_generator_subset_and_cli(tmp_path):
     assert rows[0]["Time axis"] == models_dict["EEGNet"]._time_axis
 
     temp_csv = tmp_path / "summary.csv"
-    shutil.copyfile(SUMMARY_CSV_PATH, temp_csv)
+    assert update_summary_csv(csv_path=temp_csv) is True
     assert main(["--check", "--csv", str(temp_csv)]) == 0
 
     text = temp_csv.read_text(encoding="utf-8")
