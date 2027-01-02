@@ -50,6 +50,11 @@ class MetaNeuromotorHand(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-info:`Attention/Transformer` :bdg-success:`Convolution`
 
+    :Application: Handwriting (sEMG)
+    :Modality: sEMG
+    :Task: CTC Sequence
+    :Example: ``MetaNeuromotorHand(n_chans=16, n_outputs=100, n_times=32000, sfreq=2000)``
+
     .. figure:: https://media.springernature.com/full/springer-static/image/art%3A10.1038%2Fs41586-025-09255-w/MediaObjects/41586_2025_9255_Fig1_HTML.png
         :align: center
         :alt: Platform and decoding pipeline from the Nature paper (Figure 1).

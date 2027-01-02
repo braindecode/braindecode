@@ -27,6 +27,13 @@ class SAMBA(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-dark-line:`Channel` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 128 Hz
+    :Inputs: chs_info, n_outputs
+    :Example: ``SAMBA(n_chans=94, chs_info=eeg_chs_info, n_outputs=4, n_times=256)``
+
     .. figure:: ../_static/model/samba_arch.png
        :align: center
        :alt: SAMBA architecture

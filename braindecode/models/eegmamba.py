@@ -26,6 +26,12 @@ class EEGMamba(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-danger:`Foundation Model`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Classify EEG windows with the
