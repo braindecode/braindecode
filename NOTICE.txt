@@ -77,6 +77,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+- `braindecode/models/msgm.py`
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
@@ -138,6 +139,10 @@ The `linear_attention.py` module is the part of
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
+The `msgm.py` file is adapted from the MIT-licensed MSGM reference implementation
+(Liu et al., Front. Neurosci. 2026, doi:10.3389/fnins.2026.1665145);
+`docs/_static/model/msgm_arch.png` is an original Braindecode architecture diagram
+licensed under BSD-3-Clause.
 
 ### Apache-2.0 Licensed Files
 
