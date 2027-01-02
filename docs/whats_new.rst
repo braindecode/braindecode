@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Speed up :class:`braindecode.modules.CombinedConv` (used by :class:`~braindecode.models.ShallowFBCSPNet`
+  and :class:`~braindecode.models.Deep4Net`) by merging weights via matrix multiplication and running
+  1D convolution over channels when the spatial kernel spans the full channel axis.
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Generate model exports, catalogue entries and API listings from model docstrings

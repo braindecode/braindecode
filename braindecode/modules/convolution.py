@@ -205,14 +205,16 @@ class CombinedConv(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Merge time and spat weights
-        combined_weight = (
-            (self.conv_time.weight * self.conv_spat.weight.permute(1, 0, 2, 3))
-            .sum(0)
-            .unsqueeze(1)
-        )
+        # Merge time and spat weights into (n_filters_spat, in_chans, filter_time_length)
+        # via matrix multiplication rather than materializing the 4D broadcast product
+        # (n_filters_time, n_filters_spat, filter_time_length, in_chans).
+        # time_weight: (n_filters_time, filter_time_length)
+        time_weight = self.conv_time.weight.squeeze(1).squeeze(-1)
+        # spat_weight: (n_filters_spat, n_filters_time, in_chans)
+        spat_weight = self.conv_spat.weight.squeeze(2)
+        # combined_weight: (n_filters_spat, in_chans, filter_time_length)
+        combined_weight = torch.matmul(spat_weight.transpose(1, 2), time_weight)
 
-        bias = None
         calculated_bias: Optional[torch.Tensor] = None
 
         # Calculate bias terms
@@ -222,11 +224,9 @@ class CombinedConv(nn.Module):
                 raise RuntimeError("conv_time.bias is None despite bias_time=True")
             # squeeze only the singleton kernel dimension: a bare squeeze() also
             # drops n_filters_spat / n_filters_time / in_chans when they are 1
+            # calculated_bias: (n_filters_spat,)
             calculated_bias = (
-                self.conv_spat.weight.squeeze(2)
-                .sum(-1)
-                .mm(time_bias.unsqueeze(-1))
-                .squeeze(-1)
+                spat_weight.sum(-1).mm(time_bias.unsqueeze(-1)).squeeze(-1)
             )
         if self.bias_spat:
             spat_bias = self.conv_spat.bias
@@ -239,9 +239,36 @@ class CombinedConv(nn.Module):
 
         bias = calculated_bias
 
+        # When the spatial kernel spans the full input width with unit spatial
+        # dilation, run as 1D convolution over (batch, in_chans, n_times) rather
+        # than 2D convolution over (batch, 1, n_times, in_chans). This avoids
+        # large 2D kernel workspaces and preserves contiguous (batch, C, T) views
+        # from ShallowFBCSPNet / Deep4Net's preceding Rearrange.
+        if (
+            x.ndim == 4
+            and x.shape[1] == 1
+            and x.shape[3] == spat_weight.shape[2]
+            and self.conv_time.dilation[1] == 1
+        ):
+            # x_1d: (batch, in_chans, n_times)
+            x_1d = x.squeeze(1).transpose(1, 2)
+            # out: (batch, n_filters_spat, n_out_times, 1)
+            return F.conv1d(
+                x_1d,
+                weight=combined_weight,
+                bias=bias,
+                stride=self.conv_spat.stride[0],
+                dilation=self.conv_time.dilation[0],
+            ).unsqueeze(-1)
+
+        # Fallback for wider spatial inputs (sliding spatial window), spatial
+        # dilation > 1, unbatched 3D inputs, or invalid shapes so F.conv2d
+        # output shapes and error classes match the 2D formulation.
+        # combined_weight_2d: (n_filters_spat, 1, filter_time_length, in_chans)
+        combined_weight_2d = combined_weight.transpose(1, 2).unsqueeze(1)
         return F.conv2d(
             x,
-            weight=combined_weight,
+            weight=combined_weight_2d,
             bias=bias,
             stride=self.conv_spat.stride,
             dilation=self.conv_time.dilation,
