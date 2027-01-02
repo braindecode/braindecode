@@ -25,6 +25,13 @@ class EEG2Rep(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification, Embedding
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``EEG2Rep(n_chans=14, n_outputs=4, n_times=256, sfreq=128.0)``
+
     .. figure:: ../_static/model/eeg2rep_arch.png
        :align: center
        :alt: EEG2Rep architecture

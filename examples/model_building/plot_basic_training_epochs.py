@@ -254,7 +254,7 @@ print(
 
 ######################################################################
 # Train with votes from several raters
-# -----------------------------------
+# ------------------------------------
 #
 # Suppose each rater chooses one of four mutually exclusive classes per
 # epoch. With three votes for one class and one for another, a target of

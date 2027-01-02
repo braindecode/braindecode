@@ -189,6 +189,13 @@ class CSBrain(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_outputs
+    :Example: ``CSBrain(n_chans=19, n_outputs=2, n_times=1000)``
+
     .. figure:: ../_static/model/csbrain_arch.png
         :align: center
         :alt: CSBrain architecture overview
