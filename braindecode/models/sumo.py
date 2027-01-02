@@ -21,6 +21,12 @@ class SUMO(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Spindles
+    :Modality: EEG
+    :Task: Event Detection
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs
+
     .. versionadded:: 2.2
 
     The Slim U-Net trained on MODA assigns a score to each EEG sample for

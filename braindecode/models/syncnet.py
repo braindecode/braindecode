@@ -18,6 +18,12 @@ class SyncNet(EEGModuleMixin, nn.Module):
 
     :bdg-warning:`Interpretability`
 
+    :Application: Emotion Recognition, Alcoholism
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SyncNet(n_chans=62, n_outputs=3, n_times=5120, sfreq=256)``
+
     .. figure:: ../_static/model/SyncNet.png
         :align: center
         :alt: SyncNet Architecture
