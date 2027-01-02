@@ -10,8 +10,11 @@ import contextvars
 import functools
 import json
 import logging
+import re
 import sys
 import warnings
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Annotated, Any, Optional, Self, Union
 
@@ -45,6 +48,525 @@ _GEOMETRY_KWARGS = (
     "input_window_seconds",
     "sfreq",
 )
+
+# Vocabularies and allowed YAML keys for structured model-card training data.
+_VALID_TRAINING_STAGES = frozenset(
+    {
+        "pretraining",
+        "finetuning",
+        "training",
+        "validation",
+        "tokenizer",
+        "posttraining",
+    }
+)
+_VALID_SPLIT_ROLES = frozenset({"train", "validation", "test", "excluded"})
+_TRAINING_ENTRY_KEYS = frozenset({"id", "stage", "subjects", "sessions", "split_role"})
+_TRAINING_DATA_MARKER = "<!-- braindecode:training-data -->"
+_TRAINING_DATA_SECTION_RE = re.compile(
+    r"<!-- braindecode:training-data -->"
+    r"(?:\r?\n(?:[ \t]*\r?\n)*#{1,2}[ \t]+(?i:training[ \t]+data)[^\n]*)?"
+    r".*?(?=\r?\n#{1,2}\s|\Z)",
+    re.DOTALL,
+)
+
+
+def _check_clean_str(name: str, value: Any) -> Optional[str]:
+    """Return an error message unless ``value`` is a single-line non-empty stripped str."""
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or value != value.strip()
+        or "\n" in value
+        or "\r" in value
+    ):
+        return (
+            f"{name} must be a non-empty single-line string without "
+            f"leading/trailing whitespace; got {value!r}."
+        )
+    return None
+
+
+def _parse_subset_spec(
+    name: str, value: Any
+) -> tuple[Optional[Union[str, tuple[str, ...]]], Optional[str]]:
+    """Validate and normalize an optional subject or session subset specifier."""
+    if value is None:
+        return None, None
+    if isinstance(value, str):
+        err = _check_clean_str(name, value)
+        return (None, err) if err is not None else (value, None)
+    if isinstance(value, Sequence) and not isinstance(
+        value, (bytes, bytearray, Mapping)
+    ):
+        items = tuple(value)
+        if not items:
+            return (
+                None,
+                f"{name} must be a non-empty sequence of strings; got empty sequence.",
+            )
+        for item in items:
+            err = _check_clean_str(f"{name} entries", item)
+            if err is not None:
+                return None, err
+        return items, None
+    return (
+        None,
+        f"{name} must be a string, sequence of strings, or None; got {value!r}.",
+    )
+
+
+def _card_mapping(card_data: Any) -> tuple[Optional[Mapping[str, Any]], Optional[str]]:
+    """Return a plain mapping view of a ``ModelCardData`` or dict-like object."""
+    if isinstance(card_data, Mapping):
+        return card_data, None
+    to_dict = getattr(card_data, "to_dict", None)
+    if callable(to_dict):
+        data = to_dict()
+        if isinstance(data, Mapping):
+            return data, None
+    return (
+        None,
+        f"card_data must be a ModelCardData or mapping; got {type(card_data).__name__}.",
+    )
+
+
+def _parse_entry_values(
+    id_val: Any,
+    stage: Any,
+    subjects: Any,
+    sessions: Any,
+    split_role: Any,
+) -> tuple[
+    Optional[Union[str, tuple[str, ...]]],
+    Optional[Union[str, tuple[str, ...]]],
+    Optional[str],
+]:
+    """Validate fields of a ``TrainingDataEntry`` without raising."""
+    err = _check_clean_str("id", id_val)
+    if err is not None:
+        return None, None, err
+    if id_val.startswith("private:"):
+        suffix = id_val.removeprefix("private:")
+        if not suffix or suffix != suffix.strip():
+            return (
+                None,
+                None,
+                "private dataset id must have a non-empty name after "
+                f"'private:'; got {id_val!r}.",
+            )
+    if not isinstance(stage, str) or stage not in _VALID_TRAINING_STAGES:
+        return (
+            None,
+            None,
+            f"stage must be one of {sorted(_VALID_TRAINING_STAGES)}; got {stage!r}.",
+        )
+    if split_role is not None and (
+        not isinstance(split_role, str) or split_role not in _VALID_SPLIT_ROLES
+    ):
+        return (
+            None,
+            None,
+            f"split_role must be one of {sorted(_VALID_SPLIT_ROLES)} or None; "
+            f"got {split_role!r}.",
+        )
+    norm_subj, err = _parse_subset_spec("subjects", subjects)
+    if err is not None:
+        return None, None, err
+    norm_sess, err = _parse_subset_spec("sessions", sessions)
+    if err is not None:
+        return None, None, err
+    return norm_subj, norm_sess, None
+
+
+def _parse_entry_dict(data: Any) -> tuple[Optional[TrainingDataEntry], Optional[str]]:
+    """Parse and validate a raw ``training_data`` entry without raising."""
+    if isinstance(data, TrainingDataEntry):
+        return data, None
+    if not isinstance(data, Mapping):
+        return (
+            None,
+            f"training_data entry must be a mapping; got {type(data).__name__}.",
+        )
+    unknown = sorted(set(data) - _TRAINING_ENTRY_KEYS, key=repr)
+    if unknown:
+        return (
+            None,
+            f"training_data entry has unknown field(s) {unknown}; "
+            f"allowed fields are {sorted(_TRAINING_ENTRY_KEYS)}.",
+        )
+    for required in ("id", "stage"):
+        if required not in data:
+            return (
+                None,
+                f"training_data entry is missing required field {required!r}.",
+            )
+    norm_subj, norm_sess, err = _parse_entry_values(
+        data["id"],
+        data["stage"],
+        data.get("subjects"),
+        data.get("sessions"),
+        data.get("split_role"),
+    )
+    if err is not None:
+        return None, err
+    return (
+        TrainingDataEntry(
+            id=data["id"],
+            stage=data["stage"],
+            subjects=norm_subj,
+            sessions=norm_sess,
+            split_role=data.get("split_role"),
+        ),
+        None,
+    )
+
+
+def _parse_card_training_data(
+    card_data: Any,
+) -> tuple[Optional[TrainingDataBlock], Optional[str]]:
+    """Parse a ``TrainingDataBlock`` from card metadata without raising."""
+    if card_data is None:
+        return None, None
+    mapping, err = _card_mapping(card_data)
+    if err is not None or mapping is None:
+        return None, err
+    raw_entries = mapping.get("training_data")
+    raw_complete = mapping.get("training_data_complete")
+    if raw_entries is None and raw_complete is None:
+        return None, None
+    if raw_entries is None:
+        return None, "training_data_complete requires a non-empty training_data list."
+    if not isinstance(raw_entries, Sequence) or isinstance(
+        raw_entries, (str, bytes, bytearray, Mapping)
+    ):
+        return (
+            None,
+            "training_data must be a sequence of entries; "
+            f"got {type(raw_entries).__name__}.",
+        )
+    if len(raw_entries) == 0:
+        return (
+            None,
+            "entries must be a non-empty sequence of TrainingDataEntry; "
+            "got empty sequence.",
+        )
+    if raw_complete is not None and not isinstance(raw_complete, bool):
+        return None, f"complete must be a bool or None; got {raw_complete!r}."
+    parsed: list[TrainingDataEntry] = []
+    for item in raw_entries:
+        entry, err = _parse_entry_dict(item)
+        if err is not None or entry is None:
+            return None, err
+        parsed.append(entry)
+    return TrainingDataBlock(entries=tuple(parsed), complete=raw_complete), None
+
+
+def _escape_md_cell(text: str) -> str:
+    """Escape pipe and backtick characters in plain markdown table cells."""
+    return text.replace("|", r"\|").replace("`", r"\`")
+
+
+def _md_code_span(text: str) -> str:
+    """Format ``text`` as a pipe-safe CommonMark inline code span."""
+    escaped = text.replace("|", r"\|")
+    if "`" not in escaped:
+        return f"`{escaped}`"
+    longest = max(len(run) for run in re.findall(r"`+", escaped))
+    fence = "`" * (longest + 1)
+    pad = " " if escaped.startswith("`") or escaped.endswith("`") else ""
+    return f"{fence}{pad}{escaped}{pad}{fence}"
+
+
+def _upsert_training_data_section(text: str, section: str) -> str:
+    """Replace an existing marked training-data section or append a new one."""
+    match = _TRAINING_DATA_SECTION_RE.search(text)
+    if match is None:
+        return f"{text.rstrip()}\n\n{section}\n"
+    before = text[: match.start()].rstrip()
+    after = text[match.end() :].strip("\r\n")
+    parts = [part for part in (before, section, after) if part]
+    return "\n\n".join(parts) + "\n"
+
+
+@dataclass(frozen=True)
+class TrainingDataEntry:
+    """One structured training-data declaration on a Hugging Face model card.
+
+    Parameters
+    ----------
+    id : str
+        Dataset identifier in the same id space as the card's ``datasets:``
+        field (e.g., ``"nm000338"``, ``"BNCI2014_001"``, ``"org/dataset"``),
+        or ``"private:<name>"`` for an undisclosed corpus.
+    stage : str
+        Training stage: one of ``"pretraining"``, ``"finetuning"``,
+        ``"training"``, ``"validation"``, ``"tokenizer"``, or
+        ``"posttraining"``.
+    subjects : str or tuple of str or None, default=None
+        Optional subject subset (e.g., range ``"1-40"`` or explicit subject
+        ids). Numeric ids in YAML must be quoted strings (e.g., ``"1-40"`` or
+        ``["1", "2"]``). ``None`` means all subjects.
+    sessions : str or tuple of str or None, default=None
+        Optional session subset (e.g., ``"train"`` or explicit session ids).
+        Numeric ids in YAML must be quoted strings. ``None`` means all
+        sessions.
+    split_role : str or None, default=None
+        Optional split role: ``"train"``, ``"validation"``, ``"test"``, or
+        ``"excluded"``.
+    """
+
+    id: str
+    stage: str
+    subjects: Optional[Union[str, tuple[str, ...]]] = None
+    sessions: Optional[Union[str, tuple[str, ...]]] = None
+    split_role: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        norm_subj, norm_sess, err = _parse_entry_values(
+            self.id, self.stage, self.subjects, self.sessions, self.split_role
+        )
+        if err is not None:
+            raise ValueError(err)
+        object.__setattr__(self, "subjects", norm_subj)
+        object.__setattr__(self, "sessions", norm_sess)
+
+    @property
+    def is_private(self) -> bool:
+        """Whether this entry denotes an undisclosed ``private:<name>`` corpus."""
+        return self.id.startswith("private:")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a YAML-serializable dict for model-card frontmatter."""
+        out: dict[str, Any] = {"id": self.id, "stage": self.stage}
+        if self.subjects is not None:
+            out["subjects"] = (
+                list(self.subjects)
+                if isinstance(self.subjects, tuple)
+                else self.subjects
+            )
+        if self.sessions is not None:
+            out["sessions"] = (
+                list(self.sessions)
+                if isinstance(self.sessions, tuple)
+                else self.sessions
+            )
+        if self.split_role is not None:
+            out["split_role"] = self.split_role
+        return out
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> TrainingDataEntry:
+        """Parse and validate a single ``training_data`` YAML entry."""
+        if not isinstance(data, Mapping):
+            raise ValueError(
+                f"training_data entry must be a mapping; got {type(data).__name__}."
+            )
+        entry, err = _parse_entry_dict(data)
+        if err is not None or entry is None:
+            raise ValueError(err)
+        return entry
+
+
+@dataclass(frozen=True)
+class TrainingDataBlock:
+    """Structured ``training_data`` frontmatter block on a Hugging Face model card.
+
+    Parameters
+    ----------
+    entries : tuple of TrainingDataEntry
+        Non-empty sequence of :class:`TrainingDataEntry` records.
+    complete : bool or None, default=None
+        Maps to ``training_data_complete`` in YAML frontmatter. ``True`` when
+        the list is complete, ``False`` when known partial, or ``None`` when
+        omitted.
+    """
+
+    entries: tuple[TrainingDataEntry, ...]
+    complete: Optional[bool] = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.entries, Sequence) or isinstance(
+            self.entries, (str, bytes, bytearray, Mapping)
+        ):
+            raise ValueError(
+                "entries must be a non-empty sequence of TrainingDataEntry; "
+                f"got {type(self.entries).__name__}."
+            )
+        items = tuple(self.entries)
+        if not items:
+            raise ValueError(
+                "entries must be a non-empty sequence of TrainingDataEntry; "
+                "got empty sequence."
+            )
+        for item in items:
+            if not isinstance(item, TrainingDataEntry):
+                raise ValueError(
+                    "every item in entries must be a TrainingDataEntry; "
+                    f"got {type(item).__name__}."
+                )
+        if self.complete is not None and not isinstance(self.complete, bool):
+            raise ValueError(f"complete must be a bool or None; got {self.complete!r}.")
+        object.__setattr__(self, "entries", items)
+
+    def to_card_dict(self) -> dict[str, Any]:
+        """Return YAML frontmatter keys for ``ModelCardData``."""
+        out: dict[str, Any] = {}
+        if self.complete is not None:
+            out["training_data_complete"] = self.complete
+        out["training_data"] = [entry.to_dict() for entry in self.entries]
+        return out
+
+    def to_markdown(self) -> str:
+        """Render the human-readable ``## Training data`` markdown section."""
+        lines = [
+            _TRAINING_DATA_MARKER,
+            "## Training data",
+            "",
+            "| Dataset | Stage | Split role | Subset |",
+            "| --- | --- | --- | --- |",
+        ]
+        for entry in self.entries:
+            parts = []
+            if entry.subjects is not None:
+                val = (
+                    entry.subjects
+                    if isinstance(entry.subjects, str)
+                    else ", ".join(entry.subjects)
+                )
+                parts.append(f"subjects: {val}")
+            if entry.sessions is not None:
+                val = (
+                    entry.sessions
+                    if isinstance(entry.sessions, str)
+                    else ", ".join(entry.sessions)
+                )
+                parts.append(f"sessions: {val}")
+            subset = _escape_md_cell("; ".join(parts)) if parts else "—"
+            role = entry.split_role or "—"
+            lines.append(
+                f"| {_md_code_span(entry.id)} | {entry.stage} | {role} | {subset} |"
+            )
+        if self.complete is False:
+            lines.extend(
+                [
+                    "",
+                    "**Incomplete list.** Additional undisclosed or unlisted "
+                    "training data was used.",
+                ]
+            )
+        return "\n".join(lines)
+
+    @classmethod
+    def from_card_data(cls, card_data: Any) -> Optional[TrainingDataBlock]:
+        """Parse a :class:`TrainingDataBlock` from model-card metadata, or ``None``."""
+        block, err = _parse_card_training_data(card_data)
+        if err is not None:
+            raise ValueError(err)
+        return block
+
+
+def validate_training_data(
+    card_data: Any,
+    *,
+    require_block: bool = False,
+) -> Optional[TrainingDataBlock]:
+    """Validate structured training-data metadata and agreement with ``datasets:``.
+
+    Checks that the ``training_data`` and ``training_data_complete`` frontmatter
+    fields conform to :class:`TrainingDataBlock` and that every non-private,
+    non-excluded dataset id matches ``card_data.datasets`` with no drift.
+
+    Parameters
+    ----------
+    card_data : huggingface_hub.ModelCardData or Mapping or None
+        Model card metadata to validate.
+    require_block : bool, default=False
+        When ``True``, raise :class:`ValueError` if no ``training_data`` block
+        is present (for cards that ship weights). When ``False``, cards without
+        a block return ``None``.
+
+    Returns
+    -------
+    TrainingDataBlock or None
+        The validated block, or ``None`` when absent and ``require_block=False``.
+
+    Raises
+    ------
+    ValueError
+        If the block is invalid, missing when required, or disagrees with
+        ``datasets:``.
+    """
+    if not isinstance(require_block, bool):
+        raise ValueError(f"require_block must be a bool; got {require_block!r}.")
+    if card_data is None:
+        if require_block:
+            raise ValueError("Model card is missing required 'training_data' block.")
+        return None
+    mapping, err = _card_mapping(card_data)
+    if err is not None or mapping is None:
+        raise ValueError(err)
+    block = TrainingDataBlock.from_card_data(mapping)
+    if block is None:
+        if require_block:
+            raise ValueError("Model card is missing required 'training_data' block.")
+        return None
+
+    raw_datasets = mapping.get("datasets")
+    if raw_datasets is None:
+        declared_datasets: set[str] = set()
+    elif isinstance(raw_datasets, str):
+        err = _check_clean_str("card_data.datasets", raw_datasets)
+        if err is not None:
+            raise ValueError(err)
+        declared_datasets = {raw_datasets}
+    elif isinstance(raw_datasets, Sequence) and not isinstance(
+        raw_datasets, (bytes, bytearray, Mapping)
+    ):
+        for item in raw_datasets:
+            err = _check_clean_str("card_data.datasets entries", item)
+            if err is not None:
+                raise ValueError(err)
+        declared_datasets = set(raw_datasets)
+    else:
+        raise ValueError(
+            "card_data.datasets must be a string, sequence of strings, or None; "
+            f"got {type(raw_datasets).__name__}."
+        )
+
+    private_in_datasets = sorted(
+        d for d in declared_datasets if d.startswith("private:")
+    )
+    if private_in_datasets:
+        raise ValueError(
+            "Private corpora must not appear in card_data.datasets: "
+            f"{private_in_datasets}."
+        )
+    used_public_ids = {
+        e.id for e in block.entries if not e.is_private and e.split_role != "excluded"
+    }
+    only_excluded_ids = {
+        e.id for e in block.entries if not e.is_private and e.split_role == "excluded"
+    } - used_public_ids
+    excluded_in_datasets = sorted(declared_datasets & only_excluded_ids)
+    if excluded_in_datasets:
+        raise ValueError(
+            "Excluded datasets must not appear in card_data.datasets: "
+            f"{excluded_in_datasets}."
+        )
+    missing_from_datasets = sorted(used_public_ids - declared_datasets)
+    if missing_from_datasets:
+        raise ValueError(
+            "training_data entries missing from card_data.datasets: "
+            f"{missing_from_datasets}."
+        )
+    extra_in_datasets = sorted(declared_datasets - used_public_ids)
+    if extra_in_datasets:
+        raise ValueError(
+            "card_data.datasets entries missing from training_data: "
+            f"{extra_in_datasets}."
+        )
+    return block
 
 
 class _LazyHubBase:
@@ -195,6 +717,8 @@ def _pretrained_summary(model) -> dict[str, Any]:
     datasets = getattr(model.card_data, "datasets", None) or []
     if isinstance(datasets, str):
         datasets = [datasets]
+    # A malformed or forward-schema card must not break str() or _repr_html_().
+    training_data, _ = _parse_card_training_data(model.card_data)
     geometry = {}
     for attr in ("n_chans", "n_times", "sfreq", "n_outputs"):
         val = model._signal_param(attr)
@@ -208,6 +732,7 @@ def _pretrained_summary(model) -> dict[str, Any]:
     return dict(
         source=provenance,
         datasets=datasets,
+        training_data=training_data,
         rows=rows,
         unbuilt=unbuilt,
         geometry=geometry,
@@ -494,12 +1019,62 @@ class _BraindecodeHubMixin(_LazyHubBase):
         self, *args: Any, **kwargs: Any
     ) -> huggingface_hub.ModelCard:
         _ensure_hub(type(self))
+        has_block_arg = "training_data" in kwargs or "training_data_complete" in kwargs
+        raw_training_data = kwargs.pop("training_data", None)
+        raw_complete = kwargs.pop("training_data_complete", None)
+        block: Optional[TrainingDataBlock] = None
+        if has_block_arg:
+            if raw_complete is not None and not isinstance(raw_complete, bool):
+                raise ValueError(
+                    f"complete must be a bool or None; got {raw_complete!r}."
+                )
+            if isinstance(raw_training_data, TrainingDataBlock):
+                if (
+                    raw_complete is not None
+                    and raw_training_data.complete is not None
+                    and raw_complete != raw_training_data.complete
+                ):
+                    raise ValueError(
+                        "training_data_complete conflicts with "
+                        f"TrainingDataBlock.complete ({raw_complete!r} != "
+                        f"{raw_training_data.complete!r})."
+                    )
+                block = (
+                    TrainingDataBlock(
+                        entries=raw_training_data.entries,
+                        complete=raw_complete,
+                    )
+                    if raw_complete is not None
+                    else raw_training_data
+                )
+            else:
+                block = TrainingDataBlock.from_card_data(
+                    {
+                        "training_data": raw_training_data,
+                        "training_data_complete": raw_complete,
+                    }
+                )
         # ``model_card_kwargs`` only fill the card's Jinja template; also
-        # write these two to its YAML header so the Hub indexes them.
+        # write these fields to its YAML header so the Hub indexes them.
         card = super().generate_model_card(*args, **kwargs)
         for key in ("datasets", "base_model"):
             if key in kwargs:
                 setattr(card.data, key, kwargs[key])
+        if block is not None:
+            for key, value in block.to_card_dict().items():
+                card.data[key] = value
+            if "datasets" not in kwargs or kwargs["datasets"] is None:
+                derived = list(
+                    dict.fromkeys(
+                        e.id
+                        for e in block.entries
+                        if not e.is_private and e.split_role != "excluded"
+                    )
+                )
+                if derived:
+                    card.data.datasets = derived
+            validate_training_data(card.data, require_block=True)
+            card.text = _upsert_training_data_section(card.text, block.to_markdown())
         return card
 
     @classmethod

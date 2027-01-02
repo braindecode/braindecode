@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add structured model-card training-data schema (:class:`~braindecode.models.TrainingDataEntry`,
+  :class:`~braindecode.models.TrainingDataBlock`), :func:`~braindecode.models.validate_training_data`,
+  and ``model.training_data`` accessor with Hub card round-tripping (:gh:`1965`).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Generate model exports, catalogue entries and API listings from model docstrings

@@ -1270,3 +1270,453 @@ def test_model_html_citation_exports_and_dataset_readers(tmp_path):
     assert "https://nemar.org/dataset/nm000139" in page
     assert "https://eegdash.org/dataset_summary.html?q=ds004362" in page
     assert "See the checkpoint card for access terms" in page
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"id": "", "stage": "pretraining"}, "id must be"),
+        ({"id": " nm000338", "stage": "pretraining"}, "id must be"),
+        ({"id": "nm000338\ninjected", "stage": "pretraining"}, "id must be"),
+        ({"id": "nm000338\rinjected", "stage": "pretraining"}, "id must be"),
+        ({"id": 123, "stage": "pretraining"}, "id must be"),
+        ({"id": "private:", "stage": "pretraining"}, "private dataset id"),
+        ({"id": "private: hosp", "stage": "pretraining"}, "private dataset id"),
+        ({"id": "nm000338", "stage": ""}, "stage must be one of"),
+        ({"id": "nm000338", "stage": "unknown"}, "stage must be one of"),
+        ({"id": "nm000338", "stage": 1}, "stage must be one of"),
+        ({"id": "nm000338", "stage": "pretraining", "split_role": "holdout"}, "split_role must be"),
+        ({"id": "nm000338", "stage": "pretraining", "split_role": 0}, "split_role must be"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": ""}, "subjects must be"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": " 1-40 "}, "subjects must be"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": "1-40\n| fake |"}, "subjects must be"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": ["sub-01\r2"]}, "subjects entries"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": []}, "subjects must be"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": ["sub-01", ""]}, "subjects entries"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": [1, 2]}, "subjects entries"),
+        ({"id": "nm000338", "stage": "pretraining", "subjects": 42}, "subjects must be"),
+        ({"id": "nm000338", "stage": "pretraining", "sessions": "ses-01\nses-02"}, "sessions must be"),
+        ({"id": "nm000338", "stage": "pretraining", "sessions": b"ses-01"}, "sessions must be"),
+        ({"id": "nm000338", "stage": "pretraining", "sessions": ()}, "sessions must be"),
+    ],
+)
+def test_training_data_entry_validation(kwargs, match):
+    from braindecode.models import TrainingDataEntry
+
+    with pytest.raises(ValueError, match=match):
+        TrainingDataEntry(**kwargs)
+
+
+def test_training_data_entry_normalization_and_dict_roundtrip():
+    from braindecode.models import TrainingDataEntry
+
+    entry = TrainingDataEntry(
+        id="nm000338",
+        stage="pretraining",
+        subjects=["sub-01", "sub-02"],
+        sessions=("ses-01", "ses-02"),
+        split_role="train",
+    )
+    assert entry.subjects == ("sub-01", "sub-02")
+    assert entry.sessions == ("ses-01", "ses-02")
+    assert not entry.is_private
+    as_dict = entry.to_dict()
+    assert type(as_dict["subjects"]) is list
+    assert type(as_dict["sessions"]) is list
+    assert as_dict == {
+        "id": "nm000338",
+        "stage": "pretraining",
+        "subjects": ["sub-01", "sub-02"],
+        "sessions": ["ses-01", "ses-02"],
+        "split_role": "train",
+    }
+    assert TrainingDataEntry.from_dict(as_dict) == entry
+
+    private = TrainingDataEntry(id="private:hospital-a", stage="tokenizer")
+    assert private.is_private
+    assert private.to_dict() == {"id": "private:hospital-a", "stage": "tokenizer"}
+
+    with pytest.raises(ValueError, match="must be a mapping"):
+        TrainingDataEntry.from_dict("nm000338")
+    with pytest.raises(ValueError, match="unknown field"):
+        TrainingDataEntry.from_dict({"id": "nm000338", "stage": "pretraining", "split": "train"})
+    with pytest.raises(ValueError, match="missing required field 'stage'"):
+        TrainingDataEntry.from_dict({"id": "nm000338"})
+    with pytest.raises(ValueError, match="missing required field 'id'"):
+        TrainingDataEntry.from_dict({"stage": "pretraining"})
+
+
+def test_training_data_block_validation_and_from_card_data():
+    from huggingface_hub import ModelCardData
+
+    from braindecode.models import TrainingDataBlock, TrainingDataEntry
+
+    entry = TrainingDataEntry(id="nm000338", stage="pretraining")
+    block = TrainingDataBlock(entries=[entry], complete=False)
+    assert block.entries == (entry,)
+    assert block.to_card_dict() == {
+        "training_data_complete": False,
+        "training_data": [{"id": "nm000338", "stage": "pretraining"}],
+    }
+    assert TrainingDataBlock(entries=(entry,)).to_card_dict() == {
+        "training_data": [{"id": "nm000338", "stage": "pretraining"}],
+    }
+
+    assert TrainingDataBlock.from_card_data(None) is None
+    assert TrainingDataBlock.from_card_data(ModelCardData(datasets=["TUEG"])) is None
+    assert TrainingDataBlock.from_card_data({}) is None
+
+    with pytest.raises(ValueError, match="non-empty sequence"):
+        TrainingDataBlock(entries=())
+    with pytest.raises(ValueError, match="non-empty sequence"):
+        TrainingDataBlock(entries="nm000338")
+    with pytest.raises(ValueError, match="TrainingDataEntry"):
+        TrainingDataBlock(entries=[{"id": "nm000338", "stage": "pretraining"}])
+    with pytest.raises(ValueError, match="complete must be a bool"):
+        TrainingDataBlock(entries=(entry,), complete=1)
+    with pytest.raises(ValueError, match="complete must be a bool"):
+        TrainingDataBlock(entries=(entry,), complete="true")
+    with pytest.raises(ValueError, match="training_data_complete requires"):
+        TrainingDataBlock.from_card_data({"training_data_complete": False})
+    with pytest.raises(ValueError, match="must be a sequence"):
+        TrainingDataBlock.from_card_data({"training_data": "nm000338"})
+    with pytest.raises(ValueError, match="ModelCardData or mapping"):
+        TrainingDataBlock.from_card_data(42)
+
+
+def test_validate_training_data_conformance():
+    from huggingface_hub import ModelCardData
+
+    from braindecode.models import validate_training_data
+
+    # Absent block: allowed by default (e.g. cards without weights), rejected when required.
+    assert validate_training_data(None) is None
+    assert validate_training_data(ModelCardData(datasets=["TUEG"])) is None
+    with pytest.raises(ValueError, match="missing required 'training_data' block"):
+        validate_training_data(None, require_block=True)
+    with pytest.raises(ValueError, match="missing required 'training_data' block"):
+        validate_training_data(ModelCardData(datasets=["TUEG"]), require_block=True)
+    with pytest.raises(ValueError, match="require_block must be a bool"):
+        validate_training_data({}, require_block=1)
+
+    # Multi-split on one dataset + excluded-only dataset + private corpus.
+    card = ModelCardData(
+        datasets=["nm000338", "nm000323"],
+        training_data_complete=False,
+        training_data=[
+            {"id": "nm000338", "stage": "pretraining", "subjects": "1-40", "split_role": "train"},
+            {"id": "nm000338", "stage": "pretraining", "subjects": "41-47", "split_role": "validation"},
+            {"id": "nm000338", "stage": "pretraining", "subjects": "48-54", "split_role": "excluded"},
+            {"id": "nm000323", "stage": "finetuning", "sessions": "train", "split_role": "train"},
+            {"id": "BNCI2014_001", "stage": "pretraining", "split_role": "excluded"},
+            {"id": "private:hospital-a", "stage": "pretraining"},
+        ],
+    )
+    block = validate_training_data(card, require_block=True)
+    assert block is not None and block.complete is False and len(block.entries) == 6
+
+    # Private-only corpus with no datasets: field (e.g. brant-pretrained).
+    private_only = {
+        "training_data_complete": True,
+        "training_data": [{"id": "private:clinical-ieeg", "stage": "pretraining"}],
+    }
+    assert validate_training_data(private_only, require_block=True).entries[0].is_private
+
+    # Scalar string datasets: is accepted.
+    scalar_card = {
+        "datasets": "nm000338",
+        "training_data": [{"id": "nm000338", "stage": "training"}],
+    }
+    assert validate_training_data(scalar_card, require_block=True).entries[0].id == "nm000338"
+
+    # Drift / disagreement cases must each fail with ValueError.
+    with pytest.raises(ValueError, match="Private corpora must not appear"):
+        validate_training_data(
+            {
+                "datasets": ["private:hosp"],
+                "training_data": [{"id": "private:hosp", "stage": "pretraining"}],
+            }
+        )
+    with pytest.raises(ValueError, match="Excluded datasets must not appear"):
+        validate_training_data(
+            {
+                "datasets": ["nm000338", "BNCI2014_001"],
+                "training_data": [
+                    {"id": "nm000338", "stage": "pretraining"},
+                    {"id": "BNCI2014_001", "stage": "pretraining", "split_role": "excluded"},
+                ],
+            }
+        )
+    with pytest.raises(ValueError, match="missing from card_data.datasets"):
+        validate_training_data(
+            {
+                "datasets": ["nm000338"],
+                "training_data": [
+                    {"id": "nm000338", "stage": "pretraining"},
+                    {"id": "nm000323", "stage": "pretraining"},
+                ],
+            }
+        )
+    with pytest.raises(ValueError, match="missing from training_data"):
+        validate_training_data(
+            {
+                "datasets": ["nm000338", "nm000323"],
+                "training_data_complete": False,
+                "training_data": [{"id": "nm000338", "stage": "pretraining"}],
+            }
+        )
+    for bad_datasets in ("", " nm000338", "nm000338\nfoo", [""], 42):
+        with pytest.raises(ValueError, match="card_data.datasets"):
+            validate_training_data(
+                {
+                    "datasets": bad_datasets,
+                    "training_data": [{"id": "nm000338", "stage": "pretraining"}],
+                }
+            )
+
+
+def test_training_data_hub_roundtrip_markdown_and_display(tmp_path, monkeypatch):
+    from braindecode.models import (
+        TrainingDataBlock,
+        TrainingDataEntry,
+        validate_training_data,
+    )
+
+    from .test_base import DummyModuleConfigRoundTrip
+
+    model = DummyModuleConfigRoundTrip(n_chans=2, n_times=8, n_outputs=2)
+    assert model.training_data is None
+
+    block = TrainingDataBlock(
+        entries=(
+            TrainingDataEntry(
+                id="nm000338",
+                stage="pretraining",
+                subjects="1-40",
+                split_role="train",
+            ),
+            TrainingDataEntry(
+                id="nm000338",
+                stage="pretraining",
+                subjects=["41", "42"],
+                sessions="ses-01",
+                split_role="validation",
+            ),
+            TrainingDataEntry(
+                id="BNCI2014_001",
+                stage="pretraining",
+                split_role="excluded",
+            ),
+            TrainingDataEntry(id="private:hosp-a", stage="pretraining"),
+        ),
+        complete=False,
+    )
+
+    # Omitted datasets: is auto-derived from non-private, non-excluded entries.
+    repo_a = tmp_path / "derived"
+    model.save_pretrained(repo_a, model_card_kwargs={"training_data": block})
+    readme = (repo_a / "README.md").read_text(encoding="utf-8")
+    assert "<!-- braindecode:training-data -->" in readme
+    assert "## Training data" in readme
+    assert "| `nm000338` | pretraining | train | subjects: 1-40 |" in readme
+    assert "| `nm000338` | pretraining | validation | subjects: 41, 42; sessions: ses-01 |" in readme
+    assert "**Incomplete list.**" in readme
+
+    restored = DummyModuleConfigRoundTrip.from_pretrained(repo_a)
+    assert restored.card_data.datasets == ["nm000338"]
+    assert restored.training_data == block
+    assert validate_training_data(restored.card_data, require_block=True) == block
+    assert "Training data block: 4 entries (incomplete)" in str(restored)
+    page = restored._repr_html_()
+    assert "Structured training data · 4 entries (incomplete)" in page
+    assert "Incomplete list:" in page
+    assert "private:hosp-a" in page
+
+    # Raw dict list + training_data_complete=True, private-only leaves datasets unset.
+    repo_b = tmp_path / "private_only"
+    model.save_pretrained(
+        repo_b,
+        model_card_kwargs={
+            "training_data": [{"id": "private:internal", "stage": "pretraining"}],
+            "training_data_complete": True,
+        },
+    )
+    readme_b = (repo_b / "README.md").read_text(encoding="utf-8")
+    assert "**Incomplete list.**" not in readme_b
+    restored_b = DummyModuleConfigRoundTrip.from_pretrained(repo_b)
+    assert restored_b.card_data.datasets is None
+    assert restored_b.training_data == TrainingDataBlock(
+        entries=(TrainingDataEntry(id="private:internal", stage="pretraining"),),
+        complete=True,
+    )
+    assert "Trained on (model card): private or excluded only (see block below)" in str(
+        restored_b
+    )
+    assert "Training data block: 1 entry (complete)" in str(restored_b)
+    assert "Only private or excluded entries listed below." in restored_b._repr_html_()
+
+    # Block with complete=None renders without a bogus (complete)/(incomplete) suffix.
+    none_complete = TrainingDataBlock(
+        entries=(TrainingDataEntry(id="nm000338", stage="pretraining"),),
+        complete=None,
+    )
+    repo_none = tmp_path / "none_complete"
+    model.save_pretrained(
+        repo_none,
+        model_card_kwargs={"training_data": none_complete, "datasets": None},
+    )
+    restored_none = DummyModuleConfigRoundTrip.from_pretrained(repo_none)
+    assert restored_none.card_data.datasets == ["nm000338"]
+    assert restored_none.training_data == none_complete
+    text_none = str(restored_none)
+    assert "Training data block: 1 entry\n" in text_none
+    page_none = restored_none._repr_html_()
+    assert "Structured training data · 1 entry</summary>" in page_none
+    assert "Incomplete list:" not in page_none
+
+    # Legacy card without training_data still gives model.training_data is None.
+    repo_legacy = tmp_path / "legacy"
+    model.save_pretrained(repo_legacy, model_card_kwargs={"datasets": ["TUEG"]})
+    restored_legacy = DummyModuleConfigRoundTrip.from_pretrained(repo_legacy)
+    assert restored_legacy.card_data.datasets == ["TUEG"]
+    assert restored_legacy.training_data is None
+    assert "Training data block:" not in str(restored_legacy)
+    assert "Structured training data" not in restored_legacy._repr_html_()
+
+    # Pipe and backtick characters are escaped/fenced in markdown cells, and HTML is autoescaped.
+    escaped_block = TrainingDataBlock(
+        entries=(
+            TrainingDataEntry(
+                id="private:a|b",
+                stage="pretraining",
+                subjects="<script>1|2`3</script>",
+                sessions=("ses|1", "ses`2"),
+            ),
+            TrainingDataEntry(
+                id="private:a`b",
+                stage="pretraining",
+            ),
+            TrainingDataEntry(
+                id="private:`edge`",
+                stage="pretraining",
+            ),
+        ),
+        complete=True,
+    )
+    md = escaped_block.to_markdown()
+    assert r"| `private:a\|b` | pretraining | — | subjects: <script>1\|2\`3</script>; sessions: ses\|1, ses\`2 |" in md
+    assert "| ``private:a`b`` | pretraining | — | — |" in md
+    assert "| `` private:`edge` `` | pretraining | — | — |" in md
+    assert restored_b.card_data is not None
+    restored_b.card_data["training_data"] = escaped_block.to_card_dict()[
+        "training_data"
+    ]
+    escaped_page = restored_b._repr_html_()
+    assert "<script>1|2`3</script>" not in escaped_page
+    assert "&lt;script&gt;1|2`3&lt;/script&gt;" in escaped_page
+
+    # Public lazy exports resolve to the exact objects in braindecode.models._hub.
+    from braindecode.models import _hub
+
+    assert TrainingDataEntry is _hub.TrainingDataEntry
+    assert TrainingDataBlock is _hub.TrainingDataBlock
+    assert validate_training_data is _hub.validate_training_data
+    assert "training_data" in EEGNet.__jit_ignored_attributes__
+    assert "training_data" in EEGNet.__jit_unused_properties__
+
+    # TrainingDataBlock(complete=None) can be supplemented by training_data_complete.
+    for flag in (True, False):
+        card_flag = model.generate_model_card(
+            training_data=none_complete, training_data_complete=flag
+        )
+        assert card_flag.data["training_data_complete"] is flag
+
+    # Existing marked section (including with a blank line after the marker) is
+    # replaced idempotently without duplicating sections or trailing newlines.
+    template = (
+        "---\n{{ card_data }}\n---\n\n# Custom\n\n"
+        "<!-- braindecode:training-data -->\n\n## Training data\n\nold table\n\n"
+        "## Evaluation\n\nkept section\n\n"
+    )
+    monkeypatch.setattr(
+        model._hub_mixin_info, "model_card_template", template
+    )
+    replaced_card = model.generate_model_card(
+        training_data=none_complete,
+        training_data_complete=True,
+    )
+    assert replaced_card.text.count("<!-- braindecode:training-data -->") == 1
+    assert replaced_card.text.count("## Training data") == 1
+    assert "old table" not in replaced_card.text
+    assert "| `nm000338` | pretraining | — | — |" in replaced_card.text
+    assert replaced_card.text.endswith("## Evaluation\n\nkept section\n")
+    assert not replaced_card.text.endswith("\n\n")
+    monkeypatch.setattr(
+        model._hub_mixin_info,
+        "model_card_template",
+        f"---\n{{{{ card_data }}}}\n---\n{replaced_card.text}",
+    )
+    re_replaced = model.generate_model_card(
+        training_data=none_complete,
+        training_data_complete=True,
+    )
+    assert re_replaced.text == replaced_card.text
+
+    # generate_model_card rejects drift, non-bool completeness (before conflict), and empty blocks.
+    with pytest.raises(ValueError, match="missing from card_data.datasets"):
+        model.generate_model_card(datasets=[], training_data=block)
+    with pytest.raises(ValueError, match="conflicts with"):
+        model.generate_model_card(training_data=block, training_data_complete=True)
+    for existing_flag in (True, False):
+        with pytest.raises(ValueError, match="complete must be a bool"):
+            model.generate_model_card(
+                training_data=TrainingDataBlock(
+                    entries=none_complete.entries, complete=existing_flag
+                ),
+                training_data_complete=0,
+            )
+    with pytest.raises(ValueError, match="training_data_complete requires"):
+        model.generate_model_card(training_data_complete=True)
+    with pytest.raises(ValueError, match="non-empty sequence"):
+        model.generate_model_card(training_data=[])
+
+
+@pytest.mark.parametrize(
+    "bad_frontmatter",
+    [
+        "datasets:\n- TUEG\ntraining_data: TUEG\n",
+        "datasets:\n- TUEG\ntraining_data: []\n",
+        "datasets:\n- TUEG\ntraining_data_complete: true\n",
+        "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: future_stage\n",
+        "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: pretraining\n  extra_key: 1\n",
+        "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: pretraining\n  1: foo\n  extra: bar\n",
+        "datasets:\n- TUEG\ntraining_data:\n- id: TUEG\n  stage: pretraining\n  subjects: [1, 2]\n",
+    ],
+)
+def test_malformed_training_data_card_does_not_crash_display(tmp_path, bad_frontmatter):
+    from .test_base import DummyModuleConfigRoundTrip
+
+    model = DummyModuleConfigRoundTrip(n_chans=2, n_times=8, n_outputs=2)
+    model.save_pretrained(tmp_path)
+    (tmp_path / "README.md").write_text(
+        f"---\n{bad_frontmatter}---\n# Foreign card\n", encoding="utf-8"
+    )
+    restored = DummyModuleConfigRoundTrip.from_pretrained(tmp_path)
+    assert restored.card_data.datasets == ["TUEG"]
+    # Explicit accessor still strictly validates and raises ValueError.
+    with pytest.raises(ValueError):
+        _ = restored.training_data
+    # Display paths degrade gracefully to training_data=None without crashing.
+    text = str(restored)
+    assert "Trained on (model card): TUEG" in text
+    assert "Training data block:" not in text
+    page = restored._repr_html_()
+    assert "TUEG" in page
+    assert "Structured training data" not in page
+
+
+def test_training_data_property_does_not_break_torchscript():
+    model = EEGNet(n_chans=4, n_times=128, n_outputs=2).eval()
+    scripted = torch.jit.script(model)
+    x = torch.randn(2, 4, 128)
+    torch.testing.assert_close(scripted(x), model(x))

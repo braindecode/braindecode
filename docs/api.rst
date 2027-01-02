@@ -349,9 +349,12 @@ Model utilities
 .. autosummary::
     :toctree: generated/
 
+    TrainingDataBlock
+    TrainingDataEntry
     build_model_config
     extract_channel_locations_from_chs_info
     positions_from_chs_info
+    validate_training_data
 
 *********
  Modules

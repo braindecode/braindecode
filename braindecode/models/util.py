@@ -65,6 +65,13 @@ _EXAMPLE_EXPORTS = frozenset(
         "models_mandatory_parameters",
     }
 )
+_HUB_EXPORTS = frozenset(
+    {
+        "TrainingDataBlock",
+        "TrainingDataEntry",
+        "validate_training_data",
+    }
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -85,10 +92,18 @@ if TYPE_CHECKING:
     from ._examples import (
         dkt_region_slots as dkt_region_slots,
     )
-
-    models_mandatory_parameters = _model_cases()
+    from ._hub import (
+        TrainingDataBlock as TrainingDataBlock,
+    )
+    from ._hub import (
+        TrainingDataEntry as TrainingDataEntry,
+    )
+    from ._hub import (
+        validate_training_data as validate_training_data,
+    )
     from ._summary import get_summary_table as get_summary_table
 
+    models_mandatory_parameters = _model_cases()
     _summary_table: pd.DataFrame
 else:  # hidden from checkers so misspelled names stay errors
 
@@ -105,6 +120,12 @@ else:  # hidden from checkers so misspelled names stay errors
                 if name == "models_mandatory_parameters"
                 else getattr(_examples, name)
             )
+            globals()[name] = val
+            return val
+        if name in _HUB_EXPORTS:
+            from . import _hub
+
+            val = getattr(_hub, name)
             globals()[name] = val
             return val
         if name in {"_summary_table", "get_summary_table"}:

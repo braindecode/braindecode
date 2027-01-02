@@ -15,11 +15,14 @@ if TYPE_CHECKING:
     from .tcn import TCN
     from .tfm_tokenizer import TFMTokenizerOutput
     from .util import (
+        TrainingDataBlock,
+        TrainingDataEntry,
         _init_models_dict,
         build_model_config,
         extract_channel_locations_from_chs_info,
         models_mandatory_parameters,
         positions_from_chs_info,
+        validate_training_data,
     )
 
     # isort: split
