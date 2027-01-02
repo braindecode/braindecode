@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NDT3` (Ye et al., NeurIPS 2025), an autoregressive transformer over binned spike counts
+  that decodes behavior from motor cortex (:gh:`1975` by `Julien Gadonneix`_).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
