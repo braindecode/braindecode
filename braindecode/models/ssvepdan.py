@@ -28,6 +28,12 @@ class SSVEPDAN(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-primary:`Filterbank`
 
+    :Application: SSVEP
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/ssvepdan_arch.png
        :align: center
        :alt: SSVEPDAN Architecture

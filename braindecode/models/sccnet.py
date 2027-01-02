@@ -21,6 +21,11 @@ class SCCNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``SCCNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=125)``
+
     Spatial component-wise convolutional network (SCCNet) for motor-imagery EEG
     classification.
 
