@@ -31,6 +31,12 @@ class LGGNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-light:`Graph Neural Network`
 
+    :Application: Emotion Recognition, Attention, Fatigue
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+
     .. versionadded:: 2.2
 
     Local-Global-Graph Network (``LGGNet``) decodes cognitive and affective

@@ -20,6 +20,12 @@ class ContraWR(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Inputs: n_chans, n_outputs, sfreq, n_times
+    :Example: ``ContraWR(n_chans=2, n_outputs=5, n_times=3750, embed_dim=256, sfreq=125)``
+
     .. figure:: ../_static/model/contrawr_arch.png
        :align: center
        :alt: ContraWR architecture
