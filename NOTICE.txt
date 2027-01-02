@@ -12,6 +12,9 @@ implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.
 The electrode geometry comes from MNE's spherical 10-05 montage.
 
+`docs/_static/model/lmdanet_arch.png` is an original Braindecode architecture
+diagram for `LMDANet`, licensed under BSD-3-Clause.
+
 ### CC BY-NC 4.0 Licensed Files
 
 The following components are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License:
@@ -77,6 +80,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+- `braindecode/models/lmdanet.py`
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
@@ -138,6 +142,8 @@ The `linear_attention.py` module is the part of
 The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
+The `lmdanet.py` file is adapted from `torcheeg/torcheeg` (MIT), implementing
+the LMDA-Net architecture of `MiaoZhengQing/LMDA-Code`.
 
 ### Apache-2.0 Licensed Files
 
