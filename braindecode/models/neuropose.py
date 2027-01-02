@@ -39,6 +39,11 @@ class NeuroPose(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Hand pose (sEMG)
+    :Modality: sEMG
+    :Task: Sequence Regression
+    :Example: ``NeuroPose(n_chans=16, n_outputs=20, n_times=10000, sfreq=2000)``
+
     .. figure:: ../_static/model/neuropose.png
        :align: center
        :alt: NeuroPose encoder / ResNet / decoder architecture

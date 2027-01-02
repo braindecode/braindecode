@@ -27,6 +27,12 @@ class PhysioWave(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Classification
+    :Sampling rate: 2000 Hz
+    :Inputs: n_chans, n_outputs
+
     .. versionadded:: 2.2
 
     Classify multichannel biosignal windows with the original
