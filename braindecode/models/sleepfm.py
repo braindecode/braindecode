@@ -35,6 +35,11 @@ class SleepFM(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
     :bdg-success:`Convolution`
 
+    :Application: Sleep Staging, Disease Prediction
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``SleepFM(n_chans=4, n_outputs=5, n_times=3840, sfreq=128)``
+
     .. figure:: https://media.springernature.com/full/springer-static/image/art%3A10.1038%2Fs41591-025-04133-4/MediaObjects/41591_2025_4133_Fig1_HTML.png
         :align: center
         :alt: SleepFM overview (Thapa et al., 2026, Fig. 1).
@@ -281,6 +286,11 @@ class SleepFMStager(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
+
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``SleepFMStager(n_chans=4, n_outputs=5, n_times=3840, sfreq=128)``
 
     .. figure:: https://media.springernature.com/full/springer-static/image/art%3A10.1038%2Fs41591-025-04133-4/MediaObjects/41591_2025_4133_Fig1_HTML.png
         :align: center

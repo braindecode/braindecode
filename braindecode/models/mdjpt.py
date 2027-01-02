@@ -37,6 +37,12 @@ class MdJPT(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 125 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/mdjpt_arch.png
        :align: center
        :alt: MdJPT Architecture
