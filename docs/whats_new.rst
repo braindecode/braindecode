@@ -117,6 +117,8 @@ Enhancements
   for feature datasets as EEGDash's (:gh:`1961` by `Bruno Aristimunha`_).
 - :class:`braindecode.modules.PreNormTransformerBlock` takes a ``norm_layer``, ``torch.nn.LayerNorm`` by default
   (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.DeepSleep2` for sample-level detection of
+  non-apnea sleep arousals in polysomnography (:gh:`2006` by `Bruno Aristimunha`_).
 - Model contributors now get a pytest usage error for unknown names in
   ``--select-models`` or ``BRAINDECODE_SELECT_MODELS``. The training tests also check
   gradients when one recording in a batch is silent (by `Bruno Aristimunha`_).

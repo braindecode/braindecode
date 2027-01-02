@@ -59,6 +59,9 @@ The following components are licensed under the MIT License:
 - `braindecode/modules/quantization.py`
 - `braindecode/modules/seanet.py`
 - `braindecode/modules/linear_attention.py`
+- `braindecode/models/deepsleep2.py` from `rfonod/deepsleep2` (df3aabe50593f44c76529b947d3434765491f299)
+  Copyright (c) 2022-2026 Robert Fonod
+- `docs/_static/model/deepsleep2_arch.png` (Fonod, AI 2022, doi:10.3390/ai3010010, Fig. 3, cropped; CC BY 4.0 / MIT)
 - `braindecode/models/seizure_transformer.py`
 - `docs/_static/model/seizure_transformer_arch.png`
 - `braindecode/models/guetschel2026.py`
