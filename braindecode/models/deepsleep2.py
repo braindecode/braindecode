@@ -34,6 +34,13 @@ class DeepSleep2(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Arousal
+    :Modality: EEG
+    :Task: Event Detection
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``DeepSleep2(n_chans=13, n_outputs=1, n_times=8388608, sfreq=200)``
+
     .. versionadded:: 2.2
 
     DeepSleep 2.0 detects non-apnea sleep arousals in polysomnography (PSG).
