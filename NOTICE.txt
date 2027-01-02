@@ -71,7 +71,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
 - `braindecode/models/atms.py`
-- `docs/_static/model/atms_arch.png` (dongyangli-del/EEG_Image_decode@773f0ccb85 `imgs/encoder.png`)
+- `docs/_static/model/atms_arch.png` (dongyangli-del/EEG_Image_decode@773f0ccb85 `imgs/encoder.png`, two label typos corrected)
 - `braindecode/models/fnirs_t.py`
 - `docs/_static/model/fnirst.png` (wzhlearning/fNIRS-Transformer `fig/model.png`)
 - `braindecode/models/mtrenirs.py`
@@ -82,6 +82,12 @@ The following components are licensed under the MIT License:
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
 Universal Brain Model weights separately under CC BY-NC 4.0.
+
+`docs/_static/model/universal_brain_modalities.webp` is an original illustration
+(BSD-3-Clause) using the fsaverage head and inner skull surfaces bundled with
+MNE-Python (BSD-3-Clause, MNE-Python authors) and EEG and MEG positions from
+the MNE sample recording (OpenNeuro ds000248, CC0). The other layouts are
+schematic. The device colors follow Meta FAIR's Universal Brain Model blog.
 
 The following figures are from Banville et al. (2026), Universal Brain Model,
 in [facebookresearch/universal-brain](https://github.com/facebookresearch/universal-brain/tree/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed):

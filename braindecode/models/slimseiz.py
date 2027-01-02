@@ -26,6 +26,12 @@ class SlimSeiz(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/slimseiz_arch.png
        :align: center
        :alt: SlimSeiz Architecture
