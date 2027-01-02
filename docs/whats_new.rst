@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.MaskediEEGSSL`, the masked self-supervised
+  intracranial EEG speech-decoding Transformer from Al-Radhi et al. (2026).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
