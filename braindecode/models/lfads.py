@@ -26,6 +26,13 @@ class LFADS(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent`
 
+    :Application: Neural population dynamics (spikes)
+    :Modality: Spikes
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``LFADS(n_chans=50, n_outputs=50, n_times=100, sfreq=100)``
+
     .. figure:: ../_static/model/lfads_arch.png
        :align: center
        :alt: LFADS architecture
