@@ -185,6 +185,26 @@ RELEASE_CASES = [
 ]
 
 
+def test_from_release(monkeypatch):
+    """Every named release selects the revision checked against the authors."""
+    from unittest.mock import Mock
+
+    load = Mock()
+    monkeypatch.setattr(UniversalBrainModel, "from_pretrained", load)
+    for size, modality, revision, *_ in RELEASE_CASES:
+        model = UniversalBrainModel.from_release(size, modality=modality, n_outputs=3)
+        load.assert_called_once_with(
+            f"braindecode/universal-brain-base-{modality}",
+            revision=revision,
+            n_outputs=3,
+        )
+        assert model is load.return_value
+        load.reset_mock()
+    with pytest.raises(ValueError, match="No Universal Brain release"):
+        UniversalBrainModel.from_release("unknown", modality="meg")
+    load.assert_not_called()
+
+
 def _released_model(modality, revision, **kwargs):
     model = UniversalBrainModel.from_pretrained(
         f"braindecode/universal-brain-base-{modality}",
