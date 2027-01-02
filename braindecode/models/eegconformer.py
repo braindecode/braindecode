@@ -27,6 +27,12 @@ class EEGConformer(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: https://raw.githubusercontent.com/eeyhsong/EEG-Conformer/refs/heads/main/visualization/Fig1.png
         :align: center
         :alt: EEGConformer Architecture

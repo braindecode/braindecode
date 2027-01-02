@@ -40,6 +40,13 @@ class CORTEG(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 128 Hz
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``CORTEG(n_chans=16, chs_info=ecog_chs_info, n_outputs=4, n_times=128)``
+
     .. figure:: https://raw.githubusercontent.com/LiuyinYang1101/CORTEG/main/docs/assets/figure1_overview_scheme.png
         :align: center
         :width: 1000px

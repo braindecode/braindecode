@@ -35,6 +35,12 @@ class ERPXTTN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-warning:`Interpretability`
 
+    :Application: ERP
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+
     .. figure:: ../_static/model/erpxttn_arch.png
        :align: center
        :alt: ERPXTTN Architecture
