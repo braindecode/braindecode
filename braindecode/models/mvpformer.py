@@ -51,6 +51,12 @@ class MVPFormer(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 512 Hz
+    :Example: ``MVPFormer(n_chans=22, n_outputs=4, n_times=2000, sfreq=100)``
+
     .. figure:: https://ar5iv.labs.arxiv.org/html/2506.20354/assets/x2.png
         :align: center
         :alt: MVPFormer model overview

@@ -27,6 +27,12 @@ class GCBNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: precomputed
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     This EEG emotion classifier follows the single graph layer and B1ReLU

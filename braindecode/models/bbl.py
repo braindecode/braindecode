@@ -25,6 +25,12 @@ class BBL(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Speech Decoding
+    :Modality: MEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+
     .. figure:: ../_static/model/bbl_arch.png
        :align: center
        :alt: BBL architecture
