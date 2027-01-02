@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.DARNet` (Yan et al., NeurIPS 2024) for EEG auditory
+  attention detection and classification with spatiotemporal token construction and
+  cascaded dual attention refinement.
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
