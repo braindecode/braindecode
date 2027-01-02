@@ -22,6 +22,12 @@ class RGNN(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-light:`Graph Neural Network` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: precomputed
+    :Inputs: chs_info, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     This EEG emotion classifier follows the signed graph in

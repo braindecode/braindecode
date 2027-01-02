@@ -30,6 +30,12 @@ class DANCE(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Event Detection
+    :Inputs: n_outputs, n_chans, n_times, sfreq, chs_info
+    :Example: ``DANCE(n_chans=19, chs_info=eeg_chs_info, n_outputs=4, n_times=6400, sfreq=200)``
+
     .. figure:: ../_static/model/dance_arch.png
        :align: center
        :alt: DANCE architecture

@@ -50,6 +50,12 @@ class BrainOF(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    :Application: General
+    :Modality: EEG, MEG
+    :Task: Classification,Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: https://raw.githubusercontent.com/HanningGuo/BrainOF/4b6f4e11f928ea9659c66d0b77871d8c2f0e624c/docs/assets/architecture.png
         :align: center
         :alt: Brain-OF architecture
