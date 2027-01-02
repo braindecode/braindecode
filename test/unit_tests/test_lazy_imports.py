@@ -250,10 +250,24 @@ def test_bids_first_imports():
 
 
 def test_generated_catalog_matches_sources():
-    from braindecode.models.util import models_dict
-    from scripts.generate_model_catalog import MODELS, discover, generated_files
+    import importlib.util
 
-    modules = discover(MODELS)
+    from braindecode.models._catalog import discover_models
+    from braindecode.models.util import models_dict
+
+    modules = discover_models()
     assert modules == {name: models._LAZY[name] for name in models_dict}
-    for path, expected in generated_files(modules).items():
-        assert path.read_text(encoding="utf-8") == expected, "Run python -m scripts.generate_model_catalog"
+
+    root = Path(braindecode.__file__).resolve().parents[1]
+    api_rst = (root / "docs" / "api.rst").read_text(encoding="utf-8")
+    assert ".. include:: generated/models_api.rst" in api_rst
+
+    spec = importlib.util.spec_from_file_location(
+        "auto_model_api", root / "docs" / "sphinxext" / "auto_model_api.py"
+    )
+    assert spec is not None and spec.loader is not None
+    auto_api = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(auto_api)
+    rendered = auto_api.render_models_api_rst(root / "braindecode" / "models")
+    for name in modules:
+        assert f"     {name}\n" in rendered

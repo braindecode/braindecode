@@ -166,21 +166,27 @@ def build_model_description(row: dict[str, str]) -> str:
     return fallback + "."
 
 
-def load_summary_csv(csv_path: Path) -> dict[str, dict[str, str]]:
-    """Parse ``braindecode/models/summary.csv`` keyed by model class name."""
-    if not csv_path.is_file():
+def load_summary_csv(csv_path: Path | None = None) -> dict[str, dict[str, str]]:
+    """Parse ``summary.csv`` keyed by model class name, or generate rows dynamically."""
+    if csv_path is not None and csv_path.is_file():
+        models: dict[str, dict[str, str]] = {}
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle, skipinitialspace=True)
+            for row in reader:
+                name = (row.get("Model") or "").strip()
+                if name:
+                    models[name] = {
+                        k: (v or "").strip() for k, v in row.items() if k is not None
+                    }
+        return models
+    if csv_path is not None:
         logger.warning("model_seo: summary CSV not found at %s", csv_path)
         return {}
-    models: dict[str, dict[str, str]] = {}
-    with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle, skipinitialspace=True)
-        for row in reader:
-            name = (row.get("Model") or "").strip()
-            if name:
-                models[name] = {
-                    k: (v or "").strip() for k, v in row.items() if k is not None
-                }
-    return models
+    from braindecode.models._summary import _cached_summary_rows
+
+    return {
+        row["Model"]: dict(row) for row in _cached_summary_rows() if row.get("Model")
+    }
 
 
 def _meta_tag_pattern(attr: str, key: str) -> re.Pattern[str]:
@@ -429,23 +435,23 @@ def _build_tutorial_jsonld(
 
 
 def load_model_seo_data(app) -> None:
-    """Sphinx ``builder-inited`` hook loading ``summary.csv`` and ``PAGE_SPECS``."""
+    """Sphinx ``builder-inited`` hook loading summary metadata and ``PAGE_SPECS``."""
     configured_csv = getattr(app.config, "model_seo_summary_csv", None)
     if configured_csv:
-        csv_path = Path(configured_csv)
+        csv_path: Path | None = Path(configured_csv)
     else:
-        srcdir_candidate = (
-            Path(app.srcdir).resolve().parent / "braindecode" / "models" / "summary.csv"
+        candidates = (
+            Path(app.srcdir).resolve() / "generated" / "summary.csv",
+            Path(app.srcdir).resolve().parent
+            / "braindecode"
+            / "models"
+            / "summary.csv",
+            Path(__file__).resolve().parents[2]
+            / "braindecode"
+            / "models"
+            / "summary.csv",
         )
-        if srcdir_candidate.is_file():
-            csv_path = srcdir_candidate
-        else:
-            csv_path = (
-                Path(__file__).resolve().parents[2]
-                / "braindecode"
-                / "models"
-                / "summary.csv"
-            )
+        csv_path = next((p for p in candidates if p.is_file()), None)
     app.env.model_seo_models = load_summary_csv(csv_path)
     configured_pages = getattr(app.config, "model_seo_agent_pages", None)
     if configured_pages is not None:

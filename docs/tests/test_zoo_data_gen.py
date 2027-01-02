@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 DOCS_DIR = Path(__file__).parents[1]
 REPO_ROOT = DOCS_DIR.parent
-CSV_PATH = REPO_ROOT / "braindecode" / "models" / "summary.csv"
 
 SPEC = importlib.util.spec_from_file_location(
     "zoo_data_gen", DOCS_DIR / "sphinxext" / "zoo_data_gen.py"
@@ -66,7 +65,7 @@ def test_generate_zoo_data_writes_static_html(tmp_path):
 
 def test_cards_follow_citation_count():
     # A model missing from the counts sorts as 0 citations: new models need no entry.
-    models = zoo_data_gen.parse_summary_csv(str(CSV_PATH))
+    models = zoo_data_gen.parse_summary_csv()
     featured = [m["name"] for m in models if m["featured"]]
     extra = [m["name"] for m in models if not m["featured"]]
     for names in (featured, extra):
@@ -75,11 +74,21 @@ def test_cards_follow_citation_count():
 
 
 def test_cross_modal_and_links_match_api_reference():
-    models = zoo_data_gen.parse_summary_csv(str(CSV_PATH))
+    models = zoo_data_gen.parse_summary_csv()
     assert len(models) >= 100
 
-    api_text = (DOCS_DIR / "api.rst").read_text(encoding="utf-8")
+    api_spec = importlib.util.spec_from_file_location(
+        "auto_model_api", DOCS_DIR / "sphinxext" / "auto_model_api.py"
+    )
+    auto_model_api = importlib.util.module_from_spec(api_spec)
+    api_spec.loader.exec_module(auto_model_api)
+    api_text = auto_model_api.render_models_api_rst(
+        REPO_ROOT / "braindecode" / "models"
+    )
     api_models = set(re.findall(r"^\s+([A-Za-z0-9_]+)\s*$", api_text, re.M))
+    assert ".. include:: generated/models_api.rst" in (DOCS_DIR / "api.rst").read_text(
+        encoding="utf-8"
+    )
 
     html = zoo_data_gen.render_zoo_html(models)
     hrefs = re.findall(r'class="zoo-card" href="([^"]+)"', html)

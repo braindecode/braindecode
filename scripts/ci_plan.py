@@ -675,9 +675,18 @@ class CodebaseGraph:
                 sym_map, _, _ = parse_barrel_exports(p.read_text(encoding="utf-8"), mod)
                 self.barrel_exports[mod] = sym_map
 
-        models_lazy = self.barrel_exports.get("braindecode.models", {})
+        models_lazy = dict(self.barrel_exports.get("braindecode.models", {}))
+        models_dir = self.root / "braindecode" / "models"
+        if models_dir.is_dir():
+            from braindecode.models._catalog import discover_models
+
+            for cls_name, mod_stem in discover_models(models_dir).items():
+                models_lazy.setdefault(cls_name, f"braindecode.models.{mod_stem}")
+            self.barrel_exports["braindecode.models"] = models_lazy
         non_model_exports = {
             "EEGModuleMixin",
+            "HybridNet",
+            "TCN",
             "TFMTokenizerOutput",
             "export_onnx",
             "_init_models_dict",

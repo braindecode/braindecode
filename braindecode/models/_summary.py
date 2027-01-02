@@ -7,13 +7,11 @@
 from __future__ import annotations
 
 import argparse
-import ast
 import csv
 import difflib
 import functools
 import inspect
 import io
-import re
 import sys
 import warnings
 from collections.abc import Iterable, Sequence
@@ -23,19 +21,48 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from braindecode.models._catalog import (
+    parse_catalog_fields as _catalog_fields,
+)
+from braindecode.models._catalog import (
+    parse_categorization as _parse_categorization_doc,
+)
+from braindecode.models._catalog import (
+    parse_example_kwargs as _example_kwargs,
+)
 from braindecode.models.base import _can_reset_head
 
 if TYPE_CHECKING:
     from braindecode.models.base import EEGModuleMixin
 
 
-def get_summary_table(dir_name: str | Path | None = None) -> pd.DataFrame:
-    """Read the packaged model summary or the table in dir_name."""
+@functools.lru_cache(maxsize=1)
+def _cached_summary_rows() -> tuple[dict[str, str], ...]:
+    return tuple(generate_summary_rows())
 
-    # Package data rather than a file path, so a zip archive works too.
-    root = files(__package__) if dir_name is None else Path(dir_name)
-    with root.joinpath("summary.csv").open("rb") as table:
-        return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+
+@functools.lru_cache(maxsize=None)
+def get_summary_row(name: str) -> dict[str, str]:
+    """Compute and cache the canonical summary metadata row for a single model."""
+    return generate_summary_rows(names=[name])[0]
+
+
+def get_summary_table(dir_name: str | Path | None = None) -> pd.DataFrame:
+    """Return the model summary table, loading ``summary.csv`` if present or generating it dynamically."""
+    if dir_name is not None:
+        csv_file = Path(dir_name) / "summary.csv"
+        if csv_file.is_file():
+            with csv_file.open("rb") as table:
+                return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+    else:
+        pkg_csv = files(__package__).joinpath("summary.csv")
+        if pkg_csv.is_file():
+            with pkg_csv.open("rb") as table:
+                return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+
+    rows = _cached_summary_rows()
+    csv_text = _serialize_csv(rows)
+    return pd.read_csv(io.StringIO(csv_text), index_col="Model", skipinitialspace=True)
 
 
 SUMMARY_CSV_PATH = Path(__file__).resolve().with_name("summary.csv")
@@ -58,18 +85,6 @@ SUMMARY_COLUMNS: tuple[str, ...] = (
     "reset_head",
     "return_features",
 )
-
-_BADGE_TO_CATEGORY: dict[str, str] = {
-    ":bdg-success:`Convolution`": "Convolution",
-    ":bdg-secondary:`Recurrent`": "Recurrent",
-    ":bdg-info:`Attention/Transformer`": "Attention/Transformer",
-    ":bdg-primary:`Filterbank`": "Filterbank",
-    ":bdg-warning:`Interpretability`": "Interpretability",
-    ":bdg-danger:`Foundation Model`": "Foundation Model",
-    ":bdg-dark-line:`Channel`": "Channel",
-    ":bdg-light:`Graph Neural Network`": "Graph Neural Network",
-}
-_BADGE_RE = re.compile(r":bdg-[\w-]+:`[^`]+`")
 
 _TOKENIZERS: frozenset[str] = frozenset(
     {"BrainTokenizer", "NeuroRVQTokenizer", "TFMTokenizer"}
@@ -231,54 +246,6 @@ def _fallback_kwargs(
     return out
 
 
-def _catalog_fields(doc: str) -> dict[str, str]:
-    fields = {}
-    for key, value in re.findall(
-        r"^ *:(Application|Task|Modality|Sampling rate|Inputs|Example): *(.+)$",
-        doc,
-        re.MULTILINE,
-    ):
-        if key in fields:
-            raise ValueError(f"Duplicate catalogue field {key!r}")
-        fields[key] = value.strip()
-    return fields
-
-
-def _example_kwargs(name: str, example: str) -> dict[str, Any]:
-    """Read a keyword-only example without evaluating documentation as code."""
-    if not example:
-        return {}
-    call = ast.parse(example.strip("`"), mode="eval").body
-    if not (
-        isinstance(call, ast.Call)
-        and isinstance(call.func, ast.Name)
-        and call.func.id == name
-        and not call.args
-    ):
-        raise ValueError(f"Expected {name}(...) with keyword arguments")
-    kwargs: dict[str, Any] = {}
-    for key in call.keywords:
-        if key.arg is None or key.arg in kwargs:
-            raise ValueError(f"Invalid keyword in {name} example")
-        if key.arg == "chs_info" and isinstance(key.value, ast.Name):
-            kind = key.value.id.removesuffix("_chs_info")
-            if not key.value.id.endswith("_chs_info") or kind not in {
-                "eeg",
-                "meg",
-                "seeg",
-                "ecog",
-                "fnirs",
-                "labram",
-            }:
-                raise ValueError(f"Unknown channel fixture {key.value.id}")
-            if "n_chans" not in kwargs:
-                raise ValueError(f"{name} needs n_chans before chs_info")
-            kwargs[key.arg] = ("_chs", kind, kwargs["n_chans"])
-        else:
-            kwargs[key.arg] = ast.literal_eval(key.value)
-    return kwargs
-
-
 def _resolve_kwargs(
     name: str, required_params: Sequence[str], signal_params: Any
 ) -> tuple[dict[str, Any], str, tuple[int, int]]:
@@ -316,15 +283,7 @@ def _prepare_kwargs(
 
 
 def _parse_categorization(name: str, cls: type[EEGModuleMixin]) -> str:
-    doc = cls.__doc__ or ""
-    found: list[str] = []
-    for badge in _BADGE_RE.findall(doc):
-        category = _BADGE_TO_CATEGORY.get(badge)
-        if category is not None and category not in found:
-            found.append(category)
-    if not found:
-        raise ValueError(f"{name} has no categorization badges in its docstring.")
-    return ",".join(found)
+    return _parse_categorization_doc(name, cls.__doc__ or "")
 
 
 def _output_kind(name: str) -> str:

@@ -1,0 +1,80 @@
+"""Sphinx extension that auto-populates model API listings and summary metadata at build time."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from braindecode.models._catalog import discover_models
+
+_EXTRA_API_EXPORTS: tuple[str, ...] = ("TFMTokenizerOutput",)
+
+
+def render_models_api_rst(models_dir: Path | None = None) -> str:
+    """Render the ``.. autosummary::`` directive listing all discovered Braindecode models."""
+    discovered = discover_models(models_dir)
+    names = sorted([*discovered, *_EXTRA_API_EXPORTS], key=str.casefold)
+    listing = "\n".join(f"     {name}" for name in names)
+    return f".. autosummary::\n    :toctree: generated/\n\n{listing}\n"
+
+
+def write_generated_api_list(out_dir: Path, models_dir: Path | None = None) -> Path:
+    """Write ``models_api.rst`` into ``out_dir`` if missing or changed."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "models_api.rst"
+    content = render_models_api_rst(models_dir)
+    if not target.is_file() or target.read_text(encoding="utf-8") != content:
+        target.write_text(content, encoding="utf-8")
+    return target
+
+
+def ensure_generated_summary_csv(out_dir: Path, models_dir: Path | None = None) -> Path:
+    """Generate ``summary.csv`` inside ``out_dir`` when missing or older than model sources."""
+    from braindecode.models._summary import update_summary_csv
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = out_dir / "summary.csv"
+    src_dir = (
+        models_dir
+        if models_dir is not None
+        else Path(__file__).resolve().parents[2] / "braindecode" / "models"
+    )
+    if csv_path.is_file():
+        newest_src = max(
+            (p.stat().st_mtime for p in src_dir.glob("*.py")),
+            default=0.0,
+        )
+        if csv_path.stat().st_mtime >= newest_src:
+            return csv_path
+    update_summary_csv(csv_path=csv_path)
+    return csv_path
+
+
+def _on_builder_inited(app) -> None:
+    """Populate ``generated/models_api.rst`` and ``generated/summary.csv`` before autosummary."""
+    out_dir = Path(app.srcdir) / "generated"
+    models_dir = Path(app.srcdir).resolve().parent / "braindecode" / "models"
+    src_dir = models_dir if models_dir.is_dir() else None
+    api_rst = write_generated_api_list(out_dir, models_dir=src_dir)
+    ensure_generated_summary_csv(out_dir, models_dir=src_dir)
+
+    # Ensure sphinx.ext.autosummary generates per-class stub pages for the included list.
+    if getattr(app.config, "autosummary_generate", False):
+        from sphinx.ext.autosummary.generate import generate_autosummary_docs
+
+        generate_autosummary_docs(
+            [str(api_rst)],
+            output_dir=os.fspath(out_dir),
+            suffix=app.config.source_suffix[0]
+            if isinstance(app.config.source_suffix, (list, tuple))
+            else next(iter(app.config.source_suffix), ".rst"),
+            base_path=app.srcdir,
+            imported_members=getattr(app.config, "autosummary_imported_members", False),
+            app=app,
+        )
+
+
+def setup(app):
+    # Priority 100 runs BEFORE autosummary, zoo_data_gen, and model_seo (default 500).
+    app.connect("builder-inited", _on_builder_inited, priority=100)
+    return {"version": "1.0", "parallel_read_safe": True, "parallel_write_safe": True}

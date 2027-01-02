@@ -484,16 +484,27 @@ def main(
 ) -> None:
     target_path = Path(target_dir)
     target_path.mkdir(parents=True, exist_ok=True)
-    csv_files = sorted(Path(source_dir).glob("*.csv"))
-    if not csv_files:
-        return
+    source_path = Path(source_dir)
+    csv_files = sorted(source_path.glob("*.csv"))
 
     table_path = target_path / "models_summary_table.html"
     analysis_path = (
         _DOCS_DIR / out_html if out_html == _DEFAULT_OUT_HTML else Path(out_html)
     )
+    generated_csv = target_path / "summary.csv"
 
-    sources = list(Path(source_dir).glob("*.py"))
+    sources = list(source_path.glob("*.py"))
+    # Always keep generated/models_api.rst in sync for Sphinx builds.
+    try:
+        from sphinxext.auto_model_api import write_generated_api_list
+    except ImportError:
+        import sys
+
+        sys.path.insert(0, str(_DOCS_DIR / "sphinxext"))
+        from auto_model_api import write_generated_api_list
+
+    write_generated_api_list(target_path, models_dir=source_path)
+
     if not force and table_path.is_file() and analysis_path.is_file():
         newest_input = max(
             *(f.stat().st_mtime for f in [*csv_files, *sources, _PAPERS, _HUBS]),
@@ -502,6 +513,12 @@ def main(
         oldest_output = min(table_path.stat().st_mtime, analysis_path.stat().st_mtime)
         if oldest_output >= newest_input:
             return
+
+    if not csv_files:
+        from braindecode.models._summary import update_summary_csv
+
+        update_summary_csv(csv_path=generated_csv)
+        csv_files = [generated_csv]
 
     for csv_path in csv_files:
         print(f"Processing {csv_path} -> {table_path}")
