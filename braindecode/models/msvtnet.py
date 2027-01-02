@@ -20,6 +20,12 @@ class MSVTNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     This model implements a multi-scale convolutional transformer network
     for EEG signal classification, as described in [msvt2024]_.
 

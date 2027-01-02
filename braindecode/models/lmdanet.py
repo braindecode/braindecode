@@ -25,6 +25,12 @@ class LMDANet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-warning:`Interpretability`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Lightweight Multi-Dimensional Attention Network (LMDA-Net) for general

@@ -19,6 +19,12 @@ class SSTDPN(EEGModuleMixin, nn.Module):
 
     :bdg-info:`Attention/Transformer` :bdg-success:`Convolution`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+
     .. figure:: https://raw.githubusercontent.com/hancan16/SST-DPN/refs/heads/main/figs/framework.png
         :align: center
         :alt: SSTDPN Architecture

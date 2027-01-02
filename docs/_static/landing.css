@@ -1680,6 +1680,42 @@ html[data-theme="dark"] .bd-landing .inst-logos .inst-freiburg {
   transition: transform 180ms var(--bd-ease-out), box-shadow 180ms var(--bd-ease-out);
 }
 
+.bd-landing .tone-brain {
+  background: var(--bd-surface);
+  border-color: var(--bd-rule);
+  gap: 1rem;
+
+  .venue-subtag {
+    color: var(--bd-brand);
+    background: var(--bd-brand-tint);
+    border-color: var(--bd-rule);
+  }
+
+  .venue-quote { color: var(--bd-ink); }
+  .venue-cite { color: var(--bd-muted); }
+  .venue-cta { color: var(--bd-warm-deep); }
+}
+
+.bd-landing .venue-modalities {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  text-align: center;
+  font-size: .75rem;
+  color: var(--bd-ink-2);
+
+  img {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: auto;
+    mix-blend-mode: screen;
+  }
+}
+
+html[data-theme="light"] .bd-landing .venue-modalities img {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: multiply;
+}
+
 .bd-landing .venue-card.tone-navy {
   background: linear-gradient(165deg, #132942 0%, #0d1d30 100%);
 }
@@ -1855,7 +1891,7 @@ html[data-theme="dark"] .bd-landing .inst-logos .inst-freiburg {
   background: transparent;
 }
 
-.bd-landing .venue-dot[data-active]::before {
+.bd-landing .venue-dot[aria-current="true"]::before {
   background: var(--bd-brand);
 }
 
@@ -3116,6 +3152,14 @@ html[data-theme="dark"] .bd-landing .inst-logos .inst-freiburg {
   .bd-landing .venue-track {
     padding-inline: 16px;
     scroll-padding-inline: 16px;
+  }
+
+  .bd-landing .venue-controls {
+    gap: 4px;
+  }
+
+  .bd-landing .venue-dots {
+    gap: 0;
   }
 
   .bd-landing .venue-brand-head {

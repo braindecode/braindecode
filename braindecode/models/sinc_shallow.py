@@ -16,6 +16,11 @@ class SincShallowNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-warning:`Interpretability`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``SincShallowNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     .. figure:: https://ars.els-cdn.com/content/image/1-s2.0-S0893608020302021-gr2_lrg.jpg
         :align: center
         :alt: SincShallowNet Architecture
