@@ -7,6 +7,8 @@
 All files within the `braindecode/` package are licensed under the BSD-3-Clause
 License, except for those listed in the sections below.
 
+- `docs/_static/model/sepconv1d_arch.png` (Alvarado-Gonzalez et al., Neurocomputing 2021 / arXiv:1909.06970, Fig. 1, cropped)
+
 The EEG-X downstream architecture in `braindecode/models/eegx.py` is an independent
 implementation of [Emotiv EEG-X](https://github.com/Emotiv/EEG-X/tree/be72d069).
 Emotiv specifies [research and academic use](https://github.com/Emotiv/EEG-X/tree/435d5c89#license-and-use) for its code and weights.

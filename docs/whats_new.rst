@@ -93,6 +93,8 @@ Enhancements
 - Add type annotations to :class:`braindecode.training.CroppedLoss`, :class:`braindecode.training.TimeSeriesLoss`,
   :class:`braindecode.training.DanceLoss` and :func:`braindecode.training.mixup_criterion`, part of the type-checking
   tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
+- Add :class:`braindecode.models.SepConv1D`, a depthwise separable convolutional
+  network for single-trial P300 detection from Alvarado-González et al. (2021) (:gh:`1990` by `Bruno Aristimunha`_).
 - Show how to :doc:`reconstruct a speech envelope from continuous EEG <auto_examples/applied_examples/plot_speech_envelope>`
   with :class:`braindecode.EEGRegressor` and time-shift controls (by `Bruno Aristimunha`_).
 - Add type annotations to :class:`braindecode.EEGRegressor`, part of the type-checking
