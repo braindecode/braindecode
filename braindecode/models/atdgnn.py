@@ -33,6 +33,12 @@ class ATDGNN(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-light:`Graph Neural Network`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times, sfreq
+
     .. versionadded:: 2.2
 
     Attention-Based Temporal Learner with Dynamic Graph Neural Network

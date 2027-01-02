@@ -10,6 +10,7 @@ to learn on sequences of EEG windows using the openly accessible Sleep Physionet
 .. raw:: html
 
    <iframe src="https://wandb.ai/braindecode/braindecode-tutorials/runs/ma2m9x9c"
+           title="Sleep staging training run on Weights &amp; Biases"
            style="border:none;height:512px;width:100%"></iframe>
 
 """

@@ -39,6 +39,11 @@ class SensingDynamics(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: Hand pose (sEMG)
+    :Modality: sEMG
+    :Task: Sequence Regression
+    :Example: ``SensingDynamics(n_chans=16, n_outputs=20, n_times=480, sfreq=2000)``
+
     .. figure:: ../_static/model/sensingdynamics.png
        :align: center
        :alt: SensingDynamics architecture with circular electrode padding
