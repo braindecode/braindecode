@@ -21,6 +21,11 @@ class TSception(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``TSception(n_chans=62, n_outputs=3, n_times=5120, sfreq=256)``
+
     TSception: A deep learning framework for emotion detection using EEG.
 
     .. figure:: https://user-images.githubusercontent.com/58539144/74716976-80415e00-526a-11ea-9433-02ab2b753f6b.PNG

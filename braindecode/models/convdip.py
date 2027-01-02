@@ -32,6 +32,12 @@ class ConvDip(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-dark-line:`Channel`
 
+    :Application: Source Imaging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/convdip_arch.png
        :align: center
        :alt: ConvDip Architecture
