@@ -24,6 +24,13 @@ class Neuro2Semantic(EEGModuleMixin, nn.Module):
 
     :bdg-secondary:`Recurrent`
 
+    :Application: Speech Decoding
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs
+    :Example: ``Neuro2Semantic(n_chans=64, n_outputs=1536, n_times=200, sfreq=100.0)``
+
     .. figure:: ../_static/model/neuro2semantic_arch.png
        :align: center
        :alt: Neuro2Semantic Architecture
