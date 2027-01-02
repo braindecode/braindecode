@@ -143,6 +143,9 @@ whose average-over-time and context-attention layers come from
 
 The following components are licensed under the Apache License 2.0:
 
+- `braindecode/models/apnealenet.py` (PyTorch adaptation of `LeNet.py` from
+  `JackAndCole/Sleep-apnea-detection-through-a-modified-LeNet-5-convolutional-neural-network`,
+  revision `4428b965536528b3bf468b7e15f243c81de84a04`)
 - `braindecode/models/axon.py`
 - `braindecode/models/brainof.py`
 - `braindecode/models/pratibha2.py`
@@ -169,6 +172,7 @@ The following figures are reproduced from open-access papers under the
 Creative Commons Attribution 4.0 International License (each docstring
 cites the paper):
 
+- `docs/_static/model/apnealenet_arch.png` (Wang et al., PeerJ 7:e7731, 2019, Fig. 2, DOI: 10.7717/peerj.7731)
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
