@@ -28,6 +28,7 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.MedGNN` for ERP classification with resolution-specific electrode graphs (:gh:`2009`).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model

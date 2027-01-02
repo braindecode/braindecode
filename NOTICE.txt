@@ -154,10 +154,13 @@ The following components are licensed under the Apache License 2.0:
 - `braindecode/models/brant.py`
 - `braindecode/models/diver1.py`
 - `braindecode/models/mscformer.py`
+- `braindecode/models/medgnn.py`
 - `braindecode/models/fnirsnet.py`
 - `braindecode/models/fnirs4d.py`
 - `braindecode/models/samba.py`
 - `docs/_static/model/fnirs4d.png` (wzhlearning/fNIRS4D `fig/fig2.png`, resized)
+
+MedGNN adapts [aikunyi/MedGNN](https://github.com/aikunyi/MedGNN/tree/80d17cd96e791fad59015cbd3aa207a6e34788d8) under Apache-2.0.
 
 The `samba.py` file adapts the encoder of `Jiazhen-Hong/SAMBA` and rewrites in
 PyTorch the `Mamba2` block of `state-spaces/mamba` (Apache-2.0, Copyright 2023
@@ -170,6 +173,7 @@ Creative Commons Attribution 4.0 International License (each docstring
 cites the paper):
 
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
+- `docs/_static/model/medgnn_arch.png` (Fan et al., WWW 2025, Fig. 1, DOI: 10.1145/3696410.3714514)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
 
