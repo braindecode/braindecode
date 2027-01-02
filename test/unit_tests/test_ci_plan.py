@@ -629,3 +629,9 @@ def test_all_test_internal_imports_resolve() -> None:
                 else:
                     broken.append(f"{rel}:{node.lineno}: {'.'.join(mod_parts)}")
     assert not broken, f"Broken test-to-test imports: {broken}"
+
+
+def test_model_signal_fixture_selects_only_its_model():
+    before = '_SIGNAL_PARAMS: dict = {"LISA": {"n_times": 100}, "AXON": {}}'
+    after = before.replace("100", "200")
+    assert ci_plan.diff_models_util(before, after) == (False, {"LISA"}, set())

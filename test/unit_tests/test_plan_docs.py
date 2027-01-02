@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import subprocess  # nosec B404 - the test runs a fixed sh command
 import sys
 import zipfile
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -25,9 +25,27 @@ def _load_script(name: str, rel_path: str):
 
 plan_docs = _load_script("plan_docs", ".github/scripts/plan_docs.py")
 sync_cache = _load_script("sync_gallery_cache", ".github/scripts/sync_gallery_cache.py")
+downloads = _load_script("download_counts", ".github/scripts/download_counts.py")
 summary_tables = _load_script(
     "prepare_summary_tables", "docs/prepare_summary_tables.py"
 )
+
+
+def test_homepage_download_counts(monkeypatch):
+    totals = [{"total_downloads": n} for n in (1000, 200, 30, 4)]
+    models = [{"downloads": n} for n in (2, 0, 7)]
+    monkeypatch.setattr(downloads, "fetch", Mock(side_effect=[*totals, models]))
+    stats = downloads.download_counts()
+    assert stats["pypi"] == 1000 and stats["ecosystem"] == 1234
+    assert stats["repos"] == 3 and stats["hub"] == 9
+
+
+def test_homepage_rejects_missing_hub_downloads(monkeypatch):
+    totals = [{"total_downloads": 100}] * 4
+    models = [{"downloads": 42}, {"downloads": -1}]
+    monkeypatch.setattr(downloads, "fetch", Mock(side_effect=[*totals, models]))
+    with pytest.raises(ValueError, match="Invalid download count"):
+        downloads.download_counts()
 
 
 def test_plan_skips_internal_body_test_and_whats_new_only_pr():
@@ -209,6 +227,40 @@ def test_sync_gallery_cache_selective_invalidation_and_notebook_provenance(tmp_p
         assert new_sha in zf.read("plot_b.ipynb").decode("utf-8")
 
 
+@pytest.mark.parametrize(
+    "count, expected",
+    [
+        (498, "498"),
+        (2484, "2.5k"),
+        (100_000, "100k"),
+        (999_999, "1M"),
+        (1_500_031, "1.5M"),
+        (1_000_000_000, "1B"),
+    ],
+)
+def test_compact_params(count, expected):
+    assert summary_tables._compact_params(count) == expected
+
+
+def test_model_explorer_multimodal_capabilities():
+    from braindecode.models._summary import get_summary_row
+
+    row = dict(get_summary_row("EEGNet"))
+    row.update(Modality="EEG, MEG", adapt_input="no", reset_head="yes")
+    row["Time axis"], row["Channel axis"] = "free", "fixed"
+    row["Sampling Frequency (Hz)"] = "250, 100"
+    row["#Parameters"] = "1,500,031"
+    table = summary_tables._render_summary_table([row], [])
+    assert 'name="signal" value="MEG"' in table
+    assert 'data-rate="100"' in table
+    assert 'aria-description="1,500,031 parameters"' in table
+    assert ">1.5M</button>" in table
+    assert 'data-label="Window">free</td>' in table
+    assert 'data-label="Channels">fixed</td>' in table
+    assert 'data-method="adapt_input"><span data-support="no">no</span>' in table
+    assert 'data-method="reset_head"><span data-support="yes">yes</span>' in table
+
+
 def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     target_dir = tmp_path / "generated"
     out_html = tmp_path / "models_analysis.html"
@@ -223,22 +275,21 @@ def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     assert out_html.is_file()
 
     table_html = table_file.read_text(encoding="utf-8")
-    assert '<table border="1" class="dataframe sd-table sortable">' in table_html
+    assert '<table aria-label="Braindecode models">' in table_html
+    assert 'aria-label="Details for EEGNet"' in table_html
+    assert (
+        'data-year="2018"'
+        in table_html.split('Details for EEGNet"')[0].split("<tbody")[-1]
+    )
+    assert "EEGNet: a compact convolutional neural network" in table_html
+    assert "https://huggingface.co/braindecode/eegpt-pretrained" in table_html
+    assert "<dt>Required inputs</dt>" in table_html
+    assert "EEGNet(n_chans=22, n_outputs=4, n_times=512)" in table_html
     assert "../generated/braindecode.models.EEGNet.html" in table_html
     assert "Plotly.newPlot(" in out_html.read_text(encoding="utf-8")
 
-    # Set future mtime and sentinel comment to verify mtime fast-path skips rewrite
-    sentinel = table_html + "\n<!-- cached -->"
-    table_file.write_text(sentinel, encoding="utf-8")
-    future = (
-        max(
-            (REPO_ROOT / "braindecode" / "models" / "summary.csv").stat().st_mtime,
-            (REPO_ROOT / "docs" / "prepare_summary_tables.py").stat().st_mtime,
-        )
-        + 60
-    )
-    os.utime(table_file, (future, future))
-    os.utime(out_html, (future, future))
+    # Both outputs were just generated from all inputs, including model docstrings.
+    table_file.write_text(table_html + "\n<!-- cached -->", encoding="utf-8")
 
     summary_tables.main(
         str(REPO_ROOT / "braindecode" / "models"),
