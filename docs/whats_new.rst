@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.LuMamba`, a topology-invariant EEG foundation model
+  pairing LUNA query-based channel unification with a pure-PyTorch bidirectional
+  Mamba backbone (Broustail et al., 2026).
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
