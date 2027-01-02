@@ -337,6 +337,13 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "SSTEmotionNet": {
+        "n_times": 256,
+        "sfreq": 128.0,
+        # 1 bottleneck layer per dense block keeps 3-D conv TorchScript/compile fast
+        "spectral_depth": 10,
+        "temporal_depth": 10,
+    },
 }
 
 
