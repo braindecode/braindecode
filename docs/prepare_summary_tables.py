@@ -448,9 +448,18 @@ and cropped decoding. Sampling rates sort by the lowest listed value.</p>
         )
         task = ", ".join(part.strip() for part in r["Type"].split(","))
         rate = r["Sampling Frequency (Hz)"]
+        numeric_rates = []
+        for token in rate.split(","):
+            stripped = token.strip()
+            try:
+                numeric_rates.append((float(stripped), stripped))
+            except ValueError:
+                pass
+        data_rate = min(numeric_rates)[1] if numeric_rates else ""
+        rate_label = f"{rate} Hz" if numeric_rates else rate
         citations = f"{cited:,}" if cited is not None else "—"
         parts.append(f"""
-<tbody data-count="{count}" data-rate="{min(rate.split(","), key=float).strip()}" data-year="{year}" data-cites="{cited if cited is not None else ""}"
+<tbody data-count="{count}" data-rate="{data_rate}" data-year="{year}" data-cites="{cited if cited is not None else ""}"
  data-app="{r["Application"]}" data-signal="{r["Modality"]}" data-arch="{r["Categorization"]}" data-task="{r["Type"]}">
 <tr>
 <th scope="row">
@@ -466,7 +475,7 @@ and cropped decoding. Sampling rates sort by the lowest listed value.</p>
 <td class="cap axis" data-label="Window">{r["Time axis"]}</td>
 <td class="cap axis" data-label="Channels">{r["Channel axis"]}</td>{support}
 </tr><tr id="info-{model}"><td colspan="14">
-<strong>{task} · {rate} Hz · {count:,} parameters</strong> {weights if name in hubs else ""}
+<strong>{task} · {rate_label} · {count:,} parameters</strong> {weights if name in hubs else ""}
 <small>{" · ".join(arch)} · {year or "—"} · {citations} citations</small>
 <dl>{fields}</dl>
 <pre><code>from braindecode.models import {model}

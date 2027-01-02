@@ -260,6 +260,11 @@ def test_model_explorer_multimodal_capabilities():
     assert 'data-method="adapt_input"><span data-support="no">no</span>' in table
     assert 'data-method="reset_head"><span data-support="yes">yes</span>' in table
 
+    precomp_row = {**row, "Sampling Frequency (Hz)": "precomputed"}
+    precomp_table = summary_tables._render_summary_table([precomp_row], [])
+    assert 'data-rate=""' in precomp_table
+    assert "precomputed Hz" not in precomp_table
+
 
 def test_prepare_summary_tables_stdlib_output_and_mtime_skip(tmp_path):
     target_dir = tmp_path / "generated"
