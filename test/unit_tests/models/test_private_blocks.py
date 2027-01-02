@@ -81,6 +81,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("guetschel2026", "_TransformerEncoderLayer"),
     ("guetschel2026", "_TransformerEncoder"),
     ("ifnet", "_SpatioTemporalFeatureBlock"),
+    ("iitnet", "_BottleneckBlock"),  # projected, strided residual shortcut
     ("labram", "_PatchEmbed"),
     ("labram", "_Attention"),
     ("labram", "_WindowsAttentionBlock"),
@@ -172,4 +173,6 @@ def test_no_new_private_blocks():
         "class to _KNOWN_PRIVATE_BLOCKS with a reason in its docstring."
     )
     gone = sorted(_KNOWN_PRIVATE_BLOCKS - found)
-    assert not gone, f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    assert not gone, (
+        f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    )
