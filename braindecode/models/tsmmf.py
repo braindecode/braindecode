@@ -31,6 +31,12 @@ class TSMMF(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-warning:`Interpretability` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG, fNIRS
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. figure:: ../_static/model/tsmmf_arch.png
        :align: center
        :alt: TSMMF Architecture
