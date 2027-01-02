@@ -22,6 +22,13 @@ class TinySleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``TinySleepNet(n_chans=1, n_outputs=5, n_times=3000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     Score a raw EEG epoch or a sequence of consecutive epochs from one night.

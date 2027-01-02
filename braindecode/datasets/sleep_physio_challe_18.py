@@ -129,6 +129,10 @@ def fetch_pc18_data(
     hea_records = records[records["Record type"] == "Header"]
     arousal_records = records[records["Record type"] == "Arousal"]
 
+    unknown = sorted(set(subjects) - set(psg_records["Subject"]))
+    if unknown:
+        raise ValueError(f"Unknown subjects {unknown}: use integers from 0 to 1982.")
+
     path = _data_path(path=path)
     params = [path, force_update, base_url]
 

@@ -77,6 +77,12 @@ class MAPA(EEGModuleMixin, nn.Module, license="apache-2.0"):
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
     :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Inputs: chs_info, n_outputs, n_times
+    :Example: ``MAPA(n_chans=22, chs_info=seeg_chs_info, n_outputs=4, n_times=2048, sfreq=2048)``
+
     .. figure:: ../_static/model/mapa_arch.png
        :align: center
        :alt: MAPA architecture
