@@ -53,6 +53,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/ifnet.py`
 - `braindecode/models/mirepnet.py`
 - `braindecode/models/popt.py`
+- `braindecode/models/redv2time.py`
 - `braindecode/models/tfm_tokenizer.py`
 - `braindecode/models/brainomni.py`
 - `braindecode/models/bbl.py`
@@ -123,6 +124,31 @@ SOFTWARE.
 `docs/_static/model/universal_brain.svg` is an original Braindecode illustration
 of this implementation with synthetic traces, licensed under BSD-3-Clause.
 
+REDv2Time adapts the Sleep EEG Event Detector by Nicolás I. Tapia Rivas
+(https://github.com/nicolasigor/Sleep-EEG-Event-Detector/tree/24322278e3f3ef7535413a65a61fffc3ce4f4e01).
+
+MIT License
+
+Copyright (c) 2021 Nicolás I. Tapia Rivas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 The 3-D BrainModule merger, per-recording MEGXL geometry and MEGXL checkpoint
 conversion follow the MIT-licensed NeuralTrain reference in
 `facebookresearch/neuroai`, copyright Meta Platforms, Inc. and affiliates.
@@ -172,6 +198,7 @@ cites the paper):
 - `docs/_static/model/fnirsnet.png` (Wang et al., IEEE TNSRE 2023, Fig. 2, cropped)
 - `docs/_static/model/mtrenirs.png` (Chae et al., arXiv:2610.36159, Fig. 2, cropped)
 - `docs/_static/model/resbilstm_arch.jpg` (Zhao et al., Front. Comput. Neurosci. 2024, Fig. 2)
+- `docs/_static/model/redv2time_arch.png` (Tapia-Rivas et al., Sci. Rep. 14:263, 2024, Fig. 2, DOI: 10.1038/s41598-023-50736-7)
 
 ### USC Academic License Files
 

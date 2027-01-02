@@ -76,6 +76,8 @@ Enhancements
   targets of recordings that have them start at 0 (:gh:`1845` by `Bruno Aristimunha`_).
 - Document how to keep both sessions of the same patient together when splitting
   :class:`braindecode.datasets.CHBMIT` (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.REDv2Time` for sleep spindle or K-complex
+  detection in single-channel EEG, scoring one event type at 25 Hz (:gh:`2013`).
 - Add type annotations to the samplers in :mod:`braindecode.samplers`, from
   :class:`braindecode.samplers.RecordingSampler` to :class:`braindecode.samplers.BalancedSequenceSampler`,
   part of the type-checking tracking issue (:gh:`708` by `Bibby AI Team <https://github.com/bibby-ai-team>`_).
