@@ -23,6 +23,12 @@ class ViTHGR(EEGModuleMixin, nn.Module, license="bsd-3-clause"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Gesture recognition (sEMG)
+    :Modality: sEMG
+    :Task: Prediction
+    :Sampling rate: 2048 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Vision Transformer for Hand Gesture Recognition (ViT-HGR) adapts a compact
