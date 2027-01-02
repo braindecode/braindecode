@@ -23,6 +23,11 @@ class FBMSNet(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution` :bdg-primary:`Filterbank`
 
+    :Application: Motor Imagery
+    :Modality: EEG
+    :Task: Prediction
+    :Example: ``FBMSNet(n_chans=22, n_outputs=4, n_times=1000, sfreq=250)``
+
     .. figure:: https://raw.githubusercontent.com/Want2Vanish/FBMSNet/refs/heads/main/FBMSNet.png
         :align: center
         :alt: FBMSNet Architecture

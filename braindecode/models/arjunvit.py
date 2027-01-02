@@ -26,6 +26,12 @@ class ArjunViT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     The TorchEEG raw EEG variant [arjuntorcheeg]_ classifies a fixed window.
