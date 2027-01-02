@@ -26,6 +26,12 @@ class HSLT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: Emotion Recognition
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: precomputed
+    :Inputs: chs_info, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     This implementation of LibEER's DEAP classifier [libeerhslt]_ expects

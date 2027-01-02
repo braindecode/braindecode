@@ -48,6 +48,12 @@ class BIOT(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model`
 
+    :Application: Sleep Staging, Epilepsy
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, sfreq, n_times
+    :Example: ``BIOT(n_chans=2, n_outputs=5, n_times=6000, sfreq=200)``
+
     .. figure:: ../_static/model/biot.jpg
        :align: center
        :alt: BioT
