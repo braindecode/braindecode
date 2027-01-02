@@ -26,6 +26,7 @@ _STATIC_EXPORTS: dict[str, str] = {
 _SKIP_DISCOVERY_MODULES: frozenset[str] = frozenset(
     {"base", "config", "hybrid", "util"}
 )
+_PUBLIC_CLASS_RE = re.compile(r"^class\s+[A-Z][A-Za-z0-9_]*\b", re.MULTILINE)
 _CLASS_DOC_RE = re.compile(
     r"^class\s+([A-Z][A-Za-z0-9_]*)\b[^:]*:(?:[ \t]*#[^\n]*)?[ \t]*\n"
     r'[ \t]*[rRuU]{0,2}("""|\'\'\')(.*?)\2',
@@ -70,12 +71,14 @@ def _discover_lazy_models() -> dict[str, str]:
         source = resource.read_text(encoding="utf-8")
         if ":Application:" not in source and ":bdg-" not in source:
             continue
-        found = [
-            name
-            for name, _, doc in _CLASS_DOC_RE.findall(source)
-            if ":Application:" in doc or ":bdg-" in doc
-        ]
-        if not found:
+        matches = _CLASS_DOC_RE.findall(source)
+        if len(matches) == len(_PUBLIC_CLASS_RE.findall(source)):
+            found = [
+                name
+                for name, _, doc in matches
+                if ":Application:" in doc or ":bdg-" in doc
+            ]
+        else:
             found = [
                 node.name
                 for node in ast.parse(source, filename=resource.name).body

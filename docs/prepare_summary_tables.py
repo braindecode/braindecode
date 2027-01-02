@@ -494,7 +494,7 @@ def main(
     generated_csv = target_path / "summary.csv"
 
     sources = list(source_path.glob("*.py"))
-    # Always keep generated/models_api.rst in sync for Sphinx builds.
+    # Always keep generated/_models_api.inc in sync for Sphinx builds.
     try:
         from sphinxext.auto_model_api import write_generated_api_list
     except ImportError:
@@ -505,7 +505,8 @@ def main(
 
     write_generated_api_list(target_path, models_dir=source_path)
 
-    if not force and table_path.is_file() and analysis_path.is_file():
+    has_csv = bool(csv_files) or generated_csv.is_file()
+    if not force and has_csv and table_path.is_file() and analysis_path.is_file():
         newest_input = max(
             *(f.stat().st_mtime for f in [*csv_files, *sources, _PAPERS, _HUBS]),
             Path(__file__).stat().st_mtime,

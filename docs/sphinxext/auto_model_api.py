@@ -50,12 +50,21 @@ def ensure_generated_summary_csv(out_dir: Path, models_dir: Path | None = None) 
         else Path(__file__).resolve().parents[2] / "braindecode" / "models"
     )
     if csv_path.is_file():
+        import csv
+
         newest_src = max(
             (p.stat().st_mtime for p in src_dir.glob("*.py")),
             default=0.0,
         )
         if csv_path.stat().st_mtime >= newest_src:
-            return csv_path
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                existing = {
+                    (row.get("Model") or "").strip()
+                    for row in csv.DictReader(handle, skipinitialspace=True)
+                    if (row.get("Model") or "").strip()
+                }
+            if existing == set(discover_models(src_dir)):
+                return csv_path
     update_summary_csv(csv_path=csv_path)
     return csv_path
 

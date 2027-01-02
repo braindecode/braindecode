@@ -47,6 +47,7 @@ _CATALOG_FIELD_RE = re.compile(
     re.MULTILINE,
 )
 
+_PUBLIC_CLASS_RE = re.compile(r"^class\s+[A-Z][A-Za-z0-9_]*\b", re.MULTILINE)
 # Fast top-level class + docstring scanner (handles comments on the header line).
 _CLASS_DOC_RE = re.compile(
     r"^class\s+([A-Z][A-Za-z0-9_]*)\b[^:]*:(?:[ \t]*#[^\n]*)?[ \t]*\n"
@@ -137,14 +138,15 @@ def _iter_model_sources(directory: Path | None = None):
 
 def _extract_class_docs(source: str, filename: str) -> list[tuple[str, str]]:
     """Return ``(class_name, docstring)`` for documented top-level model classes."""
+    matches = _CLASS_DOC_RE.findall(source)
+    if len(matches) == len(_PUBLIC_CLASS_RE.findall(source)):
+        return [
+            (name, doc)
+            for name, _, doc in matches
+            if ":Application:" in doc or ":bdg-" in doc
+        ]
+    # Fallback to full AST parse whenever any top-level class header has unusual syntax.
     found: list[tuple[str, str]] = []
-    for match in _CLASS_DOC_RE.finditer(source):
-        name, _, doc = match.groups()
-        if ":Application:" in doc or ":bdg-" in doc:
-            found.append((name, doc))
-    if found:
-        return found
-    # Fallback to full AST parse if a class header has unusual multi-line syntax.
     for node in ast.parse(source, filename=filename).body:
         if not isinstance(node, ast.ClassDef) or node.name.startswith("_"):
             continue

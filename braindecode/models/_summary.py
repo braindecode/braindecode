@@ -48,17 +48,16 @@ def get_summary_row(name: str) -> dict[str, str]:
 
 
 def get_summary_table(dir_name: str | Path | None = None) -> pd.DataFrame:
-    """Return the model summary table, loading ``summary.csv`` if present or generating it dynamically."""
+    """Return the model summary table, reading ``dir_name/summary.csv`` or generating it dynamically."""
     if dir_name is not None:
         csv_file = Path(dir_name) / "summary.csv"
-        if csv_file.is_file():
-            with csv_file.open("rb") as table:
-                return pd.read_csv(table, index_col="Model", skipinitialspace=True)
-    else:
-        pkg_csv = files(__package__).joinpath("summary.csv")
-        if pkg_csv.is_file():
-            with pkg_csv.open("rb") as table:
-                return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+        with csv_file.open("rb") as table:
+            return pd.read_csv(table, index_col="Model", skipinitialspace=True)
+
+    pkg_csv = files(__package__).joinpath("summary.csv")
+    if pkg_csv.is_file():
+        with pkg_csv.open("rb") as table:
+            return pd.read_csv(table, index_col="Model", skipinitialspace=True)
 
     rows = _cached_summary_rows()
     csv_text = _serialize_csv(rows)
