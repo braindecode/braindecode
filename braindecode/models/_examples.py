@@ -337,6 +337,14 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "BIT": {
+        "n_times": 200,
+        "sfreq": 50.0,
+        # 2 of the 7 encoder blocks; 4 heads also divide the
+        # embed_dim=128 probe of test_if_models_with_embedding_parameter.
+        "n_layers": 2,
+        "n_heads": 4,
+    },
 }
 
 
