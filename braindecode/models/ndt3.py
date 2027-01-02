@@ -31,6 +31,13 @@ class NDT3(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model`
 
+    :Application: Motor decoding (spikes)
+    :Modality: iEEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 50 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``NDT3(n_chans=96, n_outputs=2, n_times=50, sfreq=50)``
+
     .. figure:: ../_static/model/ndt3_arch.png
        :align: center
        :alt: NDT3 architecture
