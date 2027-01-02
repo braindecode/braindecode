@@ -266,3 +266,24 @@ def test_permission_error_when_renaming_unzip_file(
             NMT_archive_name,
             "nmt_scalp_eeg_dataset",
         )
+
+
+def test_nmt_split_ignores_parent_folders(tmp_path, monkeypatch):
+    """A folder named "train" above the dataset does not label the recordings."""
+    root = tmp_path / "train"
+    rows = []
+    for number, split in enumerate(["eval", "train"], start=1):
+        name = f"000000{number}.edf"
+        (root / "normal" / split).mkdir(parents=True)
+        (root / "normal" / split / name).touch()
+        rows.append([name, "normal", 30, "male", split])
+    columns = ["recordname", "label", "age", "gender", "loc"]
+    pd.DataFrame(rows, columns=columns).to_csv(root / "Labels.csv", index=False)
+    info = mne.create_info(1, 100.0, "eeg")
+    monkeypatch.setattr(
+        mne.io,
+        "read_raw_edf",
+        lambda *args, **kwargs: mne.io.RawArray(np.zeros((1, 10)), info),
+    )
+
+    assert NMT(path=str(root)).description["train"].tolist() == [False, True]

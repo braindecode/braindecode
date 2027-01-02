@@ -17,6 +17,12 @@ class SleepStagerBlanco2020(EEGModuleMixin, nn.Module):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SleepStagerBlanco2020(n_chans=2, n_outputs=5, n_times=3000, sfreq=100)``
+
     .. figure:: https://media.springernature.com/full/springer-static/image/art%3A10.1007%2Fs00500-019-04174-1/MediaObjects/500_2019_4174_Fig2_HTML.png
         :align: center
         :alt: SleepStagerBlanco2020 Architecture

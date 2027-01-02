@@ -33,6 +33,12 @@ class EEGResNetAttention(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 250 Hz
+    :Inputs: n_chans, n_outputs, n_times
+
     .. versionadded:: 2.2
 
     Classify four-second scalp EEG windows for the presence of an interictal
@@ -195,6 +201,12 @@ class EEGResNetTransformer(EEGModuleMixin, nn.Module, license="mit"):
     r"""EEGResNetTransformer from SenuaLab (2026) [eegresnettransformer2026]_.
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
+
+    :Application: Epilepsy
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 500 Hz
+    :Inputs: n_chans, n_outputs, n_times
 
     .. versionadded:: 2.2
 

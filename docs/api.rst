@@ -185,122 +185,9 @@ interface for all EEG models and can derive variable names when needed.
 
 .. currentmodule:: braindecode.models
 
-.. autosummary::
-    :toctree: generated/
+.. start-model-list
 
-     ATCNet
-     ATMS
-     AXON
-     AttentionBaseNet
-     AttnSleep
-     BaRISTA
-     BBL
-     BDTCN
-     BENDR
-     BIOT
-     BrainBERT
-     BrainModule
-     BrainOF
-     BrainOmni
-     BrainTokenizer
-     Brant
-     CareSleepNet
-     CBraMod
-     CodeBrain
-     ContraWR
-     CORTEG
-     CSBrain
-     CTNet
-     DANCE
-     DGCNN
-     DIVER1
-     DuIN
-     Deep4Net
-     DeepSleepNet
-     DeepSOZ
-     EEGConformer
-     EEGCLIP
-     EEGDINO
-     EEGInceptionERP
-     EEGInceptionMI
-     EEGITNet
-     EEGMiner
-     EEGNet
-     EEGPT
-     EEGNeX
-     EEGResNetAttention
-     EEGResNetTransformer
-     EEGSimpleConv
-     EEGSym
-     EEGTCNet
-     EEGX
-     EMG2QwertyNet
-     EpiNT
-     FBCNet
-     FBLightConvNet
-     FBMSNet
-     FNIRS4D
-     FNIRSCNN1D
-     FNIRSNet
-     FNIRSPreT
-     FNIRST
-     GCNsNet
-     GeoNIRS
-     Guetschel2026
-     UniversalBrainModel
-     IFNet
-     JungMAE
-     Labram
-     LISA
-     LUNA
-     MAPA
-     MEDFormer
-     MEGGPT
-     MEGXL
-     MetaNeuromotorHand
-     MIRepNet
-     MSCFormer
-     MSVTNet
-     MtReNIRS
-     MVPFormer
-     NeuroPose
-     NeuroRVQ
-     NeuroRVQTokenizer
-     NICE
-     PBT
-    PopulationTransformer
-     Pratibha2
-     ResBiLSTM
-     REVE
-     SAMBA
-     SCCNet
-     SeizureTransformer
-     SensingDynamics
-     ShallowFBCSPNet
-     SignalJEPA
-     SignalJEPA_Contextual
-     SignalJEPA_PostLocal
-     SignalJEPA_PreLocal
-     SincShallowNet
-     SleepFM
-     SleepFMStager
-     SleepStagerBlanco2020
-     SleepStagerChambon2018
-     SPARCNet
-     SSTDPN
-     STEEGFormer
-     SyncNet
-     TCCNet
-     TFMTokenizer
-     TFMTokenizerOutput
-     TCFormer
-     TIDNet
-     TinyMyo
-     TMSANet
-     TSception
-     USleep
-     VEMG2Pose
-     ZUNA
+.. end-model-list
 
 .. _onnx_export:
 
@@ -647,8 +534,17 @@ model.
 Wrappers
 ========
 
-These modules implement wrappers for various types of models, including wrappers for
-models with multiple outputs and wrappers for models with intermediate outputs.
+Use :class:`Expression` to apply a callable during the forward pass.
+
+.. raw:: html
+
+    <span id="braindecode.modules.IntermediateOutputWrapper"></span>
+    <span id="braindecode.modules.IntermediateOutputWrapper.forward"></span>
+
+Braindecode 2.2 removed ``IntermediateOutputWrapper``. To inspect intermediate
+activations, attach a :meth:`~torch.nn.Module.register_forward_hook` to the layer of
+interest. For older code, see the `2.1 wrapper documentation
+<https://braindecode.org/2.1/generated/wrapper/braindecode.modules.IntermediateOutputWrapper.html>`__.
 
 :py:mod:`braindecode.modules.wrapper`:
 
