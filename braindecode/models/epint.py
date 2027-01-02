@@ -34,6 +34,12 @@ class EpiNT(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: Epilepsy
+    :Modality: EEG, iEEG
+    :Task: Prediction, Embedding
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``EpiNT(n_chans=17, n_outputs=2, n_times=3072, sfreq=256)``
+
     .. figure:: https://raw.githubusercontent.com/RunKZhang/EpiNT/master/assets/ModelStructure.png
        :align: center
        :alt: EpiNT architecture

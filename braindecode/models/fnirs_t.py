@@ -33,6 +33,12 @@ class FNIRST(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction
+    :Sampling rate: 10 Hz
+    :Example: ``FNIRST(n_chans=72, n_outputs=2, n_times=200)``
+
     .. versionadded:: 2.1
 
     .. figure:: ../_static/model/fnirst.png
@@ -438,6 +444,12 @@ class FNIRSPreT(FNIRST, license="mit"):  # the kwarg is not inherited
     r"""fNIRS-PreT from Wang et al. (2022).
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
+
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction
+    :Sampling rate: 10 Hz
+    :Example: ``FNIRSPreT(n_chans=72, n_outputs=2, n_times=200)``
 
     .. versionadded:: 2.1
 

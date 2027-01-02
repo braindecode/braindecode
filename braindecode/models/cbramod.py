@@ -35,6 +35,13 @@ class CBraMod(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_outputs
+    :Example: ``CBraMod(n_chans=19, n_outputs=2, n_times=1000)``
+
     .. figure:: https://raw.githubusercontent.com/wjq-learning/CBraMod/refs/heads/main/figure/model.png
         :align: center
         :alt:  CBraMod pre-training overview

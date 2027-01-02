@@ -17,6 +17,13 @@ class FNIRSCNN2a(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: fNIRS
+    :Task: Prediction
+    :Sampling rate: 5 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``FNIRSCNN2a(n_chans=4, n_outputs=4, n_times=60, sfreq=5.0)``
+
     .. versionadded:: 2.2
 
     CNN2-a classifies fixed windows of haemoglobin concentration changes.

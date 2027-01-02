@@ -172,10 +172,9 @@ class CroppedTrialEpochScoring(EpochScoring):
     ) -> None:
         if not self.crops_to_trials_computed:
             for _, cb in net.callbacks_:
-                if type(cb) is cb_cls or (
-                    cb_cls is CroppedTrialEpochScoring
-                    and isinstance(cb, CroppedTrialEpochScoring)
-                    and not isinstance(cb, CroppedTimeSeriesEpochScoring)
+                if isinstance(cb, cb_cls) and (
+                    cb_cls is CroppedTimeSeriesEpochScoring
+                    or not isinstance(cb, CroppedTimeSeriesEpochScoring)
                 ):
                     if cb.on_train == self.on_train:
                         cb.y_preds_ = y_preds
