@@ -80,12 +80,26 @@ def test_signature_parameters_are_documented(cls):
     )
 
 
-_API_TOKENS = set(
-    re.findall(
-        r"\w+",
-        (Path(__file__).resolve().parents[2] / "docs" / "api.rst").read_text("utf-8"),
+def _load_api_tokens() -> set[str]:
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[2]
+    text = (root / "docs" / "api.rst").read_text("utf-8")
+    spec = importlib.util.spec_from_file_location(
+        "auto_model_api", root / "docs" / "sphinxext" / "auto_model_api.py"
     )
-) | {"HybridNet", "TCN", "models_mandatory_parameters"}
+    assert spec is not None and spec.loader is not None
+    auto_api = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(auto_api)
+    text += "\n" + auto_api.render_models_api_rst(root / "braindecode" / "models")
+    return set(re.findall(r"\w+", text)) | {
+        "HybridNet",
+        "TCN",
+        "models_mandatory_parameters",
+    }
+
+
+_API_TOKENS = _load_api_tokens()
 
 
 @pytest.mark.parametrize(

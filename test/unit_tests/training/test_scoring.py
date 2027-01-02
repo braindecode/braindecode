@@ -259,6 +259,44 @@ def test_cropped_time_series_trial_epoch_scoring():
         np.testing.assert_almost_equal(mock_skorch_net.history[0]["accuracy"], accuracy)
 
 
+class _TrialScoring(CroppedTrialEpochScoring):
+    pass
+
+
+class _TimeSeriesScoring(CroppedTimeSeriesEpochScoring):
+    pass
+
+
+@pytest.mark.parametrize(
+    "scoring, receivers",
+    [
+        (CroppedTrialEpochScoring, {"trial", "trial_subclass"}),
+        (CroppedTimeSeriesEpochScoring, {"series", "series_subclass"}),
+    ],
+)
+def test_cropped_scoring_shares_predictions_with_subclasses(scoring, receivers):
+    """Trial and time-series callbacks reach their subclasses, never each other."""
+    callbacks = {
+        "trial": CroppedTrialEpochScoring("accuracy"),
+        "trial_subclass": _TrialScoring("accuracy"),
+        "series": CroppedTimeSeriesEpochScoring("accuracy"),
+        "series_subclass": _TimeSeriesScoring("accuracy"),
+        "train": scoring("accuracy", on_train=True),
+    }
+    for callback in callbacks.values():
+        callback.initialize()
+    net = MockSkorchNet()
+    net.callbacks_ = list(callbacks.items())
+    preds, ys = [torch.eye(2)], np.array([0, 1])
+
+    callbacks[
+        "trial" if scoring is CroppedTrialEpochScoring else "series"
+    ]._broadcast_and_score(net, TensorDataset(torch.zeros(2, 1)), scoring, preds, ys)
+
+    computed = {k for k, cb in callbacks.items() if cb.crops_to_trials_computed}
+    assert computed == receivers
+
+
 def test_post_epoch_train_scoring():
     cuda = False
     set_random_seeds(seed=20170629, cuda=cuda)

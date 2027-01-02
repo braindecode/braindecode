@@ -23,6 +23,13 @@ class SSVEPNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-success:`Convolution` :bdg-secondary:`Recurrent`
 
+    :Application: SSVEP
+    :Modality: EEG
+    :Task: Classification
+    :Sampling rate: 256 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SSVEPNet(n_chans=8, n_outputs=4, n_times=128, sfreq=256.0)``
+
     .. versionadded:: 2.2
 
     Classify the stimulus frequency of a steady-state visual evoked
