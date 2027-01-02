@@ -6,6 +6,7 @@ import ast
 import importlib
 import re
 from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 # Static utility/helper exports; model classes are discovered automatically from
@@ -56,49 +57,61 @@ if TYPE_CHECKING:
     )
 
 
-def _discover_lazy_models() -> dict[str, str]:
+def _iter_model_sources(directory: Path | None = None):
+    """Yield ``(module_stem, source_text)`` from a directory or package archive."""
+    entries = (
+        sorted(directory.glob("*.py"), key=lambda p: p.name)
+        if directory is not None
+        else sorted(
+            (p for p in files(__package__).iterdir() if p.name.endswith(".py")),
+            key=lambda p: p.name,
+        )
+    )
+    for entry in entries:
+        stem = entry.name[:-3]
+        if entry.name.startswith("_") or stem in _SKIP_DISCOVERY_MODULES:
+            continue
+        yield stem, entry.read_text(encoding="utf-8")
+
+
+def _extract_model_docs(source: str, filename: str) -> list[tuple[str, str]]:
+    """Return ``(class_name, docstring)`` for documented top-level model classes."""
+    matches = _CLASS_DOC_RE.findall(source)
+    if len(matches) == len(_PUBLIC_CLASS_RE.findall(source)):
+        return [
+            (name, doc)
+            for name, _, doc in matches
+            if ":Application:" in doc or ":bdg-" in doc
+        ]
+    return [
+        (node.name, doc)
+        for node in ast.parse(source, filename=filename).body
+        if isinstance(node, ast.ClassDef)
+        and not node.name.startswith("_")
+        and (
+            ":Application:" in (doc := ast.get_docstring(node) or "") or ":bdg-" in doc
+        )
+    ]
+
+
+def _discover_models(directory: Path | None = None) -> dict[str, str]:
     """Discover documented model classes without importing any submodule."""
     modules: dict[str, str] = {}
-    pkg = files(__package__)
-    entries = sorted(
-        (p for p in pkg.iterdir() if p.name.endswith(".py")),
-        key=lambda p: p.name,
-    )
-    for resource in entries:
-        stem = resource.name[:-3]
-        if resource.name.startswith("_") or stem in _SKIP_DISCOVERY_MODULES:
-            continue
-        source = resource.read_text(encoding="utf-8")
+    for stem, source in _iter_model_sources(directory):
         if ":Application:" not in source and ":bdg-" not in source:
             continue
-        matches = _CLASS_DOC_RE.findall(source)
-        if len(matches) == len(_PUBLIC_CLASS_RE.findall(source)):
-            found = [
-                name
-                for name, _, doc in matches
-                if ":Application:" in doc or ":bdg-" in doc
-            ]
-        else:
-            found = [
-                node.name
-                for node in ast.parse(source, filename=resource.name).body
-                if isinstance(node, ast.ClassDef)
-                and not node.name.startswith("_")
-                and (
-                    ":Application:" in (ast.get_docstring(node) or "")
-                    or ":bdg-" in (ast.get_docstring(node) or "")
-                )
-            ]
-        for name in found:
+        if not stem.isidentifier():
+            raise ValueError(f"Invalid model module name: {stem}.py")
+        for name, _ in _extract_model_docs(source, f"{stem}.py"):
             if name in modules:
-                raise ValueError(f"Duplicate model {name} in {resource.name}")
+                raise ValueError(f"Duplicate model {name} in {stem}.py")
             modules[name] = stem
     return modules
 
 
 # Each submodule is imported on first attribute access (PEP 562), so
 # ``import braindecode`` does not load every model.
-_LAZY: dict[str, str] = {**_STATIC_EXPORTS, **_discover_lazy_models()}
+_LAZY: dict[str, str] = {**_STATIC_EXPORTS, **_discover_models()}
 __all__: list[str] = list(_LAZY)
 
 

@@ -346,17 +346,22 @@ def _badge_tone(cid: str) -> str:
     }.get(cid, "slate")
 
 
-def parse_summary_rows(rows, models_dir: str | None = None) -> list[dict]:
-    """Convert summary metadata rows into structured model records."""
+def parse_summary_csv(csv_path: str | None = None) -> list[dict]:
+    """Read ``summary.csv`` if present or generate summary rows dynamically."""
     by_name: dict[str, dict] = {}
     ordered_names: list[str] = []
-    if models_dir is None:
-        models_dir = op.normpath(
-            op.join(
-                op.dirname(op.abspath(__file__)), "..", "..", "braindecode", "models"
-            )
-        )
+    models_dir = op.normpath(
+        op.join(op.dirname(op.abspath(__file__)), "..", "..", "braindecode", "models")
+    )
     sigs = _load_init_signatures(models_dir)
+
+    if csv_path and op.isfile(csv_path):
+        with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f, skipinitialspace=True))
+    else:
+        from braindecode.models._summary import _cached_summary_rows
+
+        rows = list(_cached_summary_rows())
 
     for row in rows:
         name = (row.get("Model") or "").strip()
@@ -402,17 +407,6 @@ def parse_summary_rows(rows, models_dir: str | None = None) -> list[dict]:
         (n for n in ordered_names if n not in FEATURED_MODELS), key=by_citations
     )
     return featured_list + [by_name[n] for n in extra]
-
-
-def parse_summary_csv(csv_path: str | None = None) -> list[dict]:
-    """Read ``summary.csv`` if present or generate summary rows dynamically."""
-    if csv_path and op.isfile(csv_path):
-        with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
-            rows = list(csv.DictReader(f, skipinitialspace=True))
-        return parse_summary_rows(rows)
-    from braindecode.models._summary import _cached_summary_rows
-
-    return parse_summary_rows(_cached_summary_rows())
 
 
 def render_zoo_html(models: list[dict]) -> str:

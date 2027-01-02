@@ -168,25 +168,21 @@ def build_model_description(row: dict[str, str]) -> str:
 
 def load_summary_csv(csv_path: Path | None = None) -> dict[str, dict[str, str]]:
     """Parse ``summary.csv`` keyed by model class name, or generate rows dynamically."""
-    if csv_path is not None and csv_path.is_file():
-        models: dict[str, dict[str, str]] = {}
-        with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle, skipinitialspace=True)
-            for row in reader:
-                name = (row.get("Model") or "").strip()
-                if name:
-                    models[name] = {
-                        k: (v or "").strip() for k, v in row.items() if k is not None
-                    }
-        return models
-    if csv_path is not None:
+    if csv_path is None:
+        from braindecode.models._summary import _cached_summary_rows
+
+        return {r["Model"]: dict(r) for r in _cached_summary_rows() if r.get("Model")}
+    if not csv_path.is_file():
         logger.warning("model_seo: summary CSV not found at %s", csv_path)
         return {}
-    from braindecode.models._summary import _cached_summary_rows
-
-    return {
-        row["Model"]: dict(row) for row in _cached_summary_rows() if row.get("Model")
-    }
+    models: dict[str, dict[str, str]] = {}
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle, skipinitialspace=True):
+            if name := (row.get("Model") or "").strip():
+                models[name] = {
+                    k: (v or "").strip() for k, v in row.items() if k is not None
+                }
+    return models
 
 
 def _meta_tag_pattern(attr: str, key: str) -> re.Pattern[str]:

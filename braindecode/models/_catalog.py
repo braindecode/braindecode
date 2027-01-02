@@ -2,32 +2,34 @@
 #
 # License: BSD-3
 
-"""Pure-stdlib AST discovery of Braindecode models and docstring catalog metadata.
-
-Runs without importing ``torch``, ``mne``, or ``pandas``, and works from both
-filesystem checkouts and zip/wheel archives via :mod:`importlib.resources`.
-"""
+"""Pure-stdlib docstring catalog metadata parser for Braindecode models."""
 
 from __future__ import annotations
 
 import ast
 import functools
 import re
-from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-_SKIP_MODULES: frozenset[str] = frozenset({"base", "config", "hybrid", "util"})
+from . import _discover_models as discover_models
+from . import _extract_model_docs, _iter_model_sources
+
+__all__ = [
+    "BADGE_RE",
+    "BADGE_TO_CATEGORY",
+    "discover_catalog_metadata",
+    "discover_models",
+    "parse_catalog_fields",
+    "parse_categorization",
+    "parse_example_kwargs",
+]
 
 _EEG_PARAM_NAMES: frozenset[str] = frozenset(
-    {
-        "n_chans",
-        "n_outputs",
-        "n_times",
-        "sfreq",
-        "chs_info",
-        "input_window_seconds",
-    }
+    {"n_chans", "n_outputs", "n_times", "sfreq", "chs_info", "input_window_seconds"}
+)
+_CHS_FIXTURES: frozenset[str] = frozenset(
+    {"eeg", "meg", "seeg", "ecog", "fnirs", "labram"}
 )
 
 BADGE_TO_CATEGORY: dict[str, str] = {
@@ -41,18 +43,9 @@ BADGE_TO_CATEGORY: dict[str, str] = {
     ":bdg-light:`Graph Neural Network`": "Graph Neural Network",
 }
 BADGE_RE = re.compile(r":bdg-[\w-]+:`[^`]+`")
-
 _CATALOG_FIELD_RE = re.compile(
     r"^ *:(Application|Task|Modality|Sampling rate|Inputs|Example): *(.+)$",
     re.MULTILINE,
-)
-
-_PUBLIC_CLASS_RE = re.compile(r"^class\s+[A-Z][A-Za-z0-9_]*\b", re.MULTILINE)
-# Fast top-level class + docstring scanner (handles comments on the header line).
-_CLASS_DOC_RE = re.compile(
-    r"^class\s+([A-Z][A-Za-z0-9_]*)\b[^:]*:(?:[ \t]*#[^\n]*)?[ \t]*\n"
-    r'[ \t]*[rRuU]{0,2}("""|\'\'\')(.*?)\2',
-    re.MULTILINE | re.DOTALL,
 )
 
 
@@ -84,14 +77,7 @@ def parse_example_kwargs(name: str, example: str) -> dict[str, Any]:
             raise ValueError(f"Invalid keyword in {name} example")
         if key.arg == "chs_info" and isinstance(key.value, ast.Name):
             kind = key.value.id.removesuffix("_chs_info")
-            if not key.value.id.endswith("_chs_info") or kind not in {
-                "eeg",
-                "meg",
-                "seeg",
-                "ecog",
-                "fnirs",
-                "labram",
-            }:
+            if not key.value.id.endswith("_chs_info") or kind not in _CHS_FIXTURES:
                 raise ValueError(f"Unknown channel fixture {key.value.id}")
             if "n_chans" not in kwargs:
                 raise ValueError(f"{name} needs n_chans before chs_info")
@@ -103,77 +89,14 @@ def parse_example_kwargs(name: str, example: str) -> dict[str, Any]:
 
 def parse_categorization(name: str, doc: str) -> str:
     """Return comma-separated categories parsed from ``:bdg-...:`` docstring badges."""
-    found: list[str] = []
-    for badge in BADGE_RE.findall(doc):
-        category = BADGE_TO_CATEGORY.get(badge)
-        if category is not None and category not in found:
-            found.append(category)
+    found = list(
+        dict.fromkeys(
+            cat for b in BADGE_RE.findall(doc) if (cat := BADGE_TO_CATEGORY.get(b))
+        )
+    )
     if not found:
         raise ValueError(f"{name} has no categorization badges in its docstring.")
     return ",".join(found)
-
-
-def _iter_model_sources(directory: Path | None = None):
-    """Yield ``(module_stem, source_text)`` pairs from a directory or package archive."""
-    if directory is not None:
-        entries = sorted(directory.glob("*.py"), key=lambda p: p.name)
-        for path in entries:
-            stem = path.stem
-            if path.name.startswith("_") or stem in _SKIP_MODULES:
-                continue
-            yield stem, path.read_text(encoding="utf-8")
-        return
-
-    pkg = files(__package__)
-    entries = sorted(
-        (p for p in pkg.iterdir() if p.name.endswith(".py")),
-        key=lambda p: p.name,
-    )
-    for resource in entries:
-        stem = resource.name[:-3]
-        if resource.name.startswith("_") or stem in _SKIP_MODULES:
-            continue
-        yield stem, resource.read_text(encoding="utf-8")
-
-
-def _extract_class_docs(source: str, filename: str) -> list[tuple[str, str]]:
-    """Return ``(class_name, docstring)`` for documented top-level model classes."""
-    matches = _CLASS_DOC_RE.findall(source)
-    if len(matches) == len(_PUBLIC_CLASS_RE.findall(source)):
-        return [
-            (name, doc)
-            for name, _, doc in matches
-            if ":Application:" in doc or ":bdg-" in doc
-        ]
-    # Fallback to full AST parse whenever any top-level class header has unusual syntax.
-    found: list[tuple[str, str]] = []
-    for node in ast.parse(source, filename=filename).body:
-        if not isinstance(node, ast.ClassDef) or node.name.startswith("_"):
-            continue
-        doc = ast.get_docstring(node) or ""
-        if ":Application:" in doc or ":bdg-" in doc:
-            found.append((node.name, doc))
-    return found
-
-
-def discover_models(directory: Path | None = None) -> dict[str, str]:
-    """Return ``{ClassName: module_stem}`` for every documented model in ``braindecode.models``."""
-    modules: dict[str, str] = {}
-    for stem, source in _iter_model_sources(directory):
-        if ":Application:" not in source and ":bdg-" not in source:
-            continue
-        if not stem.isidentifier():
-            raise ValueError(f"Invalid model module name: {stem}.py")
-        for name, _ in _extract_class_docs(source, f"{stem}.py"):
-            if name in modules:
-                raise ValueError(f"Duplicate model {name} in {stem}.py")
-            modules[name] = stem
-    return modules
-
-
-@functools.lru_cache(maxsize=1)
-def _cached_discover_catalog_metadata() -> dict[str, dict[str, Any]]:
-    return _scan_catalog_metadata(None)
 
 
 def _scan_catalog_metadata(directory: Path | None = None) -> dict[str, dict[str, Any]]:
@@ -181,22 +104,27 @@ def _scan_catalog_metadata(directory: Path | None = None) -> dict[str, dict[str,
     for stem, source in _iter_model_sources(directory):
         if ":Application:" not in source and ":bdg-" not in source:
             continue
-        for name, doc in _extract_class_docs(source, f"{stem}.py"):
+        for name, doc in _extract_model_docs(source, f"{stem}.py"):
             if name in metadata:
                 raise ValueError(f"Duplicate model {name} in {stem}.py")
             fields = parse_catalog_fields(doc)
             if "Inputs" in fields:
                 req = [v.strip() for v in fields["Inputs"].split(",") if v.strip()]
             elif "Example" in fields:
-                spec = parse_example_kwargs(name, fields["Example"])
-                req = [k for k in spec if k in _EEG_PARAM_NAMES]
+                req = [
+                    k
+                    for k in parse_example_kwargs(name, fields["Example"])
+                    if k in _EEG_PARAM_NAMES
+                ]
             else:
                 req = []
-            cats = []
-            for badge in BADGE_RE.findall(doc):
-                cat = BADGE_TO_CATEGORY.get(badge)
-                if cat is not None and cat not in cats:
-                    cats.append(cat)
+            cats = list(
+                dict.fromkeys(
+                    cat
+                    for b in BADGE_RE.findall(doc)
+                    if (cat := BADGE_TO_CATEGORY.get(b))
+                )
+            )
             metadata[name] = {
                 "Model": name,
                 "module": stem,
@@ -215,10 +143,17 @@ def _scan_catalog_metadata(directory: Path | None = None) -> dict[str, dict[str,
     return metadata
 
 
+_cached_catalog_metadata = functools.lru_cache(maxsize=1)(
+    lambda: _scan_catalog_metadata(None)
+)
+
+
 def discover_catalog_metadata(
     directory: Path | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Return lightweight docstring-parsed catalog metadata keyed by model name."""
-    if directory is None:
-        return _cached_discover_catalog_metadata()
-    return _scan_catalog_metadata(directory)
+    return (
+        _cached_catalog_metadata()
+        if directory is None
+        else _scan_catalog_metadata(directory)
+    )
