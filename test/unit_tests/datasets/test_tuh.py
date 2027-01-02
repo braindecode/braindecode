@@ -495,3 +495,13 @@ def test_tuh_report_matches_session_name(tmp_path, monkeypatch, files, report):
         else:
             tuh = TUH(str(tmp_path), version="v1.2.0", add_physician_reports=True)
             assert tuh.description["report"].tolist() == [report]
+
+
+@pytest.mark.parametrize("parent", ["abnormal", "train", "corpus"])
+def test_tuh_abnormal_labels_ignore_parent_folders(tmp_path, parent):
+    """Only the folders of the corpus carry labels, not those above it."""
+    folders = tmp_path / parent / "v3.0.1" / "edf" / "eval" / "normal" / "01_tcp_ar"
+    parsed = TUHAbnormal._parse_additional_description_from_file_path(
+        str(folders / "aaaaaaav_s004_t000.edf")
+    )
+    assert parsed == {"train": False, "pathological": False}
