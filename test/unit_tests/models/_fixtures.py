@@ -1,8 +1,6 @@
 """Model-building fixtures for the model tests: default signal parameters and
 the keyword combinations each model is built with."""
 
-import csv
-import functools
 from collections.abc import Iterator, Mapping, Sequence
 from copy import deepcopy
 from typing import Any
@@ -313,19 +311,21 @@ def _materialize(model: nn.Module, x: Tensor, return_features: bool = False) -> 
             model(x, return_features=True) if return_features else model(x)
 
 
-@functools.cache
-def _summary_rows() -> dict[str, dict[str, str]]:
-    with SUMMARY_CSV_PATH.open(encoding="utf-8-sig", newline="") as handle:
-        return {row["Model"]: row for row in csv.DictReader(handle)}
-
-
 def _summary_row(model_name: str) -> dict[str, str]:
-    """Return a model's row from ``braindecode/models/summary.csv``."""
-    return _summary_rows()[model_name]
+    """Return a model's dynamically generated summary row."""
+    from braindecode.models._summary import get_summary_row
+
+    return get_summary_row(model_name)
+
+
+def _is_non_classification(model_name: str) -> bool:
+    from braindecode.models._summary import _output_kind
+
+    return _output_kind(model_name) != "(batch, outputs)"
 
 
 non_classification_models = [
     name
     for name, _, _ in models_mandatory_parameters
-    if _summary_row(name)["Output"] != "(batch, outputs)"
+    if _is_non_classification(name)
 ]

@@ -45,6 +45,13 @@ class MINDEEG(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: chs_info, n_outputs
+    :Example: ``MINDEEG(n_chans=22, chs_info=eeg_chs_info, n_outputs=4, n_times=1000, sfreq=200.0)``
+
     .. figure:: ../_static/model/mindeeg_arch.png
        :align: center
        :alt: MIND-EEG architecture

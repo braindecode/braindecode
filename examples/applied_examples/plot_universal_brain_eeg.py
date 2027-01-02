@@ -112,9 +112,9 @@ print(f"{len(windows)} trials, {len(raw.ch_names)} EEG channels")
 # even when recordings have different channel counts.
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-encoder = UniversalBrainModel.from_pretrained(
-    "braindecode/universal-brain-base-eeg",
-    revision="e23c1e066efd5303606abd9cbfd8bdf6a4922c45",
+encoder = UniversalBrainModel.from_release(
+    "tiny",
+    modality="eeg",
     chs_info=epochs.info["chs"],
     sfreq=200.0,
     n_outputs=4,
