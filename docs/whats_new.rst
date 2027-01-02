@@ -28,6 +28,8 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- Add :class:`braindecode.models.NeuroLM`, the text-aligned EEG ``NeuralTransformer``
+  encoder and classifier from Jiang et al. (ICLR 2025), ported from ``935963004/NeuroLM``.
 - Search and filter the :doc:`model table <models/models_table>` by application, modality,
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
