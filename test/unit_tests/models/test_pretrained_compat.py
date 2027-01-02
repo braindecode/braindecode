@@ -40,6 +40,7 @@ from braindecode.models import (
     MAPA,
     MEGGPT,
     MEGXL,
+    MINDEEG,
     NICE,
     REVE,
     SAMBA,
@@ -333,6 +334,17 @@ COMPAT = {
         n_times=1000,
         canon=TEN_TWENTY,
         channels="names",
+    ),
+    # 26-system common-head sphere by monopolar/bipolar name, else 3D loc.
+    "MINDEEG": dict(
+        cls=MINDEEG,
+        sfreq=200,
+        n_times=800,
+        canon=TEN_TWENTY,
+        channels="coords",
+        coords_checked=False,
+        min_n_times=200,
+        kwargs=dict(depth=2),
     ),
     "MIRepNet": dict(
         cls=MIRepNet,

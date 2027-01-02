@@ -77,6 +77,8 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+- `braindecode/models/mindeeg.py`
+- `docs/_static/model/mindeeg_arch.png` (OrangeP0P/mind-eeg@6b254e079d `assets/mind-overview.png`, cropped)
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained

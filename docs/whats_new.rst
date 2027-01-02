@@ -32,6 +32,8 @@ Enhancements
   architecture or task. Expand a model to see its inputs and parameter count configuration.
 - Auto-discover model exports, API listings, and summary metadata from model
   docstrings without committed generated ``__init__.py``, ``api.rst``, or ``summary.csv`` entries.
+- Add :class:`braindecode.models.MINDEEG` (Chen et al., 2026) for monopolar and bipolar EEG windows,
+  loading the Tiny, Small, Base and Large checkpoints from ``OrangeJuicy/mind-eeg``.
 - :ref:`The fixed-length windows example <fixed-length-windows>` now shows how to sample random training windows with a
   stride of 1, ``lazy_metadata=True`` and a random sampler (:gh:`1987` by `Aayushya Patel <https://github.com/ptlnextdoor>`_).
 - Include the Apache License 2.0 text in both the source and wheel distributions.
