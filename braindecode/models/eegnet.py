@@ -26,6 +26,12 @@ class EEGNet(EEGModuleMixin, nn.Sequential):
 
     :bdg-success:`Convolution`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 128 Hz
+    :Example: ``EEGNet(n_chans=22, n_outputs=4, n_times=512)``
+
     .. figure:: https://content.cld.iop.org/journals/1741-2552/15/5/056013/revision2/jneaace8cf01_hr.jpg
         :align: center
         :alt: EEGNet Architecture

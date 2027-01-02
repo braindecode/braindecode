@@ -20,6 +20,13 @@ class SimpleSleepNet(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-secondary:`Recurrent` :bdg-info:`Attention/Transformer`
 
+    :Application: Sleep Staging
+    :Modality: EEG
+    :Task: Prediction
+    :Sampling rate: 100 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``SimpleSleepNet(n_chans=12, n_outputs=5, n_times=63000, sfreq=100)``
+
     .. versionadded:: 2.2
 
     This is Dreem's signal-only ablation [dreemsignals]_. It omits the
