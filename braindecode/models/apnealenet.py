@@ -24,6 +24,13 @@ class ApneaLeNet(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-success:`Convolution`
 
+    :Application: Sleep Apnea
+    :Modality: ECG
+    :Task: Prediction
+    :Sampling rate: 3 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``ApneaLeNet(n_chans=2, n_outputs=2, n_times=900)``
+
     .. versionadded:: 2.2
 
     This model classifies the middle minute of a five-minute window as

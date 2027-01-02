@@ -33,6 +33,13 @@ class AXON(EEGModuleMixin, nn.Module, license="apache-2.0"):
 
     :bdg-danger:`Foundation Model` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Classification,Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: chs_info, n_outputs
+    :Example: ``AXON(n_chans=22, chs_info=eeg_chs_info, n_outputs=4, n_times=1000)``
+
     .. figure:: ../_static/model/axon_arch.png
        :align: center
        :alt: AXON token grid and AXON block

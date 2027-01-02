@@ -2,35 +2,27 @@
 #
 # License: BSD-3
 
-"""Test that every model has a valid Modality entry in summary.csv."""
-
-import csv
-from pathlib import Path
+"""Test that every model has a valid Modality entry in its docstring metadata."""
 
 import pytest
 
+from braindecode.models._catalog import discover_catalog_metadata
 from braindecode.models.util import models_dict
 
 all_models_dict = dict(models_dict)
 
-# Controlled vocabulary for the "Modality" column of summary.csv. Keep this in
+# Controlled vocabulary for the "Modality" field. Keep this in
 # sync with the column definition in docs/models/models_table.rst. Add a new
-# token here (and document it) before using it in the CSV.
+# token here (and document it) before using it in a model docstring.
 ALLOWED_MODALITIES = {"EEG", "MEG", "iEEG", "ECoG", "sEMG", "fNIRS", "fMRI", "ECG"}
 
 
 def load_model_modalities():
-    """Load model modalities from summary.csv (model name -> list of modalities)."""
-    csv_path = Path(__file__).parents[3] / "braindecode" / "models" / "summary.csv"
-
+    """Load model modalities from docstring catalog metadata."""
     model_modalities = {}
-    with open(csv_path, "r", encoding="utf-8-sig") as f:  # utf-8-sig handles BOM
-        reader = csv.DictReader(f)
-        for row in reader:
-            raw = row.get("Modality", "") or ""
-            modalities = [m.strip() for m in raw.split(",") if m.strip()]
-            model_modalities[row["Model"]] = modalities
-
+    for name, info in discover_catalog_metadata().items():
+        raw = info.get("Modality", "") or ""
+        model_modalities[name] = [m.strip() for m in raw.split(",") if m.strip()]
     return model_modalities
 
 
