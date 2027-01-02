@@ -100,11 +100,3 @@ repos:
         pass_filenames: false
         require_serial: true
         additional_dependencies: ["ty==0.0.107"]
-
-      - id: summary-csv
-        name: summary-csv
-        entry: python -m scripts.generate_model_catalog
-        pass_filenames: false
-        language: system
-        files: ^braindecode/models/.*\.py$
-        require_serial: true
