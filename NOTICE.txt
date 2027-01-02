@@ -56,6 +56,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/tfm_tokenizer.py`
 - `braindecode/models/brainomni.py`
 - `braindecode/models/bbl.py`
+- `braindecode/models/eeg_resnet.py`
 - `braindecode/modules/quantization.py`
 - `braindecode/modules/seanet.py`
 - `braindecode/modules/linear_attention.py`
@@ -77,6 +78,33 @@ The following components are licensed under the MIT License:
 - `braindecode/models/mtrenirs.py`
 - `braindecode/models/tccnet.py`
 - `docs/_static/model/tccnet.png`
+
+SenuaLab EEG IED Detection, [model.py](https://github.com/SenuaLab/EEG-IED-Detection/blob/150006a40d5fe44a7bbc67ab56b098521ce65ebd/eeg_ied_detector/model.py), provides the two architectures in `eeg_resnet.py`.
+
+MIT License
+
+Copyright (c) 2026 SenuaLab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+`docs/_static/model/eegresnet_attention_arch.png` is an original Braindecode illustration of the SenuaLab EEG-IED-Detection `EEGResNetAttention` architecture, licensed under BSD-3-Clause.
+`docs/_static/model/eegresnet_transformer_arch.png` is an original Braindecode illustration of the SenuaLab EEG-IED-Detection `EEGResNetTransformer` architecture, licensed under BSD-3-Clause.
 
 Universal Brain Model uses the MIT-licensed NeuralTrain reference implementation
 from Meta Platforms, Inc. and affiliates. Meta distributes the pretrained
