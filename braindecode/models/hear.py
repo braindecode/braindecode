@@ -34,6 +34,12 @@ class HEAR(EEGModuleMixin, nn.Module, license="mit"):
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs
+
     .. figure:: ../_static/model/hear_arch.png
        :align: center
        :alt: HEAR architecture

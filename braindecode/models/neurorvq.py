@@ -300,6 +300,11 @@ class NeuroRVQ(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Example: ``NeuroRVQ(n_chans=64, n_outputs=4, n_times=800, sfreq=200)``
+
     .. figure:: ../_static/model/neurorvq_arch.png
        :align: center
        :alt: NeuroRVQ architecture
@@ -636,6 +641,12 @@ class NeuroRVQTokenizer(EEGModuleMixin, nn.Module, license="cc-by-nc-4.0"):
     r"""NeuroRVQ multi-scale residual-vector-quantized biosignal tokenizer from Barmpas et al. [neurorvq]_.
 
     :bdg-success:`Convolution` :bdg-info:`Attention/Transformer` :bdg-danger:`Foundation Model` :bdg-dark-line:`Channel`
+
+    :Application: General
+    :Modality: EEG
+    :Task: Embedding
+    :Inputs: n_chans, n_outputs, n_times, sfreq, chs_info
+    :Example: ``NeuroRVQTokenizer(n_chans=3, chs_info=eeg_chs_info, n_outputs=2, n_times=200, sfreq=200)``
 
     .. figure:: ../_static/model/neurorvq_tokenizer_arch.png
        :align: center
