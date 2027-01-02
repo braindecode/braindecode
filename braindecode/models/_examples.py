@@ -337,8 +337,6 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
-    # 21 sleep epochs of 300 samples (3 s at 100 Hz) keep the tests small;
-    # the reference uses 30 s epochs, n_times=63000. One EEG channel.
     "MC2SleepNet": {"n_chans": 1, "n_times": 6300, "sfreq": 100.0},
 }
 
@@ -346,16 +344,14 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
 def _model_cases() -> list[
     tuple[str, list[SigArgName], dict[str, Any] | Callable[[], dict[str, Any]] | None]
 ]:
-    # Read the generated inputs without importing all models or pandas.
-    from csv import DictReader
-    from importlib.resources import files
+    # Read docstring-declared inputs via pure-stdlib AST without importing models or pandas.
+    from ._catalog import discover_catalog_metadata
 
-    with files(__package__).joinpath("summary.csv").open(encoding="utf-8") as f:
-        return [
-            (
-                row["Model"],
-                row["Hyperparameters"].split(", "),
-                _SIGNAL_PARAMS.get(row["Model"]),
-            )
-            for row in DictReader(f)
-        ]
+    return [
+        (
+            name,
+            list(info["required_params"]),
+            _SIGNAL_PARAMS.get(name),
+        )
+        for name, info in discover_catalog_metadata().items()
+    ]

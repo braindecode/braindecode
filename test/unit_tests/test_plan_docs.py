@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import importlib.util
 import json
 import subprocess  # nosec B404 - the test runs a fixed sh command
@@ -244,8 +243,9 @@ def test_compact_params(count, expected):
 
 
 def test_model_explorer_multimodal_capabilities():
-    with (REPO_ROOT / "braindecode/models/summary.csv").open(encoding="utf8") as f:
-        row = next(csv.DictReader(f))
+    from braindecode.models._summary import get_summary_row
+
+    row = dict(get_summary_row("EEGNet"))
     row.update(Modality="EEG, MEG", adapt_input="no", reset_head="yes")
     row["Time axis"], row["Channel axis"] = "free", "fixed"
     row["Sampling Frequency (Hz)"] = "250, 100"
