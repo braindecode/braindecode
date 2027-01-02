@@ -112,6 +112,7 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("neuropose", "_ResBlock"),
     ("neuropose", "_DecoderBlock"),
     ("neurorvq", "_ResidualVectorQuantizer"),
+    ("nsp", "_CSTBlock"),  # attention over space, then over time, in one block
     ("patchedtransformer", "_LayerNorm"),  # v2.0 whole-model pickle compatibility
     ("patchedtransformer", "_MHSA"),
     ("patchedtransformer", "_FeedForward"),
@@ -172,4 +173,6 @@ def test_no_new_private_blocks():
         "class to _KNOWN_PRIVATE_BLOCKS with a reason in its docstring."
     )
     gone = sorted(_KNOWN_PRIVATE_BLOCKS - found)
-    assert not gone, f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    assert not gone, (
+        f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    )

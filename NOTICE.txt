@@ -40,6 +40,14 @@ The `emg2qwerty.py` file is a derivative of `facebookresearch/emg2qwerty`,
 released by Meta Platforms, Inc. under CC BY-NC-SA 4.0, and inherits the
 same noncommercial ShareAlike terms.
 
+### CC BY-NC-ND 4.0 Licensed Files
+
+The following figure is reproduced from a preprint under the Creative Commons
+Attribution-NonCommercial-NoDerivatives 4.0 International License (the docstring
+cites the paper):
+
+- `docs/_static/model/nsp_arch.png` (Yu et al., arXiv:2609.31167, Fig. 3, cropped)
+
 ### MIT Licensed Files
 
 The following components are licensed under the MIT License:
@@ -70,6 +78,7 @@ The following components are licensed under the MIT License:
 - `braindecode/models/megxl.py`
 - `braindecode/models/universal_brain.py`
 - `braindecode/models/nice.py`
+- `braindecode/models/nsp.py`
 - `braindecode/models/atms.py`
 - `docs/_static/model/atms_arch.png` (dongyangli-del/EEG_Image_decode@773f0ccb85 `imgs/encoder.png`, two label typos corrected)
 - `braindecode/models/fnirs_t.py`
@@ -139,6 +148,10 @@ The `tccnet.py` file is a derivative of `DSIP-UPatras/ICASSP2019_TCN` (MIT),
 whose average-over-time and context-attention layers come from
 `cbaziotis/keras-utilities` (MIT).
 
+The `nsp.py` file adapts the encoder and classification head of the
+[NSP code](https://anonymous.4open.science/r/Neural-State-Prediction-7289/)
+(MIT, Copyright (c) 2026 kierenyyu).
+
 ### Apache-2.0 Licensed Files
 
 The following components are licensed under the Apache License 2.0:
@@ -185,6 +198,7 @@ cites the paper):
 - [BSD-3-Clause License](https://opensource.org/licenses/BSD-3-Clause)
 - [CC BY-NC 4.0 License](https://creativecommons.org/licenses/by-nc/4.0/)
 - [CC BY-NC-SA 4.0 License](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+- [CC BY-NC-ND 4.0 License](https://creativecommons.org/licenses/by-nc-nd/4.0/)
 - [MIT License](https://opensource.org/licenses/MIT)
 - [Apache-2.0 License](https://www.apache.org/licenses/LICENSE-2.0)
 - [CC BY 4.0 License](https://creativecommons.org/licenses/by/4.0/)

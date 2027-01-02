@@ -337,6 +337,17 @@ _SIGNAL_PARAMS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "GeoNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
     "MtReNIRS": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 100, "sfreq": 10.0},
     "JungMAE": lambda: {"chs_info": _fnirs_chs_info(2), "n_times": 150, "sfreq": 5.0},
+    "NSP": lambda: {
+        "chs_info": [
+            {"ch_name": name, "kind": "eeg"}
+            for name in __import__(
+                "braindecode.models.nsp", fromlist=["NSP"]
+            ).NSP._channel_target
+        ],
+        "n_times": 400,
+        "sfreq": 200.0,
+        "n_layers": 2,
+    },
 }
 
 

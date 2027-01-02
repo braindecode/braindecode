@@ -24,9 +24,10 @@ in front of the backbone. The layer maps the montage of ``chs_info``, or the one
 to the call, onto the channels of the backbone. :class:`~braindecode.models.BENDR`,
 :class:`~braindecode.models.BIOT`, :class:`~braindecode.models.CodeBrain`,
 :class:`~braindecode.models.EEGDINO`, :class:`~braindecode.models.EEGPT`,
-:class:`~braindecode.models.Labram`, :class:`~braindecode.models.MIRepNet` and the
-:class:`~braindecode.models.SignalJEPA` models build their backbone on their
-pre-training montage. The other models build it on the montage given at construction.
+:class:`~braindecode.models.Labram`, :class:`~braindecode.models.MIRepNet`,
+:class:`~braindecode.models.NSP` and the :class:`~braindecode.models.SignalJEPA` models
+build their backbone on their pre-training montage. The other models build it on the
+montage given at construction.
 
 ``"native"`` is the default. It adds no layer, so the released checkpoints give the same
 outputs (max-abs difference 0.0) with the same ``state_dict``. The config saves
