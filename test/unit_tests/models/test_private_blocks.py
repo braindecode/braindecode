@@ -91,6 +91,8 @@ _KNOWN_PRIVATE_BLOCKS = {
     ("luna", "_CrossAttentionBlock"),
     ("luna", "_PatchEmbedNetwork"),
     ("mapa", "_WithinArrayBlock"),
+    ("mc2sleepnet", "_Attention"),  # no bias at all, optional context
+    ("mc2sleepnet", "_AttentionPooling"),  # no shared attention pooling
     ("medformer", "_ListPatchEmbedding"),
     ("medformer", "_AttentionLayer"),
     ("medformer", "_FullAttention"),
@@ -172,4 +174,6 @@ def test_no_new_private_blocks():
         "class to _KNOWN_PRIVATE_BLOCKS with a reason in its docstring."
     )
     gone = sorted(_KNOWN_PRIVATE_BLOCKS - found)
-    assert not gone, f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    assert not gone, (
+        f"Removed from braindecode.models; drop from _KNOWN_PRIVATE_BLOCKS: {gone}"
+    )
