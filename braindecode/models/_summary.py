@@ -284,6 +284,8 @@ def _output_kind(name: str) -> str:
         return "reconstruction"
     if name == "SignalJEPA":
         return "(batch, tokens, dim)"
+    if name == "MSED":
+        return "(batch, anchors, outputs), (batch, anchors, 2)"
     if name in _OUTPUT_B_OUT_TIME:
         return "(batch, outputs, time)"
     if name in _OUTPUT_B_TIME_OUT:

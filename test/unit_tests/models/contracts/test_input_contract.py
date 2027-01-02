@@ -568,7 +568,10 @@ def test_summary_csv_declares_axes(model_name):
     assert int(row["#Parameters"]) > 0
     assert row["Time axis"] == cls._time_axis, model_name
     assert row["Channel axis"] == cls._channel_axis, model_name
-    assert row["Output"] in _VALID_OUTPUT_TAGS, model_name
+    if model_name == "MSED":
+        assert row["Output"] == "(batch, anchors, outputs), (batch, anchors, 2)"
+    else:
+        assert row["Output"] in _VALID_OUTPUT_TAGS, model_name
     for cap_col in (
         "Cropped decoding",
         "adapt_input",
