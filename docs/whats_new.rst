@@ -39,6 +39,8 @@ Enhancements
   the exact counts and snapshot date on hover.
 - Add :class:`braindecode.preprocessing.ICLabel` to review EEG independent
   components with the default, lite and beta checkpoints (by `Bruno Aristimunha`_).
+- Add :class:`braindecode.models.SSVEPformer` for classifying steady-state visual
+  evoked potentials from real and imaginary Fourier coefficients (:gh:`1989` by `Bruno Aristimunha`_).
 - Document how to select a CPU, Apple Silicon GPU (MPS), NVIDIA GPU (CUDA), or AMD GPU
   (ROCm) in the :ref:`installation guide <install_pip>` (by `Bruno Aristimunha`_).
 - Browse tutorials by topic with linked titles, plot previews and short summaries.
