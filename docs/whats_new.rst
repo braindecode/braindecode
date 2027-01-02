@@ -28,6 +28,9 @@ Current 2.2.0 (GitHub)
 Enhancements
 ============
 
+- :class:`braindecode.models.LFADS` can be stitched over recording sessions with different neurons (``n_sessions``) and
+  compute the penalty of its inferred inputs (``return_inputs``) as in Pandarinath et al. (2018) (:gh:`1974` by
+  `Julien Gadonneix`_).
 - Add :class:`braindecode.models.NDT` (Ye and Pandarinath, 2021) and :class:`braindecode.models.LFADS`, the network that
   AutoLFADS tunes (Keshtkaran et al., 2022): firing rates from binned spike counts, listed under the new ``Spikes``
   modality (:gh:`1972` by `Julien Gadonneix`_).
