@@ -10,6 +10,7 @@ import copy
 import functools
 import inspect
 import logging
+import math
 import operator
 import sys
 import warnings
@@ -614,15 +615,10 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         return (1, self.n_chans, self.n_times)
 
     def __dir__(self) -> list[str]:
-        # torch.jit.trace probes every name of dir() with hasattr(), which lets a
-        # property's ValueError through: list a signal parameter only when its
-        # value is stored (reading a missing one still raises the same error).
-        # ponytail: values derived from others (n_chans from chs_info, sfreq from
-        # n_times and the window) are left out too.
-        stored = {n for n in _EEG_PARAMS if self.__dict__.get(f"_{n}") is not None}
-        if {"n_chans", "n_times"} <= stored:  # input_shape reads both
-            stored.add("input_shape")
-        hidden = {*_EEG_PARAMS, "input_shape"} - stored
+        # torch.jit.trace probes dir() with hasattr(), which propagates property errors.
+        hidden = {n for n in _EEG_PARAMS if self._signal_param(n) is None}
+        if {"n_chans", "n_times"} & hidden:
+            hidden.add("input_shape")
         return [n for n in super().__dir__() if n not in hidden]
 
     def __prepare_scriptable__(self) -> torch.nn.Module:
@@ -656,16 +652,12 @@ class EEGModuleMixin(_BraindecodeHubMixin, metaclass=_BraindecodeDocstringMeta):
         if name == "n_times":
             return (
                 int(round(win * sfreq))
-                if win is not None and sfreq is not None
+                if win is not None and sfreq is not None and math.isfinite(win * sfreq)
                 else self.__dict__.get("_materialized_n_times")
             )
-        if (
-            name == "input_window_seconds"
-            and raw_times is not None
-            and sfreq is not None
-        ):
+        if name == "input_window_seconds" and raw_times is not None and sfreq:
             return float(raw_times / sfreq)
-        if name == "sfreq" and raw_times is not None and win is not None:
+        if name == "sfreq" and raw_times is not None and win:
             return float(raw_times / win)
         return None
 

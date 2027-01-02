@@ -116,9 +116,7 @@ class DummyModuleWithExtraIgnoredProperty(DummyModule):
         raise ValueError("runtime_only must not be inspected while scripting")
 
 
-class DummyModuleWithInheritedExtraIgnoredProperty(
-    DummyModuleWithExtraIgnoredProperty
-):
+class DummyModuleWithInheritedExtraIgnoredProperty(DummyModuleWithExtraIgnoredProperty):
     """Leaf extension inheriting the custom ignored property."""
 
 
@@ -257,6 +255,24 @@ def test_all_params(
     assert module.n_times == 200
     assert module.input_window_seconds == 2.0
     assert module.sfreq == 100.0
+    assert {
+        "n_chans",
+        "n_times",
+        "input_shape",
+        "input_window_seconds",
+        "sfreq",
+    } <= set(dir(module))
+
+
+def test_dir_hides_undefined_signal_parameters():
+    m1 = DummyModule(n_times=200)
+    m1._sfreq = 0
+    assert "input_window_seconds" not in dir(m1)
+    m2 = DummyModule(n_times=200)
+    m2._input_window_seconds = 0
+    assert "sfreq" not in dir(m2)
+    module = DummyModule(n_chans=1, sfreq=1e200, input_window_seconds=1e200)
+    assert {"n_times", "input_shape"}.isdisjoint(dir(module))
 
 
 @pytest.mark.parametrize(
@@ -380,10 +396,8 @@ def test_get_torchinfo_statistics():
         input_window_seconds=2.0,
         sfreq=100.0,
     )
-    with patch("braindecode.models.base.ModelStatistics") as patch_stats:
-        with patch(
-            "braindecode.models.base.summary", return_value=patch_stats
-        ) as patch_summary:
+    with patch("torchinfo.ModelStatistics") as patch_stats:
+        with patch("torchinfo.summary", return_value=patch_stats) as patch_summary:
             result = model.get_torchinfo_statistics()
     patch_summary.assert_called_once_with(
         model,
@@ -411,7 +425,7 @@ def test__str__():
         input_window_seconds=2.0,
         sfreq=100.0,
     )
-    with patch("braindecode.models.base.ModelStatistics") as patch_stats:
+    with patch("torchinfo.ModelStatistics") as patch_stats:
         with patch.object(
             model, "get_torchinfo_statistics", return_value=patch_stats
         ) as patch_method_stats:
@@ -605,13 +619,16 @@ def test_declared_subclass_checks_min_n_times_and_fixed_n_times():
         fixed_mod(torch.randn(2, 1, 250))
 
 
-@pytest.mark.parametrize("name", ["CTNet", "SleepStagerChambon2018", "SignalJEPA_PreLocal"])
+@pytest.mark.parametrize(
+    "name", ["CTNet", "SleepStagerChambon2018", "SignalJEPA_PreLocal"]
+)
 def test_window_shorter_than_the_layers_raises_value_error(name):
     from braindecode.models.util import models_dict
 
     model = models_dict[name](n_chans=2, n_outputs=2, n_times=3000, sfreq=100.0)
     with pytest.raises(
-        ValueError, match=r"needs at least \d+ time samples and got 50 \(input shape \(2, 2, 50\)\)"
+        ValueError,
+        match=r"needs at least \d+ time samples and got 50 \(input shape \(2, 2, 50\)\)",
     ):
         model(torch.randn(2, 2, 50))
 
@@ -648,9 +665,9 @@ def test_window_shorter_than_the_layers_raises_value_error_at_init(
     "n_times, input_window_seconds, sfreq",
     [
         (1001, 4.004, 250.0),  # Issue example: 4.004 * 250.0 = 1001.0
-        (751, 3.004, 250.0),   # 3.004 * 250.0 = 751.0
-        (501, 2.004, 250.0),   # 2.004 * 250.0 = 501.0
-        (101, 0.404, 250.0),   # 0.404 * 250.0 = 101.0
+        (751, 3.004, 250.0),  # 3.004 * 250.0 = 751.0
+        (501, 2.004, 250.0),  # 2.004 * 250.0 = 501.0
+        (101, 0.404, 250.0),  # 0.404 * 250.0 = 101.0
     ],
 )
 def test_fractional_input_window_seconds_consistency(
@@ -677,8 +694,8 @@ def test_fractional_input_window_seconds_consistency(
 @pytest.mark.parametrize(
     "n_times, input_window_seconds, sfreq",
     [
-        (1001, None, 250.0),   # Infer input_window_seconds
-        (751, None, 250.0),    # Infer input_window_seconds
+        (1001, None, 250.0),  # Infer input_window_seconds
+        (751, None, 250.0),  # Infer input_window_seconds
         (None, 4.004, 250.0),  # Infer n_times
         (None, 3.004, 250.0),  # Infer n_times
     ],
@@ -853,7 +870,12 @@ def test_get_output_shape_leaves_batchnorm_stats_and_modes_unchanged():
 
 def test_probing_a_lazy_model_leaves_it_unbuilt():
     model = GCNsNet(
-        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+        n_chans=4,
+        n_outputs=2,
+        n_times=50,
+        n_features=(4,),
+        cheb_orders=(2,),
+        pool_sizes=(2,),
     )
     model.dropout.eval()
     modes = [m.training for m in model.modules()]
@@ -880,7 +902,12 @@ def test_probing_a_lazy_model_preserves_rng():
     # Same seed, one run probed by printing first, one not.
     torch.manual_seed(42)
     probed_model = GCNsNet(
-        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+        n_chans=4,
+        n_outputs=2,
+        n_times=50,
+        n_features=(4,),
+        cheb_orders=(2,),
+        pool_sizes=(2,),
     )
     str(probed_model)
     probed_model.get_output_shape()
@@ -889,7 +916,12 @@ def test_probing_a_lazy_model_preserves_rng():
 
     torch.manual_seed(42)
     plain_model = GCNsNet(
-        n_chans=4, n_outputs=2, n_times=50, n_features=(4,), cheb_orders=(2,), pool_sizes=(2,)
+        n_chans=4,
+        n_outputs=2,
+        n_times=50,
+        n_features=(4,),
+        cheb_orders=(2,),
+        pool_sizes=(2,),
     )
     plain_model(torch.zeros(1, 4, 50))
     plain = [p.detach().clone() for p in plain_model.parameters()]
@@ -897,8 +929,12 @@ def test_probing_a_lazy_model_preserves_rng():
     assert all(torch.equal(a, b) for a, b in zip(probed, plain))
 
 
-@pytest.mark.parametrize("route", ["from_config", "from_pretrained", "pydantic", "coder"])
-@pytest.mark.parametrize("value", ["builtins.dict", "hub_test_untrusted.Layer", "torch.nn.functional.relu"])
+@pytest.mark.parametrize(
+    "route", ["from_config", "from_pretrained", "pydantic", "coder"]
+)
+@pytest.mark.parametrize(
+    "value", ["builtins.dict", "hub_test_untrusted.Layer", "torch.nn.functional.relu"]
+)
 def test_serialized_types_rejected_before_import(tmp_path, monkeypatch, route, value):
     """All config decoding routes reject unknown paths before import or call."""
     import importlib.abc
@@ -930,13 +966,26 @@ def test_serialized_types_rejected_before_import(tmp_path, monkeypatch, route, v
     assert attempted == []
 
 
-@pytest.mark.parametrize("path", ["torch.nn.ELU", "torch.nn.modules.activation.ELU", "braindecode.modules.Square", "braindecode.modules.activation.Square", "braindecode.modules.activation.SafeLog", "braindecode.modules.activation.LogActivation", "braindecode.modules.activation.SmoothMaximumUnit"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "torch.nn.ELU",
+        "torch.nn.modules.activation.ELU",
+        "braindecode.modules.Square",
+        "braindecode.modules.activation.Square",
+        "braindecode.modules.activation.SafeLog",
+        "braindecode.modules.activation.LogActivation",
+        "braindecode.modules.activation.SmoothMaximumUnit",
+    ],
+)
 def test_supported_serialized_types_roundtrip(tmp_path, path):
     pytest.importorskip("huggingface_hub")
     from braindecode import modules
     from braindecode.models.config import make_model_config
 
-    expected = nn.ELU if path.endswith("ELU") else getattr(modules, path.rsplit(".", 1)[-1])
+    expected = (
+        nn.ELU if path.endswith("ELU") else getattr(modules, path.rsplit(".", 1)[-1])
+    )
     config = dict(n_chans=2, n_times=8, n_outputs=2, activation=path)
     model = DummyModuleConfigRoundTrip.from_config(config).eval()
     assert model.activation is expected
@@ -950,29 +999,45 @@ def test_supported_serialized_types_roundtrip(tmp_path, path):
     assert restored.activation is expected
 
 
-@pytest.mark.parametrize("annotation,optional_annotation", [(type[nn.Module], type[nn.Module] | None), ("type[nn.Module]", "type[nn.Module] | None")])
-def test_optional_and_required_type_annotations_are_resolved(annotation, optional_annotation):
+@pytest.mark.parametrize(
+    "annotation,optional_annotation",
+    [
+        (type[nn.Module], type[nn.Module] | None),
+        ("type[nn.Module]", "type[nn.Module] | None"),
+    ],
+)
+def test_optional_and_required_type_annotations_are_resolved(
+    annotation, optional_annotation
+):
     """Type args without class defaults must not miss the shared resolver."""
     from braindecode.models.util import resolve_type_kwargs
 
     class Config:
         def __init__(
-            self, required: annotation, optional: optional_annotation = None,
+            self,
+            required: annotation,
+            optional: optional_annotation = None,
             metadata: "RuntimeOnlyMetadata | None" = None,
         ):
             pass
 
     kwargs = dict(required="torch.nn.ELU", optional="torch.nn.Identity")
-    assert resolve_type_kwargs(Config, kwargs) == dict(required=nn.ELU, optional=nn.Identity)
+    assert resolve_type_kwargs(Config, kwargs) == dict(
+        required=nn.ELU, optional=nn.Identity
+    )
     with pytest.raises(ValueError, match="Unsupported serialized module type"):
         resolve_type_kwargs(Config, dict(optional="builtins.dict"))
 
 
 @pytest.mark.parametrize("route", ["from_config", "from_pretrained"])
-@pytest.mark.parametrize("activation", [nn.Identity, "torch.nn.Identity", "builtins.dict"])
+@pytest.mark.parametrize(
+    "activation", [nn.Identity, "torch.nn.Identity", "builtins.dict"]
+)
 def test_unrelated_type_annotations_do_not_block_loading(tmp_path, route, activation):
     class AnnotationModel(EEGModuleMixin, nn.Sequential):
-        def __init__(self, activation=nn.Identity, metadata: "RuntimeOnlyMetadata | None" = None):
+        def __init__(
+            self, activation=nn.Identity, metadata: "RuntimeOnlyMetadata | None" = None
+        ):
             super().__init__(n_chans=2, n_times=8, n_outputs=2)
             self.activation = activation
             self.metadata = metadata
@@ -999,7 +1064,9 @@ def test_unrelated_type_annotations_do_not_block_loading(tmp_path, route, activa
         assert restored.metadata is None
 
 
-@pytest.mark.parametrize("annotation", [type, type[nn.Module], type | None, "type[nn.Module] | None"])
+@pytest.mark.parametrize(
+    "annotation", [type, type[nn.Module], type | None, "type[nn.Module] | None"]
+)
 def test_trusted_type_override_discards_unsupported_saved_type(tmp_path, annotation):
     pytest.importorskip("huggingface_hub")
 
@@ -1028,8 +1095,12 @@ def test_trusted_type_override_discards_unsupported_saved_type(tmp_path, annotat
 
 
 @pytest.mark.parametrize("explicit_override", [False, True])
-@pytest.mark.parametrize("annotation_kind", ["plain", "optional", "callable", "callable_type"])
-def test_application_registered_type_coder_roundtrip(tmp_path, explicit_override, annotation_kind):
+@pytest.mark.parametrize(
+    "annotation_kind", ["plain", "optional", "callable", "callable_type"]
+)
+def test_application_registered_type_coder_roundtrip(
+    tmp_path, explicit_override, annotation_kind
+):
     from collections.abc import Callable
 
     pytest.importorskip("huggingface_hub")
@@ -1043,10 +1114,17 @@ def test_application_registered_type_coder_roundtrip(tmp_path, explicit_override
         decoded.append(value)
         return {"identity-v1": nn.Identity}[value]
 
-    annotation = {"plain": type, "optional": type | None, "callable": Callable, "callable_type": type}[annotation_kind]
+    annotation = {
+        "plain": type,
+        "optional": type | None,
+        "callable": Callable,
+        "callable_type": type,
+    }[annotation_kind]
     coder_type = Callable if annotation_kind.startswith("callable") else type
 
-    class AliasCodedModel(EEGModuleMixin, nn.Sequential, coders={coder_type: (encode, decode)}):
+    class AliasCodedModel(
+        EEGModuleMixin, nn.Sequential, coders={coder_type: (encode, decode)}
+    ):
         def __init__(self, activation: type = nn.Identity):
             super().__init__(n_chans=2, n_times=8, n_outputs=2)
             self.activation = activation
@@ -1118,31 +1196,67 @@ _V2_MODELS = {
     "BrainBERT": BrainBERT.from_config,
     "MAPA": MAPA.from_config,
     "EEGNet": lambda _: EEGNet(
-        n_chans=3, n_outputs=2, n_times=64, F1=2, D=2, kernel_length=8,
+        n_chans=3,
+        n_outputs=2,
+        n_times=64,
+        F1=2,
+        D=2,
+        kernel_length=8,
         depthwise_kernel_length=4,
     ),
     "CBraMod": lambda _: CBraMod(
-        n_chans=3, n_outputs=2, n_times=32, patch_size=16, embed_dim=16, n_heads=2,
-        n_layer=1, dim_feedforward=16,
+        n_chans=3,
+        n_outputs=2,
+        n_times=32,
+        patch_size=16,
+        embed_dim=16,
+        n_heads=2,
+        n_layer=1,
+        dim_feedforward=16,
         channels_kernel_stride_padding_norm=(
-            (4, 9, 4, 4, (2, 4)), (4, 3, 1, 1, (2, 4)), (4, 3, 1, 1, (2, 4))
+            (4, 9, 4, 4, (2, 4)),
+            (4, 3, 1, 1, (2, 4)),
+            (4, 3, 1, 1, (2, 4)),
         ),
     ),
     "EEGCLIP": lambda _: EEGCLIP(
-        n_chans=3, n_outputs=2, n_times=700, text_embedding_dim=8, eeg_embedding_dim=4,
+        n_chans=3,
+        n_outputs=2,
+        n_times=700,
+        text_embedding_dim=8,
+        eeg_embedding_dim=4,
         projection_layers=1,
         eeg_encoder=Deep4Net(
-            n_chans=3, n_times=700, n_outputs=4, final_conv_length=2,
-            stride_before_pool=True, n_filters_time=2, n_filters_spat=2,
-            n_filters_2=2, n_filters_3=2, n_filters_4=2,
+            n_chans=3,
+            n_times=700,
+            n_outputs=4,
+            final_conv_length=2,
+            stride_before_pool=True,
+            n_filters_time=2,
+            n_filters_spat=2,
+            n_filters_2=2,
+            n_filters_3=2,
+            n_filters_4=2,
         ),
     ),
     "LUNA": lambda _: LUNA(
-        n_chans=3, n_times=40, n_outputs=2, patch_size=20, num_queries=1,
-        embed_dim=16, depth=1, num_heads=1, mlp_ratio=1.0,
+        n_chans=3,
+        n_times=40,
+        n_outputs=2,
+        patch_size=20,
+        num_queries=1,
+        embed_dim=16,
+        depth=1,
+        num_heads=1,
+        mlp_ratio=1.0,
     ),
     "PBT": lambda _: PBT(
-        n_chans=3, n_times=32, n_outputs=2, d_input=8, embed_dim=16, num_heads=2,
+        n_chans=3,
+        n_times=32,
+        n_outputs=2,
+        d_input=8,
+        embed_dim=16,
+        num_heads=2,
         n_layers=1,
     ),
 }
@@ -1202,8 +1316,14 @@ def _small_attn_sleep():
     # PReLU has weights, so they are among those of the layers that braindecode
     # 2.0.0 registered twice, as ``features.<index>``.
     return AttnSleep(
-        sfreq=100, n_outputs=2, input_window_seconds=30, n_tce=1, d_ff=8,
-        after_reduced_cnn_size=16, n_attn_heads=1, activation=nn.PReLU,
+        sfreq=100,
+        n_outputs=2,
+        input_window_seconds=30,
+        n_tce=1,
+        d_ff=8,
+        after_reduced_cnn_size=16,
+        n_attn_heads=1,
+        activation=nn.PReLU,
     )
 
 
