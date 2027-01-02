@@ -32,6 +32,13 @@ class UniDMFM(EEGModuleMixin, nn.Module):
 
     :bdg-danger:`Foundation Model` :bdg-success:`Convolution` :bdg-info:`Attention/Transformer`
 
+    :Application: General
+    :Modality: EEG
+    :Task: Prediction, Embedding
+    :Sampling rate: 200 Hz
+    :Inputs: n_chans, n_outputs, n_times
+    :Example: ``UniDMFM(n_chans=22, n_outputs=4, n_times=400, sfreq=200.0)``
+
     .. figure:: ../_static/model/unidmfm_arch.png
        :align: center
        :alt: UniDMFM Architecture
